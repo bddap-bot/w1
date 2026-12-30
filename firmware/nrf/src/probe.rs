@@ -265,6 +265,11 @@ fn dma_retry_requires_stop_acknowledgement() {
 #[test]
 fn active_low_buttons_and_rgb_active_high_white() {
     let mut controls = Controls::configure(Io::default());
+    // PIN_CNF for D4 uses H0S1 on all three cathodes. FLASH drives a MOSFET.
+    assert_eq!(controls.0.read(P0 + 0x760), 0x103);
+    assert_eq!(controls.0.read(P1 + 0x700), 0x103);
+    assert_eq!(controls.0.read(P1 + 0x720), 0x103);
+    assert_eq!(controls.0.read(P0 + 0x75c), 3);
     controls.0.write(P1 + 0x510, 1 << 11);
     assert_eq!(controls.pressed(), [true, false, true]);
     assert_eq!(controls.0.read(P0 + 0x504), 1 << 24);

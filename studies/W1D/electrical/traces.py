@@ -129,6 +129,59 @@ def battery(paths):
             yield f'STO In3 {x} {y} {a} {b}'
 
 
+def control_links(paths, pads):
+    """Use the settled fanout with a short supervisor link across the display bus."""
+    # Retain the negotiated neighbours and route RUN across four layers.
+    # The global router can only use B, F and In2.
+    run = {(p.ref,p.pin,p.side,round(p.x,3),round(p.y,3)) for p in pads if p.net=='RUN'}
+    assert run == {('U5','1','B',7.1,-6.45), ('U6','1','B',-1.9,4.35)}, run
+    # The original LCD_DISP junction blocks the front channel. Require its
+    # complete local geometry before moving the via from (9,11) to (0,8).
+    junction = {('V',9,11), ('F',9,11,9,8), ('F',9,8,16,1), ('In2',18,20,9,11)}
+    for route in paths:
+        net,layer,*coords = route.split()
+        if net=='RUN':
+            continue
+        if net=='LCD_DISP':
+            edge = (layer,*map(int,coords))
+            if edge in junction:
+                junction.remove(edge)
+                continue
+        yield route
+    assert not junction, junction
+
+    def link(net, start, sections):
+        # Grid units are tenths of a millimetre. Every layer change needs a via.
+        from math import hypot
+        total = inner = 0
+        x,y = start
+        for i,(layer,points) in enumerate(sections):
+            if i:
+                yield f'{net} V {x} {y}'
+            for a,b in points:
+                distance = hypot(a-x,b-y)
+                total += distance
+                if layer=='In3':
+                    inner += distance
+                yield f'{net} {layer} {x} {y} {a} {b}'
+                x,y = a,b
+        if net=='RUN':
+            assert len(sections)==5 and total<=180 and inner<=30
+
+    yield from link('LCD_DISP', (16,1), [
+        ('F', [(7,1),(0,8)]),
+        ('In2', [(6,8),(18,20)]),
+    ])
+    # Limit the cut across V3 near U14 to 3 mm.
+    yield from link('RUN', (71,-65), [
+        ('B', [(71,-74)]),
+        ('In2', [(47,-50),(47,-40),(48,-39)]),
+        ('F', [(45,-36),(40,-36),(27,-23),(27,-4),(18,5),(14,5),(2,17)]),
+        ('In3', [(0,19),(0,20),(-3,23),(-15,23),(-18,26),(-18,30),(-19,31)]),
+        ('B', [(-19,44)]),
+    ])
+
+
 def connect(pads, parts, xy):
     obstacles = ''.join(' '.join(map(str,line))+'\n' for line in inputs(pads,parts))
     with TemporaryDirectory() as tmp:
@@ -138,7 +191,7 @@ def connect(pads, parts, xy):
     if routes.returncode or routes.stderr:
         raise RuntimeError(routes.stderr.strip() or f'Router exited with {routes.returncode}')
 
-    paths = list(battery(routes.stdout.splitlines()))
+    paths = list(control_links(battery(routes.stdout.splitlines()), pads))
     paths.append('GND B 101 72 105 72')
     check_coil(pads, parts, paths)
     lines = []
@@ -150,8 +203,7 @@ def connect(pads, parts, xy):
             lines.append(f'(via (at {start})(size .5)(drill .25)(layers "F.Cu" "B.Cu"){key}')
         else:
             end = xy(*(int(d)/10 for d in coords[2:]))
-            assert kind!='In3' or net=='STO'
-            width = .45 if kind=='In3' else .15
+            width = {'STO':.45, 'RUN':.15}[net] if kind=='In3' else .15
             lines.append(f'(segment (start {start})(end {end})(width {width})(layer "{kind}.Cu"){key}')
     lines.extend(harvester.copper(pads,xy))
     lines.extend(buck.copper(parts,xy))

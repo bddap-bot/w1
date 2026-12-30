@@ -13,7 +13,7 @@ All dimensions below are in mm. Look through the display with twelve up. X incre
 3. Bond an insulating sheet on five nonconductive supports clear of the parts. Two adhesive strips retain the protected pouch. Plug in the keyed three-wire lead. Keep strain off the pouch, leave room for expansion and verify the lead can come out without prying against the cell. Have the factory supply pre-cut, indexed adhesive parts or complete the stack.
 4. Verify bare operation. Buttons have exposed switch stems. The underside test pads remain accessible with the battery installed. The optional shell adds button caps and a cover. No owner soldering or wound wire is required by the design.
 
-The model checks contact on both faces of the pads and supports, clearance for 0.75 of pack growth, each exposed switch stem and both rows of test pads. The fixture is for production test only. Sheet stiffness, adhesive aging, board flex and latch access need physical parts.
+The model checks contact on both faces of the pads and supports, clearance for 0.75 of pack growth, each exposed switch stem and both rows of test pads. Use the [inert fixture study](electrical/fixture.md) to check registration before the pack and insulating sheet go on. Sheet stiffness, adhesive aging, board flex and latch access need physical parts.
 
 ### J3 and the pack lead
 

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist/W1D'
 DEST = ROOT / 'dist/preview'
 MEDIA = ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Print.zip', 'W1D-Virtual-Watch.html']
-CAD = ['D2.step', 'D2-board.step', 'D2.json', 'rail.txt']
+CAD = ['D2.step', 'D2-board.step', 'D2.json', 'rail.txt', 'D2-fixture.zip']
 
 
 def electrical_inputs():
@@ -48,13 +48,16 @@ def package():
     with ZipFile(kit) as z:
         if z.testzip() or not any(name.lower().endswith('.stl') for name in z.namelist()):
             raise ValueError('Missing or damaged fit kit')
+    with ZipFile(OUT / 'D2-fixture.zip') as z:
+        if z.testzip() or len(json.loads(z.read('checks.json'))['contacts']) != 14:
+            raise ValueError('Damaged fixture study')
     cad = DEST / 'W1D-D2-Fit.zip'
     with ZipFile(cad, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
         for name in CAD:
             z.write(OUT / name, name)
         for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
             z.write(ROOT / name, name)
-        for name in ['README.md', 'assembly.md', 'display.md', 'enclosure.md', 'power.md', 'review.md']:
+        for name in ['README.md', 'assembly.md', 'display.md', 'enclosure.md', 'power.md', 'review.md', 'electrical/fixture.md']:
             z.write(ROOT / 'studies/W1D' / name, 'notes/' + name)
         z.writestr('READ-ME.txt', f"""W1 D2 · unbuilt fit study · {' × '.join(map(str, dims))} mm
 https://github.com/bddap-bot/w1/tree/{rev}/studies/W1D
@@ -62,6 +65,7 @@ https://github.com/bddap-bot/w1/tree/{rev}/studies/W1D
 D2.step includes the shell. D2-board.step is the bench assembly.
 See notes/enclosure.md and W1D-Enclosure.zip for the split case and inert test assembly.
 For the solid four-color dummy use the separate W1D-Print.zip.
+D2-fixture.zip has four inert gauges for the rear contacts. No power or spring load.
 D2.json records nominal fit. Power calculations in rail.txt are estimates.
 Do not fabricate, fit a live cell or flash firmware from this study.
 """)

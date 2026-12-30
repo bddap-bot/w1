@@ -4,7 +4,7 @@
 
 | Check | Current D2 result |
 | --- | --- |
-| Board | 45.90 × 31.40 × 0.80 mm. From the display toward the wrist, F.Cu, In1 GND, In2 signals, In3 V3 with STO tracks, In4 GND and B.Cu. |
+| Board | 45.90 × 31.40 × 0.80 mm. From the display toward the wrist, F.Cu, In1 GND, In2 signals, In3 V3 with STO and a short RUN crossing, In4 GND and B.Cu. |
 | Connectivity | 457 connected terminals on 97 nets. The 507 pads with identifiers also include 50 intentional opens. This count excludes unnumbered anchors and stencil apertures. |
 | Routing | 1,984 track segments and 324 through vias. KiCad checks the refilled copper and compares the board and schematic with the circuit. |
 | Coverage | 138 component positions and 14 fixture contacts. The [library](library.py) emits 52 distinct footprint definitions including board features. |
@@ -63,7 +63,7 @@ Use this reading for diagnostics only. An intact divider with Q1 stuck on can le
 
 ### Loads and charging
 
-- Keep critical status on the LCD even when RGB is absent. [Kingbright V.7B](https://www.kingbrightusa.com/images/catalog/SPEC/APHF1608LSEEQBDZGKC.pdf#page=2) lists 2.65 V typical and 3.1 V maximum for blue and green at 2 mA. Even the typical voltage plus 2 V across the series resistor exceeds the supply. Bench-check visibility at lower current. The audit verifies each D4 cathode through its resistor to the active-low GPIO.
+- Keep critical status on the LCD even when RGB is absent. [Kingbright V.7B](https://www.kingbrightusa.com/images/catalog/SPEC/APHF1608LSEEQBDZGKC.pdf#page=2) lists 2.65 V typical and 3.1 V maximum for blue and green at 2 mA. R42–44 are 2.2 kΩ. At 3.3 V and 1% low resistance, each channel draws at most 1.52 mA even with zero forward drop. Use high drive for sinking and check the [GPIO budget](../power.md#simultaneous-operation). Bench-check visibility at lower current. The audit verifies each D4 cathode through its resistor to the active-low GPIO.
 - Q3 and Q4 default off. Use 1%, 100 mW minimum R38/R39 for first tests. A shorted emitter dissipates up to 65.1 or 16.2 mW respectively in its resistor. Check derating and enclosure temperature. Even assuming zero forward drop at 3.3 V, the series paths stay under 20 and 5 mA respectively. **Expect lower brightness and range.** At 3 V and a hypothetical 2.66 V white LED drop, 680 Ω gives only 0.50 mA. The [5 mA allowance](../power.md) is a stress budget. Verify optical safety and temperature at continuous drive.
 - [PUI SMTB-0940-T-3V-R](https://puiaudio.com/file/specs-SMTB-0940-T-3V-R.pdf) is an externally driven piezo. Its 12 nF ±30% capacitance is specified at 100 Hz. With 3.3 V, 1% R45 and the high capacitance corner, the RC model gives an initial step up to 3.33 mA and a time constant up to 15.76 µs. Resonance can change the current at 4 kHz. Verify GPIO drive, voltage at BZ1, acoustic output at the caseback and behavior under stuck DC. Measure bare, enclosed and against a wrist surrogate.
 - Check the [USB4135 and protection chain](../power.md#everyday-charging) on a battery simulator. The [TPS259470A](https://www.ti.com/lit/ds/symlink/tps25947.pdf) three-resistor ladder gives 5.19–5.42 V static rising trips in the tolerance screen. Verify connector polarity, protection response, ESD, slew and attach current before using a pack. U4.15 has a 5.5 V absolute maximum.

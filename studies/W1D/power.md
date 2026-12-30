@@ -59,7 +59,7 @@ Use a [TPS2553DRVR-1](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf) on VSAFE 
 - An 820 Ω resistor on 5V_IMAX targets 50 / 820 A ≈ 61 mA, about 0.41 C. Below the PMIC overdischarge threshold the datasheet lists 6.75 mA. Check both currents against the actual pack.
 - At constant 61 mA, replacing 150 mAh would take 2.46 hours. Recovery, taper and use while charging add time. The reduced charge ceiling and early cutoff also change usable capacity.
 - At 5 V in and 3 V on STO, the linear path would dissipate about 122 mW at full current. The datasheet's 50 °C/W package figure suggests roughly 6 °C junction rise if all that loss were in the IC. Measure the cell, enclosure and skin-contact surface in the assembled watch, including bright sun. Package thermal resistance alone cannot establish safe touch temperatures.
-- The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, 40 mA at 3 V draws about 36 mA from STO, leaving about 25 mA for the cell during full-current charging. At the D2 allowance of 79 mA, STO supplies about 71 mA. The pack could discharge even while plugged in. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
+- The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, 40 mA at 3 V draws about 36 mA from STO, leaving about 25 mA for the cell during full-current charging. At the D2 allowance of 98 mA, STO supplies about 88 mA. The pack could discharge even while plugged in. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
 
 ## Panel attachment
 
@@ -152,20 +152,32 @@ Check stuck outputs, rapid toggling, reset and loss of power. [Prolonged DC can 
 
 ### Simultaneous operation
 
-[rail.py](rail.py) allows 40 mA for the MCU with its DC/DC disabled and other loads, plus 30 mA for the optics and 4 mA for BZ1. It separately adds 1 mA for [U12](https://www.vishay.com/docs/84968/veml3328.pdf#page=3) and 4 mA for all four [bus pull-ups](electrical/README.md) held low. The 79 mA total is an allowance pending measurement. There is no credit for application scheduling.
+[rail.py](rail.py) uses **98 mA** for the simultaneous step before charging either switched bank. These are deliberately rounded bench test allowances. They are neither a prediction of average watch consumption nor a guaranteed maximum. No credit for software scheduling, low PWM duty or intermittent radio use.
 
-The switched sensor bank is 5.40 µF nominal plus the 0.22 µF compass reference. Allow 20% and round up to 7 µF. Keep an oversized 11.5 µF case. The table assumes 50 µs of equivalent charge deficit or surplus, ±85 mV static error including ripple and 0.10 Ω effective series resistance. The voltage columns describe the shared rail before the sensor switch.
+| Allowance | Basis |
+| ---: | --- |
+| 45 mA | U1 with LDO. [Nordic radio](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/radio.html) gives 32.7 mA typical for +8 dBm TX alone. Include CPU, flash and other [peripheral activity](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/chapters/current_consumption/doc/frontpage.html). Measure together, including DMA and startup. |
+| 4 + 1 mA | Motion, compass, barometer and microphone share 4 mA. [U12](https://www.vishay.com/docs/84968/veml3328.pdf#page=3) gets 1 mA separately. Verify maximum rates and high resolution. |
+| 3 mA | [Sharp display](display.md) active transfer allowance. Measure instantaneous current, inversion and display enable edges separately. |
+| 5 + 1 mA | 4.364 mA for both I²C buses held low including R26/27, rounded up. Add 1 mA for fifteen 100 kΩ pulls and R37. Assume normal execution, reset released and no external loads on test pads. |
+| 5 mA | RGB through R42–44, 2.2 kΩ each. Check low-rail visibility. |
+| 30 + 4 mA | IR, flashlight and drive reserve from the table above, plus BZ1. |
+
+**GPIO current is a separate constraint.** [Nordic recommends](https://devzone.nordicsemi.com/f/nordic-q-a/75999/nrf52840-configuration-and-antenna-design-for-custom-board/317037) keeping total GPIO source plus sink below 15 mA. At 3.3 V, 1% low resistors and zero LED and pin drop, assign 4.545 mA to RGB, 4.364 mA to all six bus pulls, 3.333 mA to the piezo edge and 0.367 mA to eleven GPIO pulls. This **12.609 mA** subtotal excludes dynamic loads. Reverting RGB to 1 kΩ would bring it to 18.064 mA. Use high drive for low outputs on RGB and open-drain high drive for the gated bus. Verify pin voltages, switching edges, aggregate current and BLE with all outputs active.
+
+The sensor bank is 5.40 µF plus the 0.22 µF compass reference. Add 20% and round to 7 µF. Include U15 starting simultaneously with 0.22 µF C42, rounded to 0.30 µF with tolerance. The oversized test substitutes 11.5 µF on SENS. The [load switches](electrical/README.md) have typical ramp data only. Test both ramps and rapid off-on cycles. The table assumes 50 µs of equivalent charge deficit or surplus, ±85 mV static error including ripple and 0.10 Ω series resistance at the shared rail.
 
 | Scenario | Step | 22 µF effective | 33 µF effective |
 | --- | ---: | ---: | ---: |
-| 7 µF at 1 V/ms | 86 mA | 2.711–3.289 V | 2.776–3.224 V |
-| 7 µF at 2.3 V/ms | 96 mA | 2.687–3.313 V | 2.760–3.240 V |
-| 11.5 µF at 1 V/ms | 91 mA | 2.699–3.301 V | 2.768–3.232 V |
-| 11.5 µF at 2.3 V/ms | 106 mA | 2.663–3.337 V | 2.744–3.256 V |
+| All outputs on | 98 mA | 2.682–3.318 V | 2.757–3.243 V |
 | Qualification step | 100 mA | 2.678–3.322 V | 2.753–3.247 V |
-| Stress pulse | 127 mA | 2.614–3.386 V | 2.710–3.290 V |
+| 7.3 µF at 1 V/ms | 106 mA | 2.663–3.337 V | 2.744–3.256 V |
+| 7.3 µF at 2.3 V/ms | 115 mA | 2.642–3.358 V | 2.729–3.271 V |
+| 11.8 µF at 1 V/ms | 110 mA | 2.654–3.346 V | 2.737–3.263 V |
+| 11.8 µF at 2.3 V/ms | 126 mA | 2.616–3.384 V | 2.711–3.289 V |
+| Stress step | 127 mA | 2.614–3.386 V | 2.710–3.290 V |
 
-The fast oversized case exceeds the 100 mA continuous qualification target. At 127 mA even 33 µF leaves only about 10 mV before the LCD limits. The model leaves the window beyond 52.6 µs of equivalent error at that load. Measure the waveform and integrate current error under both load application and release. Verify the switch slew rate, both LCD supplies, SENS at U12 and the regulator and pack limits independently. No case demonstrates hardware stability.
+**Every simultaneous startup case exceeds 100 mA.** Keep that sustained test and add repeated steps to at least 127 mA, including continuous rapid re-enabling. Increase the test levels if measured peaks or sustained demand warrant it. At 127 mA, 3.3 V and 80% efficiency, the converter needs about 155.3 mA at the 3.3745 V input boundary before other STO loads. Recheck the 150 mA trace screen at that current. The 33 µF case leaves only about 10 mV before the LCD limits. The model leaves the window beyond 52.6 µs of equivalent error at that load. Measure the waveform and integrate current error under both load application and release. Verify the switch slew rate, both LCD supplies, SENS at U12 and the regulator and pack limits independently. No case demonstrates hardware stability.
 
 ### Tests still required
 

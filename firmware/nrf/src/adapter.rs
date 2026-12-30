@@ -30,7 +30,11 @@ fn set(io: &mut Io, pin: Pin, high: bool) {
 }
 pub(super) fn output(io: &mut Io, pin: Pin, high: bool) {
     set(io, pin, high);
-    let drive = if pin == LCD_DISP { 3 << 8 } else { 0 };
+    let drive = match pin {
+        LCD_DISP => 3 << 8,
+        RGB_R | RGB_G | RGB_B => 1 << 8, // H0S1: high drive only when sinking
+        _ => 0,
+    };
     io.write(config(pin), drive | 3);
 }
 

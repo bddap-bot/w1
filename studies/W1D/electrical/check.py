@@ -204,7 +204,7 @@ def audit(pins, parts):
         only(color+'_K', f'D4.{pin} R{resistor}.2')
         only('RGB_'+color[0], f'U1.{module} R{resistor}.1')
         assert parts['U1'].pins[str(module)] == gpio
-        assert parts[f'R{resistor}'].value == '1k'
+        assert parts[f'R{resistor}'].value == '2k2'
     for i in range(1,7):
         ref = f'Q{i}'
         if i >= 2:
@@ -390,15 +390,16 @@ def metrics(parts):
     assert max(watts_mw) < 100  # R38/R39 minimum design rating, before derating
     rail.check()
     bank = rail.sensor_bank_uf(parts)
-    assert bank*1.20 <= rail.SENSOR_UF
-    assert rail.BUS_OHMS == (10000,2200)
+    rail.check_loads(parts)
     limits = rail.envelope(rail.D2_SLOW_MA/1000, 22, 50)
-    assert rail.LCD_MIN <= limits[0] < limits[1] <= rail.LCD_MAX
+    assert limits[0] < rail.LCD_MIN and limits[1] > rail.LCD_MAX  # negative control
     bounds = {ma:[round(v,4) for v in rail.envelope(ma/1000,rail.TARGET_UF,50)]
-              for ma in (rail.D2_PEAK_MA, 100, rail.STRESS_FAST_MA, 127)}
+              for ma in rail.STEPS_MA[2:]}
     assert all(rail.LCD_MIN < lo < hi < rail.LCD_MAX for lo,hi in bounds.values())
     return dict(sounder=sounder_screen(), cell_sense=sense_screen(), ntc_ideal_1pct_trip_C=thermal_screen(), supervisor=supervisor_screen(),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
+                all_on_mA=rail.D2_ON_MA, gpio_subtotal_mA=round(rail.gpio_ma(rail.RGB_OHMS), 3),
+                all_bus_pulls_mA=round(rail.all_buses_ma(), 4), ir_design_uF=rail.IR_UF,
                 sens_cap_nominal_uF=round(bank,3), sens_design_uF=rail.SENSOR_UF,
                 modeled_fast_step_mA=rail.D2_PEAK_MA, oversized_fast_step_mA=rail.STRESS_FAST_MA,
                 **usb_limits(), usb_nominal_mA=round(50000/820, 2),

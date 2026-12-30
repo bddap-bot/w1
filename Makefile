@@ -20,6 +20,7 @@ d2:
 	python3 studies/W1D/electrical/check.py $(D2_CHECK_FLAGS)
 	python3 studies/W1D/electrical/board.py $(D2_CHECK_FLAGS)
 	python3 studies/W1D/electrical/bom.py
+	python3 studies/W1D/electrical/fixture.py
 
 arm:
 	cd firmware && cargo build --release --locked --target thumbv7em-none-eabihf -p w1-nrf -p w1-nvm -p w1-recovery

@@ -13,14 +13,54 @@ STATIC = TARGET * 0.02 + 0.025
 ROOM = min(TARGET - LCD_MIN, LCD_MAX - TARGET) - STATIC
 TARGET_UF = 33
 CAPS_UF = (10, 15, 22, TARGET_UF)
-BASE_MA = 40
-BUS_OHMS = (10000, 2200)  # MCU and switched side, 1% each
-SENSOR_UF, STRESS_UF = 7, 11.5  # rounded bank including tolerance, then oversized trial
-ALS_MA = 1  # VEML3328 table on page 3, basic characteristics
+# Simultaneous test allowances in mA. Do not interpret as measured maxima.
+BASE_MA, SENSOR_MA, ALS_MA, LCD_MA = 45, 4, 1, 3
+IR_TX_MA, WHITE_MA, IR_RX_MA, DRIVE_RESERVE_MA = 20, 5, 1, 4
+BUS_OHMS = (10000, 2200)  # Each side of the switched sensor bus.
+MOTION_OHMS, RGB_OHMS = 10000, 2200
+SENSOR_UF, IR_UF, STRESS_UF = 7, .30, 11.5
+# R2–R4 are the three keys. SD_SW is driven by the microphone.
+GPIO_PULLS = (5, 6, 7, 22, 29, 31, 35, 40, 41, 53, 54)
+PULLS = (*GPIO_PULLS, 2, 3, 4, 32)
+
+
+def short_ma(ohms):
+    """V3 upper limit and 1% low resistor. Ignore all pin and LED drops."""
+    return 1000 * LCD_MAX / (.99 * ohms)
 
 
 def bus_current_ma():
-    return 2 * 1000 * LCD_MAX * sum(1/(r*.99) for r in BUS_OHMS)
+    return 2 * sum(map(short_ma, BUS_OHMS))
+
+
+def all_buses_ma():
+    return bus_current_ma() + 2 * short_ma(MOTION_OHMS)
+
+
+def gpio_ma(rgb_ohms):
+    # Either side may sink I²C. Assign both buses to U1 at the same time.
+    return (3 * short_ma(rgb_ohms) + all_buses_ma() + short_ma(1000)
+            + len(GPIO_PULLS) * short_ma(100000))
+
+
+def check_loads(parts):
+    # A reset assertion stops normal execution. No attached debugger or AUX loads.
+    def values(numbers, value):
+        for number in numbers:
+            ref = f'R{number}'
+            assert parts[ref].value.split()[0] == value, ref
+
+    values(PULLS, '100k')
+    values((37,), '1M')
+    values((26, 27, 49, 50), '10k')
+    values((42, 43, 44, 51, 52), '2k2')
+    values((45,), '1k')
+    assert (MOTION_OHMS, RGB_OHMS) == BUS_OHMS == (10000, 2200)
+    assert {ref for ref,p in parts.items() if ref.startswith('C') and
+            set(p.nets.values()) & {'IR3','IR_FILT'}} == {'C42'}
+    assert parts['C42'].value == '220n' and .22 * 1.20 <= IR_UF
+    assert sensor_bank_uf(parts) * 1.20 <= SENSOR_UF
+    assert gpio_ma(RGB_OHMS) < 15 < gpio_ma(1000)
 
 
 def sensor_bank_uf(parts):
@@ -34,18 +74,19 @@ def sensor_bank_uf(parts):
     return nominal
 
 
-
-INRUSH_MA = ceil(SENSOR_UF * 2.3)
-IR_TX_MA, WHITE_MA, IR_RX_MA, DRIVE_RESERVE_MA = 20, 5, 1, 4
-# A 3.3 V edge through R45 at -1% gives 3.33 mA in the capacitive model.
-SOUNDER_MA = ceil(1000 * LCD_MAX / (1000 * .99))
-D2_ON_MA = BASE_MA + SOUNDER_MA + ALS_MA + ceil(bus_current_ma()) + IR_TX_MA + WHITE_MA + IR_RX_MA + DRIVE_RESERVE_MA
-D2_SLOW_MA = D2_ON_MA + ceil(SENSOR_UF * 1.0)
+RGB_MA = ceil(3 * short_ma(RGB_OHMS))
+PULL_MA = ceil(len(PULLS) * short_ma(100000) + short_ma(1000000))
+SOUNDER_MA = ceil(short_ma(1000))
+D2_ON_MA = (BASE_MA + SENSOR_MA + ALS_MA + LCD_MA + RGB_MA + PULL_MA
+            + ceil(all_buses_ma()) + SOUNDER_MA + IR_TX_MA + WHITE_MA
+            + IR_RX_MA + DRIVE_RESERVE_MA)
+INRUSH_MA = ceil((SENSOR_UF + IR_UF) * 2.3)
+D2_SLOW_MA = D2_ON_MA + ceil(SENSOR_UF + IR_UF)
 D2_PEAK_MA = D2_ON_MA + INRUSH_MA
-STRESS_SLOW_MA = D2_ON_MA + ceil(STRESS_UF)
-STRESS_FAST_MA = D2_ON_MA + ceil(STRESS_UF * 2.3)
-STEPS_MA = (20, BASE_MA, BASE_MA + INRUSH_MA, D2_ON_MA, D2_SLOW_MA, STRESS_SLOW_MA,
-            D2_PEAK_MA, 100, STRESS_FAST_MA, 127)
+STRESS_SLOW_MA = D2_ON_MA + ceil(STRESS_UF + IR_UF)
+STRESS_FAST_MA = D2_ON_MA + ceil((STRESS_UF + IR_UF) * 2.3)
+STEPS_MA = (20, BASE_MA, D2_ON_MA, 100, D2_SLOW_MA, STRESS_SLOW_MA,
+            D2_PEAK_MA, STRESS_FAST_MA, 127)
 TIMES_US = (10, 25, 50)
 EFFICIENCY = 0.80
 TRIP_HIGH = 3.30 * 1.015
@@ -99,12 +140,11 @@ def check():
     assert isclose(biased_uf(10, 4.5, [(4,17),(5,24)]), 7.95)
     assert all(0 < top < mid < low for low,mid,top in
                zip(*(converter_caps(v)[1:] for v in (LCD_MIN,TARGET,LCD_MAX))))
-    assert STRESS_FAST_MA > 100 and time_limit(STRESS_SLOW_MA / 1000, 22) < 50
-    assert D2_ON_MA < D2_SLOW_MA < D2_PEAK_MA <= 100
-    assert time_limit(D2_SLOW_MA / 1000, 22) > 50
-    assert 25 < time_limit(D2_PEAK_MA / 1000, 22) < 50
-    # Include 127 mA as a stress pulse. More capacitance changes the real
-    # converter dynamics, so this is a charge budget, not a stability proof.
+    assert D2_ON_MA <= 100 < D2_SLOW_MA < D2_PEAK_MA <= STRESS_FAST_MA <= 127
+    assert STRESS_SLOW_MA > D2_SLOW_MA
+    assert time_limit(D2_ON_MA / 1000, 22) < 50
+    # Preserve the failing 22 uF control. The 33 uF target is a charge
+    # budget only, not proof of converter stability.
     assert max(cap_needed(i / 1000, 50) for i in STEPS_MA) < TARGET_UF
     assert isclose(time_limit(0.100, 22), 45.1)
     assert isclose(cap_needed(0.100, 25), 25 / 2.05)
@@ -140,7 +180,8 @@ def report():
     from electrical.design import design
 
     _, parts = design()
-    assert parts['R45'].value == '1k' and set(parts['R45'].nets.values()) == {'PIEZO','BUZZ'}
+    check_loads(parts)
+    assert set(parts['R45'].nets.values()) == {'PIEZO','BUZZ'}
     disp, vcom = display_bias(parts)
     days = .150 * 3.7 * .9 / ((disp + vcom) * 1e-6 * TARGET * 24)
     print(f"""LCD bias at {TARGET:.1f} V with DISP high and EXTCOMIN at 50% duty.
@@ -166,17 +207,18 @@ DC across loads plus 25 mV peak ripple and 0.10 ohm total ESR + distribution.
 3 V rail target window 2.7-3.3 V from the D2 LCD.
 Count only effective unswitched output capacitance on the 3 V rail.
 Simultaneous idle-to-load and release steps, no firmware scheduling credit.
-20 mA approximates +8 dBm TX, CPU and other loads (14.8 + 3.3 + 2 mA).
-{BASE_MA} mA allows for disabled SoC DC/DC. Add {ALS_MA} mA for U12 and
-{bus_current_ma():.3f} mA rounded up for both bus lines held low across both domains.
-{sensor_bank_uf(parts):.2f} uF nominal plus a 20% allowance rounded to {SENSOR_UF} uF adds
-{INRUSH_MA} mA at 2.3 V/ms. D2 adds {IR_TX_MA} mA IR TX held on, {WHITE_MA} mA white light,
-{IR_RX_MA} mA receiver, {DRIVE_RESERVE_MA} mA drive and startup reserve and {SOUNDER_MA} mA for BZ1. This gives
-{D2_ON_MA} mA with all outputs on and {D2_PEAK_MA} mA including sensor inrush.
-A hardware ramp of 1 V/ms brings the same startup case to {D2_SLOW_MA} mA.
-Also screen 100 mA continuous and a 127 mA pulse. Verify peaks separately.
-At {STRESS_UF} uF the corresponding slow/fast steps are {STRESS_SLOW_MA}/{STRESS_FAST_MA} mA.
-The fast stress case EXCEEDS the 100 mA qualification target.
+20 mA is a light-load comparison. U1 with LDO gets {BASE_MA} mA.
+Add {SENSOR_MA} mA sensors and microphone, {ALS_MA} mA U12, {LCD_MA} mA display,
+{all_buses_ma():.3f} mA rounded up for all six I2C pull-ups held low,
+{PULL_MA} mA other pulls, {RGB_MA} mA RGB and {SOUNDER_MA} mA BZ1.
+GPIO subtotal {gpio_ma(RGB_OHMS):.3f} mA before dynamic logic and edge effects.
+Allow {IR_TX_MA} mA IR TX held on, {WHITE_MA} mA white light, {IR_RX_MA} mA receiver
+and {DRIVE_RESERVE_MA} mA drive and startup reserve. Total {D2_ON_MA} mA.
+SENS {sensor_bank_uf(parts):.2f} uF and IR 0.22 uF plus 20% rounded to
+{SENSOR_UF} + {IR_UF} uF give simultaneous steps {D2_SLOW_MA}/{D2_PEAK_MA} mA
+at 1/2.3 V/ms. At {STRESS_UF} + {IR_UF} uF the steps are {STRESS_SLOW_MA}/{STRESS_FAST_MA} mA.
+Startup exceeds the 100 mA sustained test level. Exercise repeated switching
+and 127 mA steps. No safe repetition rate or peak duration is established.
 Equivalent us = worst accumulated deficit or surplus charge / load step,
 including loop latency and current ramp. Durations below are hypothetical.
 3 V load = 3.0 +/- (0.085 + step_A * (0.10 + equivalent_us / effective_uF)).
@@ -192,7 +234,7 @@ including loop latency and current ramp. Durations below are hypothetical.
                 print(f"   {lo:.3f}-{hi:.3f}{flag}", end="")
             print()
     print("* exceeds 3 V target range. Effective uF required by the step alone")
-    for ma in STEPS_MA[4:]:
+    for ma in STEPS_MA[2:]:
         print(f"{ma} mA  ", "  ".join(
             f"{us} us -> {cap_needed(ma / 1000, us):.3f} uF" for us in TIMES_US))
     print(f"""

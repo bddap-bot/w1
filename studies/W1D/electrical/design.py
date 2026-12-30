@@ -184,7 +184,7 @@ def design():
         pair('R'+str(40+i), '100k', ctrl)
     add('D4', 'APHF1608LSEEQBDZGKC', 'A RED BLUE GREEN', 'V3 RED_K BLUE_K GREEN_K', 'RGB status')
     for i, k in enumerate(('RED', 'GREEN', 'BLUE')):
-        pair(f'R{42+i}', '1k', 'RGB_'+k[0], k+'_K')
+        pair(f'R{42+i}', '2k2', 'RGB_'+k[0], k+'_K')
     add('BZ1', 'SMTB-0940-T-3V-R', 'A B', 'PIEZO GND', 'Sounder allowance')
     pair('R45', '1k', 'BUZZ', 'PIEZO')
     return pins, parts
