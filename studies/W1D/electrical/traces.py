@@ -125,15 +125,20 @@ def inputs(pads, parts):
 
 def detail_escapes(paths, pads, parts):
     """Finish two congested areas in 0.1 mm units after global routing."""
-    # Keep U7.1's supply via outside the maximum body. Shift the In2
-    # diagonal one grid interval south to leave space for its annulus.
-    # Place the SENS_EN via between C13's lands, clear of both toes.
+    # Clear the U7 body with the V3 via. Jog IR_TX after the RUN via,
+    # and move the SWDCLK bend on front copper to clear V3's annulus.
+    # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
         'V3 V 23 -50': ['V3 V 24 -50'],
         'V3 B 23 -50 18 -55': ['V3 B 24 -50 19 -55','V3 B 19 -55 18 -55'],
-        'IR_TX In2 51 20 51 -29': ['IR_TX In2 51 20 51 -30'],
-        'IR_TX In2 51 -29 25 -55': ['IR_TX In2 51 -30 26 -55'],
+        'SWDCLK F 32 -93 32 -52': ['SWDCLK F 32 -93 32 -51'],
+        'SWDCLK F 32 -52 25 -45': ['SWDCLK F 32 -51 26 -45'],
+        'SWDCLK F 25 -45 21 -45': ['SWDCLK F 26 -45 21 -45'],
+        'IR_TX In2 51 -29 25 -55': ['IR_TX In2 51 -29 38 -42', 'IR_TX In2 38 -42 38 -43',
+                                     'IR_TX In2 38 -43 26 -55'],
         'IR_TX In2 25 -55 12 -55': ['IR_TX In2 26 -55 12 -55'],
+        'VBUS B -168 10 -155 10': ['VBUS B -168 10 -167 9','VBUS B -167 9 -154 9'],
+        'VBUS B -155 10 -152 7': ['VBUS B -154 9 -152 7'],
         'SENS_EN V -156 34': ['SENS_EN V -157 31'],
         'SENS_EN F -156 41 -156 34': ['SENS_EN F -156 41 -156 32','SENS_EN F -156 32 -157 31'],
         'SENS_EN In2 -156 34 -155 33': ['SENS_EN In2 -157 31 -155 29'],
