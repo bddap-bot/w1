@@ -59,7 +59,7 @@ The proposed NFC antenna is Molex 1462362151, a 15 mm square ferrite-backed coil
 
 ## Reproduction
 
-Follow the [build guide](../RELEASING.md). After `make viewers`, `blender -b -P W1C/src/render.py` from the repository root renders checks/W1C-Preview.png.
+Follow the [build guide](../RELEASING.md). Run `make studio` from the repository root to render the assembly and printable model in `tools/dist/assembly.jpg`.
 
 src/rebuild.sh overwrites board and schematic using pcb/route.out, including the manually corrected U2 connection. The experimental route.cpp is for layout exploration only. Do not regenerate routing over this file. Re-export renders and PDF after edits.
 

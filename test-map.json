@@ -27,11 +27,6 @@
       "why": "nothing else reads the firmware or the two models"
     },
     {
-      "paths": ["W1C/src/render.py"],
-      "tests": ["nix-shell --run 'make viewers && blender -b --python-exit-code 1 -P W1C/src/render.py'"],
-      "why": "no make target runs it"
-    },
-    {
       "paths": ["tools/package.py", "tools/studio.py", "tools/build.py", "tools/mock.py"],
       "tests": ["nix-shell --run 'make release'"],
       "why": "only a release build runs the renderer and the packager, which import or read these"
