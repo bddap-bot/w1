@@ -65,6 +65,7 @@ jobs:
       contents: write
     outputs:
       current: ${{ steps.publish.outputs.current }}
+      manifest: ${{ steps.publish.outputs.manifest }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -85,6 +86,7 @@ jobs:
           sha256sum "${files[@]}" > "$RUNNER_TEMP/expected"
           cmp SHA256SUMS.txt "$RUNNER_TEMP/expected"
           if gh release view "$tag" >/dev/null 2>&1; then
+            gh release download "$tag" -p SHA256SUMS.txt -D "$RUNNER_TEMP"
             for lab in W1D-Fit-Lab.html W1D-Virtual-Watch.html; do
               gh release download "$tag" -p "$lab" -D "$RUNNER_TEMP"
               cmp "$lab" "$RUNNER_TEMP/$lab"
@@ -92,9 +94,11 @@ jobs:
           else
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
               --title "W1 D2 · ${GITHUB_SHA:0:10}" \
-              --notes "Engineering preview. Use W1D-Print.zip for a solid four-color wrist model. W1D-Enclosure.zip contains the inert bench fit kit. W1D-Electrical.zip contains a partial PCB layout and draft schematic. Do not fabricate electronics or flash firmware." \
+              --notes "Engineering preview. Use W1D-Print.zip for a solid four-color wrist model. W1D-Enclosure.zip contains the inert bench fit kit. W1D-Electrical.zip contains a routed engineering layout and draft schematic. Do not fabricate electronics or flash firmware." \
               "${files[@]}" SHA256SUMS.txt
+            cp SHA256SUMS.txt "$RUNNER_TEMP/SHA256SUMS.txt"
           fi
+          echo "manifest=$(sha256sum "$RUNNER_TEMP/SHA256SUMS.txt" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo 'current=true' >> "$GITHUB_OUTPUT"
 
   deploy:
@@ -111,3 +115,61 @@ jobs:
     steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
+
+  verify-public:
+    needs: [release, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: d2-preview
+          path: built
+      - name: Check public downloads and live labs without credentials
+        env:
+          MANIFEST: ${{ needs.release.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          tag="d2-$GITHUB_SHA"
+          base="https://github.com/bddap-bot/w1/releases/download/$tag"
+          mkdir public
+          cd public
+          fetch() {
+            curl --fail --silent --show-error --location --proto '=https' \
+              --max-time 25 --retry 2 --retry-max-time 50 --retry-all-errors --max-filesize 16777216 "$1" -o "$2"
+          }
+          # The release job checked this build's list against its fixed allowlist.
+          mapfile -t files < <(cut -c67- ../built/SHA256SUMS.txt)
+          for name in SHA256SUMS.txt "${files[@]}"; do
+            [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9.-]+$ ]]
+            fetch "$base/$name" "$name"
+          done
+          sha256sum "${files[@]}" > actual
+          cmp SHA256SUMS.txt actual
+          # A rebuild can have different ZIP timestamps. Never replace old assets.
+          [[ $MANIFEST =~ ^[0-9a-f]{64}$ ]]
+          echo "$MANIFEST  SHA256SUMS.txt" | sha256sum -c -
+          for lab in W1D-Fit-Lab.html W1D-Virtual-Watch.html; do
+            cmp "../built/$lab" "$lab"
+          done
+          unzip -p W1D-Electrical.zip Board.html > Board.html
+          unzip -p ../built/W1D-Electrical.zip Board.html | cmp - Board.html
+          echo "Verified public downloads for $tag"
+
+          site=https://bddap-bot.github.io/w1
+          for attempt in {1..10}; do
+            query="?rev=$GITHUB_SHA&attempt=$attempt"
+            if fetch "$site/$query" index.html &&
+               grep -Fq "$base/W1D-Print.zip" index.html &&
+               grep -Fq "$base/W1D-Enclosure.zip" index.html &&
+               fetch "$site/fit/$query" fit.html && cmp fit.html W1D-Fit-Lab.html &&
+               fetch "$site/virtual/$query" virtual.html && cmp virtual.html W1D-Virtual-Watch.html &&
+               fetch "$site/board/$query" board.html && cmp board.html Board.html; then
+              echo "Verified live index, Fit Lab, Virtual Watch and board inspector for $tag"
+              exit 0
+            fi
+            sleep 12
+          done
+          echo "::error::Live pages differ from $tag"
+          exit 1
