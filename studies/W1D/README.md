@@ -50,7 +50,7 @@ python3 studies/W1D/rail.py > dist/W1D/rail.txt
 python3 studies/W1D/viewer.py
 ```
 
-Open `dist/W1D/W1D-Fit-Lab.html` locally in a WebGL 2 browser. Hover over a part or tap it to see its name, purpose and nominal size. Use the part selector to find a component, hide the shell or pack to see inside, and drag to orbit. Double-press Key 1 to preview the flashlight. The preview demonstrates the gesture and position only.
+Open `dist/W1D/W1D-Fit-Lab.html` locally in a WebGL 2 browser. Click or tap a part to see its name, purpose and nominal size. Use the part selector to find a component, hide the shell or pack to see inside, and drag to orbit. Double-press Key 1 to preview the flashlight. The preview demonstrates the gesture and position only.
 
 `D2.step` contains the cased assembly and `D2-board.step` contains the uncased solids. These represent space reservations. The nominal size of a group spans all its pieces. Keep generated files out of version control.
 

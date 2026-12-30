@@ -18,7 +18,7 @@ The goal is to scan a code on the watch, send your application over Bluetooth fr
 
 **[Virtual watch](https://bddap-bot.github.io/w1/virtual/)** runs the Rust updater and display code in your browser. Confirm the first install, crash the next one and watch the old version come back. The [firmware workspace](firmware/) includes an editable face, host CLI, two-slot simulator and Cortex-M4 integration tests.
 
-[Open W1 Labs](https://bddap-bot.github.io/w1/). Inspect D2 by hovering over a part or tapping it. For a 1:1 wrist check download `W1D-Print.zip` from the [current preview](https://github.com/bddap-bot/w1/releases) and follow the [four-color printing guide](studies/W1D/print.md). For case assembly and button travel, use the [inert bench kit](studies/W1D/enclosure.md) from `W1D-Enclosure.zip`. To build all D2 preview assets locally run `nix-shell --run 'make preview'`.
+[Open W1 Labs](https://bddap-bot.github.io/w1/). Inspect D2 by clicking or tapping a part. For a 1:1 wrist check download `W1D-Print.zip` from the [current preview](https://github.com/bddap-bot/w1/releases) and follow the [four-color printing guide](studies/W1D/print.md). For case assembly and button travel, use the [inert bench kit](studies/W1D/enclosure.md) from `W1D-Enclosure.zip`. To build all D2 preview assets locally run `nix-shell --run 'make preview'`.
 
 ## Build and test
 

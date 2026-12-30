@@ -25,12 +25,12 @@
     header div { gap: 16px }
     .brand { color: var(--accent); font: italic 800 29px/1 Arial,sans-serif; letter-spacing: -2px }
     h1 { font-size: 18px; font-weight: 580; letter-spacing: -.03em; margin: 0; padding-left: 16px; border-left: 1px solid var(--line) }
-    small, dt, .section, #revision, output {
+    small, dt, caption, summary, .section, #revision, output {
       font: 11px/1.4 ui-monospace, monospace; letter-spacing: .09em; text-transform: uppercase;
     }
     header small { color: #ffd39c }
-    main { display: grid; grid-template-columns: minmax(0,1fr) clamp(304px,27vw,385px); min-height: calc(100svh - 62px) }
-    aside { min-width: 0; background: var(--panel); padding: clamp(18px,2vw,32px); border-left: 1px solid var(--line) }
+    main { display: grid; grid-template-columns: minmax(0,1fr) clamp(304px,27vw,385px); height: max(480px, 100svh - 62px) }
+    aside { min-width: 0; overflow-y: auto; background: var(--panel); padding: clamp(18px,2vw,32px); border-left: 1px solid var(--line) }
     #stage {
       display: grid; grid-template-rows: auto 1fr auto; min-width: 0;
       background: radial-gradient(circle, #789a9e34 1px, transparent 1.2px) center / 25px 25px,
@@ -40,16 +40,18 @@
     #surface canvas { position: absolute; width: 100%; height: 100%; cursor: grab; touch-action: none }
     #surface canvas:active { cursor: grabbing }
     #surface canvas:focus-visible { outline-offset: -3px }
-    #spot { position:absolute; z-index:1; width:38px; height:38px; border:2px solid #fce681;
-      box-shadow: 0 0 0 2px #071d21a0, 0 0 13px #ffe18044; border-radius:50%; pointer-events:none; transform:translate(-50%,-50%) }
-    #part-info {
-      position: absolute; z-index: 2; pointer-events: none; width: min(265px, 100% - 16px);
-      border: 1px solid #66817b; border-radius: 10px; padding: 11px 14px;
-      background: #0e191bf7; box-shadow: 0 6px 22px #06101266; font-size: 13px;
-    }
-    #part-name { display: block; color: var(--accent); font-size: 15px; margin-bottom: 3px }
-    #part-size { display: block; font: 12px/1.4 ui-monospace, monospace; margin-top: 6px; color: var(--soft) }
-    #detail { color:#dce4dc; font-size:13px; margin:8px 0 0 }
+    #part-name { margin: 18px 0 4px; font-size: 18px; font-weight: 580; color: var(--accent) }
+    #part-note { color: #dce4dc; font-size: 13px; margin: 0 }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; font-variant-numeric: tabular-nums }
+    #part-name:empty { margin: 0 }
+    caption, summary { text-align: left; padding-bottom: 4px; color: var(--accent) }
+    summary { margin-top: 16px; cursor: pointer }
+    details table { margin-top: 4px }
+    th, td { text-align: left; vertical-align: top; padding: 4px 10px 4px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+    th { color: var(--soft); font-weight: 400; width: 38% }
+    td i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 1px solid #d2e0df80; border-radius: 3px }
+    .pins { font-size: 12px }
+    .pins th { width: 1px; white-space: nowrap }
     #locate { margin-top:16px }
     #locate select { font-size:14px }
     #demo { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:13px; color:var(--soft) }
@@ -96,7 +98,7 @@
     .note { font-size: 13px; color: var(--soft); margin-bottom: 0 }
     .note strong { color: #ffd39c; font-weight: 550 }
     @media (max-width: 780px) {
-      main { grid-template-columns: 100%; min-height: 0 }
+      main { grid-template-columns: 100%; height: auto }
       header { padding-block: 13px }
       .brand { font-size: 24px }
       h1 { font-size: 16px }
@@ -141,17 +143,11 @@
         </div>
       </div>
       <div id="surface">
-        <div id="spot" hidden></div>
-        <div id="part-info" hidden role="tooltip">
-          <strong id="part-name"></strong>
-          <span id="part-note"></span>
-          <span id="part-size"></span>
-        </div>
         <div id="status" role="status">Loading the watch…</div>
       </div>
-      <div id="hint">Hover or tap a part · Drag to orbit · Pinch or scroll to zoom</div>
+      <div id="hint">Click or tap a part · Drag to orbit · Pinch or scroll to zoom</div>
     </div>
-    <aside>
+    <aside id="panel">
       <p id="description"></p>
       <button id="show-optics" aria-pressed="false" aria-controls="paths">Optics &amp; antenna</button>
       <div id="paths" hidden>
@@ -161,10 +157,14 @@
       <div id="locate">
         <label class="section" for="component">Locate a part</label>
         <select id="component"><option value="">Whole assembly</option></select>
-        <p id="detail" aria-live="polite"></p>
         <div id="demo">
           <button id="key1" aria-pressed="false" aria-describedby="lampState">Key 1</button>
           <span id="lampState" aria-live="polite">Double-press for the flashlight preview.</span>
+        </div>
+        <h2 id="part-name" aria-live="polite"></h2>
+        <div id="part" hidden>
+          <p id="part-note"></p>
+          <div id="part-facts"></div>
         </div>
       </div>
       <dl>
@@ -186,6 +186,7 @@
     </aside>
   </main>
   <script id="cad" type="application/octet-stream">__CAD__</script>
+  <script id="facts" type="application/json">__FACTS__</script>
   <script>__SCRIPT__</script>
 </body>
 </html>
