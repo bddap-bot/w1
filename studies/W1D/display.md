@@ -1,0 +1,21 @@
+# W1D display engineering notes
+
+This study uses the Sharp LS013B7DH03. The primary reference is [Sharp LD-2023X05, 17 October 2023](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf). Sharp calls this a reference specification. Confirm the delivery specification for the actual lot. The following Rev C issues remain open.
+
+## Glass, flex and seat
+
+Table 3-1 (p. 13) gives a 26.60 × 30.30 mm module with 23.04 mm square active area. Turning it counterclockwise so the tail exits right gives **30.30 × 26.60 mm**. With an 8 mm solar strip, front limits are 47.30 × 32.60 mm by glass dimensions or 40.04 × 29.04 mm by active pixels.
+
+The earlier [LD-28410A, Fig. 14-1, p. 41](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=43) puts the active center 17.23 ± 0.15 mm from the tail edge, hence 2.08 mm left of center after rotation. Its centered flex extends 13.63 ± 0.40 mm, narrowing from 9.47 mm to a 5.50 ± 0.05 mm tongue with 0.50 mm pitch and 0.30 ± 0.03 mm reinforced thickness. Contacts face rear before folding. Pin 1 projects toward 12 o'clock. Recheck against the current drawing and sample.
+
+Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of the glass along the unfolded tail. Keep the inner radius above 0.45 mm, avoid glass contact and limit folding to three cycles. Confirm engagement and latch access. Sharp lists the dual-contact [Hirose FH34SRJ-10S-0.5SH](https://www.hirose.com/en/product/p/CL0580-1251-5-50) with a 7.0 × 3.8 × 1.0 mm closed body for a 0.30 mm flex. Rev C's FH12 needs separate qualification.
+
+[Seat #21](https://github.com/bddap-bot/w1/issues/21). [LCP-1112045](https://cdn.sparkfun.com/assets/d/e/8/9/7/LS013B7DH03_datasheet.pdf) specified 0.741 ± 0.11 mm. LD-28410A gave 0.745 ± 0.10. The 2023 polarizer change brings nominal thickness to 0.725 mm. Measure printed stops and glass, select compliant edge pads and check both retention and compression at tolerance extremes.
+
+## Electrical checks
+
+[Capacitors #1](https://github.com/bddap-bot/w1/issues/1). Earlier Fig. 9-1 recommended 100 nF each on DISP and VDDA. Follow the 2023 Fig. 10-1 (p. 50) for new stock. Start with 560 pF from DISP to VSS and separate 1 µF ceramics on VDDA and VDD at the connector. Scope both DISP edges against the 50 ns limit. Even 560 pF implies about 41 Ω maximum effective drive resistance before parasitics in a first-order 10–90% model.
+
+[Firmware #14](https://github.com/bddap-bot/w1/issues/14). With EXTMODE high, generate 64 Hz EXTCOMIN independently of app execution. This lies within both old 54–65 Hz and current 54–80 Hz limits. Verify initialization, sleep and recovery with a scope (§§6-2–6-3, pp. 20–25).
+
+[Availability #11](https://github.com/bddap-bot/w1/issues/11). [Sharp](https://sharpsecd.com/memory-in-pixel-lcds-product) lists the module. [Arrow](https://www.arrow.com/en/products/ls013b7dh03/sharp.html) says active while [Mouser](https://hu.mouser.com/en/ProductDetail/Sharp-Microelectronics/LS013B7DH03?qs=La0%252B8xZSm19d3Mbp4mkNrQ%3D%3D) says obsolete. Secure samples before committing to tooling.

@@ -1,4 +1,8 @@
-# KiCad studies
+# Design studies
+
+[W1D](W1D/README.md) explores a rechargeable watch with USB-C, solar and an optional larger display. Its CAD and power calculations are separate from the routed boards below.
+
+## Rev C KiCad studies
 
 Download `W1C-Hardware.zip` and `W1C-Checks.zip` from [GitHub Releases](https://github.com/bddap-bot/w1/releases) or run `make boards` from the repository root after [setting up the tools](../RELEASING.md).
 

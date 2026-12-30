@@ -7,6 +7,11 @@
       "why": "prose, a static page, workflows only GitHub runs and the script that publishes"
     },
     {
+      "paths": ["studies/W1D/**"],
+      "tests": ["nix-shell --run 'npm --prefix tools ci --no-audit --no-fund && python3 studies/W1D/fit.py && python3 studies/W1D/rail.py && python3 studies/W1D/viewer.py'"],
+      "why": "standalone fit and supply study with its own offline viewer"
+    },
+    {
       "paths": ["studies/metrics.py"],
       "tests": ["cd studies && python3 metrics.py ../W1C/pcb/route.out W1*/pcb/route.out"],
       "why": "no make target runs it"
