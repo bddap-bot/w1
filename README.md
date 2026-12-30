@@ -34,7 +34,7 @@ The 48 × 45 mm Rev C board puts all 54 soldered parts on the wrist side and lea
 
 ## Run a first test
 
-With Rust and Cargo installed, run the host-side checks on a signed test image.
+With [rustup](https://rustup.rs) installed, run the host-side checks on a signed test image.
 
 ```sh
 cd W1C/firmware
@@ -43,7 +43,7 @@ cargo test --locked --release --lib
 
 The [firmware guide](W1C/firmware/README.md) also covers the emulated Cortex-M4 and two-radio tests. All keys and QR payloads in this repository are deterministic public test fixtures. Never reuse them as credentials.
 
-For the board, extract the hardware archive and open `W1C/pcb/W1.kicad_pro` in KiCad 10. Read the [verification reports](https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Checks.zip) and [release gates](W1C/README.md#release-gates) before changing the layout. To regenerate everything from a clean checkout, follow the [build guide](RELEASING.md) and run `make release`. The project tracks generators, project settings and reviewed routing. Generated boards, models, viewers and reports stay out of Git.
+For the board, extract the hardware archive and open `W1C/pcb/W1.kicad_pro` in KiCad 10. Read the [verification reports](https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Checks.zip) and [release gates](W1C/README.md#release-gates) before changing the layout. To regenerate everything from a clean checkout, use [Nix](https://nixos.org/download/) to run `nix-shell --run 'make release'`. The [build guide](RELEASING.md) covers other setups. The project tracks generators, project settings and reviewed routing. Generated boards, models, viewers and reports stay out of Git.
 
 ## License
 

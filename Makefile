@@ -1,7 +1,7 @@
-SHELL := /bin/bash
+SHELL := bash
 STUDIES := studies/W1C-2L studies/W1C-Compact-4L studies/W1C-Compact-2L
 
-.PHONY: release viewers boards mechanical power tests studio
+.PHONY: release viewers boards mechanical power check tests studio
 release: studio tests
 	python3 tools/package.py
 
@@ -23,10 +23,13 @@ mechanical: boards
 power:
 	cd studies/Power && python3 study.py > summary.txt
 
-tests:
+check:
 	python3 W1C/src/cuts.py
+	cd W1C/firmware && cargo test --locked --release --lib
+
+tests: check
 	python3 W1C/src/power.py
-	cd W1C/firmware && cargo test --locked --release --lib && bash build.sh && python3 emulate.py && python3 linktest.py
+	cd W1C/firmware && bash build.sh && python3 emulate.py && python3 linktest.py
 
 studio: viewers
 	@command -v convert >/dev/null

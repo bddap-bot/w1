@@ -59,20 +59,7 @@ The proposed NFC antenna is Molex 1462362151, a 15 mm square ferrite-backed coil
 
 ## Reproduction
 
-Run from W1C. Use KiCad 10 libraries and pcbnew, CadQuery, Shapely, NumPy, qrcode, Pillow, OpenCV, ngspice 44, Blender 4.3, Rust with thumbv7em-none-eabihf, Arm GNU tools, Python cryptography and Renode on PATH. The scripts generate local files. Run in a working copy.
-
-    bash src/rebuild.sh
-    python3 src/audit.py
-    python3 src/case.py
-    python3 src/qr.py
-    python3 src/cuts.py
-    python3 src/power.py
-    blender -b -P src/render.py
-    cd firmware
-    cargo test --locked --lib --release
-    bash build.sh
-    python3 emulate.py
-    python3 linktest.py
+Follow the [build guide](../RELEASING.md). After `make viewers`, `blender -b -P W1C/src/render.py` from the repository root renders checks/W1C-Preview.png.
 
 src/rebuild.sh overwrites board and schematic using pcb/route.out, including the manually corrected U2 connection. The experimental route.cpp is for layout exploration only. Do not regenerate routing over this file. Re-export renders and PDF after edits.
 

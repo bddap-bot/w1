@@ -4,7 +4,7 @@ Download the viewers and printable models from [GitHub Releases](https://github.
 
 ## Rebuild from source
 
-Run these commands from the repository root. The viewer build uses Linux, Make, Python 3.12, Node.js 24 with npm, KiCad 10.0.8 with footprints and Python bindings, Inkscape 1.4 and ngspice. The board scripts use `/usr/bin/python3` for KiCad. Set `PCBNEW_PYTHON` if another interpreter provides `pcbnew`.
+Run these commands from the repository root. `nix-shell --run 'make viewers'` supplies every tool. Without Nix, the viewer build uses Linux, Make, Python 3.12, Node.js 24 with npm, KiCad 10.0.8 with footprints and Python bindings, Inkscape 1.4 and ngspice. The board scripts use `/usr/bin/python3` for KiCad and read footprints from `/usr/share/kicad/footprints` or `KICAD10_FOOTPRINT_DIR`. Set `PCBNEW_PYTHON` if another interpreter provides `pcbnew`.
 
 ```sh
 python3 -m venv .venv
@@ -13,7 +13,7 @@ python -m pip install -r tools/requirements.txt
 make viewers
 ```
 
-`make viewers` installs the locked npm packages and regenerates the board data, case meshes, demo QR and power sweep needed to build both HTML files and the print models. The viewers, models and their intermediates go to `tools/dist/`. For the full set of release artifacts, follow the [project build instructions](../README.md) and run `make release`.
+`make viewers` installs the locked npm packages and regenerates the board data, case meshes, demo QR and power sweep needed to build both HTML files and the print models. The viewers, models and their intermediates go to `tools/dist/`. For the full set of release artifacts, follow the [project build instructions](../RELEASING.md) and run `make release`.
 
 For the four-colour mockup alone, install the Python requirements and run `python3 tools/build.py print`. It reads the saved routes directly and skips the board rebuild. For quick iterations after a full viewer build, run `python3 tools/build.py TARGET` to reuse the existing inputs. Rebuild those inputs with `make viewers` after changing hardware sources.
 

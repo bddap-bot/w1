@@ -4,20 +4,26 @@ Use a fresh checkout without spaces in the path. The generators overwrite local 
 
 ## Build
 
-The tested environment is Linux with GNU Make, Bash, Python 3.12, Node.js 24 and npm, KiCad 10.0.8 (CLI, footprints and pcbnew bindings), Inkscape 1.4 and ngspice 44. The board scripts expect KiCad libraries under `/usr/share/kicad`. Set `PCBNEW_PYTHON` if the interpreter with pcbnew differs from `/usr/bin/python3`.
+With [Nix](https://nixos.org/download/), [shell.nix](shell.nix) provides every build tool at a pinned version and installs the Python packages into `.venv`.
+
+```sh
+nix-shell --run 'make release'
+(cd dist && sha256sum -c SHA256SUMS.txt)
+```
+
+Without Nix, the tested environment is Linux with GNU Make, Bash, Python 3.12, Node.js 24 and npm, KiCad 10.0.8 (CLI, footprints and pcbnew bindings), Inkscape 1.4 and ngspice 44. The board scripts expect KiCad footprints under `/usr/share/kicad/footprints` or in `KICAD10_FOOTPRINT_DIR`. Set `PCBNEW_PYTHON` if the interpreter with pcbnew differs from `/usr/bin/python3`.
 
 For a complete release add Blender 4.3, ImageMagick with `convert`, Rust with rustup, Arm GNU tools and Renode 1.17.1. See the [firmware setup](W1C/firmware/README.md) for the emulator platform path.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -r tools/requirements.txt 'cryptography>=40'
-rustup target add thumbv7em-none-eabihf
+python -m pip install -r tools/requirements.txt
 make release
 (cd dist && sha256sum -c SHA256SUMS.txt)
 ```
 
-For smaller builds use `make boards` for the four KiCad projects and electrical checks, `make mechanical` to add case geometry and the demo QR, or `make viewers` for those outputs plus the labs and four-color mockup. See [viewer development](tools/README.md) for print-only builds. `make tests` runs the supply and interruption models, Rust verifier and Renode tests. Different tool versions, identifiers and timestamps can change output bytes. Checksums identify a specific publication.
+For smaller builds use `make boards` for the four KiCad projects and electrical checks, `make mechanical` to add case geometry and the demo QR, or `make viewers` for those outputs plus the labs and four-color mockup. See [viewer development](tools/README.md) for print-only builds. `make check` runs the Rust verifier test and the power-cut model, as CI does. `make tests` adds the supply model and Renode tests. Different tool versions, identifiers and timestamps can change output bytes. Checksums identify a specific publication.
 
 ## Release files
 

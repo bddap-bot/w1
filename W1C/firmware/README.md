@@ -4,7 +4,7 @@
 
 ## Test on a development machine
 
-With stable Rust and Cargo, run the verifier test from this directory.
+With rustup, which installs the version in [rust-toolchain.toml](rust-toolchain.toml), run the verifier test from this directory.
 
 ```sh
 cargo test --locked --release --lib
@@ -16,11 +16,12 @@ The test covers a signed image, all 1,248 single-bit mutations and 156 truncatio
 
 Use Bash, Rust with rustup, Arm GNU tools (`arm-none-eabi-gcc`, `arm-none-eabi-objcopy` and `arm-none-eabi-size`), Python 3, and Renode on PATH. The scripts use Renode's nRF52840 platform and were tested with Renode 1.17.1 portable on Linux. If your installation keeps platforms elsewhere, set `W1_RENODE_MODEL` to the absolute path of `nrf52840.repl`. Run in a checkout whose path contains no spaces.
 
+With Nix, `nix-shell --run 'make tests'` from the repository root provides these and runs everything below. Without it:
+
 ```sh
-rustup target add thumbv7em-none-eabihf
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install 'cryptography>=40'
+python3 -m pip install -r ../../tools/requirements.txt
 bash build.sh
 python3 emulate.py
 python3 linktest.py

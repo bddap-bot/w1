@@ -8,7 +8,7 @@ def net(n):
  if n not in nets:nets[n]=p.NETINFO_ITEM(b,n);b.Add(nets[n])
  return nets[n]
 def add(r,v,s,x,y,a,pinspec,back=False):
- f=glob.glob('/usr/share/kicad/footprints/*.pretty/'+s+'.kicad_mod')[0]
+ f=glob.glob(os.environ.get('KICAD10_FOOTPRINT_DIR','/usr/share/kicad/footprints')+'/*.pretty/'+s+'.kicad_mod')[0]
  lib=f.split('/')[-2][:-7];m=p.FootprintLoad(os.path.dirname(f),s);m.SetFPID(p.LIB_ID(lib,s));b.Add(m);m.SetReference(r);m.SetValue(v);m.SetPosition(pt(x,y));m.SetOrientationDegrees(a)
  if back:m.Flip(pt(x,y),p.FLIP_DIRECTION_LEFT_RIGHT)
  m.Reference().SetVisible(False);m.Value().SetVisible(False)
