@@ -49,7 +49,7 @@ pub enum Error {
     Clock,
     /// Unexpected inversion rate or a second request to start the LCD.
     Mode,
-    /// No first RTC2 tick. Reset before another startup attempt.
+    /// Missing LCD RTC2 tick or unreliable recovery RTC1. Reset before retrying.
     Tick,
     /// SPIM2 failed to complete a write or reported a short transfer.
     Transfer,
@@ -203,6 +203,19 @@ impl Panel for Lcd {
 /// Physical controls independent of the display, including when its clock fails.
 pub struct Controls(pub(super) Io);
 
+pub(super) fn key_inputs(io: &mut Io) {
+    for key in [KEY1, KEY2, KEY3] {
+        io.write(config(key), 0);
+    }
+}
+
+pub(super) fn key_levels(io: &Io) -> [bool; 3] {
+    // One snapshot so a transition between reads cannot synthesize a chord.
+    const _: () = assert!(KEY1.port == KEY2.port && KEY2.port == KEY3.port);
+    let high = io.read(port(KEY1) + 0x510);
+    [KEY1, KEY2, KEY3].map(|pin| high & pin.mask() == 0)
+}
+
 impl Controls {
     /// Configure the three keys and set all four visible LED channels off.
     ///
@@ -216,9 +229,7 @@ impl Controls {
     }
 
     pub(super) fn configure(mut io: Io) -> Self {
-        for key in [KEY1, KEY2, KEY3] {
-            io.write(config(key), 0);
-        }
+        key_inputs(&mut io);
         output(&mut io, FLASH, false);
         for pin in [RGB_R, RGB_G, RGB_B] {
             output(&mut io, pin, true);
@@ -228,7 +239,7 @@ impl Controls {
 
     /// Logical pressed states in the order expected by `w1_bsp::buttons::Buttons`.
     pub fn pressed(&self) -> [bool; 3] {
-        [KEY1, KEY2, KEY3].map(|pin| self.0.read(port(pin) + 0x510) & pin.mask() == 0)
+        key_levels(&self.0)
     }
 
     /// Set the top-facing white LED.

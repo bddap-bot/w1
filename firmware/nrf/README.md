@@ -43,7 +43,8 @@ Only trusted board startup code on the exact target may call the unsafe claim fu
 | Owner | Reservations | Operation |
 | --- | --- | --- |
 | `EnrollmentSeed::generate()` | RNG, including its interrupt and shortcuts | One bias-corrected seed per enrollment. Never share this peripheral with another owner. |
-| `TrialWatchdog::claim()` | WDT and LFCLK startup | The loader checks for a retained timer before flash access. Only a trial starts the watchdog. |
+| `TrialWatchdog::claim()` | WDT and LFCLK startup during `arm` | The loader checks for a retained timer before flash access. Only a trial starts the watchdog. |
+| `RecoveryKeys::sample()` | KEY1–3 at reset, RTC1 and LFCLK startup during the wipe check | A single GPIO read latches KEY2 alone. The subsequent hold is timed only inside physical recovery. |
 | `Controls::claim()` | KEY1–3, FLASH, RGB_R/G/B | External key pull-ups, active-high flashlight and active-low RGB. Only the low state of each RGB output uses high drive (H0S1). Pass `pressed()` directly to the BSP's debouncer. |
 | `Battery::claim()` | BAT_EN on P1.15, BAT_SENSE on P0.28, SAADC and a static aligned DMA word | Single-ended AIN4, gain 1, internal 0.6 V, 12 bits and 40 µs acquisition. Release BAT_EN on every return. |
 | `Sounder::claim()` | BUZZ on P0.27, PWM3 and 504 bytes of aligned static DMA RAM | Optional blocking 4 kHz alerts, 50% duty, low idle. The bench clock leaves this output off. |
@@ -83,6 +84,18 @@ fn read(
 * [TWIM](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/twim.html) table 2 specifies input, S0D1. Motion uses that configuration. For the heavier [switched pull-ups](../../studies/W1D/electrical/README.md#sensor-power), the trial uses H0D1 (stronger sink, still open drain, no internal pulls). Confirm that deviation with Nordic. Scope both sides of Q5/Q6 for low levels at 1.85 mA, rise time and shortened pulses after clock stretching. Both buses run at 100 kHz, outside the 400 kHz condition of [anomaly 219](https://docs.nordicsemi.com/r/bundle/errata_nrf52840_rev3/page/err/nrf52840/rev3/latest/anomaly_840_219.html).
 * Dropping the session disconnects idle TWIM1 and drives SENS_EN low. An unacknowledged STOP immediately requests power off and locks out the controller until reset. The peripheral stays enabled with its pins and DMA reserved because Nordic requires STOPPED before disable. Check stuck-low current, reverse leakage and recovery on hardware. Reset, abort or a deliberately forgotten guard can bypass destructor cleanup. Isolation and default-off levels must work in hardware.
 * The microphone shares SENS. This adapter holds MIC_CLK low and leaves MIC_DATA disconnected. Future PDM support needs the same power owner and must quiesce the clock and DMA before releasing SENS. The bench clock still uses only the always-on motion bus.
+
+## Physical recovery
+
+The loader checks both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html) for P0.18 before dispatch. It never programs them. The [key adapter](src/recovery.rs) uses the same active-low [GPIO](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/gpio.html) inputs as the clock. All three come from one port snapshot. Ordinary boots do not start a recovery timer.
+
+1. Hold the middle key (KEY2) alone as reset is released to bypass the app. Entry alone preserves the owner. For a wipe, keep holding through crystal startup, then release all keys.
+2. Press the upper and lower keys (KEY1 and KEY3) together. Both must settle within half a second of the first press. Keep holding for five seconds after debounce. Any observed break during the hold cancels it.
+3. Release both keys. Only a stable final release returns a duration to the [recovery policy](../recovery/README.md). A second middle-key press after the initial release cancels the gesture. A stuck key, a timeout or any timing fault cannot authorize erasure. Reset to try again.
+
+The [32.768 kHz crystal](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html) feeds [RTC1](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/rtc.html) at 1024 Hz with prescaler 31. The loader polls for at most 15 nominal seconds after timer start, allowing 22 ticks for each stable transition and discounting a partial tick from the hold. It rejects a wrong clock source, a stalled counter, rollover or a gap over four ticks. Every return after START requests STOP. The LCD can reuse the running crystal with its separate RTC2.
+
+Host tests inject switch traces and counter faults. Polling misses edges between samples. Verify the reset path, switch bounce, pull-ups, actual timing, power and clock faults on hardware. The blocking wait is for this loader prototype. A production interface still needs prompts and power qualification throughout the operation.
 
 ## Trial watchdog
 

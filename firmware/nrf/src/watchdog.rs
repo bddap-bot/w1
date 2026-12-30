@@ -32,9 +32,11 @@ impl TrialWatchdog {
     ///
     /// # Safety
     ///
-    /// Call once from nRF52840 loader startup, with exclusive WDT and LFCLK
+    /// Call once from nRF52840 loader startup, with exclusive WDT
     /// access and no competing tasks, interrupts, PPI triggers or reloads.
-    /// Retain that access until the token is consumed or dropped.
+    /// Retain that access until the token is consumed or dropped. Reserve
+    /// LFCLK startup for `arm` while it runs. Sequential use by recovery
+    /// keys or the LCD may leave the same external crystal running.
     #[cfg(not(test))]
     pub unsafe fn claim() -> Option<Self> {
         Self::idle(Io)

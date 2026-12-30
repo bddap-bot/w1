@@ -30,6 +30,22 @@ def screen(trace):
     return image
 
 
+def physical_entry(lines, wipe):
+    # Run the native Renode RTC1 at 1024 Hz and change the actual GPIO
+    # levels over virtual time. Slow only CPU instruction throughput during
+    # the busy poll so the test does not need hundreds of millions of reads.
+    lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.06"',
+                  'cpu PerformanceInMips 1', 'gpio1 OnGPIO 11 true',
+                  'emulation RunFor "0.06"'])
+    if wipe:
+        lines.extend(['gpio1 OnGPIO 10 false', 'emulation RunFor "0.04"',
+                      'gpio1 OnGPIO 12 false', 'emulation RunFor "5.20"',
+                      'gpio1 OnGPIO 10 true', 'gpio1 OnGPIO 12 true'])
+    else:
+        lines.append('gpio1 OnGPIO 11 false')  # tap to leave the wipe prompt
+    lines.append('cpu PerformanceInMips 100')
+
+
 def main():
     renode = shutil.which('renode')
     if not renode:
@@ -67,16 +83,17 @@ def main():
         ('wrong_slot_report', 5, ('a', 3), 0xee, 0),
         ('stale_report', 5, b, 0xee, 0),
         ('confirm_b', 5, c, 7, 3),
-        ('hard_recovery', 1, b'', 1, 0),
+        ('hard_recovery', 0, b'', 1, 0),
+        ('no_ram_wipe', 4, b'', 0xee, 0),
         ('resume_b', 0, b'', 7, 3),
         ('stalled_a', 2, ('a', 4), 2, 4),
         ('watchdog_reset', None, b'', 7, 3),
-        ('factory_reset', 4, b'', 4, 0),
+        ('factory_reset', 0, b'', 4, 0),
         ('revoked_owner', 2, a, 0xee, 0),
         ('empty_after_wipe', 0, b'', 1, 0),
-        ('rng_timeout', 4, b'', 0xee, 0),
+        ('rng_timeout', 0, b'', 0xee, 0),
         ('repeat_owner', 0, b'', 0xee, 0),
-        ('resume_wipe', 1, b'', 4, 0),
+        ('resume_wipe', 0, b'', 4, 0),
     ]
     lines = ['mach create', f'machine LoadPlatformDescription @{repl}', f'sysbus LoadBinary @{rom} 0',
              (ROOT / 'device/fixtures.resc').read_text()]
@@ -108,6 +125,10 @@ def main():
         lines += ['sysbus WriteDoubleWord 0x20002000 0',
                   f'sysbus WriteDoubleWord 0x20002004 {len(stream)}']
         lines += [f'sysbus WriteDoubleWord {0x20002008 + 4*i:#x} {b}' for i, b in enumerate(stream)]
+        if name in ('hard_recovery', 'factory_reset', 'rng_timeout'):
+            physical_entry(lines, wipe=name != 'hard_recovery')
+        if name == 'resume_wipe':
+            lines.append('gpio1 OnGPIO 11 false')
         if name == 'stalled_a':
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
         lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
@@ -138,7 +159,7 @@ def main():
             assert stall == 2 and wake in (now + 4, now + 128), name
         else:
             assert wake == (now + 128 if version else 0) and stall == 0, name
-        if name in ('rng_timeout', 'repeat_owner'):
+        if name in ('no_ram_wipe', 'rng_timeout', 'repeat_owner'):
             assert addr == count == 0, name
         if version:
             assert addr == VECTORS['a' if rev == 1 else 'b']

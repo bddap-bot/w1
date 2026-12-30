@@ -28,8 +28,7 @@ pub(super) fn initialize(io: &mut Io) -> [bool; 2] {
     for pin in [IR_EN, SENS_EN, BAT_EN, IR_TX, MIC_CLK, BUZZ] {
         output(io, pin, false);
     }
-    let reset = io.read(0x1000_1200);
-    let routed = reset == io.read(0x1000_1204) && reset & 0x8000_003f == RESET.psel();
+    let routed = super::recovery::routed(io);
     io.write(CLOCK + 0x100, 0);
     io.write(CLOCK, 1);
     let started = event(io, CLOCK + 0x100, 640_000);

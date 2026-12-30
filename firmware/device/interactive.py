@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 from fixture import CLOCK, INPUT, MAILBOX, SECOND, SEED, THIRD, blank
-from handoff import Board
+from handoff import Board, WIPE_KEYS
 import upload
 
 APPS = {slot: CLOCK / f'{slot}.bin' for slot in ('a', 'b')}
@@ -13,7 +13,7 @@ APPS = {slot: CLOCK / f'{slot}.bin' for slot in ('a', 'b')}
 
 def enroll(flash, rng, *, wipe=False):
     device = Board(flash, rng=rng)
-    saved = device.reset(4 if wipe else 0)
+    saved = device.reset(keys=WIPE_KEYS if wipe else ())
     assert device.result == 4 and device.draws == 32
     # Reconstruct the pixels from nRF SPI writes. Never read the seed from flash.
     device.receive_lcd()
@@ -136,7 +136,7 @@ async def main():
     # The gesture commits a second wipe, then entropy stops arriving.
     # The old app must stay inaccessible while the wipe is pending.
     failed = Board(flash, rng=THIRD[:7])
-    pending = failed.reset(4)
+    pending = failed.reset(keys=WIPE_KEYS)
     assert pending != flash and failed.result == 0xee and failed.draws == 7
     assert not failed.transfers and not failed.vectors
     repeated = Board(pending, rng=SECOND)

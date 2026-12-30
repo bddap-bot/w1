@@ -7,7 +7,7 @@ from unicorn.arm_const import UC_ARM_REG_PC
 from fixture import CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, VECTORS, blank, inputs, update
 
 sys.path.insert(0, str(ROOT / 'nrf'))
-from emulate import Machine, SPI, RTC
+from emulate import KEYS, Machine, SPI, RTC
 
 
 READY = 0x4001e400
@@ -16,6 +16,13 @@ ERASEPAGE = 0x4001e508
 VTOR = 0xe000ed08
 WDT = 0x40010000
 RUNSTATUS = WDT + 0x400
+RTC1 = 0x40011000
+
+# Each pair is (exclusive end tick, active-low keys pressed as a bit mask).
+# Initially KEY2 alone, release all, stagger the two outside keys, then
+# release them after 5.2 seconds. The nRF firmware judges the gesture.
+WIPE_KEYS = ((64, 2), (140, 0), (190, 1), (5520, 5))
+CANCEL_KEYS = ((64, 2), (140, 0), (200, 2))
 
 
 class PowerCut(Exception):
@@ -32,6 +39,8 @@ class Board(Machine):
         self.stall = stall
         self.watchdog_fault = watchdog_fault
         self.cut_after = cut_after
+        self.ticks = 0
+        self.running = False
         self.transfers = 0
         self.pages = []
         self.words = 0
@@ -41,6 +50,20 @@ class Board(Machine):
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RNG, end=RNG + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=WDT, end=WDT + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.ready, begin=READY, end=READY)
+        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RTC1, end=RTC1 + 0xfff)
+        self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=RTC1 + 0x504, end=RTC1 + 0x504)
+
+    def sample(self, cpu, access, addr, size, value, data):
+        if self.running:
+            self.ticks += 2
+            self.set(addr, self.ticks)
+            self.set_keys()
+            if self.ticks == self.lose_power_at:
+                self.set(MAILBOX + 9*4, 0)
+
+    def set_keys(self):
+        pressed = next((mask for end, mask in self.gesture if self.ticks < end), 0)
+        self.set(KEYS, (pressed ^ 7) << 10)
 
     def ready(self, cpu, access, addr, size, value, data):
         if self.words == self.cut_after:
@@ -62,6 +85,15 @@ class Board(Machine):
             assert self.read(CONFIG) == 1 and self.read(VTOR) == 0
             assert self.read(addr) == 0xffffffff
             self.words += 1
+        elif RTC1 <= addr < RTC1 + 0x1000:
+            if addr == RTC1:
+                assert self.gesture and value == 1
+                assert self.read(RTC1 + 0x508) == 31
+                assert self.read(0x40000418) == 0x10001
+                self.running = True
+            elif addr == RTC1 + 4:
+                assert value == 1
+                self.running = False
         elif RNG <= addr < RNG + 0x1000:
             assert self.rng is not None and self.read(VTOR) == self.read(CONFIG) == 0
             if addr == RNG:
@@ -88,15 +120,21 @@ class Board(Machine):
                 return  # neither END nor STOPPED will arrive
         super().write(cpu, access, addr, size, value, data)
 
-    def reset(self, cmd=0, data=b'', nonce=1, confirmation=(0, 0), wrong_id=False):
+    def reset(self, cmd=0, data=b'', nonce=1, confirmation=(0, 0), *,
+              wrong_id=False, reset_pin=None, keys=(), lose_power_at=None):
+        self.gesture = keys
+        self.lose_power_at = lose_power_at
+        self.set_keys()
         for addr, value in inputs(cmd, data, nonce, confirmation=confirmation).items():
             self.set(addr, value)
+        if reset_pin is not None:
+            self.set(0x10001204, reset_pin)
         if wrong_id:
             self.set(0x10000060, 0)
         if data:
             self.cpu.mem_write(INPUT, data)
         self.execute(self.read(4), limit=150_000_000)
-        assert self.read(CONFIG) == 0
+        assert self.read(CONFIG) == 0 and not self.running
         if self.rng is not None:
             assert self.read(RNG + 4) == 1
             assert self.read(RNG + 0x100) == self.read(RNG + 0x200) == 0
@@ -143,6 +181,10 @@ def main():
     flash = blank()
     u = Board(flash)
     assert u.reset(wrong_id=True) == flash and u.result == 0xee
+    for pin in (0xffffffff, 17, 0x80000012):
+        unprovisioned = Board(flash)
+        assert unprovisioned.reset(reset_pin=pin) == flash
+        assert unprovisioned.result == 0xee and not unprovisioned.pages
     for data in (b'', SEED[:17], bytes([0x33])*32):
         fault = Board(flash, rng=data)
         fault.set(RNG + 0x100, 1)  # stale ready flag
@@ -152,12 +194,12 @@ def main():
     # A display error after that commit must neither panic nor expose a
     # credential on the next boot. Only another wipe can replace it.
     dark = Board(flash, stall=True, rng=SECOND)
-    unseen = dark.reset(1)
+    unseen = dark.reset(keys=CANCEL_KEYS)
     assert dark.result == 0xed and dark.transfers == 1 and unseen != flash
     locked = Board(unseen)
     assert locked.reset() == unseen and locked.result == 1 and not locked.transfers
     replaced = Board(unseen, rng=SEED)
-    replaced.reset(4)
+    replaced.reset(keys=WIPE_KEYS)
     assert replaced.result == 4 and replaced.draws == 32 and replaced.transfers > 1
 
     u = Board(flash, rng=SEED)
@@ -188,7 +230,7 @@ def main():
     # A retained WDT can expire mid-erase. Even a wipe must wait.
     retained = Board(flash)
     retained.set(RUNSTATUS, 1)
-    assert retained.reset(4) == flash and retained.result == 0xee
+    assert retained.reset(keys=WIPE_KEYS) == flash and retained.result == 0xee
     assert not retained.pages and not retained.words and not retained.vectors
 
     # Failure to arm consumes a trial, but never reaches app code.
@@ -201,6 +243,22 @@ def main():
 
     a = launch('a', 11, trial=True)
     launch('a', 11, confirmation=a)
+
+    # Neither a RAM command nor a partial gesture can replace the owner.
+    for cmd in (1, 4):
+        ignored = Board(flash)
+        assert ignored.reset(cmd) == flash and ignored.result == 0xee
+        assert not ignored.pages and not ignored.words and not ignored.vectors
+    for gesture in (CANCEL_KEYS, ((16000, 2),), ((64, 2), (16000, 5)),
+                    ((64, 2), (140, 0), (5100, 5)), ((64, 2), (140, 0), (16000, 5))):
+        safe = Board(flash)
+        # A stale request to confirm a trial must lose to physical recovery.
+        assert safe.reset(5, keys=gesture) == flash and safe.result == 1
+        assert safe.ticks and not safe.pages and not safe.words and not safe.vectors
+    weak = Board(flash)
+    assert weak.reset(keys=WIPE_KEYS, lose_power_at=4000) == flash
+    assert weak.result == 0xee and weak.ticks > 5200 and not weak.pages
+    print('Reset routing, GPIO precedence, partial and stuck holds and power loss passed.')
     launch('b', 12, trial=True, stall=True)
     launch('a', 11)  # simulated watchdog reset while B was stuck in its panic loop
     b = launch('b', 13, trial=True)

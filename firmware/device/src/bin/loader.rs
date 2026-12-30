@@ -1,4 +1,4 @@
-//! Simulation only. RAM commands replace physical controls and BLE.
+//! Simulation only. GPIO and RTC1 supply recovery gestures. RAM replaces BLE.
 //! The emulators script RNG output. Only the emulators provide the fixture device ID.
 #![no_std]
 #![no_main]
@@ -60,8 +60,19 @@ fn run() -> Result<(), Error> {
     // A prior trial may have requested a soft reset. Its watchdog can
     // still be counting. Do not start an erase or accept a confirmation.
     let watchdog = unsafe { w1_nrf::TrialWatchdog::claim() }.ok_or(Error::Flash)?;
+    // Never dispatch an app without a provisioned recovery pin. Write
+    // power is still a simulator input, including during the wipe hold.
+    // SAFETY: the simulator maps the two nRF52840 UICR selection words.
+    let reset_ok = unsafe { w1_nrf::reset_routed() };
+    if !reset_ok || input(9) != 1 {
+        return Err(Error::Flash);
+    }
+    // SAFETY: cold reset. The loader alone owns KEY1..3 and RTC1.
+    // A physical request takes priority over stale RAM or incoming data.
+    let keys = unsafe { w1_nrf::RecoveryKeys::sample() };
     let mut flash = unsafe { w1_nvm::claim()? };
-    match command {
+    let request = if keys.is_some() { 0 } else { command };
+    match request {
         2 | 3 | 6 => {
             // Public fixture challenge, time and power supplied by the emulator.
             let mut gate = Gate::default();
@@ -94,10 +105,6 @@ fn run() -> Result<(), Error> {
                 return Err(Error::Length);
             }
         }
-        4 => {
-            let gesture = Confirmation::from_hold(true, 5000).unwrap();
-            request_wipe(&mut flash, gesture)?;
-        }
         5 => {
             // Independent simulator observation. Never a radio command.
             let slot = match input(10) {
@@ -107,34 +114,16 @@ fn run() -> Result<(), Error> {
             };
             confirm(&mut flash, slot, input(11))?;
         }
-        0 | 1 => {}
+        0 => {}
         _ => return Err(Error::Format),
     }
     // Blank or wiping flash still needs enrollment when recovery is held.
-    match boot(&mut flash, command == 1)? {
-        Action::Enroll | Action::ResumeWipe => {
-            // SAFETY: exclusive RNG after reset. No radio stack, PPI or IRQs.
-            // Even a resumed wipe needs fresh bytes. Leave the durable intent
-            // intact on failure and never fall back to a default credential.
-            let seed = unsafe { w1_nrf::EnrollmentSeed::generate() }.map_err(|_| Error::Seed)?;
-            enroll(&mut flash, seed.as_bytes())?;
-            // SAFETY: cold, exclusive simulated peripherals. This branch
-            // halts after enrollment and never jumps to a running clock.
-            drop(watchdog);
-            let shown = unsafe { w1_nrf::Lcd::claim() }.and_then(|mut panel| {
-                let mut lcd = Display::start(&mut panel)?;
-                qr::draw(&mut lcd, seed.as_bytes());
-                drop(seed);
-                lcd.flush()
-            });
-            // The owner is already durable. On display failure drop the
-            // credential normally. Require a new physical wipe to replace it.
-            status(2, if shown.is_ok() { 4 } else { 0xed });
-        }
-        Action::Recover => status(2, 1),
+    match boot(&mut flash, keys.is_some())? {
         Action::Boot(app) => {
-            // boot() has durably consumed the attempt. Keep WDT off during
-            // verification, NVMC operations and normal confirmed boots.
+            if keys.is_some() {
+                return Err(Error::Format);
+            }
+            // boot() has durably consumed the attempt. Only trials arm WDT.
             if app.trial && watchdog.arm().is_err() {
                 status(2, 0xef);
                 return Ok(());
@@ -150,7 +139,46 @@ fn run() -> Result<(), Error> {
                 )
             }
         }
+        Action::Recover => {
+            let Some(keys) = keys else {
+                status(2, 1);
+                return Ok(());
+            };
+            drop(watchdog);
+            let held = match keys.wait_for_wipe() {
+                Ok(held) => held,
+                Err(_) => {
+                    status(2, 0xec);
+                    return Ok(());
+                }
+            };
+            let Some(token) = held.and_then(|ms| Confirmation::from_hold(true, ms)) else {
+                status(2, 1);
+                return Ok(());
+            };
+            if input(9) != 1 {
+                return Err(Error::Flash);
+            }
+            request_wipe(&mut flash, token)?;
+        }
+        Action::Enroll | Action::ResumeWipe => drop(watchdog),
     }
+    // SAFETY: exclusive RNG after reset. No radio stack, PPI or IRQs.
+    // Even a resumed wipe needs fresh bytes. Leave the durable intent
+    // intact on failure and never fall back to a default credential.
+    let seed = unsafe { w1_nrf::EnrollmentSeed::generate() }.map_err(|_| Error::Seed)?;
+    enroll(&mut flash, seed.as_bytes())?;
+    // SAFETY: cold, exclusive simulated peripherals. This branch
+    // halts after enrollment and never jumps to a running clock.
+    let shown = unsafe { w1_nrf::Lcd::claim() }.and_then(|mut panel| {
+        let mut lcd = Display::start(&mut panel)?;
+        qr::draw(&mut lcd, seed.as_bytes());
+        drop(seed);
+        lcd.flush()
+    });
+    // The owner is already durable. On display failure drop the
+    // credential normally. Require a new physical wipe to replace it.
+    status(2, if shown.is_ok() { 4 } else { 0xed });
     Ok(())
 }
 

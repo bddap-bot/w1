@@ -1,5 +1,5 @@
 use crate::{bench, twim::Bus, BusError, Controls, Error, Lcd, MotionBus, Sensors};
-use std::{collections::BTreeMap, vec::Vec};
+use std::{cell::Cell, collections::BTreeMap, vec::Vec};
 use w1_bsp::display::{Color, Display, Panel};
 use w1_bsp::I2c;
 
@@ -25,6 +25,9 @@ pub(super) struct Io {
     spi_fault: bool,
     stop_fault: bool,
     rtc_fault: bool,
+    keys: &'static [(u32, u32)],
+    rtc1: Cell<u32>,
+    rtc1_step: u32,
     vcom: bool,
     sleeps: usize,
     crystal_missing: bool,
@@ -47,6 +50,19 @@ pub(super) struct Io {
 
 impl Io {
     pub fn read(&self, addr: u32) -> u32 {
+        if !self.keys.is_empty() {
+            let now = self.rtc1.get();
+            if addr == P1 + 0x510 {
+                let (_, mask) = self.keys.iter().rev().find(|(t, _)| *t <= now).unwrap();
+                return (!*mask & 7) << 10;
+            }
+            if addr == 0x4001_1504 {
+                assert_eq!(self.read(0x4001_1000), 1);
+                assert_eq!(self.read(0x4001_1508), 31);
+                self.rtc1.set((now + self.rtc1_step) & 0xff_ffff);
+                return self.rtc1.get();
+            }
+        }
         self.registers.get(&addr).copied().unwrap_or(0)
     }
 
@@ -781,5 +797,65 @@ fn enrollment_rejects_a_stuck_rng_even_at_nonzero_values() {
             Some(crate::RngError::Constant)
         );
         check_rng_idle(&io, 32);
+    }
+}
+
+// Each pair gives the first RTC1 tick and the active-low keys pressed.
+fn recovery_trace(keys: &'static [(u32, u32)]) -> Io {
+    Io {
+        keys,
+        rtc1_step: 1,
+        ..Io::default()
+    }
+}
+
+#[test]
+fn only_center_at_reset_latches_recovery() {
+    for mask in 0u32..8 {
+        let mut io = Io::default();
+        io.write(P1 + 0x510, (!mask & 7) << 10);
+        assert_eq!(crate::RecoveryKeys::latch(io).is_some(), mask == 2);
+    }
+}
+
+#[test]
+fn wipe_requires_new_outer_chord_full_hold_and_final_release() {
+    // Hold starts at tick 122 after 22 quiet ticks. At 5242 the RTC
+    // could still overestimate by almost one tick. Only 5243 qualifies.
+    const CASES: &[(&[(u32, u32)], Option<u32>)] = &[
+        (&[(0, 2), (40, 0), (100, 5), (5243, 0)], None),
+        (&[(0, 2), (40, 0), (100, 5), (5244, 0)], Some(5000)),
+        (&[(0, 2), (40, 0), (80, 1), (400, 5), (5700, 0)], Some(5000)),
+        (&[(0, 2), (40, 0), (80, 4), (400, 5), (5700, 0)], Some(5000)),
+        (&[(0, 2), (40, 0), (80, 4), (620, 5), (5900, 0)], None),
+        (&[(0, 2), (40, 5), (5500, 0)], None),
+        (&[(0, 2), (40, 0), (52, 5), (5500, 0)], None),
+        (&[(0, 2), (40, 0), (100, 5), (600, 1), (601, 5), (6000, 0)], None),
+        (&[(0, 2), (40, 0), (100, 5), (600, 7), (601, 5), (6000, 0)], None),
+        (&[(0, 2), (40, 0), (100, 2), (150, 5), (6000, 0)], None),
+        (&[(0, 2), (40, 0), (100, 5), (5500, 4)], None),
+        (&[(0, 2), (40, 0), (100, 5)], None),
+        (&[(0, 2)], None),
+    ];
+    for &(trace, expected) in CASES {
+        let mut io = recovery_trace(trace);
+        assert_eq!(crate::RecoveryKeys::measure(&mut io), Ok(expected));
+        assert_eq!(io.read(0x4001_1004), 1);
+    }
+}
+
+#[test]
+fn wipe_refuses_clock_faults_stalls_skips_and_rollover() {
+    let keys: &'static [_] = &[(0, 2), (40, 0), (100, 5), (5300, 0)];
+    let mut io = recovery_trace(keys);
+    io.write(0x4000_0418, 1 << 16); // RC, not the required crystal
+    let held = crate::RecoveryKeys::latch(io).unwrap();
+    assert_eq!(held.wait_for_wipe(), Err(Error::Clock));
+    for (first, step) in [(0, 0), (0, 5), (0xff_ff00, 1)] {
+        let mut io = recovery_trace(keys);
+        io.rtc1.set(first);
+        io.rtc1_step = step;
+        assert_eq!(crate::RecoveryKeys::measure(&mut io), Err(Error::Tick));
+        assert_eq!(io.read(0x4001_1004), 1);
     }
 }
