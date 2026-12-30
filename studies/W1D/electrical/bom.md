@@ -17,7 +17,7 @@ Use the [circuit](https://github.com/bddap-bot/w1/tree/main/studies/W1D/electric
 
 - Begin with 1% resistors. Keep 0.1% on the OVLO and measurement dividers. Verify working voltage, pulse energy and power across the supported range for each actual package.
 - Prefer C0G for oscillator, NFC, display edge and timing capacitors. C26 and C40 require at least 16 V. C37 specifies class I. Check package feasibility, especially for the 100 nF parts. The 13 pF load values are trials. C5 and C6 count as two positions with no fixed capacitance until the mounted coil is characterised.
-- C20 and C21 target 33 µF combined after derating. Check both actual bias curves. The ordinary capacitor screen proposes 10 V X7R or better with 10% tolerance. C11 and C43 specify 16 V X7R. The same class is a proposed starting point for C13. Validate effective capacitance under bias, ageing and temperature at each position. Small draft lands may need to grow.
+- C20 and C21 target 33 µF combined after derating. Verify the [TDK candidates](../power.md#converter-capacitance) at operating voltage, temperature and age. Measure startup with maximum capacitance. The ordinary capacitor screen proposes 10 V X7R or better with 10% tolerance. C11 and C43 target 16 V X5R. C13 is a 10 V polarized polymer capacitor. Verify pin 1 to VIN5 and check leakage with the cable removed. Validate effective capacitance under bias, ageing and temperature at each position. Small draft lands may need to grow.
 - Check both inductors at startup, under simultaneous operation and in faults. Verify the solar assembly sequence separately. J3 denotes a board socket only. Its mating cable, pin order and part number remain open.
 
 ## Count separately

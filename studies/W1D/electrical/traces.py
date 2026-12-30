@@ -3,6 +3,8 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 
+import harvester
+import buck
 from markings import TARGETS
 from optics import clearances
 from schematic import uid
@@ -10,7 +12,13 @@ from schematic import uid
 
 def inputs(pads, parts):
     for pad in pads:
-        if (pad.ref,pad.pin) == ('M1','3'):
+        if buck.internal(pad) or (harvester.internal(pad) and pad.pin != "EP"):
+            yield '-',0,pad.x,pad.y,pad.w,pad.h,.205,.38
+        elif (pad.ref,pad.pin) == ('U4','EP'):
+            # Nine fixed ground vias on this exposed paddle.
+            for layer in (0,1,2):
+                yield '-',layer,pad.x,pad.y,pad.w,pad.h,.205,.38
+        elif (pad.ref,pad.pin) == ('M1','3'):
             assert pad.net == 'GND' and (pad.x,pad.y) == (11.15,7.15)
             # Solid obstacle covers the annulus and the hole. Start at
             # the end of the short ground stub, outside the keepout.
@@ -20,6 +28,14 @@ def inputs(pads, parts):
             # Allow for a diagonal skimming the corner of D2's anode.
             gap = .22 if (pad.ref,pad.pin) == ('D2','A') else .205
             yield pad.net,int(pad.side=='F'),pad.x,pad.y,pad.w,pad.h,gap,.38
+    a,b,c,d = harvester.PVSW_BOUNDS
+    for layer in (1,2):
+        yield '-',layer,(a+c)/2,(b+d)/2,c-a,d-b,.205,.38
+    # Waypoints behind the connector leave room for the two VBUS escapes.
+    yield 'CC1',0,-18.25,-2.0,.20,.20,.205,.38
+    yield 'CC2',0,-18.25,1.05,.20,.20,.205,.38
+    yield from harvester.obstacles()
+    yield from buck.obstacles()
     yield '-',0,-11.45,-10.3,1.6,1.2,.23,.405
     # Match the inner-plane recess under L1. Keep the reset trace and
     # through-vias out of the coil area, leaving B.Cu for the two feeds.
@@ -87,4 +103,6 @@ def connect(pads, parts, xy):
         else:
             end = xy(*(int(d)/10 for d in coords[2:]))
             lines.append(f'(segment (start {start})(end {end})(width .15)(layer "{kind}.Cu"){key}')
+    lines.extend(harvester.copper(pads,xy))
+    lines.extend(buck.copper(parts,xy))
     return lines, clearances(pads, paths)

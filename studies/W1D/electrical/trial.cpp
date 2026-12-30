@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <deque>
 #include <iostream>
 #include <map>
 #include <stdexcept>
@@ -34,6 +35,9 @@ struct Net {
     // The two LCD launch traces and crystal pairs need the clearest exits.
     // Route the other inner module pads before dropping the power vias.
     int priority() const {
+        if(name=="PHOTO")return 0;
+        if(name=="CC1"||name=="CC2")return -2;
+        if(name=="VBUS"||name=="UV"||name=="OV"||name=="VSAFE"||name=="ILIM"||name=="DVDT")return -1;
         if(name=="XL1"||name=="XL2"||name=="LCD_SCLK"||name=="LCD_SI")return 0;
         if(name=="LCD_SCS"||name=="LCD_VCOM"||name=="AUX2"||name=="AUX3"||
            name=="AUX4"||name=="AUX5"||
@@ -77,7 +81,7 @@ void obstacles(){
         for(int a=floor(10*cx-5*w-7);a<=ceil(10*cx+5*w+7);a++)
             for(int b=floor(10*cy-5*h-7);b<=ceil(10*cy+5*h+7);b++){
                 double d=hypot(max(0.,abs(.1*a-cx)-.5*w),max(0.,abs(.1*b-cy)-.5*h));
-                if(d<gap)mark(fixed_mask.trace[idx(a,b)+S*face],n);
+                if(d+1e-9<gap)mark(fixed_mask.trace[idx(a,b)+S*face],n);
                 if(d<vgap)fixed_mask.via[idx(a,b)]=-1;
             }
     }
@@ -96,8 +100,14 @@ void stamp(int p,int net,bool drill){
     }
 }
 
+// A soft obstacle is occupied only by a movable route. A recorded
+// conflict increases the local cost for subsequent repairs.
+Mask soft,history;
+bool repairing;
+int trace_tax,via_tax;
 int search(int n,int target,const vector<int>& tree,bool plane,bool through=false){
     ++attempt;
+    const bool coil=nets[n].name=="NFC1"||nets[n].name=="NFC2";
     priority_queue<array<int,3>> queue;
     auto add=[&](int v,int d,int from){
         // Finalize each point once. Otherwise the weighted heuristic can
@@ -111,7 +121,7 @@ int search(int n,int target,const vector<int>& tree,bool plane,bool through=fals
     if(plane)add(target,0,-1);
     else for(int p:tree)add(p,0,-1);
     int visits=0;
-    while(!queue.empty()&&++visits<160000){
+    while(!queue.empty()&&++visits<(repairing?1200000:160000)){
         auto [score,dc,p]=queue.top();
         queue.pop();
         int d=-dc;
@@ -124,14 +134,19 @@ int search(int n,int target,const vector<int>& tree,bool plane,bool through=fals
         }else if((through?p%S:p)==target)return p;
         for(int delta:move_by){
             int v=p+delta;
+            // Keep other B.Cu nets out of the coil envelope, including
+            // the reset and eFuse returns. Recheck real segments in traces.py.
+            if(!coil&&layer(v)==0&&x(v)>=-195&&x(v)<=-149&&y(v)>=109)continue;
             if(conflict(fixed_mask.trace[v],n)||conflict(active.trace[v],n))continue;
             int turn=parent[p]>=0 && p-parent[p]!=delta?20:0;
             int step=(abs(delta)==W||abs(delta)==1)?10:14;
-            add(v,d+step+turn,p);
+            int tax=repairing?history.trace[v]+(soft.trace[v]?trace_tax:0):0;
+            add(v,d+step+turn+tax,p);
         }
         if(!plane&&drill&&!conflict(active.via[i],n)&&nets[n].name!="XL1"&&
            nets[n].name!="XL2"&&nets[n].name!="PHOTO"){
-            for(int z=0;z<3;z++)if(z!=layer(p))add(i+z*S,d+205+(z==2?50:0),p);
+            int tax=repairing?history.via[i]+(soft.via[i]?via_tax:0):0;
+            for(int z=0;z<3;z++)if(z!=layer(p))add(i+z*S,d+205+(z==2?50:0)+tax,p);
         }
     }
     return -1;
@@ -166,13 +181,14 @@ void record(int n,int p,bool bypass=false){
     net.paths.push_back(std::move(path));
 }
 
+struct Blocked:runtime_error {using runtime_error::runtime_error;};
 void route(int n,size_t leave=0){
     auto& net=nets[n];
     auto& todo=net.terminals;
     bool plane=net.name=="GND"||net.name=="V3";
     auto& tree=net.tree;
     bool first=net.name=="RESET" || net.name=="DISP" || net.name=="MAGREF" ||
-               net.name=="MOTION_IRQ" || net.name=="NFC1" || net.name=="NFC2" || net.name=="SENS";
+               net.name=="MOTION_IRQ" || net.name=="SENS";
     if(tree.empty()&&!plane){
         auto source=first?todo.begin():todo.end()-1;
         tree.push_back(*source);
@@ -190,10 +206,7 @@ void route(int n,size_t leave=0){
         todo.erase(best);
         bool through=find(net.holes.begin(),net.holes.end(),target)!=net.holes.end();
         int p=search(n,target,tree,plane,through);
-        if(p<0){
-            cerr<<net.name<<" cannot reach "<<x(target)<<","<<y(target)<<"\n";
-            continue;
-        }
+        if(p<0)throw Blocked(net.name+" cannot reach "+to_string(x(target))+","+to_string(y(target)));
         if(plane&&connected[p]!=n)via(n,p);
         record(n,p);
     }
@@ -218,16 +231,20 @@ void launch(int n){
     // The J1 end has a 0.7 mm row between the connector and pull-downs.
     // Use a staggered row at U1 to fit below the crystal and C2.
     struct Pair {int connector,module;};
-    static const map<string,Pair> lcd={
-        {"LCD_SCLK",{idx(-22,-26),idx(-109,9)}},
-        {"LCD_SI",  {idx(-22,-19),idx(-102,12)}},
-        {"LCD_SCS", {idx(-22,-12),idx(-96,9)}},
-        {"LCD_VCOM",{idx(-22,-5), idx(-89,9)}}
+    // Two independent NFC launches keep both feeds from fighting for
+    // the one narrow passage between U16, L1 and the USB network.
+    static const map<string,Pair> pairs={
+        {"NFC1",{idx(-144,118),idx(-69,-92)}},
+        {"NFC2",{idx(-144,111),idx(-69,-100)}},
+        {"LCD_SCLK",{idx(-22,-26),idx(-114,9)}},
+        {"LCD_SI",  {idx(-22,-19),idx(-102,9)}},
+        {"LCD_SCS", {idx(-22,-12),idx(-97,15)}},
+        {"LCD_VCOM",{idx(-22,-5), idx(-92,9)}}
     };
     auto& net=nets[n];
-    auto row=lcd.find(net.name);
-    if(row!=lcd.end()){
-        if(net.terminals.size()!=3)throw invalid_argument("unexpected LCD terminal count");
+    auto row=pairs.find(net.name);
+    if(row!=pairs.end()){
+        if(net.terminals.size()!=3)throw invalid_argument("unexpected paired launch terminal count");
         auto [connector,module]=row->second;
         via(n,connector);
         route(n,1);
@@ -307,13 +324,24 @@ void bridge(int n){
     }
 }
 
-void emit(){
-    for(const auto& net:nets){
+void emit(const vector<Net>& original){
+    for(size_t i=1;i<nets.size();++i){
+        auto& net=nets[i];
+        // If a route reached the branch before its proposed launch via,
+        // cut the unused tail back to the nearest junction or pad.
+        map<int,int> uses;
+        for(const auto& path:net.paths)for(int v:path)++uses[v];
+        for(int v:original[i].terminals)++uses[v];
         for(int p:net.holes){
             // A launch which ended up routed on one face needs no drill.
             int mask=0;
             for(const auto& path:net.paths)for(int q:path)if(q%S==p)mask|=1<<layer(q);
-            if(net.name=="GND"||net.name=="V3"||(mask&(mask-1)))cout<<net.name<<" V "<<x(p)<<" "<<y(p)<<"\n";
+            if(net.name=="GND"||net.name=="V3"||(mask&(mask-1))){
+                cout<<net.name<<" V "<<x(p)<<" "<<y(p)<<"\n";
+            }else{
+                for(auto& path:net.paths)if(!path.empty()&&path.back()%S==p)
+                    while(path.size()>1&&uses[path.back()]==1)path.pop_back();
+            }
         }
         for(const auto& path:net.paths){
             for(size_t j=0;j+1<path.size();){
@@ -327,16 +355,145 @@ void emit(){
     }
 }
 
+// Visit only copper added since the fixed, paired launches.
+template<class F>
+void route_points(const Net& net,const Net& start,F visit){
+    for(size_t i=start.holes.size();i<net.holes.size();++i)visit(net.holes[i],true);
+    for(size_t i=start.paths.size();i<net.paths.size();++i)
+        for(int p:net.paths[i])visit(p,false);
+}
+void negotiate(const vector<int>& order){
+    auto launches=nets;
+    int power=0;
+    static Mask locked;
+    locked=active;
+    deque<int> todo;
+    vector<int> movable;
+    for(int n:order){
+        auto& net=nets[n];
+        if(net.name=="V3")power=n;
+        try{route(n);}
+        catch(const Blocked&){
+            if(net.name=="GND"||net.name=="V3")throw;
+            net=launches[n];
+            // An incomplete branch must not leave phantom obstacles.
+            active=locked;
+            for(int m:order)
+                route_points(nets[m],launches[m],[&](int v,bool hole){stamp(v,m,hole);});
+            todo.push_back(n);
+            movable.push_back(n);
+            continue;
+        }
+        if(net.priority()>0&&net.name!="GND"&&net.name!="V3")
+            movable.push_back(n);
+    }
+    active=locked;
+    for(int n:order)if(find(movable.begin(),movable.end(),n)==movable.end())
+        route_points(nets[n],launches[n],[&](int v,bool hole){stamp(v,n,hole);});
+    locked=active;
+    if(power)launches[power]=nets[power];
+    repairing=true;
+    // Cost units are tenths of a grid step. Escalate crossing penalties
+    // and remember nearby congestion to discourage two-net oscillations.
+    vector<bool> pending(nets.size());
+    for(int m:todo)pending[m]=true;
+    constexpr int step=220;
+    auto punish=[&](int p,bool via){
+        int &point=via?history.via[p]:history.trace[p];
+        point+=via?6*step:step;
+        for(int d:move_by)(via?history.via[p+d]:history.trace[p+d])+=via?2*step:step/3;
+    };
+    for(int count=0;!todo.empty()||power;++count){
+        int n=power;
+        if(!todo.empty()){
+            n=todo.front();
+            todo.pop_front();
+        }
+        trace_tax=560+13*count;
+        via_tax=2600+65*count;
+        pending[n]=false;
+        nets[n]=launches[n];
+        if(count>=380)throw Blocked("negotiation limit at "+nets[n].name);
+        // Search against the hard mask, paying for each movable conflict.
+        active={};
+        for(int m:movable)if(m!=n)
+            route_points(nets[m],launches[m],[&](int v,bool hole){stamp(v,m,hole);});
+        soft=active;
+        active=locked;
+        if(power&&n!=power)
+            route_points(nets[power],launches[power],[&](int v,bool hole){stamp(v,power,hole);});
+        if(n==power)bridge(n);
+        else route(n);
+        // Save the new copper as an exclusion mask. Re-queue every
+        // displaced net, preserving each manually placed launch. Until
+        // its turn, its previous path still counts toward congestion.
+        active={};
+        route_points(nets[n],launches[n],[&](int v,bool hole){
+            stamp(v,n,hole);
+            if(hole?soft.via[v]:soft.trace[v])
+                punish(v,hole);
+        });
+        for(int m:movable)if(n!=m&&!pending[m]){
+            bool hit=false;
+            route_points(nets[m],launches[m],[&](int v,bool hole){
+                if(hole?active.via[v]:active.trace[v]){
+                    hit=true;
+                    punish(v,hole);
+                }
+            });
+            if(hit){
+                pending[m]=true;
+                todo.push_back(m);
+            }
+        }
+        if(n==power&&todo.empty())break;
+    }
+    // Verify the repaired nets and power bridges against the strict mask.
+    repairing=false;
+    active=locked;
+    if(power)movable.push_back(power);
+    for(int n:movable)
+        route_points(nets[n],launches[n],[&](int v,bool hole){
+            if(conflict(hole?active.via[v]:active.trace[v],n))
+                throw Blocked("unresolved conflict at "+nets[n].name);
+            stamp(v,n,hole);
+        });
+}
+
 int run(){
     obstacles();
+    const auto original=nets;
     vector<int> order;
     for(int i=1;i<int(nets.size());i++)if(nets[i].terminals.size()>1)order.push_back(i);
     stable_sort(order.begin(),order.end(),[](int a,int b){return nets[a].priority()<nets[b].priority();});
     for(int n:order)if(nets[n].name=="V3")bypass(n);
+    // Reserve the ground returns and converter output before the module
+    // launches can obstruct them. A second land can share a short branch.
+    for(int n:order){
+        auto& net=nets[n];
+        auto escape=[&](int hole,int target,int next=-1){
+            via(n,hole);
+            for(int p:{target,next})if(p>=0){
+                auto it=find(net.terminals.begin(),net.terminals.end(),p);
+                if(it==net.terminals.end())throw invalid_argument(net.name+" fanout land moved");
+                net.terminals.erase(it);
+                record(n,search(n,p,{hole},false));
+                hole=p;
+            }
+        };
+        if(net.name=="GND"){
+            escape(idx(-47,-48),idx(-39,-56));
+            escape(idx(-151,-12),idx(-157,-9));
+            escape(idx(27,-61),idx(38,-73));
+            escape(idx(26,-84),idx(18,-75));
+            escape(idx(-9,-42),idx(-7,-70));
+            escape(idx(-60,-5),idx(-52,2),idx(-40,-29));
+        }
+        if(net.name=="V3")escape(idx(-51,58),idx(-51,67));
+    }
     for(int n:order)launch(n);
-    for(int n:order)route(n);
-    for(int n:order)if(nets[n].name=="V3")bridge(n);
-    emit();
+    negotiate(order);
+    emit(original);
     return 0;
 }
 }

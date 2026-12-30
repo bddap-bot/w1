@@ -9,6 +9,7 @@ from shutil import copyfile, copytree
 from subprocess import run
 from tempfile import TemporaryDirectory
 
+from harvester import PVSW_BOUNDS, vias
 from library import write_library
 from markings import markings, TARGETS
 from placement import lands, Pad
@@ -71,6 +72,7 @@ def exclusions():
     # Raytac §2.2 also reserves a smaller area on the module side.
     yield 'BLE antenna', COPPER, (-21.95,-14.7,21.95,-10.9)
     yield 'RF matching', ('B.Cu',), (-12.25,-10.9,-10.65,-9.7)
+    yield 'Solar boost switch', COPPER[:3], PVSW_BOUNDS
     yield 'NFC coil', COPPER[:3], (-19.55,10.4,-14.85,14.7)
 
 
@@ -269,6 +271,7 @@ def render(scene, design):
         assert pad.y-pad.h/2 >= base-1e-6
     gaps = assembly_gaps(pads, components, design['cad_reservations'], parts['Bonded supports'])
     routes, optical = connect(pads,components,xy)
+    routes.extend(vias(components,xy))
     lines.extend(routes)
     placed = sorted(set(components)|set(nets))
     pending_pads = sorted(pin for pins in design['nets'].values()

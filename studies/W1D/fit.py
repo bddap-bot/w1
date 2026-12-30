@@ -110,7 +110,9 @@ def model():
     cavity = block(width-2, height-2, -9, .35, mid, 0, 1.65)
     rebate = block(width-1.6, height-1.6, .30, lens+1, mid, 0, 1.16)
     shell = body.cut(cavity).cut(rebate)
-    mouth = block(4, 10.1, -4.60, -.25, left, 0, 1.1, 'X')
+    # Move port and opening together to clear the four-pad reset switch.
+    usb_y = -.5
+    mouth = block(4, 10.1, -4.60, -.25, left, usb_y, 1.1, 'X')
     shell = shell.cut(mouth)
     travel = []
     key_positions = (6.125, -.125, -6.375, 8.275)
@@ -188,7 +190,7 @@ def model():
     add('Flashlight', 'io', '#f5efe0', block(3.8, 1, -1.40, -.8, lamp, 13.45, .06), -4)
     add('Flashlight phosphor', 'io', '#ffe28b', block(2.1, .03, -1.32, -.88, lamp, 13.965), -4, True)
     add('IR receiver', 'io', '#30283d', block(3.8, 2.55, -3.1, -.8, detector, 12.9, .3), -4)
-    add('IR demodulator', 'io', BLACK, block(2, 2, -1.56, -.8, detector-.35, 10.35, .1), -4)
+    add('IR demodulator', 'io', BLACK, block(2, 2, -1.56, -.8, detector-.90, 10.35, .1), -4)
     add('IR transmitter', 'io', STEEL, block(3, 1.1, -2, -.8, emitter, 12.88, .1), -4)
     add('IR lens', 'io', '#886b8c', block(1.6, 1.41, -2, -.8, emitter, 14.135, .42, 'Y'), -4)
     add('Clear cover', 'lens', '#cde8f0', cover, 29)
@@ -242,26 +244,33 @@ def model():
     assert .8 <= flat < bend_end < 6 and r-.055 > .45 and lcd.tail-bend_end > 5
     tests['nominal bend mm'] = dict(start=flat, stop=round(bend_end, 3), inner=round(r-.055, 3))
 
-    zc = -2.425
-    def sleeve(length, w, h, x, radius):
-        return block(length, w, zc-h/2, zc+h/2, x, 0, radius, 'X')
+    # GCT USB4135 A2. Nominal mating axis 1.68 below the rear board face.
+    zc = -.8-1.68
+    def sleeve(length, w, h, x, radius, z=zc):
+        return block(length, w, z-h/2, z+h/2, x, usb_y, radius, 'X')
 
-    sock = sleeve(6.9, 8.94, 3.25, left+3.55, 1.36)
-    bore = sleeve(6.7, 8.48, 2.75, left+3.15, 1.25)
+    lip = left+.1
+    sock = sleeve(6.9, 8.94, 3.25, lip+3.45, 1.36, -.8-3.25/2)
+    bore = sleeve(6.7, 8.34, 2.56, lip+3.05, 1.25)
     add('USB-C shell', 'port', STEEL, sock.cut(bore), -2)
-    add('USB-C contact carrier', 'port', BLACK, sleeve(5.65, 6.4, .65, left+3.675, .23), -2)
+    add('USB-C contact carrier', 'port', BLACK, sleeve(5.65, 6.69, .70, lip+3.575, .23), -2)
     add('USB-C retention', 'port', STEEL,
-        bundle(block(3.6, 1.1, -1.12, -.8, left+3.9, s*5.02) for s in [-1, 1]), -2)
-    add('Cable relief', 'plug', '#c1cbc6', sleeve(16, 14, 8, left-8.2, 2.6), -2)
-    add('USB-C plug', 'plug', STEEL, sleeve(6.4, 8.25, 2.5, left+3, 1.18)
-        .cut(sleeve(6.8, 7.8, 2.0, left+3, .95)), -2)
+        bundle(block(w, 1.10, -1.12, -.8, lip+x, usb_y+s*5.02)
+               for x,w in ((2.85,1.10),(6.43,.95)) for s in (-1,1)), -2)
+    # GCT's seated reference plug has 6.65 projection and 1.85 exposed.
+    seat = lip-1.85
+    add('Cable relief', 'plug', '#c1cbc6', sleeve(16, 14, 8, seat-8, 2.6), -2)
+    add('USB-C plug', 'plug', STEEL, sleeve(6.65, 8.25, 2.5, seat+3.325, 1.18)
+        .cut(sleeve(7, 7.8, 2.0, seat+3.325, .95)), -2)
+    tests['USB boot to wall mm'] = round(left-seat,3)
+    assert tests['USB boot to wall mm'] >= 1.70
     rx = left+13.4
     add('Raytac module', 'radio', IRON, block(10.5, 15.5, -2.9, -.8, rx, 7.75-edge, .25), -4)
     add('BLE antenna zone', 'radio', '#d7c8a0', block(10.5, 3.8, -2.91, -2.9, rx, 1.9-edge), -4, True)
     add('Module shield', 'radio', STEEL, block(9.7, 10.5, -2.91, -2.9, rx, 9.5-edge, .45), -4, True)
-    for label, x, y, w, h in [('Harvester', -8.85, 5.70, 5, 5), ('Solar coil', -4.35, 4.85, 3.6, 3.6),
-                               ('Buck boost', -1.15, 5.10, 2.5, 2.5), ('Power coil', -1.5, 8.17, 2.6, 2.6),
-                               ('USB protection', -13.85, 8.02, 4.2, 3.6), ('Decoupling', 16.95, -8.40, 5.3, 3.8),
+    for label, x, y, w, h in [('Harvester', -8.85, 6.06, 5, 5), ('Solar coil', -4.84, 6.14, 1.8, 2.2),
+                               ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8),
+                               ('USB protection', -14.19, 8.28, 2.1, 2.1), ('Decoupling', 16.95, -8.40, 5.3, 3.8),
                                ('Supervisor', -5.15, 9.82, 3.3, 2.45), ('Passives', -1.40, 11.05, 3.3, 2)]:
         add(label, 'power', BLACK if 'coil' not in label else IRON,
             block(w, h, -3.05, -.8, x, y, .24), -4)
@@ -277,7 +286,7 @@ def model():
                                            for j in range(2) for i in range(7)))
 
     px, py = mid+.1, 0
-    supports = [(mid-9.50, 1.87), (-.05, -8.35), (13.5, -7.55), (10.2, 9.3), (1.4, 9)]
+    supports = [(mid-9.50, 1.87), (-.05, -8.35), (13.5, -7.55), (10.2, 9.3), (1.8, 9)]
     add('Bonded supports', 'battery', '#809694',
         bundle(block(1.55, 1.55, -3.35, -.8, x, y, .15) for x,y in supports), -6)
     add('Pack adhesive', 'battery', '#dfd6ac',
@@ -399,6 +408,11 @@ def model():
     clearance('Pack lead underside', block(5.34, 2.20, -5.50, -4, mid+15.78, -3.25))
     clearance('Pack lead turn', block(1.70, 2.20, -5.50, -1.20, mid+17.60, -3.25))
     clearance('Active rectangle', block(lcd.aw, lcd.ah, panel_top, lens, cx))
+    # Screen the full land rectangles, not just the shell's folded SMT feet.
+    clearance('USB shield lands', bundle(
+        block(w, 1.80, -.90, -.8, lip+x, usb_y+s*5.125)
+        for x,w in ((2.85,1.50),(6.43,1.35)) for s in (-1,1)),
+        ['USB-C shell', 'USB-C retention', 'USB-C contact carrier', 'USB-C plug'])
     clearance('Plug insertion', sleeve(7, 8.25, 2.5, left+2.7, 1.18),
               ['USB-C contact carrier', 'USB-C plug', 'Cable relief'])
     clearance('Rear RF band except antenna and plastic', block(bw, 3.8, -8.7, -.8, mid, 1.9-edge),

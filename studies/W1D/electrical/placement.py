@@ -1,7 +1,10 @@
 """Draft D2 footprint geometry in front-view CAD coordinates, millimetres."""
 from dataclasses import dataclass
 
+from efuse import front_end, terminal
+from buck import converter, exposed_pad
 from drivers import drivers
+from harvester import harvester, paddle
 from microphone import annulus, microphone
 from schematic import uid
 
@@ -107,6 +110,17 @@ def lands(design, xy):
             elif rotation == 180:
                 dx,dy = -dx,-dy
             label = f'(net "{net}")' if net != '-' else ''
+            if ref == 'U3':
+                body.append(terminal(number,dx,dy,w,h,label))
+                continue
+            if ref == 'U4' and number == 'EP':
+                assert (side,dx,dy,w,h,net) == ('B',0,0,3.6,3.6,'GND')
+                body.extend(paddle(label))
+                continue
+            if ref == 'U6' and number == 'EP':
+                assert (dx,dy,w,h,side,rotation) == (0,0,2,1.2,'B',0)
+                body.extend(exposed_pad(label))
+                continue
             if ref == 'M1' and number == '3':
                 body.extend(annulus(dx,dy,label))
                 continue
@@ -154,6 +168,20 @@ def lands(design, xy):
     put('J1','FH34SRJ_10',(3.8,7),
         [(-1.15, -.5*4.5+.5*i, .8,.3) for i in range(10)]
         + [(1.35, s*3.25,.8,.4) for s in (-1,1)])
+    # GCT USB4135 A2, p.1. Flip the rear mounting pattern into LCD view.
+    # The six lands end 0.13 inward of the adjacent 1.35 mm shell toes.
+    assert positions['J2']['center_mm'] == [-19.8,-.50]
+    put('J2','USB4135_GF_A',(6.9,8.94),
+        [(3.035,sign*y,1.2,w) for y,w in ((2.75,.8),(1.52,.76),(.50,.7)) for sign in (-1,1)] +
+        [(x,sign*5.125,w,1.8) for x,w in ((-.60,1.5),(2.98,1.35)) for sign in (-1,1)],
+        names=('B12','A12','B9','A9','A5','B5','SH1','SH2','SH3','SH4'))
+    # TI DPY0002A, pin 1 IO. Rear, adjacent to the signal toes.
+    for i,y,sign in [(1,-2.50,-1), (2,-1.20,1), (3,.10,-1)]:
+        put(f'TVS{i}','DPY0002A',(.6,1),
+            [(0,-sign*.35,.5,.3),(0,sign*.35,.5,.3)], (-15.68,y),
+            radius=1/6, mask=.07, rotation=180 if sign<0 else 0)
+    passive('R10',-18.55,-5.80,'L')
+    passive('R11',-18.73,4.80,'L')
     put('L1','AANI_CH_0029',(3.2,2.5),[(s*1.25,0,1.5,2) for s in (1,-1)])
     put('D4','APHF1608LSEEQBDZGKC',(.8,1.6),
         [(x,y,.4,.5) for x,y in [(-.35,-.65),(.35,-.65),(.35,.65),(-.35,.65)]], side='F')
@@ -161,8 +189,8 @@ def lands(design, xy):
     # Each 2 mm contact gets the 0.60 mm exposed toe from fit.py.
     put('PV1','KXOB25_05X3F',(8,23),
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
-    put('Y1','ABS06',(2,1.2),[(-.725,0,.75,1.4),(.725,0,.75,1.4)],(-13.2,1.95))
-    buffer('U2',.1,5.05)
+    put('Y1','ABS06',(2,1.2),[(-.725,0,.75,1.4),(.725,0,.75,1.4)],(-12.29,2.01))
+    buffer('U2',1.80,5.60)
     put('U7','LGA16_3x3',(3,3),
         [(1.225,1-.5*i,.55,.35) for i in range(5)] +
         [(.5-.5*i,-1.225,.35,.55) for i in range(3)] +
@@ -182,15 +210,15 @@ def lands(design, xy):
 
     passive('C1',-6.25,1.94,'R',True)
     passive('C2',-8.26,1.95,'U')
-    passive('C3',-14.85,1.95,'U')
-    passive('C4',-11.55,1.95,'U')
+    for ref,x in [('C3',-13.80),('C4',-10.75)]:
+        put(ref,'C_0402_Xtal',(.50,1),[(0,s*.48,.55,.56) for s in (-1,1)],(x,1.95),radius=.25)
     for i,y in enumerate((12.78,13.78),5):
         passive('C'+str(i),-14.14,y)
     for ref,y in [('R53',-2.85),('R54',-1.95),('R5',-1.05),('R7',-.15),
                   ('C7',.75),('C8',1.65),('C9',2.55)]:
         passive(ref,-3.45,y,'L')
-    passive('C10',1.24,6.82,'L')
-    passive('R6',-.85,6.82,'L')
+    passive('C10',1.96,4.0,'L')
+    passive('R6',.92,7.3,'L')
     passive('R8',3.98,9.12,'D')
     passive('R9',6.52,9.12,'D')
     passive('R1',-17.5,-7.5)
@@ -206,7 +234,7 @@ def lands(design, xy):
             names=('1','1p','2','2p'), rotation=180 if i == 1 else 0)
     passive('R2',-16.44,-9.43,'L')
     passive('R3',15.52,-.10,'L')
-    passive('R4',-17.52,-6.45,'L')
+    passive('R4',-19.50,-7.10,'L')
     passive('R46',19.65,3.00,'L')
     passive('R47',17.70,-.93,'D')
     passive('R48',17.87,-5.38,'U')
@@ -244,5 +272,8 @@ def lands(design, xy):
         [(-.35,-.95,.35,.90),(.35,-.95,.35,.90),
          (.35,.90,.35,1),(-.35,.95,.35,.90)], side='F')
     passive('C36', side='F')
+    harvester(put)
     microphone(put)
+    converter(put,passive)
+    front_end(put, passive)
     return lines, pads, components

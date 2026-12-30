@@ -4,7 +4,7 @@ from collections import defaultdict
 from copy import deepcopy
 from dataclasses import asdict
 import json
-from math import isclose
+from math import exp, isclose, log
 import sys
 
 from design import HERE, OUT, design
@@ -82,17 +82,27 @@ def audit(pins, parts):
     for v in ['VTREF', 'VMON']:
         assert len(nets[v]) == 2 and not any(t.startswith('U') for t in nets[v])
 
-    net('J2', 'A5 B5 A9 B9 A12 B12 SH', 'CC1 CC2 VBUS VBUS GND GND GND')
+    net('J2', 'A5 B5 A9 B9 A12 B12 SH1 SH2 SH3 SH4', 'CC1 CC2 VBUS VBUS GND GND GND GND GND GND')
     for i in (1, 2):
         net(f'R{9+i}', '1 2', f'CC{i} GND')
         assert parts[f'R{9+i}'].value == '5k1'
-    only('VBUS', 'J2.A9 J2.B9 C11.1 TVS1.K U3.5 R12.1 R14.1')
+        only(f'CC{i}', f'J2.{"AB"[i-1]}5 R{9+i}.1 TVS{i+1}.1')
+    for i, rail_name in enumerate(('VBUS', 'CC1', 'CC2'), 1):
+        net(f'TVS{i}', '1 2', rail_name+' GND')
+        assert parts[f'TVS{i}'].value == 'ESD441DPYR'
+    only('VBUS', 'J2.A9 J2.B9 C11.1 TVS1.1 U3.5 R12.1')
+    only('UV', 'U3.1 R12.2 R13.1')
+    only('OV', 'U3.2 R13.2 R15.1')
+    only('ILIM', 'U3.9 R16.1')
+    net('R15', '1 2', 'OV GND')
+    net('R16', '1 2', 'ILIM GND')
     only('VSAFE', 'U3.6 C43.1 R17.1')
     only('DVDT', 'U3.7 C12.1')
     only('VIN5', 'R17.2 C13.1 U4.15')
     for i, rail_name in [(11, 'VBUS'), (12, 'DVDT'), (43, 'VSAFE'), (13, 'VIN5')]:
         net(f'C{i}', '1 2', rail_name+' GND')
-    net('U3', '1 2 5 6 7 8 9', 'UV OV VBUS VSAFE DVDT GND ILIM')
+    net('U3', '1 2 3 4 5 6 7 8 9 10', 'UV OV - - VBUS VSAFE DVDT GND ILIM -')
+    assert parts['U3'].value == 'TPS259470ARPWR'
     net('J3', 'POS NEG NTC', 'STO GND NTC')
     only('NTC', 'J3.NTC U4.38 R19.2')
     only('IMAX', 'U4.16 R18.1')
@@ -101,12 +111,28 @@ def audit(pins, parts):
     only('PV', 'PV1.POS U4.2')
     only('PVBUF', 'U4.3 L2.1 C14.1')
     only('PVSW', 'U4.4 L2.2')
+    only('TH_REF', 'U4.40 R19.1')
+    for ref, val, node in [('C14','22u','PVBUF'),('C15','10u','VINT'),('C16','47u','STO'),
+                           ('R18','820R','IMAX')]:
+        assert parts[ref].value == val
+        net(ref,'1 2',node+' GND')
+    assert parts['U4'].value == '10AEM13920J0001' and parts['L2'].value == '33uH'
+    net('U4', '1 32 33 34 35 37 39', '- - - - - - -')
     net('U4', '5 6 7 8 9 10 11 12 13 14 17 18 19 20 21 36 40 EP',
         '- GND GND GND GND GND GND - STO - GND - GND GND - GND TH_REF GND')
     net('U4', '24 23 22 25 31 30 29 27 26', '- GND - - - GND - GND -')
     net('U5', '1 2 3 4 5', 'RUN STO GND - DELAY')
     net('U6', '1 2 3 4 5 6 7 8 9 10 EP', 'RUN GND GND GND SET3 V3 LX2 GND LX1 STO GND')
-    net('L3', '1 2', 'LX1 LX2')
+    only('RUN', 'U5.1 U6.1')
+    only('SET3', 'U6.5 R20.1')
+    only('LX1', 'U6.9 L3.1')
+    only('LX2', 'U6.7 L3.2')
+    assert parts['U6'].value == 'TPS63900DSKR'
+    assert parts['L3'].value == '2u2H'
+    for ref, value, node in [('R20','13k3','SET3'), ('C19','10u','STO'),
+                             ('C20','47u','V3'), ('C21','100u','V3')]:
+        assert parts[ref].value == value, ref
+        net(ref, '1 2', node+' GND')
     net('Q1', 'G S D', 'BGATE STO MEAS')
     net('Q2', 'G S D', 'BAT_EN GND BGATE')
     only('HALF', 'R23.2 R24.1 R25.1 C22.1')
@@ -169,11 +195,62 @@ def audit(pins, parts):
     return dict(nets)
 
 
+def usb_limits():
+    """TI TPS25947 §6.5, §8.2.2.2. Independent resistor, leakage and comparator corners."""
+    from itertools import product
+    rise, fall = (1.183, 1.223), (1.076, 1.116)
+    error = .001 + 60*25e-6  # 0.1% thin film, 25 ppm/K, 60 K from nominal
+    spread, leakage = (1-error, 1+error), (-1e-7, 1e-7)
+
+    def trips(edges, ov):
+        values = []
+        for r,s,t,iu,io,v in product(spread, spread, spread, leakage, leakage, edges):
+            a,b,c = 31600*r, 2490*s, 10000*t
+            # VBUS -- a -- UV -- b -- OV -- c -- GND. Positive leakage enters U3.
+            vo = v if ov else (v-b*io)*c/(b+c)
+            assert .5 < vo < 1.5  # specified leakage interval
+            vu = vo+b*(vo/c+io)
+            values.append(vu+a*(vo/c+io+iu))
+        return min(values), max(values)
+
+    limits = dict(ovlo_static_V=trips(rise, True), ovlo_release_V=trips(fall, True),
+                  uvlo_static_V=trips(rise, False), uvlo_release_V=trips(fall, False))
+    assert limits['uvlo_static_V'][1] < 4.75 < 5.15 < limits['ovlo_static_V'][0]
+    assert limits['ovlo_static_V'][1] < 5.5
+    assert 549 <= 6490*.98 < 6490*1.02 <= 6650  # ILM resistor including drift
+    # AEM13920 §5.7. Effective minimum C, total R error, screened load and path loss.
+    rc = 2.49*.98*22
+    required = max(3.60, 4.20+.20) + .070*2.49*1.02 + .05
+    assert rc > 50 and required < 4.75
+    return dict(r17_partial_fault_mW=round(.4**2*2.49*1000, 1),
+                usb_screen_rc_us=round(rc, 3), usb_screen_min_V=round(required, 4),
+                **{name:[round(x, 4) for x in pair] for name,pair in limits.items()})
+
+
+def thermal_screen():
+    """Ideal divider sensitivity at the nominal strap thresholds, e-peas §6.7."""
+    from itertools import product
+
+    result = {}
+    for limit in (0,45):
+        # Hold the ideal comparator ratio fixed. Vary R25, beta and R19
+        # independently by ±1%. This excludes ADC error, hysteresis and lag.
+        ratio = 10000*exp(3380*(1/(273.15+limit)-1/298.15))/22000
+        trips = []
+        for r25,beta,r19 in product((.99,1.01),repeat=3):
+            ntc = ratio*22000*r19
+            trips.append(1/(1/298.15+log(ntc/(10000*r25))/(3380*beta))-273.15)
+        assert min(trips) < limit < max(trips)
+        result[str(limit)] = [round(min(trips),3),round(max(trips),3)]
+    return result
+
+
 def metrics(parts):
     # Supply bounds are hypotheses for bench review. Use worst component tolerance on the eFuse divider.
-    for ref, val in [('R14','33k2 0.1%'), ('R15','10k 0.1%'), ('R16','6k65'), ('R18','820R'),
-                     ('C11','4u7 X7R 16V'), ('C43','4u7 X7R 16V'), ('R17','2R2'), ('C13','47u'),
-                     ('R19','22k'), ('R20','13k3'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
+    for ref, val in [('R12','31k6 0.1%'), ('R13','2k49 0.1%'), ('R15','10k 0.1%'),
+                     ('R16','6k49'), ('R18','820R'),
+                     ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','2R49'), ('C13','T527I476M010ATE200'),
+                     ('R19','22k'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
         assert parts[ref].value == val, ref
     slew = 2000/3900  # TPS25947 equations 13 and 14. V/ms for C12 in pF.
     caps = 4.7 + 47  # C43 + C13, nominal. Excludes C11 upstream and any PMIC load.
@@ -182,9 +259,6 @@ def metrics(parts):
     bus_pf = [round(1e6/(.8473*r*1.01),2) for r in rail.BUS_OHMS]
     bus_ma = rail.bus_current_ma()
     lcd_ua = sum(rail.display_bias(parts))
-    low, high = [v * (1+33200*(1+e)/(10000*(1-e))) + sign*1e-7*33200*(1+e)
-                 for sign, v, e in [(-1, 1.183, -.001), (1, 1.223, .001)]]
-    assert 5.0 < low < high < 5.5
     currents = [1000*rail.LCD_MAX/(.99*int(parts[r].value[:-1])) for r in ('R38', 'R39')]
     assert currents[0] <= rail.IR_TX_MA and currents[1] <= rail.WHITE_MA
     watts_mw = [ma*rail.LCD_MAX for ma in currents]
@@ -193,17 +267,16 @@ def metrics(parts):
     bank = rail.sensor_bank_uf(parts)
     assert bank*1.20 <= rail.SENSOR_UF
     assert rail.BUS_OHMS == (10000,2200)
-    for ref in ('C20','C21'):
-        assert parts[ref].value == '47u' and parts[ref].nets == {'1':'V3','2':'GND'}
     limits = rail.envelope(rail.D2_SLOW_MA/1000, 22, 50)
     assert rail.LCD_MIN <= limits[0] < limits[1] <= rail.LCD_MAX
     bounds = {ma:[round(v,4) for v in rail.envelope(ma/1000,rail.TARGET_UF,50)]
               for ma in (rail.D2_PEAK_MA, 100, rail.STRESS_FAST_MA, 127)}
     assert all(rail.LCD_MIN < lo < hi < rail.LCD_MAX for lo,hi in bounds.values())
-    return dict(output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
+    return dict(ntc_ideal_1pct_trip_C=thermal_screen(),
+                output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 sens_cap_nominal_uF=round(bank,3), sens_design_uF=rail.SENSOR_UF,
                 modeled_fast_step_mA=rail.D2_PEAK_MA, oversized_fast_step_mA=rail.STRESS_FAST_MA,
-                ovlo_static_V=[round(low, 4), round(high, 4)], usb_nominal_mA=round(50000/820, 2),
+                **usb_limits(), usb_nominal_mA=round(50000/820, 2),
                 usb_slew_V_per_ms=round(slew, 4), usb_5V_rise_ms=round(5/slew, 3),
                 usb_capacitive_ramp_mA=round(slew*caps, 2), lcd_bias_uA=round(lcd_ua, 2),
                 sens_pullups_low_mA=round(bus_ma, 4), sens_mcu_switched_limits_pF=bus_pf,
@@ -248,11 +321,16 @@ def reservations(parts):
 
 def negative_tests(pins, parts):
     faults = [('C7','1','V3'), ('C8','2','-'), ('C9','1','-'), ('L1','1','NFC2'),
-              ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
+              ('R13','2','GND'), ('R15','2','V3'), ('R16','2','V3'), ('U3','10','GND'),
+              ('U4','32','GND'), ('C16','1','V3'), ('R18','2','STO'), ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
               ('Q5','1','V3'), ('Q6','1','V3'), ('Q5','3','SDA_SW'), ('Q6','2','SENS_SCL'), ('R51','2','V3'),
               ('R52','2','V3'), ('C43','1','VIN5'), ('R53','2','V3'), ('R54','2','V3'),
-              ('U13','5','V3'), ('U14','5','SENS'), ('J2','A5','CC2'), ('Q3','2','V3'),
+              ('U13','5','V3'), ('U14','5','SENS'), ('J2','A5','CC2'), ('J2','SH3','VBUS'),
+              ('TVS1','2','VBUS'), ('TVS3','1','CC1'), ('Q3','2','V3'),
               ('D4','3','GREEN_K'), ('R42','1','RGB_B'), ('R43','2','BLUE_K'), ('R44','1','RGB_G'),
+              ('U6','EP','-'), ('U6','2','STO'), ('L3','1','LX2'), ('R20','2','V3'),
+              ('C19','1','V3'), ('C20','2','-'), ('C21','2','STO'),
+              ('R21','1','RUN'), ('R21','1','SET3'), ('R21','1','LX1'), ('R21','1','LX2'),
               ('R36','2','IR_RAW'), ('C40','1','CT1'), ('C42','1','V3'),
               ('U12','4','V3'), ('C36','1','V3'), ('Q4','3','IR_K'), ('D1','K','GND'), ('D2','K','IR_A'), ('D3','A','WHITE_K'),
               ('PV1','NEG','V3'), ('M1','3','SENS'), ('C37','1','V3'),

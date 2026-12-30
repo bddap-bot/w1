@@ -66,26 +66,26 @@ def design():
     pair('R8', '1k', 'V3', 'VTREF')
     pair('R9', '1k', 'V3', 'VMON')
 
-    logical('J2', 'USB4135-GF-A', 'A5 A9 A12 B5 B9 B12 SH', 'CC1 VBUS GND CC2 VBUS GND GND', 'USB-C shell')
+    logical('J2', 'USB4135-GF-A', 'A5 A9 A12 B5 B9 B12 SH1 SH2 SH3 SH4',
+            'CC1 VBUS GND CC2 VBUS GND GND GND GND GND', 'USB-C shell')
     pair('R10', '5k1', 'CC1')
     pair('R11', '5k1', 'CC2')
-    pair('C11', '4u7 X7R 16V', 'VBUS')
+    pair('C11', '4u7 X5R 16V', 'VBUS')
     for i, net in enumerate(('VBUS', 'CC1', 'CC2'), 1):
-        logical('TVS'+str(i), 'ESD TBD', 'K A', net+' GND')
-    add('U3', 'TPS259470ARPW', 'EN OVLO AUXOFF FLT IN OUT DVDT GND ILM ITIMER',
+        add('TVS'+str(i), 'ESD441DPYR', 'IO GND', net+' GND')
+    add('U3', 'TPS259470ARPWR', 'EN OVLO AUXOFF FLT IN OUT DVDT GND ILM ITIMER',
         'UV OV - - VBUS VSAFE DVDT GND ILIM -', 'USB protection')
-    pair('R12', '23k7', 'VBUS', 'UV')
-    pair('R13', '10k', 'UV')
-    pair('R14', '33k2 0.1%', 'VBUS', 'OV')
+    pair('R12', '31k6 0.1%', 'VBUS', 'UV')
+    pair('R13', '2k49 0.1%', 'UV', 'OV')
     pair('R15', '10k 0.1%', 'OV')
-    pair('R16', '6k65', 'ILIM')
+    pair('R16', '6k49', 'ILIM')
     pair('C12', '3n9', 'DVDT')
-    pair('C43', '4u7 X7R 16V', 'VSAFE')
-    pair('R17', '2R2', 'VSAFE', 'VIN5')
-    pair('C13', '47u', 'VIN5')
+    pair('C43', '4u7 X5R 16V', 'VSAFE')
+    pair('R17', '2R49', 'VSAFE', 'VIN5')
+    pair('C13', 'T527I476M010ATE200', 'VIN5')
 
     logical('PV1', 'KXOB25-05X3F', 'POS NEG', 'PV GND', 'SolarBIT')
-    add('U4', 'AEM13920J0001',
+    add('U4', '10AEM13920J0001',
         'ZMPP SRC1 BUFSRC1 SWBOOST1 SWBOOST2 BUFSRC2 SRC2 SHIP_MODE LOAD0 LOAD1 '
         'LOAD2 SWBUCK STO LOAD 5V_IN 5V_IMAX VDDIO IRQ SCL SDA '
         'ST_STO STO0 STO1 STO2 SRC1_MODE S1CFG0 S1CFG1 VINT S1CFG2 S1CFG3 '
@@ -97,20 +97,20 @@ def design():
     pair('R18', '820R', 'IMAX')
     pair('R19', '22k', 'TH_REF', 'NTC')
     pair('L2', '33uH', 'PVBUF', 'PVSW', 'Solar coil')
-    pair('C14', '10u', 'PVBUF')
+    pair('C14', '22u', 'PVBUF')
     pair('C15', '10u', 'VINT')
     pair('C16', '47u', 'STO')
     logical('J3', 'Protected pack TBD', 'POS NTC NEG', 'STO NTC GND', 'Pack plug')
     add('U5', 'TPS3840PL33DBVR', 'RESET_N VDD GND MR_N CT', 'RUN STO GND - DELAY', 'Supervisor')
     pair('C17', '100n', 'STO')
     pair('C18', '100n', 'DELAY')
-    add('U6', 'TPS63900DSK', 'EN SEL CFG1 CFG2 CFG3 VOUT LX2 GND LX1 VIN EP',
+    add('U6', 'TPS63900DSKR', 'EN SEL CFG1 CFG2 CFG3 VOUT LX2 GND LX1 VIN EP',
         'RUN GND GND GND SET3 V3 LX2 GND LX1 STO GND', 'Buck boost')
     pair('R20', '13k3', 'SET3')
     pair('L3', '2u2H', 'LX1', 'LX2', 'Power coil')
     pair('C19', '10u', 'STO')
     pair('C20', '47u', 'V3')
-    pair('C21', '47u', 'V3')
+    pair('C21', '100u', 'V3')
 
     logical('Q1', 'PMOS TBD', 'G S D', 'BGATE STO MEAS')
     logical('Q2', 'NMOS TBD', 'G S D', 'BAT_EN GND BGATE')

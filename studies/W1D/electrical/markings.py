@@ -29,7 +29,8 @@ def markings(scene, design):
         net = design['parts'][ref]['nets']['1']
         row = 0 if i <= 7 else 1
         assert abs(y - (11.88, 13.15)[row]) < .001
-        yield label(ref, LEGEND[net], x, (10.75, 14.16)[row])
+        # Tighten the lower legend pitch to clear C21's ground pad.
+        yield label(ref, LEGEND[net], x if row else -.73+(i-1)*1.2, (10.75, 14.16)[row])
     yield label('swd', 'DIO=D CLK=C', 2.71, -12.65)
     yield ('(gr_poly (pts (xy 97.8 87.2)(xy 97.48 86.54)(xy 98.12 86.54))'
            '(stroke (width 0)(type default))(fill yes)(layer "B.SilkS")'

@@ -53,6 +53,22 @@ RUN_MIN = TRIP_HIGH + VIN_RESERVE
 PATHS = (0.25, 0.5, 1.0)
 
 
+def biased_uf(nominal, volts, loss):
+    """Interpolate approximate TDK graph readings from power.md, without extrapolation."""
+    for (a, low), (b, high) in zip(loss, loss[1:]):
+        if a <= volts <= b:
+            percent = low + (high-low)*(volts-a)/(b-a)
+            return nominal*(1-percent/100)
+    raise ValueError(f'No DC bias data for {volts} V')
+
+
+def converter_caps(v3):
+    # Typical percentage loss. C19 sees STO, C20 and C21 see the same output.
+    return (biased_uf(10, 4.13, [(4,17),(5,24)]),
+            biased_uf(47, v3, [(2.50,42),(3.15,51),(4,62)]),
+            biased_uf(100, v3, [(2,28),(3.15,51),(4,62)]))
+
+
 def envelope(amps, uf, us):
     # Full signed charge error is bounded by step current times equivalent time.
     swing = STATIC + amps * (OUT_R + us / uf)
@@ -78,6 +94,9 @@ def ocv_floor(ohms, watts):
 
 
 def check():
+    assert isclose(biased_uf(10, 4.5, [(4,17),(5,24)]), 7.95)
+    assert all(0 < top < mid < low for low,mid,top in
+               zip(*(converter_caps(v)[1:] for v in (LCD_MIN,TARGET,LCD_MAX))))
     assert STRESS_FAST_MA > 100 and time_limit(STRESS_SLOW_MA / 1000, 22) > 50
     assert D2_ON_MA < D2_SLOW_MA < D2_PEAK_MA <= 100
     assert time_limit(D2_SLOW_MA / 1000, 22) > 50
@@ -125,6 +144,18 @@ def report():
 R6 {disp:.2f} uA, R7 {vcom:.2f} uA. Two pulls alone {days:.1f} days at
 150 mAh, 3.7 V, 90% conversion. Excludes all other loads and solar.
 """)
+    assert [parts[ref].value for ref in ('C19','C20','C21')] == ['10u','47u','100u']
+    print("TDK candidate estimates from power.md. Typical curves only. No qualification.")
+    print("Screen multiplies separate bias, low tolerance and temperature factors.")
+    cin = converter_caps(TARGET)[0]
+    print(f"C19 at 4.13 V approx. {cin:.1f} uF, {cin*.9*.85:.1f} uF with -10% and -15%.")
+    print("V3 V   C20 uF  C21 uF  pair uF   -20% and -15%   further -5% assumed")
+    for v in (LCD_MIN, TARGET, LCD_MAX):
+        _,c20,c21 = converter_caps(v)
+        pair = c20+c21
+        screen = pair*.8*.85
+        print(f"{v:.1f}  {c20:7.1f} {c21:7.1f} {pair:8.1f} {screen:15.1f} {screen*.95:19.1f}")
+    print(f"Verify at least {TARGET_UF} uF across bias, lot, temperature and life before release.\n")
     print(f"""W1D #4 analytical bounds. No measurements or converter waveform simulation.
 TPS63900, 3.0 V, 2.2 uH, unrestricted input setting, {TARGET_UF} uF effective target.
 TI specifies +/-1.5% at 1 mA, 10 uF effective, 2.2 uH. Here assume +/-2%

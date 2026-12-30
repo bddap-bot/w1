@@ -10,7 +10,7 @@ The goal is to scan a code on the watch, send your application over Bluetooth fr
 
 **Power requirement.** Any combination of supported peripherals must be able to operate simultaneously without electrical instability throughout the supported battery range. Apps can trade battery life for performance without having to stagger operations to keep the watch stable. [Rail validation](studies/W1D/power.md) remains open.
 
-**Engineering prototype.** D2 has a [draft KiCad schematic](studies/W1D/electrical/README.md), [Rust BSP](firmware/bsp/) and [recovery loader](firmware/recovery/). The hardware is unbuilt. The [partial PCB](studies/W1D/electrical/board.md) still needs most of its power circuitry. The [signed update tests](firmware/device/) now boot the [watch clock](firmware/nrf/) from either flash slot on an emulated Cortex-M4. Live BLE, on-device enrollment, protected recovery and hardware validation remain open. Do not flash the test firmware or order boards from these files.
+**Engineering prototype.** D2 has a [draft KiCad schematic](studies/W1D/electrical/README.md), [Rust BSP](firmware/bsp/) and [recovery loader](firmware/recovery/). The hardware is unbuilt. The [partial PCB](studies/W1D/electrical/board.md) includes the USB-C protection, charger and 3 V converter. Battery connection, sensing, startup supervision, sound and fault protection remain open. The [signed update tests](firmware/device/) now boot the [watch clock](firmware/nrf/) from either flash slot on an emulated Cortex-M4. Live BLE, on-device enrollment, protected recovery and hardware validation remain open. Do not flash the test firmware or order boards from these files.
 
 ![W1 D2 four-color print face](https://bddap-bot.github.io/w1/face.png)
 

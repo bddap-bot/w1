@@ -21,9 +21,9 @@ def drivers(put, passive, buffer):
     switch('Q3',12.55,11.39,1)
     switch('Q4',-6.70,11.96,1)
     passive('R38',14.00,11.58,'R')
-    passive('R39',-3.78,11.95,'R')
+    passive('R39',-3.30,11.95,'R')
     passive('R40',14.00,10.73,'R')
-    passive('R41',-4.55,10.83,'L')
+    passive('R41',-5.15,11.95,'R')
 
     # TI DBV0006A. Viewed through the board, input is upper right.
     def load_switch(ref,x,y):
