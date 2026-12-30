@@ -45,6 +45,9 @@
     #detail { color:#dce4dc; font-size:13px; margin:8px 0 0 }
     #locate { margin-top:16px }
     #locate select { font-size:14px }
+    #demo { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:13px; color:var(--soft) }
+    #key1 { background:#304643; color:var(--accent); white-space:nowrap; touch-action:manipulation }
+    #key1:active, #key1[aria-pressed=true] { background:#ffe58f; color:#142a26 }
     #stage .row { padding: 18px clamp(16px,3vw,40px); gap: 12px }
     #revision { color: var(--accent); white-space: nowrap }
     #hint { color: var(--soft); text-align: center; padding: 12px 8px 22px; font-size: 13px }
@@ -99,7 +102,9 @@
       header small { font-size: 10px; letter-spacing: .05em }
       .switches { font-size: 13px; column-gap: 17px }
       #stage .row { gap: 4px }
-
+      #revision { display:none }
+      .views { margin:auto }
+      .views button { padding-inline:7px }
     }
     dialog { width: min(98vw,1280px); padding: 10px; background: #101c20; border: 1px solid var(--line); border-radius: 14px }
     dialog::backdrop { background: #000a }
@@ -122,6 +127,7 @@
           <button data-view="front" aria-pressed="false">Front</button>
           <button data-view="back" aria-pressed="false">Back</button>
           <button data-view="side" aria-pressed="false">Side</button>
+          <button data-view="edge" aria-pressed="false">12 o’clock</button>
         </div>
       </div>
       <div id="surface"><div id="spot" hidden></div><div id="status" role="status">Loading the watch…</div></div>
@@ -135,6 +141,10 @@
         <label class="section" for="component">Locate a part</label>
         <select id="component"><option value="">Whole assembly</option></select>
         <p id="detail" aria-live="polite"></p>
+        <div id="demo">
+          <button id="key1" aria-pressed="false" aria-describedby="lampState">Key 1</button>
+          <span id="lampState" aria-live="polite">Double-press for the flashlight preview.</span>
+        </div>
       </div>
       <dl>
         <div><dt>Width</dt><dd id="width"></dd></div>

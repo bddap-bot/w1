@@ -26,7 +26,7 @@ Use 2.2 Ω in series and 47 µF at 5V_IN as a starting point from the e-peas exa
 - An 820 Ω resistor on 5V_IMAX targets 50 / 820 A ≈ 61 mA, about 0.41 C. Below the PMIC overdischarge threshold the datasheet lists 6.75 mA. Check both currents against the actual pack.
 - At constant 61 mA, replacing 150 mAh would take 2.46 hours. Recovery, taper and use while charging add time. The reduced charge ceiling and early cutoff also change usable capacity.
 - At 5 V in and 3 V on STO, the linear path would dissipate about 122 mW at full current. The datasheet's 50 °C/W package figure suggests roughly 6 °C junction rise if all that loss were in the IC. Measure the cell, enclosure and skin-contact surface in the assembled watch, including bright sun. Package thermal resistance alone cannot establish safe touch temperatures.
-- The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, a 40 mA load at 3 V draws about 36 mA from STO, leaving about 25 mA for the cell during full-current charging. At 3.3 V, 67 mA on the rail draws about 68 mA, so the cell supplies the difference even while plugged in. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
+- The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, 40 mA at 3 V draws about 36 mA from STO, leaving about 25 mA for the cell during full-current charging. At the D2 allowance of 70 mA, STO supplies about 63 mA. The pack could discharge even while plugged in. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
 
 ## Panel attachment
 
@@ -44,8 +44,23 @@ Drive EN from a [TPS3840PL33DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf)
 
 A first idle budget adds 275–460 nA typical for the AEM in sleep or supply with its buck disabled, 75 nA for the converter and 300 nA for the supervisor. That gives **0.65–0.84 µA** for these three ICs under their respective datasheet conditions. Add protector current, leakage, thermistor sampling, light-load conversion loss, self-discharge and the watch itself before estimating runtime.
 
+### D2 flashlight and infrared
+
+Use independent hardware current limits on the 3 V rail. Both emitters default off at reset. Size the circuit for an app holding both on continuously, with the receiver powered and all other functions active. PWM may dim the flashlight. Electrical stability must never depend on a duty cycle or timeout.
+
+| Load | Allowance | Design check |
+| --- | ---: | --- |
+| [Vishay VSMY14940](https://www.vishay.com/docs/84209/vsmy14940.pdf) | 20 mA | Check peak current at 38 kHz and heat and optical safety when stuck on. |
+| [OSRAM CUW Y3SH.B2](https://look.ams-osram.com/m/5575751c89d9a86b/original/CUW-Y3SH-B2.pdf) | 5 mA | The 25 °C curve on p. 11 suggests about 2.66 V at 5 mA. Only 40 mV remains at the 2.7 V rail floor. Expect dimming if the driver runs out of headroom. Check cold parts and brightness through the opening. |
+| [Vishay VSOP38338](https://www.vishay.com/docs/82748/vsop383.pdf) | 1 mA | Switch off between listening sessions. The 0.35 mA typical value assumes 5 V and zero input current. Measure at 3 V under bright light and during local transmission. |
+| Driver overhead, startup and uncertainty | 4 mA | Verify the allocation against actual parts, current tolerances and switched capacitance. |
+
+[rail.py](rail.py) adds these 30 mA to a 40 mA baseline with the MCU DC/DC disabled, then adds 27 mA of sensor inrush. The **97 mA** case leaves 3 mA below the qualification target. With 22 µF effective and 25 µs of equivalent charge error, the calculated LCD supply spans 2.795–3.205 V. At 50 µs it spans 2.685–3.315 V, outside the 2.7–3.3 V window. These are assumed scenarios. Measure load steps and releases before accepting the regulator, capacitor bank and pack.
+
+Prefer a hardware switch that can limit the sensor rail rise to 1 V/ms. The same 11.5 µF then draws about 12 mA while charging, bringing the modeled peak down to **82 mA**. At 50 µs and 22 µF effective the model gives 2.720–3.280 V. The nominal rise to 3 V takes 3 ms. Check maximum slew, effective switched capacitance, sensor power-on timing and repeat starts under load before selecting the switch. Keep the faster case as a stress test.
+
 ### Tests still required
 
-1. [Simultaneous operation #4](https://github.com/bddap-bot/w1/issues/4). Combine the roughly 20 mA CPU, radio, LED, mic and piezo case with 19–27 mA sensor inrush. Repeat with the MCU DC/DC disabled, using at least 40 mA baseline. Exercise 47, 67 and 100 mA steps with aged and cold packs, near cutoff, during source changes and through charge taper. Scope STO, the 3 V rail at the LCD and MCU, sensor power, resets and radio behavior. Require every device to stay within specifications without app-managed staggering.
+1. [Simultaneous operation #4](https://github.com/bddap-bot/w1/issues/4). Run the CPU, BLE, RGB, mic and sounder together. Repeat with MCU DC/DC disabled and both emitters and the receiver active. Exercise 47, 67, 70, 97 and 100 mA steps and the 127 mA stress pulse with aged and cold packs, near cutoff, during source changes and through charge taper. Scope STO, the 3 V rail at the LCD and MCU, sensor power, resets and radio behavior. Require every device to stay within specifications without app-managed staggering.
 2. [Backfeeding #7](https://github.com/bddap-bot/w1/issues/7). Use switched-domain pull-ups and hardware isolation with powered-off protection for signals that can energize an unpowered sensor or microphone. Exercise every driven level during reset, sleep and power removal. Check SWD, battery sensing, VBUS unplug, dark panel and pack disconnect for reverse current. Firmware pin discipline alone cannot guarantee isolation for arbitrary apps.
 3. Verify startup from an empty or protection-tripped pack, failed or disconnected NTC, unplug during radio and flash activity, charge cutoff under sustained use and safe behavior with a missing pack. Test thermal limits off-wrist before wear trials. Record actual charge curves, dark current and recovered solar energy before quoting runtime.

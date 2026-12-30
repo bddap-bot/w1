@@ -11,14 +11,14 @@ The table records findings from the Rev C review and subsequent source fixes. W1
 | [#5](https://github.com/bddap-bot/w1/issues/5) open | NFC antenna plug mismatch | D2 replaces the harness with a [chip coil](assembly.md). Verify tuning and phone taps bare and cased. |
 | [#6](https://github.com/bddap-bot/w1/issues/6) open | LIS3DH address strap drains power | Check SA0 high, address 0x19 and reset current. |
 | [#7](https://github.com/bddap-bot/w1/issues/7) open | Coin cell exposed to backfeed | Trace reverse current through [charging and debug paths](power.md), including NFC exposure and USB transitions. |
-| [#8](https://github.com/bddap-bot/w1/issues/8) open | Rib obstructs microphone | D2 has a front bore through the PCB and optional cover. Check alignment, sealing and acoustic loss. |
+| [#8](https://github.com/bddap-bot/w1/issues/8) open | Rib obstructs microphone | D2 has a [stepped front path](assembly.md#microphone) through a removable gasket. Check alignment, sealing and acoustic response. |
 | [#9](https://github.com/bddap-bot/w1/issues/9) open | Copper beside BLE antenna | Check the rear PCB’s 3.8 mm antenna band on every layer, nearby metal and on-wrist range. |
 | [#10](https://github.com/bddap-bot/w1/issues/10) open | Buttons too recessed | Measure side plunger travel and finger force. Keep reset accessible and guarded. |
 | [#11](https://github.com/bddap-bot/w1/issues/11) open | Supply uncertain | Confirm stock and lifecycle for LCD, switches, pressure sensor and piezo before freezing footprints. |
 | [#12](https://github.com/bddap-bot/w1/issues/12) open | Assembly files incomplete | Specify rated parts, separate bare contacts, add fiducials and verify placement origins, rotation and polarity. |
 | [#13](https://github.com/bddap-bot/w1/issues/13) open | RGB headroom uncertain | Check pin order and brightness at minimum rail voltage for each color. |
 | [#14](https://github.com/bddap-bot/w1/issues/14) open | Emulator harness only | Build real pin drivers and boot firmware. Test LCD inversion during hangs, physical reset, fresh enrollment and interrupted updates. |
-| [#15](https://github.com/bddap-bot/w1/issues/15) open | Wrist blocks sensors and outputs | D2 has front optics and side pressure and sound paths. Check glare, crosstalk, pressure and audibility bare and worn. |
+| [#15](https://github.com/bddap-bot/w1/issues/15) open | Wrist blocks sensors and outputs | D2 has front optics and side pressure and sound paths. Check glare, light leakage, IR range, flashlight beam, pressure and audibility bare and worn. |
 | [#16](https://github.com/bddap-bot/w1/issues/16) open | Sweat and ESD exposure | Shield the board and rotated flex. Test ingress and ESD at controls and USB-C. |
 | [#17](https://github.com/bddap-bot/w1/issues/17) resolved in source | Duplicated generators | The build now generates one Rev C board. Its viewer reads the case generator’s flex path. [Historical results and sources](../README.md#rev-c-kicad-studies) remain available. |
 | [#18](https://github.com/bddap-bot/w1/issues/18) closed | Published lab differences reviewed | Check that the next release serves the tagged labs and matching checksums. |

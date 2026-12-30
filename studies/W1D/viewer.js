@@ -50,7 +50,11 @@ function start() {
   const locations = {
     'Ambient light': ['front', 'Broadcom APDS-9253-001 · Ambient light, RGB and infrared. Check for reflections from the status LED.'],
     'RGB status': ['front', 'Kingbright RGB LED · Test brightness on the 3 V rail, especially blue and green.'],
-    'Mic inlet': ['front', 'The microphone sits behind this 0.50 mm hole. A 0.90 mm aperture continues through the optional cover.'],
+    'Mic inlet': ['front', 'A 0.60 mm hole feeds the rear microphone. With the shell fitted, a 0.90 mm gasket bore leads to a 1.20 mm cover vent.'],
+    'Flashlight': ['edge', 'Side-facing white LED · 5 mA target. Double-press Key 1 to preview the light. Actual brightness will depend on the window and driver.'],
+    'IR receiver': ['edge', 'A side-facing photodiode picks up bursts from a nearby remote or another watch. Test sensitivity in daylight.'],
+    'IR transmitter': ['edge', 'A 940 nm emitter points out at 12 o’clock. Its plastic lens extends under the copper-free strip. Range is untested.'],
+    'IR demodulator': ['back', 'Vishay VSOP38338 · Captures pulse timing near 38 kHz. Power down between listening sessions.'],
     'SolarBIT': ['front', 'Attach the cell last. Gold lands project 0.60 mm beyond both ends for factory access.'],
     'NFC chip': ['back', 'Abracon AANI-CH-0029 · A soldered coil near reset. Tune and test phone taps with and without the case.'],
     'Sounder allowance': ['back', 'Space for a side-facing sounder. The outlet exits through the edge beside the lower button. Part selection is open.'],
@@ -62,7 +66,27 @@ function start() {
     'Magnetometer': ['back', 'Calibrate the compass with the battery in place. Check for interference during NFC and charging.'],
   }
   for (const key of Object.keys(locations)) component.add(new Option(key, key))
-  let target
+  let target, lastPress
+  const key1 = byId('key1')
+  function flashlight(on) {
+    const led = watch.getObjectByName('Flashlight phosphor')
+    if (led) led.material.emissive.setHex(on ? 0xfff6cd : 0)
+    key1.setAttribute('aria-pressed', String(on))
+    byId('lampState').textContent = on ? 'Preview on · Double-press to turn off.' : 'Double-press for the flashlight preview.'
+    lastPress = undefined
+  }
+  key1.addEventListener('click', e => {
+    if (lastPress === undefined || e.timeStamp-lastPress > 400) {
+      lastPress = e.timeStamp
+      return
+    }
+    const on = key1.getAttribute('aria-pressed') !== 'true'
+    flashlight(on)
+    if (on) {
+      component.value = 'Flashlight'
+      component.dispatchEvent(new Event('change'))
+    } else draw()
+  })
   function draw() {
     if (!corners.length) return
     const aspect = surface.clientWidth / surface.clientHeight
@@ -91,7 +115,7 @@ function start() {
     activeView = view
     presets.forEach(button => button.setAttribute('aria-pressed', button.dataset.view === view))
     const directions = {
-      front: [0, 0, 1], back: [0, 0, -1], side: [-1, 0, 0],
+      front: [0, 0, 1], back: [0, 0, -1], side: [-1, 0, 0], edge: [0, 1, .0001],
       orbit: +explode.value ? [-.95, .55, .66] : [-.55, .44, 1],
     }
     camera.zoom = 1
@@ -143,7 +167,7 @@ function start() {
     byId('detail').textContent = ''
     spot.hidden = true
     byId('locate').hidden = !variant.bare
-    byId('hide').checked = Boolean(variant.bare)
+    byId('hide').checked = false
     byId('battery').checked = false
     for (const mesh of watch.children) {
       mesh.geometry.dispose()
@@ -169,6 +193,7 @@ function start() {
       mesh.userData = { group, offset: part.explode || 0 }
       watch.add(mesh)
     }
+    flashlight(false)
     for (const toggle of toggles) {
       const group = toggle.id === 'hide' ? 'case' : toggle.id
       toggle.disabled = !variant.parts.some(part => part.group === group)
@@ -184,8 +209,8 @@ function start() {
     target = key ? watch.getObjectByName(key) : undefined
     spot.hidden = !target
     byId('detail').textContent = key ? locations[key][1] : ''
-    byId('hide').checked = true
-    byId('battery').checked = ['LCD connector','Accelerometer','Magnetometer'].includes(key)
+    if (key && locations[key][0] !== 'edge') byId('hide').checked = true
+    byId('battery').checked = ['LCD connector','Accelerometer','Magnetometer','IR demodulator'].includes(key)
     explode.value = 0
     updateLayout()
     chooseView(key ? locations[key][0] : 'orbit')

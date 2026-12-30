@@ -2,7 +2,7 @@
 
 A programmable nRF52840 watch with an always-visible monochrome display.
 
-**[Rev D fit study](studies/W1D/README.md)** explores a rechargeable LiPo, USB-C, solar and two display sizes. The labs and release downloads below describe the earlier coin-cell Rev C. [The independent review](studies/W1D/review.md) found power and mechanical problems that the automated checks missed.
+**[Rev D fit study](studies/W1D/README.md)** pairs a rechargeable LiPo with USB-C and solar. The current D2 design adds a flashlight and two-way infrared at 12 o’clock, plus a front microphone inlet. The labs and release downloads below describe the earlier coin-cell Rev C. [The independent review](studies/W1D/review.md) found power and mechanical problems that the automated checks missed.
 
 The goal is to scan a code on the watch, send your application over Bluetooth from a phone or laptop, and recover from bad firmware with a physical control. A factory reset should revoke the previous owner's credentials and generate a fresh enrollment secret.
 

@@ -6,8 +6,6 @@ The **50.6 × 33.4 mm** D3 case gives the watch 89% more active area and 4.25 ti
 
 [Sharp LD-2023X08, 31 October 2023](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS018B7DH02_31Oct23_Spec_LD-2023X08.pdf#page=1), Table 3-1, gives a 31.00 × 41.46 × 0.725 mm module. [D3](fit.py) rotates it counterclockwise with the flex exiting right. Its **303 × 230** monochrome pixels occupy **36.36 × 27.60 mm** at 0.120 mm pitch. The raised 8 mm solar strip overlaps the inactive right edge.
 
-Using the rotated glass, the front limits are **58.46 × 37.00 mm**. Using active pixels, they are **53.36 × 33.60 mm**. The stricter check leaves 2.76 mm horizontally and just **0.20 mm vertically**. That entire height allowance disappears with 0.20 mm of print oversize. Measure the finished shell.
-
 Use the earlier [LD-29604B, Fig. 14-1, p. 47](https://pages.azumotech.com/hubfs/Sharp%20Spec%20Sheets/1.8_Sharp-LCD-Specification-LS018B7DH02.pdf#page=49) provisionally for offsets and flex. Its 0.745 mm thickness predates the current specification.
 
 | Front view, flex right | Nominal geometry in mm |

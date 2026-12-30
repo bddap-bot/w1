@@ -4,7 +4,7 @@ This study uses the Sharp LS013B7DH03. The primary reference is [Sharp LD-2023X0
 
 ## Glass, flex and seat
 
-Table 3-1 (p. 13) gives a 26.60 × 30.30 mm module with 23.04 mm square active area. Turning it counterclockwise so the tail exits right gives **30.30 × 26.60 mm**. With an 8 mm solar strip, front limits are 47.30 × 32.60 mm by glass dimensions or 40.04 × 29.04 mm by active pixels.
+Table 3-1 (p. 13) gives a 26.60 × 30.30 mm module with 23.04 mm square active area. Turning it counterclockwise so the tail exits right gives **30.30 × 26.60 mm**. D2 aligns the lower glass edge with the 8 × 23 mm solar strip and uses an even [2.8 mm margin](README.md#front-layout).
 
 The earlier [LD-28410A, Fig. 14-1, p. 41](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=43) puts the active center 17.23 ± 0.15 mm from the tail edge, hence 2.08 mm left of center after rotation. Its centered flex extends 13.63 ± 0.40 mm, narrowing from 9.47 mm to a 5.50 ± 0.05 mm tongue with 0.50 mm pitch and 0.30 ± 0.03 mm reinforced thickness. Contacts face rear before folding. Pin 1 projects toward 12 o'clock. Recheck against the current drawing and sample.
 

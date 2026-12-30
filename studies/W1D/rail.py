@@ -6,14 +6,20 @@ https://www.ti.com/lit/ds/symlink/tps3840.pdf Electrical Characteristics
 https://www.ti.com/lit/ds/symlink/tps61299.pdf Electrical Characteristics, §7.3.7
 Sharp LS013B7DH03 LD-2023X05 table 6-1 and LS018B7DH02 LD-2023X08 table 6-4-1.
 """
-from math import isclose, sqrt
+from math import ceil, isclose, sqrt
 
 LCD_MIN, TARGET, LCD_MAX = 2.7, 3.0, 3.3
 OUT_R = 0.10
 STATIC = TARGET * 0.02 + 0.025
 ROOM = min(TARGET - LCD_MIN, LCD_MAX - TARGET) - STATIC
 CAPS_UF = (10, 15, 22)
-STEPS_MA = (20, 40, 67, 100, 127)
+BASE_MA, SENSOR_UF = 40, 11.5
+INRUSH_MA = ceil(SENSOR_UF * 2.3)
+IR_TX_MA, WHITE_MA, IR_RX_MA, DRIVE_RESERVE_MA = 20, 5, 1, 4
+D2_ON_MA = BASE_MA + IR_TX_MA + WHITE_MA + IR_RX_MA + DRIVE_RESERVE_MA
+D2_SLOW_MA = D2_ON_MA + ceil(SENSOR_UF * 1.0)
+D2_PEAK_MA = D2_ON_MA + INRUSH_MA
+STEPS_MA = (20, BASE_MA, BASE_MA + INRUSH_MA, D2_ON_MA, D2_SLOW_MA, D2_PEAK_MA, 100, 127)
 TIMES_US = (10, 25, 50)
 EFFICIENCY = 0.80
 TRIP_HIGH = 3.30 * 1.015
@@ -59,6 +65,9 @@ def combined(ma_3v, panel_uw):
 
 
 def check():
+    assert D2_ON_MA < D2_SLOW_MA < D2_PEAK_MA <= 100
+    assert time_limit(D2_SLOW_MA / 1000, 22) > 50
+    assert 25 < time_limit(D2_PEAK_MA / 1000, 22) < 50
     assert isclose(time_limit(0.100, 22), 45.1)
     assert isclose(cap_needed(0.100, 25), 25 / 2.05)
     for ma in STEPS_MA:
@@ -113,7 +122,7 @@ The 5 V LCD rail still needs a 4.8-5.5 V test at VDD and VDDA.""")
 
 
 def report():
-    print("""W1D #4 analytical bounds. No measurements or converter waveform simulation.
+    print(f"""W1D #4 analytical bounds. No measurements or converter waveform simulation.
 TPS63900, 3.0 V, 2.2 uH, unrestricted input setting, 22 uF nominal.
 TI specifies +/-1.5% at 1 mA, 10 uF effective, 2.2 uH. Here assume +/-2%
 DC across loads plus 25 mV peak ripple and 0.10 ohm total ESR + distribution.
@@ -121,9 +130,12 @@ DC across loads plus 25 mV peak ripple and 0.10 ohm total ESR + distribution.
 Count only effective unswitched output capacitance on the 3 V rail.
 Simultaneous idle-to-load and release steps, no firmware scheduling credit.
 20 mA approximates +8 dBm TX, CPU and other loads (14.8 + 3.3 + 2 mA).
-40 mA allows for disabled SoC DC/DC. Add up to 27 mA for the assumed
-11.5 uF sensor bank at 2.3 V/ms to get 67 mA. Also screen a 100 mA design
-load and a 127 mA pulse including extra inrush. Verify peak loads separately.
+{BASE_MA} mA allows for disabled SoC DC/DC. The assumed {SENSOR_UF} uF sensor bank adds
+{INRUSH_MA} mA at 2.3 V/ms. D2 adds {IR_TX_MA} mA IR TX held on, {WHITE_MA} mA white light,
+{IR_RX_MA} mA receiver and {DRIVE_RESERVE_MA} mA drive and startup reserve. This gives
+{D2_ON_MA} mA with all outputs on and {D2_PEAK_MA} mA including sensor inrush.
+A hardware ramp of 1 V/ms brings the same startup case to {D2_SLOW_MA} mA.
+Also screen 100 mA continuous and a 127 mA pulse. Verify peaks separately.
 Equivalent us = worst accumulated deficit or surplus charge / load step,
 including loop latency and current ramp. Durations below are hypothetical.
 3 V load = 3.0 +/- (0.085 + step_A * (0.10 + equivalent_us / effective_uF)).
@@ -139,7 +151,7 @@ including loop latency and current ramp. Durations below are hypothetical.
                 print(f"   {lo:.3f}-{hi:.3f}{flag}", end="")
             print()
     print("* exceeds 3 V target range. Effective uF required by the step alone")
-    for ma in (100, 127):
+    for ma in (D2_SLOW_MA, D2_PEAK_MA, 100, 127):
         print(f"{ma} mA  ", "  ".join(
             f"{us} us -> {cap_needed(ma / 1000, us):.3f} uF" for us in TIMES_US))
     print(f"""
@@ -151,7 +163,7 @@ Running requires VIN above {RUN_MIN:.4f} V DC across tolerance.
 For restart allow above {RESTART_HIGH + VIN_RESERVE:.4f} V DC at supervisor before startup.
 * indicates risk of shutdown. Low VIN entries extrapolate with EN still high.
  mA   ohm  min Voc    loaded V at open circuit 3.20 / 3.30 / 3.50 / 4.13 V""")
-    for ma in (67, 100, 127):
+    for ma in STEPS_MA[2:]:
         p = ma / 1000 * LCD_MAX / EFFICIENCY
         for r in PATHS:
             print(f"{ma:3}  {r:.2f}  {ocv_floor(r, p):7.4f}", end="")

@@ -20,7 +20,7 @@ def plate(variants):
         svg.append(f'<rect x="{.8-w/2}" y="{.8-h/2}" width="{w-1.6}" height="{h-1.6}" '
                    'rx="1.16" fill="#0c181a"/>')
         parts = {p['name']:p for p in v['parts']}
-        for name in ('LCD module', 'Active area', 'Clock artwork', 'Edge foil', 'Solar carrier',
+        for name in ('Board', 'W1 mark', 'LCD module', 'Active area', 'Clock artwork', 'Edge foil', 'Solar carrier',
                      'Solar end lands', 'SolarBIT', 'Cells', 'Cell fingers', 'Bus bars', 'Ambient light', 'Light aperture', 'Mic inlet',
                      'RGB status', 'RGB die 0', 'RGB die 1', 'RGB die 2', 'ALS bypass'):
             if name not in parts or (code != 'D2' and name == 'Ambient light'):
