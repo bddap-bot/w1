@@ -4,23 +4,23 @@ import asyncio
 import cv2
 import numpy as np
 
-from fixture import CLOCK, INPUT, MAILBOX, blank
+from fixture import CLOCK, INPUT, MAILBOX, SECOND, SEED, THIRD, blank
 from handoff import Board
 import upload
 
 APPS = {slot: CLOCK / f'{slot}.bin' for slot in ('a', 'b')}
 
 
-def enroll(flash, *, wipe=False):
-    device = Board(flash)
+def enroll(flash, rng, *, wipe=False):
+    device = Board(flash, rng=rng)
     saved = device.reset(4 if wipe else 0)
-    assert device.result == 4
+    assert device.result == 4 and device.draws == 32
     # Reconstruct the pixels from nRF SPI writes. Never read the seed from flash.
     device.receive_lcd()
     frame = np.array([[0 if device.pixel(x, y) else 255 for x in range(128)]
                       for y in range(128)], dtype=np.uint8)
     text = cv2.QRCodeDetector().detectAndDecode(frame)[0]
-    assert text.startswith('w1d:') and len(text) == 68, 'Unreadable enrollment display'
+    assert text == 'w1d:' + rng.hex(), 'Incorrect or unreadable enrollment display'
     return saved, text.encode('ascii')
 
 
@@ -74,7 +74,7 @@ class Connection:
 
 
 async def main():
-    flash, first = enroll(blank())
+    flash, first = enroll(blank(), SEED)
 
     async def install(previous, credential, nonce, version, width, expected):
         peer = Connection(previous, nonce)
@@ -119,17 +119,35 @@ async def main():
     else:
         raise AssertionError('Missing receipt went unnoticed')
 
-    flash, second = enroll(flash, wipe=True)
+    async def revoked(flash, credential, nonce):
+        peer = Connection(flash, nonce)
+        try:
+            await upload.upload(peer, APPS, 3, credential)
+        except Refused:
+            assert peer.snapshot() == flash
+        else:
+            raise AssertionError('Revoked owner accepted')
+
+    flash, second = enroll(flash, SECOND, wipe=True)
     assert second != first
-    peer = Connection(flash, 35)
-    try:
-        await upload.upload(peer, APPS, 3, first)
-    except Refused:
-        assert peer.snapshot() == flash
-    else:
-        raise AssertionError('Revoked owner accepted')
-    await install(flash, second, 36, 1, 71, 'a')
-    print('Thumb QR enrollment, host upload, power and idle faults, rotation and re-enrollment passed.')
+    await revoked(flash, first, 35)
+    flash = await install(flash, second, 36, 1, 71, 'a')
+
+    # The gesture commits a second wipe, then entropy stops arriving.
+    # The old app must stay inaccessible while the wipe is pending.
+    failed = Board(flash, rng=THIRD[:7])
+    pending = failed.reset(4)
+    assert pending != flash and failed.result == 0xee and failed.draws == 7
+    assert not failed.transfers and not failed.vectors
+    repeated = Board(pending, rng=SECOND)
+    assert repeated.reset() == pending and repeated.result == 0xee
+    assert not repeated.transfers and not repeated.vectors
+    flash, third = enroll(pending, THIRD)
+    assert len({first, second, third}) == 3
+    await revoked(flash, first, 38)
+    await revoked(flash, second, 39)
+    await install(flash, third, 40, 1, 244, 'a')
+    print('Thumb QR, host upload, power and idle faults, two rotations and RNG recovery passed.')
 
 
 if __name__ == '__main__':

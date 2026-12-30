@@ -9,7 +9,7 @@ import subprocess
 import cv2
 import numpy as np
 
-from fixture import INPUT, MAILBOX, OUT, ROOT, SEED, VECTORS, blank, inputs, update
+from fixture import INPUT, MAILBOX, OUT, RNG, ROOT, SECOND, SEED, THIRD, VECTORS, blank, inputs, update
 
 
 def screen(trace):
@@ -40,11 +40,11 @@ def main():
         raise SystemExit('Use a checkout without spaces and set W1_RENODE_MODEL to nrf52840.repl')
     repl = OUT / 'model.repl'
     # Retain the platform CPU, NVIC, CLOCK and GPIO. The fixture models
-    # SPIM2, TWIM0, RTC2 and PPI as registers with explicit responses.
+    # SPIM2, TWIM0, RTC2, RNG and PPI as registers with explicit responses.
     source = ''.join(line for line in model.read_text().splitlines(True) if 'ApplySVD' not in line)
-    source = re.sub(r'^(?:spi2|twi0|rtc2|ppi):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
+    source = re.sub(r'^(?:spi2|twi0|rtc2|rng|ppi):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
     for name, addr in [('part', 0x10000000), ('uicr', 0x10001000), ('nvmc', 0x4001e000), ('spim2', 0x40023000),
-                       ('twim0', 0x40003000), ('rtc2', 0x40024000), ('ppi', 0x4001f000)]:
+                       ('twim0', 0x40003000), ('rng', RNG), ('rtc2', 0x40024000), ('ppi', 0x4001f000)]:
         source += f'\n{name}: Memory.ArrayMemory @ sysbus {addr:#x}\n    size: 0x1000\n'
     repl.write_text(source)
     rom = OUT / 'empty.bin'
@@ -74,10 +74,15 @@ def main():
         ('factory_reset', 4, b'', 4, 0),
         ('revoked_owner', 2, a, 0xee, 0),
         ('empty_after_wipe', 0, b'', 1, 0),
+        ('rng_timeout', 4, b'', 0xee, 0),
+        ('repeat_owner', 0, b'', 0xee, 0),
+        ('resume_wipe', 0, b'', 4, 0),
     ]
     lines = ['mach create', f'machine LoadPlatformDescription @{repl}', f'sysbus LoadBinary @{rom} 0',
              (ROOT / 'device/fixtures.resc').read_text()]
-    scans = {'enrollment', 'trial_a', 'trial_b', 'factory_reset'}
+    samples = {'enrollment': SEED, 'factory_reset': SECOND, 'rng_timeout': THIRD[:7],
+               'repeat_owner': SECOND, 'resume_wipe': THIRD}
+    scans = {'enrollment', 'trial_a', 'trial_b', 'factory_reset', 'resume_wipe'}
     for nonce, (name, cmd, app, _, _) in enumerate(cases, 1):
         if cmd is None:
             # Leave the CPU asleep in the failed trial. No reset command,
@@ -97,6 +102,12 @@ def main():
             lines += [f'sysbus LoadBinary @{OUT}/{name}.bin {INPUT:#x}']
         for address, value in inputs(cmd, data, nonce, name != 'under_voltage', report).items():
             lines.append(f'sysbus WriteDoubleWord {address:#x} {value:#x}')
+        # The simulated peripheral consumes the stream one VALRDY at a
+        # time. Keep its fixture state separate from the command mailbox.
+        stream = samples.get(name, b'')
+        lines += ['sysbus WriteDoubleWord 0x20002000 0',
+                  f'sysbus WriteDoubleWord 0x20002004 {len(stream)}']
+        lines += [f'sysbus WriteDoubleWord {0x20002008 + 4*i:#x} {b}' for i, b in enumerate(stream)]
         if name == 'stalled_a':
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
         lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
@@ -127,6 +138,8 @@ def main():
             assert stall == 2 and wake in (now + 4, now + 128), name
         else:
             assert wake == (now + 128 if version else 0) and stall == 0, name
+        if name in ('rng_timeout', 'repeat_owner'):
+            assert addr == count == 0, name
         if version:
             assert addr == VECTORS['a' if rev == 1 else 'b']
             assert 0 < count <= 4096
@@ -139,8 +152,7 @@ def main():
                 assert np.array_equal(image, expected_image), name
             else:
                 decoded, _, _ = cv2.QRCodeDetector().detectAndDecode(image.repeat(4, 0).repeat(4, 1))
-                seed = SEED if name == 'enrollment' else bytes(b ^ 0xa5 for b in SEED)
-                assert decoded == 'w1d:' + seed.hex()
+                assert decoded == 'w1d:' + samples[name].hex(), name
     print(f'{len(cases)} simulated D2 boot and update checks passed.')
 
 

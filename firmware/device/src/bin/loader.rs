@@ -1,5 +1,5 @@
-//! Simulation only. RAM commands and public seeds replace physical controls,
-//! real entropy and BLE. Only the emulators provide the fixture device ID.
+//! Simulation only. RAM commands replace physical controls and BLE.
+//! The emulators script RNG output. Only the emulators provide the fixture device ID.
 #![no_std]
 #![no_main]
 
@@ -116,16 +116,19 @@ fn run() -> Result<(), Error> {
         _ => return Err(Error::Format),
     }
     match boot(&mut flash, false)? {
-        action @ (Action::Enroll | Action::ResumeWipe) => {
-            let mask = if action == Action::Enroll { 0 } else { 0xa5 };
-            let seed = core::array::from_fn(|i| i as u8 ^ mask);
-            enroll(&mut flash, &seed)?;
+        Action::Enroll | Action::ResumeWipe => {
+            // SAFETY: exclusive RNG after reset. No radio stack, PPI or IRQs.
+            // Even a resumed wipe needs fresh bytes. Leave the durable intent
+            // intact on failure and never fall back to a default credential.
+            let seed = unsafe { w1_nrf::EnrollmentSeed::generate() }.map_err(|_| Error::Seed)?;
+            enroll(&mut flash, seed.as_bytes())?;
             // SAFETY: cold, exclusive simulated peripherals. This branch
             // halts after enrollment and never jumps to a running clock.
             drop(watchdog);
             let mut panel = unsafe { w1_nrf::Lcd::claim() }.expect("LFCLK");
             let mut lcd = Display::start(&mut panel).unwrap();
-            qr::draw(&mut lcd, &seed);
+            qr::draw(&mut lcd, seed.as_bytes());
+            drop(seed);
             lcd.flush().unwrap();
             status(2, 4);
         }

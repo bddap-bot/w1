@@ -32,3 +32,16 @@ self.WriteDoubleWord(0x40024504, 128 * (10*3600 + 8*60 + 32))
 self.WriteDoubleWord(0x40024100, 1)
 """
 sysbus AddWatchpointHook 0x40024540 DoubleWord Write "self.WriteDoubleWord(0x20000fcc, value)"
+
+# RNG with bias correction and VALRDY_STOP. The host supplies public
+# test samples in a separate fixture buffer beyond the LCD capture.
+sysbus AddWatchpointHook 0x4000d000 DoubleWord Write """
+pos = self.ReadDoubleWord(0x20002000)
+if (value == 1 and self.ReadDoubleWord(0x4000d504) == 1
+        and self.ReadDoubleWord(0x4000d200) == 1
+        and self.ReadDoubleWord(0x4000d100) == 0
+        and pos < self.ReadDoubleWord(0x20002004) and pos < 32):
+    self.WriteDoubleWord(0x4000d508, self.ReadDoubleWord(0x20002008 + 4*pos))
+    self.WriteDoubleWord(0x20002000, pos + 1)
+    self.WriteDoubleWord(0x4000d100, 1)
+"""

@@ -4,7 +4,7 @@ import sys
 from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
 from unicorn.arm_const import UC_ARM_REG_PC
 
-from fixture import CLOCK, INPUT, MAILBOX, ROOT, VECTORS, blank, inputs, update
+from fixture import CLOCK, INPUT, MAILBOX, RNG, ROOT, SEED, VECTORS, blank, inputs, update
 
 sys.path.insert(0, str(ROOT / 'nrf'))
 from emulate import Machine, SPI, RTC
@@ -25,8 +25,10 @@ class PowerCut(Exception):
 class Board(Machine):
     """Fresh CPU, RAM and registers each boot. Only flash survives a reset."""
 
-    def __init__(self, flash, *, stall=False, cut_after=None, watchdog_fault=False):
+    def __init__(self, flash, *, stall=False, cut_after=None, watchdog_fault=False, rng=None):
         super().__init__(flash, 0xa5)
+        self.rng = rng
+        self.draws = 0
         self.stall = stall
         self.watchdog_fault = watchdog_fault
         self.cut_after = cut_after
@@ -36,6 +38,7 @@ class Board(Machine):
         self.cpu.mem_map(0x10000000, 4096, UC_PROT_READ)
         self.cpu.mem_protect(0x40000, 0xc0000, UC_PROT_ALL)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x40000, end=0xfffff)
+        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RNG, end=RNG + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=WDT, end=WDT + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.ready, begin=READY, end=READY)
 
@@ -59,6 +62,16 @@ class Board(Machine):
             assert self.read(CONFIG) == 1 and self.read(VTOR) == 0
             assert self.read(addr) == 0xffffffff
             self.words += 1
+        elif RNG <= addr < RNG + 0x1000:
+            assert self.rng is not None and self.read(VTOR) == self.read(CONFIG) == 0
+            if addr == RNG:
+                assert value == self.read(RNG + 0x200) == self.read(RNG + 0x504) == 1
+                assert self.read(RNG + 0x100) == 0
+                # VALRDY stops the peripheral. A short stream models a stall.
+                if self.draws < len(self.rng):
+                    self.set(RNG + 0x508, self.rng[self.draws])
+                    self.set(RNG + 0x100, 1)
+                    self.draws += 1
         elif WDT <= addr < WDT + 0x1000:
             assert self.read(VTOR) == self.read(CONFIG) == self.read(RUNSTATUS) == 0
             assert self.read(0x40000418) == 0x10001
@@ -84,6 +97,9 @@ class Board(Machine):
             self.cpu.mem_write(INPUT, data)
         self.execute(self.read(4), limit=150_000_000)
         assert self.read(CONFIG) == 0
+        if self.rng is not None:
+            assert self.read(RNG + 4) == 1
+            assert self.read(RNG + 0x100) == self.read(RNG + 0x200) == 0
         self.result = self.read(MAILBOX + 8)
         self.version = self.read(MAILBOX + 24)
         self.vectors = self.read(VTOR)
@@ -127,9 +143,14 @@ def main():
     flash = blank()
     u = Board(flash)
     assert u.reset(wrong_id=True) == flash and u.result == 0xee
-    u = Board(flash)
+    for data in (b'', SEED[:17], bytes([0x33])*32):
+        fault = Board(flash, rng=data)
+        fault.set(RNG + 0x100, 1)  # stale ready flag
+        assert fault.reset() == flash and fault.result == 0xee
+        assert not fault.pages and not fault.words and not fault.transfers
+    u = Board(flash, rng=SEED)
     flash = u.reset()
-    assert u.result == 4 and u.pages == [0xe0000] and u.words > 0
+    assert u.result == 4 and u.draws == 32 and u.pages == [0xe0000] and u.words > 0
 
     def launch(slot, version, trial=False, stall=False, confirmation=None):
         nonlocal flash

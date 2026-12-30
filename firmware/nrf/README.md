@@ -42,6 +42,7 @@ Only trusted board startup code on the exact target may call the unsafe claim fu
 
 | Owner | Reservations | Operation |
 | --- | --- | --- |
+| `EnrollmentSeed::generate()` | RNG, including its interrupt and shortcuts | One bias-corrected seed per enrollment. Never share this peripheral with another owner. |
 | `TrialWatchdog::claim()` | WDT and LFCLK startup | The loader checks for a retained timer before flash access. Only a trial starts the watchdog. |
 | `Controls::claim()` | KEY1–3, FLASH, RGB_R/G/B | External key pull-ups, active-high flashlight and active-low RGB. Only the low state of each RGB output uses high drive (H0S1). Pass `pressed()` directly to the BSP's debouncer. |
 | `Battery::claim()` | BAT_EN on P1.15, BAT_SENSE on P0.28, SAADC and a static aligned DMA word | Single-ended AIN4, gain 1, internal 0.6 V, 12 bits and 40 µs acquisition. Release BAT_EN on every return. |
@@ -90,3 +91,11 @@ The [loader](../device/src/bin/loader.rs) consumes each simulator command once s
 Only after the journal has spent the trial does [the adapter](src/watchdog.rs) start the external 32.768 kHz crystal. This avoids starting [WDT](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/wdt.html) on the fallback RC oscillator. CRV = 131071 gives a nominal four seconds. RR0 is the sole reload request and no firmware in this demo feeds it. CONFIG = 1 keeps counting during WFI and permits a debugger halt to pause the timer. The loader reads back all settings and requires RUNSTATUS before setting VTOR. A failed start blocks handoff until reset. The next ordinary boot rolls back. Confirmed boots leave WDT idle.
 
 Four seconds is a test window. A healthy trial also expires unless the fixture observes its health and supplies a confirmation on a new cold boot. [Renode](../device/run.py) exercises a real timer expiry in its model, but models CONFIG as a dummy register. [Unicorn](../device/handoff.py) checks register order and failure handling without modeling elapsed watchdog time. Neither provides a production confirmation service. A privileged application could reload RR0 or overwrite the journal. Protect both before running untrusted apps. Bench-test sleep, lockup, timeout accuracy, reset sources, panel behavior and power loss on hardware after qualification.
+
+## Enrollment entropy
+
+The [adapter](src/entropy.rs) requests 32 bytes from the [nRF52840 RNG](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/rng.html). It disables the RNG interrupt, enables DERCEN bias correction and uses the VALRDY → STOP shortcut to hold each byte until the CPU reads it. Configuration readback and a verified clear before each START guard against stale output. The time per byte is unpredictable. A 640,000-poll limit per byte bounds software work. Check actual latency across supply, temperature and concurrent loads before selecting a production limit.
+
+Every return requests STOP, removes the shortcut and clears VALRDY. Reject failed configuration, stale or missing ready events and constant output. Never derive a replacement seed from public identifiers or a timer. Rejecting a constant stream only catches a simple fault. The deterministic fixtures cannot establish entropy quality, uniqueness or device security.
+
+Borrow `seed.as_bytes()` only for committing the owner and drawing the enrollment QR. Dropping the guard issues volatile zero writes to its current buffer, including a partial fill on error. This cannot clear prior moves, stack spills, signing state, RNG VALUE, display buffers, retained RAM or visible pixels. Reset and abort can skip destructors. Before deployment, qualify the entropy source and ensure no prior enrollment data reaches the next application, including on a reset during display.

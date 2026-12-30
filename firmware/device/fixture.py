@@ -7,7 +7,11 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'target/renode'
 CLOCK = ROOT / 'target/clock'
 TARGET = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'target')).resolve()
+# Public byte streams for the simulated RNG only. Never stored in the loader.
 SEED = bytes(range(32))
+SECOND = bytes(b ^ 0xa5 for b in SEED)
+THIRD = bytes(b ^ 0x5a for b in SEED)
+RNG = 0x4000d000
 VECTORS = {'a': 0x40200, 'b': 0x90200}
 # The loader mailbox fits immediately below the capture buffer. The clock
 # initializes its own .bss at 0x20000000 and never reads or writes the mailbox.

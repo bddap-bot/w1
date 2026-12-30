@@ -29,6 +29,12 @@ pub(super) struct Io {
     sleeps: usize,
     crystal_missing: bool,
     watchdog_fault: bool,
+    rng_bytes: Vec<u8>,
+    rng_starts: usize,
+    rng_stops: usize,
+    rng_running: bool,
+    rng_stale_after: Option<usize>,
+    rng_bad_register: Option<u32>,
     twim_nack: bool,
     twim_short: bool,
     twim_timeout: bool,
@@ -50,6 +56,40 @@ impl Io {
             0x4000_0000 if !self.crystal_missing => {
                 self.registers.insert(0x4000_0100, 1);
                 self.registers.insert(0x4000_040c, 0x10001);
+            }
+            0x4000_d000 => {
+                assert_eq!(value, 1);
+                assert!(!self.rng_running);
+                assert_eq!(self.read(0x4000_d100), 0);
+                assert_eq!(self.read(0x4000_d200), 1);
+                assert_eq!(self.read(0x4000_d304), 0);
+                assert_eq!(self.read(0x4000_d504), 1);
+                if let Some(&byte) = self.rng_bytes.get(self.rng_starts) {
+                    self.registers.insert(0x4000_d508, u32::from(byte));
+                    self.registers.insert(0x4000_d100, 1);
+                    // VALRDY_STOP has stopped this sample.
+                } else {
+                    self.rng_running = true;
+                }
+                self.rng_starts += 1;
+            }
+            0x4000_d004 => {
+                assert_eq!(value, 1);
+                self.rng_running = false;
+                self.rng_stops += 1;
+            }
+            0x4000_d308 => {
+                assert_eq!(value, 1);
+                if self.rng_bad_register != Some(0x4000_d304) {
+                    self.registers.insert(0x4000_d304, 0);
+                }
+            }
+            0x4000_d200 | 0x4000_d504 if Some(addr) == self.rng_bad_register => {
+                self.registers.insert(addr, 0);
+            }
+            0x4000_d100 if self.rng_stale_after == Some(self.rng_starts) => {
+                self.rng_stale_after = None;
+                self.registers.insert(addr, 1);
             }
             0x4001_0000 => {
                 assert_eq!(value, 1);
@@ -676,4 +716,70 @@ fn trial_watchdog_requires_an_idle_timer_and_valid_clock() {
         Err(WatchdogError::Start)
     );
     assert_eq!(TrialWatchdog::idle(Io::default()).unwrap().arm(), Ok(()));
+}
+
+fn rng_fixture() -> Io {
+    let mut io = Io {
+        rng_bytes: (0..32).collect(),
+        ..Io::default()
+    };
+    io.registers.insert(0x4000_d304, 1);
+    io.registers.insert(0x4000_d100, 1);
+    io.registers.insert(0x4000_d508, 0xaa);
+    io
+}
+
+fn check_rng_idle(io: &Io, starts: usize) {
+    assert_eq!(io.rng_starts, starts);
+    assert_eq!(io.rng_stops, 2);
+    assert!(!io.rng_running);
+    assert_eq!(io.read(0x4000_d200), 0);
+    assert_eq!(io.read(0x4000_d100), 0);
+}
+
+#[test]
+fn enrollment_requests_one_fresh_corrected_byte_at_a_time() {
+    let mut io = rng_fixture();
+    let seed = crate::EnrollmentSeed::collect(&mut io).unwrap();
+    assert_eq!(seed.as_bytes().as_slice(), io.rng_bytes.as_slice());
+    check_rng_idle(&io, 32);
+}
+
+#[test]
+fn enrollment_stops_after_configuration_stale_and_timeout_faults() {
+    use crate::{EnrollmentSeed, RngError};
+    for address in [0x4000_d304, 0x4000_d200, 0x4000_d504] {
+        let mut io = rng_fixture();
+        io.rng_bad_register = Some(address);
+        assert_eq!(
+            EnrollmentSeed::collect(&mut io).err(),
+            Some(RngError::Configuration)
+        );
+        check_rng_idle(&io, 0);
+    }
+    let mut io = rng_fixture();
+    io.rng_stale_after = Some(7);
+    assert_eq!(EnrollmentSeed::collect(&mut io).err(), Some(RngError::Stale));
+    check_rng_idle(&io, 7);
+
+    let mut io = rng_fixture();
+    io.rng_bytes.truncate(31);
+    assert_eq!(
+        EnrollmentSeed::collect(&mut io).err(),
+        Some(RngError::Timeout)
+    );
+    check_rng_idle(&io, 32);
+}
+
+#[test]
+fn enrollment_rejects_a_stuck_rng_even_at_nonzero_values() {
+    for value in [0, 0x5a, 0xff] {
+        let mut io = rng_fixture();
+        io.rng_bytes.fill(value);
+        assert_eq!(
+            crate::EnrollmentSeed::collect(&mut io).err(),
+            Some(crate::RngError::Constant)
+        );
+        check_rng_idle(&io, 32);
+    }
 }
