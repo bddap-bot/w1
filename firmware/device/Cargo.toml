@@ -6,20 +6,16 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+w1-nrf = { path = "../nrf", optional = true, features = ["startup"] }
+w1-nvm = { path = "../nvm", optional = true }
 w1-bsp = { path = "../bsp", optional = true }
 w1-recovery = { path = "../recovery", optional = true }
 
 [features]
-renode = ["dep:w1-bsp", "dep:w1-recovery"]
+sim = ["dep:w1-nrf", "dep:w1-bsp", "dep:w1-recovery", "dep:w1-nvm"]
 
 [[bin]]
 name = "loader"
 path = "src/bin/loader.rs"
-required-features = ["renode"]
-test = false
-
-[[bin]]
-name = "watch"
-path = "src/bin/watch.rs"
-required-features = ["renode"]
+required-features = ["sim"]
 test = false

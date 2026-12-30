@@ -2,7 +2,7 @@
 
 Try the [virtual watch](https://bddap-bot.github.io/w1/virtual/) with no hardware. Install v1 and confirm it. Install v2, then choose **Simulate crash**. The watch boots v1 and reserves v3 for the next update. Enter recovery, hold the reset action for five seconds and try the previous owner's key.
 
-**Unbuilt prototype.** The browser runs Rust compiled to WebAssembly, including the signature and flash policy and the display renderer. Its test host signs a fixed sample payload, simulates controls and draws the watch locally. No connection, real credentials, execution of uploaded files or permanent storage. The Cortex-M4 test below actually executes two separately linked Rust applications in Renode. All example seeds, signatures and enrollment codes are public fixtures. Do not flash test images.
+**Unbuilt prototype.** The browser runs Rust compiled to WebAssembly, including the signature and flash policy and the display renderer. Its test host signs a fixed sample payload, simulates controls and draws the watch locally. No connection, real credentials, execution of uploaded files or permanent storage. The Cortex-M4 simulations below execute a signed Rust clock at both slot addresses. All example seeds, signatures and enrollment codes are public fixtures. Do not flash test images.
 
 ## Change the watch face
 
@@ -22,9 +22,23 @@ cargo run --locked -p w1-bsp --example watch > target/face.pbm
 
 The [BSP guide](bsp/README.md) covers sub-frame updates, button gestures, infrared and the physical panel interface. All applications draw in upright wrist coordinates. Pins come from the [same map as the schematic](../studies/W1D/electrical/pins.csv).
 
-## Standalone clock
+## Build the watch firmware
 
-The [bring-up firmware](nrf/README.md) has its own reset vector, LCD output, adjustable clock, minute and seconds displays and hardware diagnostics. It does not depend on the simulator mailbox. Its CPU test executes the image with scripted hardware responses. This standalone target and the signed recovery fixtures are separate builds. A protected production image still needs to combine them.
+Run `make arm` from the repository root. The [D2 clock](nrf/README.md) uses the same [startup](nrf/src/startup.s), LCD driver, controls and timekeeping for each build. The image addresses include the space reserved for the signed header.
+
+| Output under `firmware/target/` | Vector table | Purpose |
+| --- | --- | --- |
+| `clock/standalone.bin` | 0x00000 | Cold boot with no loader |
+| `clock/a.bin` | 0x40200 | Clock payload for slot A |
+| `clock/b.bin` | 0x90200 | Clock payload for slot B |
+| `renode/loader.bin` | 0x00000 | Simulator-only recovery program used by both CPU models |
+
+The raw clock payloads are unsigned. The [host tools](cli/README.md) sign the correct payload for a specific version, slot and upload challenge. For a local rehearsal without a radio, run the following after `make arm`.
+
+```sh
+cd firmware
+target/release/w1 demo target/clock/a.bin target/clock/b.bin
+```
 
 ## Run the actual Thumb binaries
 
@@ -36,9 +50,13 @@ nix-shell --run 'make check simulate'
 
 With the individual tools installed, run `make check` for host tests, `make arm` to cross-compile and `make simulate` for the emulator and QR corpus. Set `W1_RENODE_MODEL` to the absolute path of Renode’s nrf52840.repl if it lives outside the default location.
 
-[The runner](device/run.py) signs two slot builds with the [CLI](cli/README.md), loads blank storage and the [loader](device/src/bin/loader.rs) into a simulated nRF52840, then sends commands and ordered 20-byte writes through a RAM mailbox. On successful verification the processor loads the application's stack pointer, relocates its vector table and jumps to the signed Thumb entry point. The [sample app](device/src/bin/watch.rs) draws two successive frames and returns a health marker. A separate test command stands in for a trusted confirmation service. The simulator decodes the captured Sharp SPI bytes, scans both enrollment QR images and compares the watch pixels with the host renderer. Inspect `firmware/target/renode/` for PNGs and logs.
+Both CPU models start the same [loader](device/src/bin/loader.rs) on blank storage. A RAM mailbox supplies test challenges, power status, reset commands and 20-byte [GATT writes](ble/README.md). The loader uses [the nRF NVMC driver](nvm/README.md) to program and verify flash. It records a trial, installs the verified vector table, loads the stack pointer and jumps into the [clock reset handler](nrf/src/startup.s). The clock has no mailbox dependency. Enrollment and the app both send actual LCD commands through the same SPIM2 driver.
 
-The 19 cases include a refused power gate, stale proof, partial update, corrupt bytes, a replay, an unconfirmed boot, hard recovery, a factory reset and an old signing key. Independent Rust tests cut power between individual flash operations. Synthetic scanner tests check the QR matrices and the alternate mask. All are software tests.
+- [Renode](device/run.py) runs 21 cases. They include interrupted and corrupt uploads, low power, stale proofs, rejected confirmation reports, rollback, hard recovery, wipe and rejection of the old owner. The [peripheral fixtures](device/fixtures.resc) capture SPI traffic, inject a known time and simulate a missing accelerometer. The test scans both enrollment codes, compares the pixels from each signed slot with the host example plus the fault indicator and checks the next RTC wake. Find PNGs and logs in `firmware/target/renode/`.
+- [Unicorn](device/handoff.py) runs the same signed clock with a responsive motion sensor. Before requesting confirmation the harness checks the handoff, a partial display refresh, a button event and the minute sleep interval. It stalls the LCD during a B trial and resets into A. It also abandons a healthy A trial, cuts power after a programmed word while flash write mode is active and checks that B survives. Corrupting the confirmed image forces recovery.
+- Independent host tests cut power across flash operations, check register programming and exercise a synthetic QR corpus. The [standalone CPU test](nrf/emulate.py) checks the same clock without recovery.
+
+These tests use scripted peripheral responses and simulated resets. Only the test harness supplies confirmation commands. Hardware timers, supply behavior, boot protection, trusted health reporting, a real watchdog and radio communication still need validation or implementation.
 
 ## Trust boundary
 
@@ -46,9 +64,9 @@ The 19 cases include a refused power gate, stale proof, partial update, corrupt 
 | --- | --- | --- |
 | [Recovery](recovery/README.md) | Ed25519 manifest, streamed body, SHA-256 readback, alternating commit pages, rollback and wipe intent | Protected loader, secure commissioning and zeroization, watchdog, physical confirmation and power qualification |
 | [Storage](nvm/README.md) | Bounded nRF52840 NVMC adapter, mock register and fault tests | Measure on silicon. Schedule flash operations around BLE deadlines and keep inversion running |
-| [I/O](nrf/README.md) | Standalone clock, controls, motion diagnostics and sleep testing | Check waveforms, board pinout, interrupts and reset behavior with real parts |
+| [I/O](nrf/README.md) | Clock, controls, motion diagnostics and sleep testing | Check waveforms, board pinout, interrupts and reset behavior with real parts |
 | Update transport | [BLE client and GATT receiver](ble/README.md), signed challenge, rate limits and acknowledged framing | Radio stack, device authentication, entropy, power measurements and live transfers |
-| Application | Two signed, slot-linked Thumb fixtures | Privilege separation, service ABI, trusted health check and a rollback watchdog |
+| Application | Signed clock runs in either slot | Privilege separation, service ABI, trusted health check and a rollback watchdog |
 
 **Recommended first deployment architecture.** Keep native Rust apps, but run untrusted app code unprivileged. The resident loader owns flash, reset, interrupt vectors, clocks, power gates and the minimum radio and display paths required to recover. Expose bounded services for app operations. Deny untrusted access to DMA programming, flash control, UICR and privileged storage. Validate every app buffer, test hung and malformed apps, and preserve a physical recovery path independent of both the app and battery state. The current emulator deliberately jumps directly to a privileged fixture. It does not enforce these protections.
 

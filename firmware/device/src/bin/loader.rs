@@ -1,52 +1,27 @@
-//! Simulation only. RAM commands, public test seeds and mapped memory replace
-//! physical controls, a device RNG, BLE and NVMC in this machine.
+//! Simulation only. RAM commands and public seeds replace physical controls,
+//! real entropy and BLE. Only the emulators provide the fixture device ID.
 #![no_std]
 #![no_main]
 
 use core::ptr::{read_volatile, write_volatile};
 use w1_bsp::{display::Display, qr};
-use w1_device::{input, status, stop, Capture, INPUT, MAX_INPUT};
+use w1_device::{input, status, stop, INPUT, MAX_INPUT};
 use w1_recovery::{
-    boot, confirm, enroll, gatt::Gate, request_wipe, Action, Confirmation, Error, Flash, Slot,
-    FLASH_SIZE, HEADER, PAGE,
+    boot, confirm, enroll, gatt::Gate, request_wipe, Action, Confirmation, Error, Slot, HEADER,
 };
 
-struct Mapped;
-
-impl Flash for Mapped {
-    fn read(&self, addr: usize, len: usize) -> Result<&[u8], Error> {
-        if addr < Slot::A.start() || addr > FLASH_SIZE || len > FLASH_SIZE - addr {
-            return Err(Error::Flash);
-        }
-        Ok(unsafe { core::slice::from_raw_parts(addr as *const u8, len) })
-    }
-
-    fn erase_page(&mut self, addr: usize) -> Result<(), Error> {
-        if addr < Slot::A.start() || addr > FLASH_SIZE - PAGE || addr % PAGE != 0 {
-            return Err(Error::Flash);
-        }
-        for pos in (addr..addr + PAGE).step_by(4) {
-            unsafe { write_volatile(pos as *mut u32, u32::MAX) }
-        }
-        Ok(())
-    }
-
-    fn program_word(&mut self, addr: usize, word: u32) -> Result<(), Error> {
-        if addr < Slot::A.start() || addr > FLASH_SIZE - 4 || addr % 4 != 0 {
-            return Err(Error::Flash);
-        }
-        unsafe {
-            if read_volatile(addr as *const u32) & word != word {
-                return Err(Error::Flash);
-            }
-            write_volatile(addr as *mut u32, word);
-        }
-        Ok(())
-    }
-}
-
 fn run() -> Result<(), Error> {
-    let mut flash = Mapped;
+    // Decline even to claim NVMC on an unintended target. The fixture ID
+    // is only an accident guard, never a security boundary or a secret.
+    let device = 0x1000_0060 as *const u32;
+    if unsafe { [read_volatile(device), read_volatile(device.add(1))] }
+        != [0x5731_5349, 0x4d4f_4e4c]
+    {
+        return Err(Error::Flash);
+    }
+    // SAFETY: simulator-only cold boot with IRQ delivery masked, no other
+    // writer or DMA, and emulated write power. On any failure halt until reset.
+    let mut flash = unsafe { w1_nvm::claim()? };
     match input(0) {
         1 => {
             assert_eq!(boot(&mut flash, true)?, Action::Recover);
@@ -87,10 +62,13 @@ fn run() -> Result<(), Error> {
             request_wipe(&mut flash, gesture)?;
         }
         5 => {
-            confirm(&mut flash, Slot::A, 1)?;
-        }
-        6 => {
-            confirm(&mut flash, Slot::B, 3)?;
+            // Independent simulator observation. Never a radio command.
+            let slot = match input(10) {
+                a if a == Slot::A.vectors() => Slot::A,
+                b if b == Slot::B.vectors() => Slot::B,
+                _ => return Err(Error::Slot),
+            };
+            confirm(&mut flash, slot, input(11))?;
         }
         0 => {}
         _ => return Err(Error::Format),
@@ -100,7 +78,9 @@ fn run() -> Result<(), Error> {
             let mask = if action == Action::Enroll { 0 } else { 0xa5 };
             let seed = core::array::from_fn(|i| i as u8 ^ mask);
             enroll(&mut flash, &seed)?;
-            let mut panel = Capture::default();
+            // SAFETY: cold, exclusive simulated peripherals. This branch
+            // halts after enrollment and never jumps to a running clock.
+            let mut panel = unsafe { w1_nrf::Lcd::claim() }.expect("LFCLK");
             let mut lcd = Display::start(&mut panel).unwrap();
             qr::draw(&mut lcd, &seed);
             lcd.flush().unwrap();
@@ -124,7 +104,7 @@ fn run() -> Result<(), Error> {
 }
 
 #[no_mangle]
-pub extern "C" fn reset() -> ! {
+pub extern "C" fn main() -> ! {
     if run().is_err() {
         status(2, 0xee);
     }

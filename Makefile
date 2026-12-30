@@ -27,6 +27,7 @@ arm:
 simulate: arm
 	python3 firmware/ble/test_upload.py
 	python3 firmware/nrf/emulate.py
+	cd firmware && python3 device/handoff.py
 	cd firmware && python3 device/run.py
 	python3 firmware/bsp/tests/scan.py
 

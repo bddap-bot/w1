@@ -1,6 +1,6 @@
 # w1-nrf
 
-Laboratory nRF52840 adapter for [w1-bsp](../bsp/README.md) on [D2](../../studies/W1D/README.md). The [standalone image](src/bin/bringup.rs) starts at address zero and owns the entire board. The Renode app uses a separate capture backend. **Hardware is unbuilt. Do not flash either image.**
+Laboratory nRF52840 adapter for [w1-bsp](../bsp/README.md) on [D2](../../studies/W1D/README.md). The [clock](src/bin/bringup.rs) runs from address zero or after the [test loader](../device/src/bin/loader.rs) dispatches a signed image. Both use the same SPIM2 driver. **Hardware is unbuilt. Do not flash these images.**
 
 ## Check from the firmware workspace
 
@@ -12,11 +12,11 @@ cargo build --locked --release --lib -p w1-nrf --target thumbv7em-none-eabihf
 cargo doc --locked --no-deps -p w1-nrf --target thumbv7em-none-eabihf
 ```
 
-The cross-build requires the Thumb target and GNU Arm binutils. It checks the initial stack pointer, reset and fault vectors, and initial interrupt mask instruction. The linker requires zero-initialized globals. [emulate.py](emulate.py) uses Python with `unicorn==2.1.4` to execute that same Thumb code. It starts with different RAM patterns, captures actual LCD bytes and supplies synthetic register responses for clocks, DMA, the accelerometer, keys and wakeups. It checks inversion routing and a 7,680-tick idle interval in minute mode. The test advances the clock explicitly at each WFI. It cannot establish real interrupt timing, oscillator accuracy, current, or the LCD waveform.
+The cross-build requires the Thumb target and GNU Arm binutils. It checks the initial stack pointer, reset and fault vectors, and initial interrupt mask instruction. The [linker script](image.x) bounds each image and permits only zero-initialized globals. The [reset handler](src/startup.s) masks interrupts and clears the current image’s BSS. Reserve the `startup` feature for executables providing a `main` entry point with that linker script. [emulate.py](emulate.py) uses Python with `unicorn==2.1.4` to execute that same Thumb code. It starts with different RAM patterns, captures actual LCD bytes and supplies synthetic register responses for clocks, DMA, the accelerometer, keys and wakeups. It checks inversion routing and a 7,680-tick idle interval in minute mode. The test advances the clock explicitly at each WFI. It cannot establish real interrupt timing, oscillator accuracy, current, or the LCD waveform.
 
 Host tests run the same register setup and transfer logic against a [register model](src/probe.rs). They check signal polarities, wire bytes, the configured path through 128 simulated ticks, timeout handling and an unacknowledged DMA stop. They do not simulate analog signals, memory ordering on silicon, graphics timing or power.
 
-## Standalone watch
+## Watch controls
 
 The [bench loop](src/bench.rs) starts at midnight. It keeps time only while running. A restart clears the setting.
 
@@ -28,16 +28,16 @@ The [bench loop](src/bench.rs) starts at midnight. It keeps time only while runn
 
 Hold the upper or lower key for 750 ms to repeat at 8 steps per second. In diagnostic mode those keys only change their indicators. Check the full perimeter, checkerboard and one-pixel horizontal and vertical stripes. Six marks below the test pattern show, from left to right, reset routing, high-frequency crystal startup, accelerometer check, and the three debounced keys. Black means a check passed or a key is down. A black square in the upper-left corner of the time display signals at least one failed check.
 
-- Startup holds the auxiliary outputs and switched rails off. It reads both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html), requests the [32 MHz crystal](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html), checks the source and releases it. There are no UICR or flash writes. Physical reset still depends on provisioning P0.18. A successful readback cannot prove switch continuity.
+- Startup holds the auxiliary outputs and switched rails off. It reads both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html), requests the [32 MHz crystal](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html), checks the source and releases it. The clock never writes UICR or flash. Physical reset still depends on provisioning P0.18. A successful readback cannot prove switch continuity.
 - The LIS3DH check uses [TWIM0](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/twim.html) to verify identity and configuration at 0x19, then requests power-down. D2 straps SA0 high. An interrupted or failed check may leave the sensor running.
 - RTC2 ticks at 128 Hz. The CPU wakes on compare 0 or a GPIO PORT event. Key SENSE is armed for the opposite level. A pending press or release schedules a debounce check about 31 ms later. RTC2 continues to drive inversion throughout. Time comes from wrapping counter differences, so extra wakeups do not advance the clock incorrectly. The bench loop must sample more often than once per 24-bit wrap, about 36 hours.
-- The reset handler masks exception delivery using PRIMASK. Enabled interrupts can wake WFI, and the loop acknowledges them synchronously. This arrangement is exclusive to the bench image. A radio stack needs its own interrupt ownership and scheduling. The test does not integrate recovery, provisioning, BLE, persistent time or application isolation.
+- The reset handler masks exception delivery using PRIMASK. Enabled interrupts can wake WFI, and the loop acknowledges them synchronously. This polling loop belongs to the bench clock. A radio stack needs its own interrupt ownership and scheduling. The [integration tests](../README.md) exercise recovery with simulated flash. Provisioning, BLE, persistent time and application isolation remain open.
 
 Before hardware qualification, scope every clock and display signal, verify wake on key press and release across RTC wrap, and test the stop and fault paths. Check the auxiliary pads, sensor supply, battery measurement, IR, sound, RGB, flashlight, NFC and microphone individually. Those checks and a complete pin continuity test remain open under [#14](https://github.com/bddap-bot/w1/issues/14).
 
 ## Cold-start contract
 
-Only trusted board startup code on the exact target may call the unsafe claim functions. Call each once, before handing out peripherals to other code. These are exclusive reservations. Do not run against a SoftDevice or another owner of the same channels. Coordinate any future radio stack and loader handoff before integration.
+Only trusted board startup code on the exact target may call the unsafe claim functions. Call each once, before handing out peripherals to other code. These are exclusive reservations. Do not run against a SoftDevice or another owner of the same channels. The test loader only hands off on a fresh reset with unused board peripherals. A production radio stack and loader must quiesce hardware and coordinate interrupt ownership before handoff.
 
 | Owner | Reservations | Operation |
 | --- | --- | --- |

@@ -4,26 +4,12 @@ import os
 import re
 import shutil
 import struct
-import sys
 import subprocess
 
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'target/renode'
-TARGET = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'target')).resolve()
-CLI = TARGET / 'release/w1'
-SEED = bytes(range(32))
-
-
-sys.path.insert(0, str(ROOT / 'ble'))
-from upload import frames, package
-
-
-def wire(slot, version, nonce):
-    return package(bytes([nonce]*16), slot, version, OUT / f'{slot}.bin',
-                   b'w1d:' + SEED.hex().encode() + b'\n', CLI)
+from fixture import INPUT, MAILBOX, OUT, ROOT, SEED, VECTORS, blank, inputs, update
 
 
 def screen(trace):
@@ -53,17 +39,22 @@ def main():
     if not model.is_file() or ' ' in str(OUT):
         raise SystemExit('Use a checkout without spaces and set W1_RENODE_MODEL to nrf52840.repl')
     repl = OUT / 'model.repl'
-    repl.write_text(''.join(line for line in model.read_text().splitlines(True) if 'ApplySVD' not in line))
+    # Retain the platform CPU, NVIC, CLOCK and GPIO. The fixture models
+    # SPIM2, TWIM0, RTC2 and PPI as registers with explicit responses.
+    source = ''.join(line for line in model.read_text().splitlines(True) if 'ApplySVD' not in line)
+    source = re.sub(r'^(?:spi2|twi0|rtc2|ppi):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
+    for name, addr in [('part', 0x10000000), ('uicr', 0x10001000), ('nvmc', 0x4001e000), ('spim2', 0x40023000),
+                       ('twim0', 0x40003000), ('rtc2', 0x40024000), ('ppi', 0x4001f000)]:
+        source += f'\n{name}: Memory.ArrayMemory @ sysbus {addr:#x}\n    size: 0x1000\n'
+    repl.write_text(source)
     rom = OUT / 'empty.bin'
-    loader = (OUT / 'loader.bin').read_bytes()
-    assert len(loader) <= 0x40000
-    rom.write_bytes(loader.ljust(0x100000, b'\xff'))
+    rom.write_bytes(blank())
     a, b, c = ('a', 1), ('b', 2), ('b', 3)
     cases = [
         ('enrollment', 0, b'', 4, 0),
         ('await_owner', 0, b'', 1, 0),
         ('trial_a', 2, a, 2, 1),
-        ('confirm_a', 5, b'', 7, 1),
+        ('confirm_a', 5, a, 7, 1),
         ('under_voltage', 2, b, 0xee, 0),
         ('interrupted', 3, b, 3, 0),
         ('still_a', 0, b'', 7, 1),
@@ -73,33 +64,34 @@ def main():
         ('no_confirmation', 0, b'', 7, 1),
         ('replay', 2, b, 0xee, 0),
         ('try_newer_b', 2, c, 2, 3),
-        ('confirm_b', 6, b'', 7, 3),
+        ('wrong_slot_report', 5, ('a', 3), 0xee, 0),
+        ('stale_report', 5, b, 0xee, 0),
+        ('confirm_b', 5, c, 7, 3),
         ('hard_recovery', 1, b'', 1, 0),
         ('resume_b', 0, b'', 7, 3),
         ('factory_reset', 4, b'', 4, 0),
         ('revoked_owner', 2, a, 0xee, 0),
         ('empty_after_wipe', 0, b'', 1, 0),
     ]
-    lines = ['mach create', f'machine LoadPlatformDescription @{repl}', f'sysbus LoadBinary @{rom} 0']
+    lines = ['mach create', f'machine LoadPlatformDescription @{repl}', f'sysbus LoadBinary @{rom} 0',
+             (ROOT / 'device/fixtures.resc').read_text()]
+    scans = {'enrollment', 'trial_a', 'trial_b', 'factory_reset'}
     for nonce, (name, cmd, app, _, _) in enumerate(cases, 1):
-        data = wire(*app, nonce - 1 if name == 'stale_proof' else nonce) if app else b''
-        if name == 'corrupt_chunk':
-            data = data[:-1] + bytes([data[-1] ^ 1])
-        if data:
-            writes = list(frames(data, size=20))
-            if name == 'interrupted':
-                writes = writes[:46]
-            data = b''.join(bytes([len(p)]) + p for p in writes)
-            if len(data) > 0x20000:
-                raise ValueError('Framed image exceeds the test mailbox, use the host streaming suite')
-        lines += ['machine Reset']
+        data = b''
+        report = (0, 0)
+        if cmd in (2, 3):
+            data = update(*app, nonce - 1 if name == 'stale_proof' else nonce,
+                          interrupt=cmd == 3, corrupt=name == 'corrupt_chunk')
+        elif cmd == 5:
+            report = VECTORS[app[0]], app[1]
+        lines += ['machine Reset', *(f'gpio1 OnGPIO {i} true' for i in (10, 11, 12))]
         if data:
             (OUT / f'{name}.bin').write_bytes(data)
-            lines += [f'sysbus LoadBinary @{OUT}/{name}.bin 0x20004000']
-        for i, word in enumerate([cmd, len(data)] + [0]*6 + [nonce, int(name != "under_voltage")]):
-            lines += [f'sysbus WriteDoubleWord {0x20000000+i*4:#x} {word}']
-        lines += ['emulation RunFor "0.60"', 'sysbus ReadBytes 0x20000008 24']
-        if name in ('enrollment', 'trial_a', 'factory_reset'):
+            lines += [f'sysbus LoadBinary @{OUT}/{name}.bin {INPUT:#x}']
+        for address, value in inputs(cmd, data, nonce, name != 'under_voltage', report).items():
+            lines.append(f'sysbus WriteDoubleWord {address:#x} {value:#x}')
+        lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
+        if name in scans:
             lines += ['sysbus ReadBytes 0x20001000 4096']
     (OUT / 'run.resc').write_text('\n'.join(lines + ['quit', '']))
     r = subprocess.run([renode, '--plain', '--disable-xwt', '--console', 'run.resc'], cwd=OUT,
@@ -110,21 +102,23 @@ def main():
     responses = re.findall(rb'\[([\s0-9a-fA-Fx,]+)\]', clean)
     records = [bytes(int(x, 16) for x in re.findall(rb'0x([0-9a-fA-F]{2})', block))
                for block in responses]
-    if len(records) != len(cases) + 3:
+    if len(records) != len(cases) + len(scans):
         raise ValueError(f'Unexpected Renode output. See {OUT}/raw.log')
     for name, _, _, expected, version in cases:
-        code, marker, count, dirty, rev, addr = struct.unpack('<6I', records.pop(0))
+        code, wake, count, _, rev, addr = struct.unpack('<6I', records.pop(0))
         print(f'{name:20s} result {code:#x}  version {rev}  vectors {addr:#x}  LCD {count} bytes')
         assert (code, rev) == (expected, version), name
-        assert marker == (0x57414354 if version else 0)
+        assert wake == (128 * (10*3600 + 8*60 + 33) if version else 0), name
         if version:
             assert addr == (0x40200 if rev == 1 else 0x90200)
-            assert 0 < dirty < 128 and count > 0
-        if name in ('enrollment', 'trial_a', 'factory_reset'):
+            assert 0 < count <= 4096
+        if name in scans:
             image = screen(records.pop(0)[:count])
             cv2.imwrite(str(OUT / (name + '.png')), image)
-            if name == 'trial_a':
-                assert np.array_equal(image, cv2.imread(str(OUT / 'reference.pbm'), 0))
+            if version:
+                expected_image = cv2.imread(str(OUT / 'reference.pbm'), 0)
+                expected_image[2:7, 2:7] = 0  # missing accelerometer
+                assert np.array_equal(image, expected_image), name
             else:
                 decoded, _, _ = cv2.QRCodeDetector().detectAndDecode(image.repeat(4, 0).repeat(4, 1))
                 seed = SEED if name == 'enrollment' else bytes(b ^ 0xa5 for b in SEED)

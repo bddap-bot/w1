@@ -4,8 +4,8 @@ use super::mmio::Io;
 #[cfg(test)]
 use super::probe::Io;
 use w1_bsp::{
-    motion::I2c,
     pins::{MOTION_SCL, MOTION_SDA},
+    I2c,
 };
 
 const BUS: u32 = 0x4000_3000;

@@ -28,7 +28,7 @@ fn tick<P: Panel>(screen: &mut Display<P>, h: u8, m: u8, s: u8) -> Result<usize,
 }
 ```
 
-Create a display once with `Display::start(&mut panel)?`. Screen coordinates start at the upper left. Drawing clips outside the glass. The [LCD](../../studies/W1D/display.md) is rotated, so each changed column requires one gate line on the wire. Redrawing an identical face costs zero transfers. Changing 10:08:31 to 10:08:32 sent 10 lines in the host test, or 182 bytes including framing. A full update costs 2,306 bytes. The driver releases select after an error and resends the entire image on the next flush. Keep the 2 KiB framebuffer alive between ticks. For a minutes-only watch use `face::draw_minutes(screen, h, m)` on white, then redraw only when the displayed minute changes. The [standalone nRF52840 image](../nrf/README.md#standalone-watch) demonstrates both modes and key input.
+Create a display once with `Display::start(&mut panel)?`. Screen coordinates start at the upper left. Drawing clips outside the glass. The [LCD](../../studies/W1D/display.md) is rotated, so each changed column requires one gate line on the wire. Redrawing an identical face costs zero transfers. Changing 10:08:31 to 10:08:32 sent 10 lines in the host test, or 182 bytes including framing. A full update costs 2,306 bytes. The driver releases select after an error and resends the entire image on the next flush. Keep the 2 KiB framebuffer alive between ticks. For a minutes-only watch use `face::draw_minutes(screen, h, m)` on white, then redraw only when the displayed minute changes. The [nRF52840 clock](../nrf/README.md#watch-controls) demonstrates both modes and key input.
 
 Implement [`Panel`](src/display.rs) for a dedicated, active-high-select, mode 0 SPI bus at 1 MHz. Finish every transfer synchronously. The board adapter must run 64 Hz EXTCOMIN independently of drawing and CPU sleep, including through app failure, or arrange a qualified panel shutdown. See [Sharp LD-2023X05](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf) §§6-2, 6-3, 6-6 and 6-8. Initialization and scan direction still need verification on real glass.
 
@@ -50,7 +50,13 @@ Supply logical pressed levels and a monotonic wrapping millisecond counter. Each
 
 [`ir::Command`](src/ir.rs) encodes a standard 8-bit NEC address and command into 67 alternating marks and spaces in microseconds. Gate a 38 kHz carrier during marks. Decode one complete demodulated frame with `Command::decode(&pulses)`. Repeat-only frames, extended addresses, hardware modulation, remote code databases and watch messaging are outside this codec. The tests round-trip every address and command combination. No optical range has been measured.
 
+## Sensors
+
 [Motion](src/motion.rs) uses a caller-supplied I²C bus on the always-on rail. Start with `Motion::start(&mut bus, Rate::Hz10)`, read `sample()` when ready, and call `power_down()` when finished. Readings use native sensor axes until the mounting rotation is verified.
+
+[Ambient light](src/light.rs) uses the **switched sensor bus**, separate from the motion bus. With the supply stable at 2.6–3.6 V, pass a [blocking I²C adapter](src/lib.rs) and a sleep function to `light::measure(&mut bus, Integration::Ms100, sleep_ms)`. The driver checks U12's identity, requests one exposure and returns raw clear, red, green, blue and IR counts. It requests shutdown on success and after conversion errors. A failed shutdown means the power state is uncertain.
+
+All five channels use unity gain. Choose 50, 100, 200 or 400 ms and keep the watch LEDs dark during integration. The call borrows the bus while sleeping. If still busy, the driver allows another half interval before timeout. This margin is a test policy. Verify timing on silicon and calibrate through the finished cover before reporting lux. The BSP does not switch the rail or provide the second hardware bus yet. See the [Vishay datasheet](https://www.vishay.com/docs/84968/veml3328.pdf) and [application note](https://www.vishay.com/docs/80010/designingveml3328.pdf).
 
 ## Integration boundaries
 

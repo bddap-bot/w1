@@ -216,6 +216,8 @@ name = "w1-device"
 version = "0.1.0"
 dependencies = [
  "w1-bsp",
+ "w1-nrf",
+ "w1-nvm",
  "w1-recovery",
 ]
 

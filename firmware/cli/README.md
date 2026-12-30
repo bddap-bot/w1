@@ -4,7 +4,7 @@ Run from `firmware/`. The CLI signs locally. The [BLE uploader](../ble/README.md
 
 ```sh
 bash device/build.sh
-target/release/w1 demo target/renode/a.bin target/renode/b.bin
+target/release/w1 demo target/clock/a.bin target/clock/b.bin
 ```
 
 The demo enrolls a public test owner and confirms A. It interrupts B halfway through a sequence of 20-byte writes, checks that A still boots, runs one failed B trial and finally confirms a higher B version. This checks loader decisions on real binaries without executing their instructions.
@@ -16,7 +16,7 @@ The fixture below reproduces the simulator's public seed. Use a fresh output nam
 ```sh
 fixture='w1d:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
 public=$(printf '%s\n' "$fixture" | target/release/w1 owner)
-printf '%s\n' "$fixture" | target/release/w1 sign a 1 target/renode/a.bin target/demo.w1
+printf '%s\n' "$fixture" | target/release/w1 sign a 1 target/clock/a.bin target/demo.w1
 target/release/w1 info target/demo.w1
 target/release/w1 verify "$public" a 0 target/demo.w1
 ```

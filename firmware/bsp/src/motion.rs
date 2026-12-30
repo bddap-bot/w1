@@ -6,6 +6,8 @@
 //! §§6.1, 8.5, 8.8–8.16 and [AN3308](https://www.st.com/resource/en/application_note/cd00290365-lis3dh-mems-digital-output-motion-sensor-ultra-low-power-high-performance-3-axis-nano-accelerometer-stmicroelectronics.pdf#page=9)
 //! tables 3–4 for output scaling, operating modes and rates.
 
+pub use crate::I2c;
+
 /// Seven-bit address for U7 with CS and SA0 strapped high.
 pub const ADDRESS: u8 = 0x19;
 const WHO_AM_I: u8 = 0x0f;
@@ -14,17 +16,6 @@ const CTRL3: u8 = 0x22;
 const STATUS: u8 = 0x27;
 const OUT_X_L: u8 = 0x28;
 const BURST: u8 = 0x80;
-
-/// Blocking I²C transactions. A DMA adapter must copy flash-backed input
-/// bytes into RAM first if its peripheral requires RAM buffers.
-pub trait I2c {
-    /// Bus-specific timeout or transfer error.
-    type Error;
-    /// Send a complete write at a seven-bit address.
-    fn write(&mut self, address: u8, bytes: &[u8]) -> Result<(), Self::Error>;
-    /// Write the subaddress, issue a repeated start, then read the whole buffer.
-    fn write_read(&mut self, address: u8, bytes: &[u8], out: &mut [u8]) -> Result<(), Self::Error>;
-}
 
 /// Low-power sample rate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

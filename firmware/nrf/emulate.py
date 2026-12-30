@@ -1,9 +1,5 @@
-"""Run the unchanged bring-up ELF on a Cortex-M4 with scripted nRF52840 responses."""
+"""Run the D2 Thumb clock on a Cortex-M4 with scripted nRF52840 responses."""
 from pathlib import Path
-import os
-import struct
-import subprocess
-import tempfile
 
 from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, UC_PROT_READ, UC_PROT_EXEC, Uc
 from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_CPU_ARM_CORTEX_M4
@@ -38,9 +34,9 @@ class Machine:
         for addr in (0x10001200, 0x10001204):
             self.set(addr, 18 if fitted else 0xffffffff)
         self.set(KEYS, 7 << 10)
-        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x40000000, end=0x40024fff)
+        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x40000000, end=TWIM + 0xfff)
+        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=SPI, end=RTC + 0xfff)
         u.reg_write(UC_ARM_REG_SP, self.read(0))
-        self.resume(self.read(4))
 
     def read(self, addr):
         return int.from_bytes(self.cpu.mem_read(addr, 4), 'little')
@@ -98,23 +94,31 @@ class Machine:
         self.set(RTC + 0x100, 1)
         self.edges += ticks
 
-    def resume(self, entry=None):
+    def execute(self, entry=None, limit=4_000_000):
         u = self.cpu
-        u.emu_start(entry or (u.reg_read(UC_ARM_REG_PC) | 1), 0x100000, count=4000000)
+        u.emu_start(entry or (u.reg_read(UC_ARM_REG_PC) | 1), 0x100000, count=limit)
         pc = u.reg_read(UC_ARM_REG_PC)
         assert u.mem_read(pc - 2, 2) == b'\x30\xbf', f'no WFI at {pc:#x}'
         assert u.reg_read(UC_ARM_REG_PRIMASK) == 1
+
+    def resume(self, entry=None):
+        self.execute(entry)
+        self.check_clock()
+
+    def check_clock(self):
         assert self.read(0xe000e100) == 1 << 6 and self.read(0xe000e104) == 1 << 4
         assert self.read(RTC + 0x304) == 1 << 16 and self.read(GPIOTE + 0x304) == 1 << 31
         assert self.read(RTC + 0x140) == self.read(GPIOTE + 0x17c) == 0
         self.delay = (self.read(RTC + 0x540) - self.read(RTC + 0x504)) & MASK
         assert 3 <= self.delay <= 7680
+        self.dirty = 0
         if self.wire:
             assert self.wire[0] == 128 and self.wire[-1] == 0 and len(self.wire) % 18 == 2
             for i in range(1, len(self.wire)-1, 18):
                 x = int(f'{self.wire[i]:08b}'[::-1], 2) - 1
                 assert 0 <= x < 128 and self.wire[i + 17] == 0
                 self.screen[x] = bytes(self.wire[i+1:i+17])
+                self.dirty += 1
             self.wire.clear()
 
     def pixel(self, x, y):
@@ -138,13 +142,15 @@ class Machine:
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    elf = Path(os.getenv('CARGO_TARGET_DIR', root/'target'))/'thumbv7em-none-eabihf/release/w1-bringup'
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp)/'bench.bin'
-        subprocess.run(['arm-none-eabi-objcopy', '-O', 'binary', elf, out], check=True)
-        image = out.read_bytes()
-    u = Machine(image, 0xa5)
-    assert u.screen == Machine(image, 0x5a).screen
+    image = (root / 'target/clock/standalone.bin').read_bytes()
+
+    def boot(poison, fitted=True):
+        u = Machine(image, poison, fitted)
+        u.resume(u.read(4))
+        return u
+
+    u = boot(0xa5)
+    assert u.screen == boot(0x5a).screen
     assert u.delay == 127 and u.ctrl == bytes([7, 0, 0, 128, 0, 0])
     assert not u.pixel(2, 2) and not u.pixel(4, 111)
     u.compare()
@@ -163,7 +169,7 @@ def main():
     u.compare()
     assert u.edges - before == 7680
     for fitted in [True, False]:
-        u = Machine(image, 255, fitted)
+        u = boot(255, fitted)
         assert u.pixel(2, 2) != fitted
         for _ in range(3):
             u.edge(1)

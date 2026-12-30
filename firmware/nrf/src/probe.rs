@@ -1,7 +1,7 @@
 use crate::{bench, BusError, Controls, Error, Lcd, MotionBus};
 use std::{collections::BTreeMap, vec::Vec};
 use w1_bsp::display::{Color, Display, Panel};
-use w1_bsp::motion::I2c;
+use w1_bsp::I2c;
 
 const P0: u32 = 0x5000_0000;
 const P1: u32 = 0x5000_0300;

@@ -1,6 +1,8 @@
 ENTRY(reset)
+PROVIDE(IMAGE = 0);
+PROVIDE(LIMIT = 1M);
 MEMORY {
-    FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 1M
+    FLASH (rx) : ORIGIN = IMAGE, LENGTH = LIMIT
     RAM (rw) : ORIGIN = 0x20000000, LENGTH = 256K
 }
 SECTIONS {
@@ -16,6 +18,7 @@ SECTIONS {
     } > RAM
     /DISCARD/ : { *(.ARM.exidx*) *(.ARM.extab*) }
 }
-ASSERT(ADDR(.vectors) == 0 && SIZEOF(.vectors) == 256, "bad nRF52840 vectors")
+ASSERT(ADDR(.vectors) == IMAGE && SIZEOF(.vectors) == 256, "bad nRF52840 vectors")
 ASSERT(SIZEOF(.data) == 0, "cold startup supports zero-initialized RAM only")
 ASSERT(__bss_end <= 0x20030000, "reserve at least 64 KiB for stack")
+ASSERT(IMAGE == 0 && LIMIT == 1M || __bss_end <= 0x20000fc0, "overlap with simulator mailbox")

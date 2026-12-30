@@ -23,6 +23,18 @@ pub mod buttons;
 pub mod display;
 pub mod face;
 pub mod ir;
+pub mod light;
 pub mod motion;
 pub mod pins;
 pub mod qr;
+
+/// Blocking I²C transactions. A DMA adapter must copy flash-backed input
+/// bytes into RAM first if its peripheral requires RAM buffers.
+pub trait I2c {
+    /// Bus-specific timeout or transfer error.
+    type Error;
+    /// Send a complete write at a seven-bit address.
+    fn write(&mut self, address: u8, bytes: &[u8]) -> Result<(), Self::Error>;
+    /// Write the subaddress, issue a repeated start, then read the whole buffer.
+    fn write_read(&mut self, address: u8, bytes: &[u8], out: &mut [u8]) -> Result<(), Self::Error>;
+}

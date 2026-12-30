@@ -5,6 +5,16 @@
 #[cfg(test)]
 extern crate std;
 
+// Only opt in for an executable linked with image.x. Both entries call
+// their own no_mangle main after setting PRIMASK and clearing .bss.
+#[cfg(all(
+    feature = "startup",
+    not(test),
+    target_arch = "arm",
+    target_os = "none"
+))]
+core::arch::global_asm!(include_str!("startup.s"));
+
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 mod adapter;
 #[cfg(all(not(test), target_arch = "arm", target_os = "none"))]

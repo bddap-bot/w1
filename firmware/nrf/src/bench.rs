@@ -208,7 +208,7 @@ fn pattern<P: Panel>(lcd: &mut Display<P>, checks: [bool; 3], held: [bool; 3]) {
     }
 }
 
-/// Run the standalone D2 watch from a cold reset, without a bootloader.
+/// Run the D2 watch with cold peripherals at reset or simulator handoff.
 ///
 /// # Safety
 ///
