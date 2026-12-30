@@ -1,7 +1,5 @@
 name: Publish W1 Labs
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -17,6 +15,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -25,7 +24,7 @@ jobs:
       - name: Fetch and verify the published labs
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          TAG: ${{ inputs.tag }}
         run: |
           [[ "$TAG" =~ ^v[0-9][0-9A-Za-z._-]*$ ]] || exit 1
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist -p W1C-Labs.zip -p SHA256SUMS.txt

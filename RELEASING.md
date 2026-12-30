@@ -35,16 +35,18 @@ These are engineering previews. The allowlist in [package.py](tools/package.py) 
 
 ## Publish
 
-Start from a clean commit already on GitHub. Review the archives and replace the sample tag with the next unused version. With the GitHub CLI authenticated, run the following from the repository root.
+Use a clean checkout of the current GitHub `main`. Review the generated assets with `make release`. Sign in with the GitHub CLI, replace the example tag with the next unused version and run the following.
 
 ```sh
-tag=v0.2.0
-test -z "$(git status --porcelain)" &&
-  (cd dist && sha256sum -c SHA256SUMS.txt) &&
-  gh release create "$tag" --target "$(git rev-parse HEAD)" --prerelease \
-    --title "W1 $tag" --notes "Engineering preview only. Do not fabricate or flash." \
-    dist/W1C-{Labs,Print,Mechanical,Hardware,Checks}.zip \
-    dist/W1C-Schematic.pdf dist/SHA256SUMS.txt
+make publish TAG=v0.2.0
 ```
 
-Publishing triggers [Publish W1 Labs](.github/workflows/pages.yml). It downloads the released labs, verifies the archive against the manifest and deploys the landing page and both labs to [GitHub Pages](https://bddap-bot.github.io/w1/). There is no generated site branch. To redeploy, run the workflow manually on main with the published tag. For local preview, run `python3 tools/pages.py` once in a fresh build, then `python3 -m http.server --directory dist/pages`.
+The [publishing script](tools/publish.sh) rebuilds the files, verifies their checksums, creates a GitHub prerelease and starts [Publish W1 Labs](.github/workflows/pages.yml) from `main`. GitHub Pages allows deployments from that branch. The workflow downloads the released labs, checks the manifest and deploys the landing page and both viewers to [GitHub Pages](https://bddap-bot.github.io/w1/).
+
+For a release created through GitHub's website, or to redeploy an existing release, run the workflow on `main` with the published tag. This also works from the command line.
+
+```sh
+gh workflow run pages.yml --ref main -f tag=v0.1.0
+```
+
+To preview locally, run `python3 tools/pages.py` once in a fresh build, then `python3 -m http.server --directory dist/pages`.

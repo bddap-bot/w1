@@ -32,3 +32,8 @@ studio: viewers
 	@command -v convert >/dev/null
 	cd tools/dist && blender -b -t 6 --python-exit-code 1 -P ../studio.py
 	convert tools/dist/W1C-Assembly-and-Print.png -strip -quality 93 tools/dist/assembly.jpg
+
+.PHONY: publish
+export TAG
+publish:
+	bash tools/publish.sh
