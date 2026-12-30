@@ -193,8 +193,8 @@ def lands(design, xy):
             [(0,-sign*.35,.5,.3),(0,sign*.35,.5,.3)], (x,y),
             radius=1/6, mask=.07, rotation=180 if sign<0 else 0)
     # Compact ERJ2R lands beside J2. Gap 0.50, total span 1.40.
-    put('R10','R_0402_CC',(1.05,.55),[(s*.475,0,.45,.52) for s in (1,-1)],
-        (-18.76,-5.395),radius=.25,rotation=180)
+    put('R10','R_0402_CC',(1.05,.55),[(s*.475,0,.45,.46) for s in (1,-1)],
+        (-18.76,-5.415),radius=.25,rotation=180)
     passive('R11',-18.73,4.80,'L')
     # JST SUH p.1, top entry. Signal tails toward the flex slot, two
     # unconnected solder tabs toward three o'clock. Pin 1 toward six.

@@ -347,7 +347,7 @@ def verify_harvester(board):
 
 # KiCad local coordinates, mm. Check the first pad at -offset for every orientation.
 # Panasonic 1005 (0402) examples. Half pitch, land length and width in mm.
-ERJ_LANDS = {'W1D:R_0402': (.51,.50,.55), 'W1D:R_0402_CC': (.475,.45,.52)}
+ERJ_LANDS = {'W1D:R_0402': (.51,.50,.55), 'W1D:R_0402_CC': (.475,.45,.46)}
 ERJ2RK = {
     '100R':'1000', '169R':'1690', '680R':'6800', '1k':'1001', '2k2':'2201',
     '5k1':'5101', '10k':'1002', '13k3':'1332', '100k':'1003', '133k':'1333', '1M':'1004',

@@ -308,7 +308,8 @@ def render(scene, design):
             assert abs(a-x)>=(u+w)/2 or abs(b-y)>=(v+h)/2, (ref,other)
         for other,(face,a,b,u,v) in components.items():
             if ref != other and side==face:
-                assert abs(a-x)>=(u+w)/2+.15 or abs(b-y)>=(v+h)/2+.15, (ref,other)
+                gap = max(abs(a-x)-(u+w)/2, abs(b-y)-(v+h)/2)
+                assert gap >= .15 - 1e-9, (ref,other,gap)
         for a,b in TARGETS[side]:
             assert hypot(max(0,abs(x-a)-w/2),max(0,abs(y-b)-h/2))>1, ref
     assert components['J1'][1:3] == (-.145,0)

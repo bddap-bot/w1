@@ -17,15 +17,16 @@ def inputs(pads, parts):
         if pad.package in ('R_0402','R_0402_CC'):
             # Retain the negotiated keepbacks and launch points. Only R10
             # has an offset between its routing target and the land centre.
-            x = pad.x
+            x,y = pad.x,pad.y
             if pad.package=='R_0402_CC':
                 assert pad.ref=='R10'
                 x = round(x + {'1':-.015,'2':.015}[pad.pin], 6)
+                y = round(y+.02, 6)
                 w,h = .50,.52
             else:
                 w,h = (.54,.64) if pad.w<pad.h else (.64,.54)
-            assert pad.w + 2*abs(x-pad.x) <= w and pad.h <= h, pad
-            pad = replace(pad, x=x, w=w, h=h)
+            assert pad.w + 2*abs(x-pad.x) <= w and pad.h + 2*abs(y-pad.y) <= h, pad
+            pad = replace(pad, x=x, y=y, w=w, h=h)
         if pad.ref in ('C3','C4'):
             # Keep the sensitive crystal exits and ground returns reserved
             # independently of the smaller copper and paste lands.

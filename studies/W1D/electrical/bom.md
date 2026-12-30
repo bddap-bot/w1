@@ -18,9 +18,9 @@ The two rear footprints below cover 41 positions. The [Panasonic land drawing, p
 | Footprint | Positions | Land length × width, mm | Gap, mm | Outer span, mm |
 | --- | --- | --- | --- | --- |
 | `R_0402` | 40, including R11 | 0.50 × 0.55 | 0.52 | 1.52 |
-| `R_0402_CC` | R10 beside J2 | 0.45 × 0.52 | 0.50 | 1.40 |
+| `R_0402_CC` | R10 beside J2 | 0.45 × 0.46 | 0.50 | 1.40 |
 
-The router reserves a larger rectangle around each land. Its launch points at R10 sit 0.015 mm inward from the pad centres. Confirm etch, mask and rounded corners with the assembler, particularly at the lower limits of the recommended range on R10. Check paste release and the [two-reflow limit](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL14.pdf).
+The router reserves a larger rectangle around each land. Its launch points at R10 sit 0.015 mm inward and 0.020 mm toward twelve o’clock relative to the pad centres. The maximum R10 body clears the USB-C body by 0.170 mm in the placement model. Confirm etch, mask and rounded corners with the assembler, particularly at the lower limits of the recommended range on R10. Check paste release and the [two-reflow limit](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL14.pdf).
 
 The candidate codes apply only to these footprints and the listed values. R12, R13, R15 and R16 use ERA2A. R17 uses a 0603 high-power pattern. R18 and R19 have separate narrow lands. R21–25 use TNPW0402.
 
