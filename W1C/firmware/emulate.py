@@ -84,7 +84,9 @@ r = subprocess.run(
     timeout=150,
 )
 Path("raw.log").write_bytes(r.stdout)
-ans = [int(x, 16) for x in re.findall(rb"(?m)^\r*(0x[0-9a-fA-F]{8})\s*$", r.stdout)]
+# Renode logs from another thread and can split a printed value.
+printed = re.sub(rb"\[\d\d:\d\d:[\d.]+\] \[\w+\] .*\n", b"", r.stdout)
+ans = [int(x, 16) for x in re.findall(rb"(?m)^\r*(0x[0-9a-fA-F]{8})\s*$", printed)]
 r.check_returncode()
 if len(ans) != len(cases) * 2:
     raise RuntimeError(f"Unexpected response {ans}. See raw.log.")
