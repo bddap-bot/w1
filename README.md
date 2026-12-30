@@ -16,13 +16,13 @@ The goal is to scan a code on the watch, send your application over Bluetooth fr
 
 [Open W1 Labs](https://bddap-bot.github.io/w1/) in your browser or download `W1C-Labs.zip` from [GitHub Releases](https://github.com/bddap-bot/w1/releases) to run both labs offline.
 
-- [Watch Lab](https://bddap-bot.github.io/w1/watch/) lets you orbit the case, separate the layers, inspect the battery and radio, and compare four board layouts. Select **Inside** for an open-back view. The clock, stopwatch and demo QR run in JavaScript.
+- [Watch Lab](https://bddap-bot.github.io/w1/watch/) lets you orbit the case, separate the layers, and inspect the battery and radio. Select **Inside** for an open-back view. The clock, stopwatch and demo QR run in JavaScript.
 - [Power Lab](https://bddap-bot.github.io/w1/power/) lets you change battery resistance, capacitance and workload. Explore 684 simulated supply cases alongside an average-current calculator.
 - [Four-color print](https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Print.zip) is a full-size solid mockup of the watch on the right. See the [print instructions](downloads/README.md) for slicer settings and alternatives.
 
 ## Explore the design
 
-The download links below point to the Rev C engineering preview (v0.1.0). [All releases](https://github.com/bddap-bot/w1/releases) include a checksum manifest.
+The download links below point to the [v0.1.0 Rev C preview](https://github.com/bddap-bot/w1/releases/tag/v0.1.0), which includes three earlier layout experiments. Current builds use only the 48 × 45 mm four-layer Rev C board. [All releases](https://github.com/bddap-bot/w1/releases) include a checksum manifest.
 
 | Area | Starting point |
 | --- | --- |
@@ -45,7 +45,7 @@ cargo test --locked --release --lib
 
 The [firmware guide](W1C/firmware/README.md) also covers the emulated Cortex-M4 and two-radio tests. All keys and QR payloads in this repository are deterministic public test fixtures. Never reuse them as credentials.
 
-For the board, extract the hardware archive and open `W1C/pcb/W1.kicad_pro` in KiCad 10. Read the [verification reports](https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Checks.zip) and [release gates](W1C/README.md#release-gates) before changing the layout. To regenerate everything from a clean checkout, use [Nix](https://nixos.org/download/) to run `nix-shell --run 'make release'`. The [build guide](RELEASING.md) covers other setups. The project tracks generators, project settings and reviewed routing. Generated boards, models, viewers and reports stay out of Git.
+For the board, extract the hardware archive and open `W1C/pcb/W1.kicad_pro` in KiCad 10. Read the [verification reports](https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Checks.zip) and [release gates](W1C/README.md#release-gates) before changing the layout. To build the current Rev C release files from a clean checkout, use [Nix](https://nixos.org/download/) to run `nix-shell --run 'make release'`. The [build guide](RELEASING.md) covers other setups. The project tracks generators, project settings and reviewed routing. Generated boards, models, viewers and reports stay out of Git.
 
 ## License
 

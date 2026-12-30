@@ -1,6 +1,6 @@
 # Building and publishing W1
 
-Use a fresh checkout without spaces in the path. The generators overwrite local KiCad files and exports. Keep design changes in the Python and C++ sources, project settings and reviewed routing. The saved `pcb/route.out` paths include hand corrections. Running the experimental routers is optional.
+Use a fresh checkout without spaces in the path. The generators overwrite local KiCad files and exports. Keep design changes in the Python and C++ sources, project settings and reviewed routing. The saved `W1C/pcb/route.out` includes hand corrections. Running the experimental router is optional.
 
 ## Build
 
@@ -23,7 +23,7 @@ make release
 (cd dist && sha256sum -c SHA256SUMS.txt)
 ```
 
-For smaller builds use `make boards` for the four KiCad projects and electrical checks, `make mechanical` to add case geometry and the demo QR, or `make viewers` for those outputs plus the labs and four-color mockup. See [viewer development](tools/README.md) for print-only builds. `make check` runs the Rust verifier test and the power-cut model, as CI does. `make tests` adds the supply model and Renode tests. Different tool versions, identifiers and timestamps can change output bytes. Checksums identify a specific publication.
+For smaller builds use `make boards` for the Rev C KiCad project and electrical checks, `make mechanical` to add case geometry and the demo QR, or `make viewers` for those outputs plus both labs and the four-color mockup. See [viewer development](tools/README.md) for print-only builds. `make check` runs the Rust verifier test and the power-cut model, as CI does. `make tests` adds the supply model and Renode tests. Different tool versions, identifiers and timestamps can change output bytes. Checksums identify a specific publication.
 
 ## Release files
 
@@ -32,12 +32,12 @@ For smaller builds use `make boards` for the four KiCad projects and electrical 
 | W1C-Labs.zip | Both standalone HTML viewers and the assembly preview |
 | W1C-Print.zip | Four-color mockup, two 3MF variants, aligned STL set and printing notes |
 | W1C-Mechanical.zip | STEP assembly, individual solids, fit samples and fit checks |
-| W1C-Hardware.zip | Four KiCad projects with schematics, placement data, parts lists and baseline board views |
+| W1C-Hardware.zip | Rev C KiCad project, schematic, placement data, parts list and board views |
 | W1C-Schematic.pdf | Rev C schematic |
 | W1C-Checks.zip | KiCad reports, geometry, firmware simulation, power and QR results |
 | SHA256SUMS.txt | SHA-256 for each of the six files above |
 
-These are engineering previews. The allowlist in [package.py](tools/package.py) excludes manufacturing exports, raw emulator files and test binaries. Do not send these projects to a factory or flash test firmware. Review the [physical release gates](W1C/README.md#release-gates).
+These are engineering previews. The allowlist in [package.py](tools/package.py) excludes manufacturing exports, raw emulator files and test binaries. Do not send these files to a factory or flash test firmware. Review the [physical release gates](W1C/README.md#release-gates).
 
 ## Publish
 

@@ -1,5 +1,4 @@
 SHELL := bash
-STUDIES := studies/W1C-2L studies/W1C-Compact-4L studies/W1C-Compact-2L
 
 .PHONY: release viewers boards mechanical power check tests studio
 release: studio tests
@@ -12,9 +11,6 @@ viewers: mechanical power
 boards:
 	bash W1C/src/rebuild.sh
 	python3 W1C/src/audit.py > W1C/checks/audit.txt
-	set -e; for board in $(STUDIES); do \
-		(cd "$$board" && bash src/rebuild.sh && python3 src/compare.py ../../W1C > checks/compare.txt); \
-	done
 
 mechanical: boards
 	python3 W1C/src/case.py

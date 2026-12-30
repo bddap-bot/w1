@@ -15,12 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUT = HERE / "dist"
 ESBUILD = HERE / "node_modules/.bin" / ("esbuild.cmd" if os.name == "nt" else "esbuild")
-BOARDS = (
-    ROOT / "W1C",
-    ROOT / "studies/W1C-2L",
-    ROOT / "studies/W1C-Compact-4L",
-    ROOT / "studies/W1C-Compact-2L",
-)
+BOARD = ROOT / "W1C"
 PARTS = ("Shell", "Back", "Lens", "Board")
 
 
@@ -32,13 +27,12 @@ def check_inputs(target):
     if target in ("all", "watch", "render"):
         if not ESBUILD.is_file():
             steps.append("npm --prefix tools ci")
-        for board in BOARDS:
-            files = ("W1.kicad_pcb", "BOM.csv", "outline.json")
-            if not all((board / "pcb" / name).is_file() for name in files):
-                steps.append(f"bash {board.relative_to(ROOT)}/src/rebuild.sh")
-        if not all((ROOT / "W1C/mechanical" / f"{name}.stl").is_file() for name in PARTS):
+        if not all((BOARD / "pcb" / name).is_file() for name in ("W1.kicad_pcb", "BOM.csv", "route.out")):
+            steps.append("bash W1C/src/rebuild.sh")
+        mechanical = [f"{name}.stl" for name in PARTS] + ["flex.json"]
+        if not all((BOARD / "mechanical" / name).is_file() for name in mechanical):
             steps.append("python3 W1C/src/case.py")
-        if not (ROOT / "W1C/checks/demo.png").is_file():
+        if not (BOARD / "checks/demo.png").is_file():
             steps.append("python3 W1C/src/qr.py")
         programs = ["kicad-cli", "inkscape"]
         if target == "render":

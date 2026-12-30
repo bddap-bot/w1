@@ -4,10 +4,9 @@ from pathlib import Path
 from shutil import copyfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from build import BOARDS, OUT, ROOT
+from build import BOARD, OUT, ROOT
 
 DIST = ROOT / "dist"
-BASE = ROOT / "W1C"
 COMMON = ["LICENSE", "LICENSE-MIT", "LICENSE-APACHE", "THIRD-PARTY.md",
           "licenses/fflate.txt", "licenses/three.txt"]
 
@@ -52,25 +51,18 @@ def main():
 
     hardware = paths(["studies/README.md", "W1C/checks/Board.png", "W1C/checks/PartsSide.png"])
     checks = paths(["W1C/README.md", "studies/README.md", "W1C/firmware/README.md"])
-    for directory in BOARDS:
-        board = directory.relative_to(ROOT).as_posix()
-        hardware[f"{board}/README.md"] = directory / "README.md"
-        for name in ["W1.kicad_pro", "W1.kicad_sch", "W1.kicad_sym", "W1.kicad_pcb",
-                     "sym-lib-table", "fp-lib-table", "BOM.csv", "Pads.csv", "Placement.csv"]:
-            hardware[f"{board}/pcb/{name}"] = directory / "pcb" / name
-        reports = ["drc.txt", "erc.txt", "parity.txt"]
-        if directory == BASE:
-            reports += ["audit.txt", "cuts.txt", "fit.txt", "link.txt", "renode.txt",
-                        "qr.txt", "demo.png", "summary.txt", "supply.csv", "tuning.csv"]
-        else:
-            reports.append("compare.txt")
-        for name in reports:
-            checks[f"{board}/checks/{name}"] = directory / "checks" / name
+    hardware["W1C/README.md"] = BOARD / "README.md"
+    for name in ["W1.kicad_pro", "W1.kicad_sch", "W1.kicad_sym", "W1.kicad_pcb",
+                 "sym-lib-table", "fp-lib-table", "BOM.csv", "Pads.csv", "Placement.csv"]:
+        hardware[f"W1C/pcb/{name}"] = BOARD / "pcb" / name
+    for name in ["drc.txt", "erc.txt", "parity.txt", "audit.txt", "cuts.txt", "fit.txt",
+                 "link.txt", "renode.txt", "qr.txt", "demo.png", "summary.txt", "supply.csv", "tuning.csv"]:
+        checks[f"W1C/checks/{name}"] = BOARD / "checks" / name
     for name in ["normal.cir", "wake.cir", "summary.txt", "sweep.csv"]:
         checks[f"studies/Power/{name}"] = ROOT / "studies/Power" / name
 
     pdf = DIST / "W1C-Schematic.pdf"
-    copyfile(BASE / "checks" / pdf.name, pdf)
+    copyfile(BOARD / "checks" / pdf.name, pdf)
     if not pdf.read_bytes().startswith(b"%PDF-"):
         raise ValueError("Missing schematic")
     artifacts = [bundle("Labs", labs), bundle("Print", mock), bundle("Mechanical", case),

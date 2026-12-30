@@ -518,21 +518,14 @@
         </div>
         <div id="pcb" hidden>
           <section>
-            <div class="label">Board outline</div>
-            <div class="select">
-              <button data-size="0">48 × 45</button><button data-size="1">44 × 42</button>
-            </div>
-            <div class="label" style="margin-top: 18px">Copper layers</div>
-            <div class="select">
-              <button data-count="0">Four</button><button data-count="1">Two</button>
-            </div>
-          </section>
-          <section>
             <div class="label">Routing notes</div>
-            <p id="notes"></p>
+            <p>
+              An internal ground layer provides a reference plane for the clock traces. The LCD
+              covers most of the routing on the display side.
+            </p>
             <p class="muted">
-              Select Back for the component pads. These are KiCad outer layers with simulated mask
-              colors. All layouts await electrical review.
+              The outer copper layers come from KiCad. Solder mask colors are simulated.
+              Electrical review is still open.
             </p>
           </section>
         </div>

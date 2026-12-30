@@ -12,14 +12,9 @@
       "why": "standalone fit and supply study with its own offline viewer"
     },
     {
-      "paths": ["studies/metrics.py"],
-      "tests": ["cd studies && python3 metrics.py ../W1C/pcb/route.out W1*/pcb/route.out"],
-      "why": "no make target runs it"
-    },
-    {
-      "paths": ["**/route.cpp", "**/reroute.sh"],
-      "tests": ["nix-shell --run 'for f in $(git ls-files \"*/route.cpp\"); do g++ -std=c++17 -fsyntax-only $f || exit 1; done'", "for f in studies/*/src/reroute.sh; do bash -n $f || exit 1; done"],
-      "why": "the router is an experiment; the boards build from the reviewed route.out"
+      "paths": ["W1C/src/route.cpp"],
+      "tests": ["nix-shell --run 'g++ -std=c++17 -fsyntax-only W1C/src/route.cpp'"],
+      "why": "the experimental router is separate from the reviewed route.out input"
     },
     {
       "paths": ["W1C/firmware/**", "W1C/src/cuts.py", "W1C/src/power.py"],
@@ -44,7 +39,7 @@
     {
       "paths": ["W1C/**", "studies/**", "tools/**"],
       "tests": ["nix-shell --run 'make viewers'"],
-      "why": "boards, case and power sweep all feed the labs"
+      "why": "the board, case and power sweep all feed the labs"
     },
     {
       "paths": ["**"],

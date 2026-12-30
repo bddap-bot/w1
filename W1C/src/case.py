@@ -56,6 +56,7 @@ for r,_,fp,side,x,y in list(csv.reader(open('../pcb/BOM.csv')))[1:]:
   w,h,t=dims.get(r,(3.2,1.6,1.8) if r=='C3' else (1.6,.8,1) if '0603' in fp else (1,.5,.55))
   if r in 'C4 C5 C8 C11 C12 C16 C17 C18'.split():w,h=h,w
   items[r]=box(w,h,-.8-t,-.8,x,y)
+Path('flex.json').write_text(json.dumps(path))
 wire=LineString([(-y,z) for y,z in path]).buffer(.055,cap_style=2)
 items['Flex']=c.Workplane('YZ').polyline(list(wire.exterior.coords)[:-1]).close().extrude(4.74,both=True).translate((0,0,0))
 for k,v in items.items():

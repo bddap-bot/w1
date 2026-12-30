@@ -142,7 +142,6 @@ function label(p, v, x, y, z, w, h, cc = '#262a2b') {
   )
 }
 const main = group(),
-  boards = group(),
   mock = group()
 const shell = group(main),
   glass = group(main),
@@ -170,23 +169,21 @@ for (let x of [-24.3, 24.3])
     for (let r of [0, Math.PI / 2])
       box(lid, dark, x, y, -9.06, 1.87, 0.38, 0.08).rotation.z = r + 0.35
   }
-const bg = geom(data.Board),
-  sg = geom(data.Small)
-const edges = M(0x97885c, 0.65)
-function laminate(p, i) {
-  const g = (i > 1 ? sg : bg).clone()
-  const uv = [],
+const boardWidth = 48, boardHeight = 45, boardCenterY = 1.5
+function laminate() {
+  const g = geom(data.Board),
+    uv = [],
     a = g.attributes.position,
-    n = g.attributes.normal,
-    w = i < 2 ? 48 : 44,
-    h = i < 2 ? 45 : 42,
-    y0 = i < 2 ? 1.5 : 3
+    n = g.attributes.normal
   let idx = -1,
     begin = 0
   g.clearGroups()
   for (let j = 0; j < a.count; j++) {
     let side = n.getZ(j) > 0.995 ? 0 : n.getZ(j) < -0.995 ? 1 : 2
-    uv.push(0.5 + ((side === 1 ? -1 : 1) * a.getX(j)) / w, 0.5 + (a.getY(j) - y0) / h)
+    uv.push(
+      0.5 + ((side === 1 ? -1 : 1) * a.getX(j)) / boardWidth,
+      0.5 + (a.getY(j) - boardCenterY) / boardHeight,
+    )
     if (j % 3 === 0 && side !== idx) {
       if (idx !== -1) g.addGroup(begin, j - begin, idx)
       begin = j
@@ -195,11 +192,11 @@ function laminate(p, i) {
   }
   g.addGroup(begin, a.count - begin, idx)
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  const surf = (k) => M(0xffffff, 0.56, 0.075, { map: tex(data[k + i]) })
-  return put(p, g, [surf('B'), surf('F'), edges])
+  const surf = (src) => M(0xffffff, 0.56, 0.075, { map: tex(src) })
+  return put(scene, g, [surf(data.B0), surf(data.F0), M(0x97885c, 0.65)])
 }
-const pcbViews = [0, 1, 2, 3].map((i) => laminate(boards, i))
-board.add(pcbViews[0].clone())
+const pcb = laminate()
+board.add(pcb.clone())
 const inkColors = ['#29363c', '#067b5b', '#efb048', '#efe9d4']
 inkColors.forEach((col, i) => {
   put(mock, geom(data.print[i]), M(col, 0.62, 0.01), 0, 0, -9.3)
@@ -367,7 +364,6 @@ for (let i = 0; i < groups.length; i++) {
 }
 let mode = 0,
   screen = 0,
-  variant = 0,
   stamp = '',
   running = false,
   elapsed = 0,
@@ -480,37 +476,6 @@ function stats(s) {
     .map(([a, b]) => '<div><dt>' + a + '</dt><dd>' + b + '</dd></div>')
     .join('')
 }
-function routing() {
-  const small = variant > 1,
-    two = variant % 2
-  pcbViews.forEach((o, i) => (o.visible = i === variant))
-  pressed('size', +small)
-  pressed('count', two)
-  $('heading').textContent = [
-    'Rev C',
-    'Rev C · two layers',
-    'Compact · four layers',
-    'Compact · two layers',
-  ][variant]
-  $('intro').textContent = small
-    ? 'Tighter placement with the same 54 parts and GPIO map. Requires a new case.'
-    : 'Original Rev C component locations. The visible side faces the display.'
-  stats([
-    ['PCB', small ? '44 × 42 mm' : '48 × 45 mm'],
-    ['Stack', two ? '2 layers' : '4 layers'],
-    ['Through vias', [161, 168, 154, 152][variant]],
-    ['Board area', small ? '−14.4%' : 'Baseline'],
-  ])
-  $('notes').textContent = [
-    'The ground layer gives clock traces a reference plane. Most routes on this side are under the LCD.',
-    'Moving signals to the outside frees two layers but cuts across ground fill. Check both clock return paths.',
-    'A 2 × 4 pad block and relocated components shorten the routing. The microphone needs a new sound path.',
-    'The smallest two-layer trial passes layout rules. The microphone clock crosses gaps in the ground fill.',
-  ][variant]
-  ctrl.target.set(0, small ? 3 : 1.5, -0.4)
-  ctrl.update()
-  shadows()
-}
 function resize() {
   let w = el.clientWidth,
     h = el.clientHeight,
@@ -545,7 +510,7 @@ function orient(d) {
             : [0.4, -0.58, 1.12]
   ctrl.target.set(
     0,
-    mode === 2 ? (variant > 1 ? 3 : 1.5) : 1.25,
+    mode === 2 ? boardCenterY : 1.25,
     mode === 2 ? -0.4 : mode === 1 ? 0 : -2.5,
   )
   cam.position.copy(new T.Vector3(...v).normalize().multiplyScalar(175)).add(ctrl.target)
@@ -558,7 +523,7 @@ function change(n) {
   mode = n
   pressed('mode', n)
   main.visible = n < 2
-  boards.visible = n === 2
+  pcb.visible = n === 2
   mock.visible = n === 3
   $('assembly').hidden = n >= 2
   $('pcb').hidden = n !== 2
@@ -567,50 +532,44 @@ function change(n) {
   $('num').textContent = [
     '01   /   Assembly',
     '02   /   Layer stack',
-    '03   /   Board studies',
+    '03   /   Circuit board',
     '04   /   Physical mockup',
   ][n]
-  $('heading').textContent = ['W1 development watch', 'Inside the W1', '', 'Four-color model'][n]
+  $('heading').textContent = ['W1 development watch', 'Inside the W1', 'Rev C PCB', 'Four-color model'][n]
   $('intro').textContent = [
     'A memory LCD framed by exposed green solder mask. Rotate to inspect the side ports and screw back.',
     'Adjust separation or hide layers. Select Inside for an open-back view.',
-    '',
+    'The display faces the bare side of the board. Select Back to see the component pads.',
     'Life-size appearance study. The view uses the four meshes in the printable 3MF.',
   ][n]
-  stats(
-    n === 3
-      ? [
-          ['Scale', '1 : 1'],
-          ['Lug to lug', '62.7 mm'],
-          ['Height', '12.6 mm'],
-        ]
-      : [
-          ['Body', '54 × 51.5 mm'],
-          ['Thickness', '12.6 mm'],
-          ['Display', '128 × 128'],
-        ],
-  )
-  if (n === 2) routing()
-  if (n === 1 || n === 0) showAll()
+  if (n === 2) {
+    stats([
+      ['PCB', boardWidth + ' × ' + boardHeight + ' mm'],
+      ['Stack', '4 layers'],
+      ['Through vias', 161],
+    ])
+  } else if (n === 3) {
+    stats([
+      ['Scale', '1 : 1'],
+      ['Lug to lug', '62.7 mm'],
+      ['Height', '12.6 mm'],
+    ])
+  } else {
+    stats([
+      ['Body', '54 × 51.5 mm'],
+      ['Thickness', '12.6 mm'],
+      ['Display', '128 × 128'],
+    ])
+    showAll()
+  }
   separate()
   resize()
   orient()
   $('shade').style.opacity = n === 1 ? 0.25 : 1
   document.querySelector('aside').scrollTop = 0
 }
-for (let a of ['mode', 'screen', 'size', 'count'])
-  qa('[data-' + a + ']').forEach(
-    (b) =>
-      (b.onclick = () => {
-        let n = +b.dataset[a]
-        if (a === 'mode') change(n)
-        else if (a === 'screen') changeScreen(n)
-        else {
-          variant = a === 'size' ? 2 * n + (variant % 2) : 2 * Math.floor(variant / 2) + n
-          routing()
-        }
-      }),
-  )
+for (const button of qa('[data-mode]')) button.onclick = () => change(+button.dataset.mode)
+for (const button of qa('[data-screen]')) button.onclick = () => changeScreen(+button.dataset.screen)
 $('iso').onclick = () => orient()
 $('front').onclick = () => orient('face')
 $('back').onclick = () => orient('back')

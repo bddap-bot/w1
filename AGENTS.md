@@ -11,8 +11,8 @@ Edit the generators in `src/`, `W1.kicad_pro` and `pcb/route.out`. Everything el
 `fab/` and `dist/` is generated and ignored; never commit it. `route.out` holds hand corrections: do not overwrite it with
 the output of `route.cpp`.
 
-`studies/` holds variants of the `W1C` board. `schematic.py` is identical in all four; `board.py` and `route.cpp` differ per
-variant, so port a shared fix by hand.
+Build the one routed board from `W1C/src/`. The other Rev C layouts are historical comparisons in
+[studies/README.md](studies/README.md). Rev D is a separate fit and power study in `studies/W1D/`.
 
 Say whether a result was measured or simulated.
 
@@ -22,6 +22,6 @@ Run inside `nix-shell`, which pins every tool. `test-map.json` maps touched path
 
 - `make check`: Rust verifier test and power-cut model. CI runs this on every push to `main` and on pull requests.
 - `make tests`: `check`, the supply model, and the Renode boot and radio tests.
-- `make viewers`: all four boards with ERC, DRC and parity, the case fit, the QR, both labs and the print models.
+- `make viewers`: the Rev C board with ERC, DRC and parity, the case fit, the QR, both labs and the print models.
 
 [RELEASING.md](RELEASING.md) covers releases.

@@ -1,6 +1,6 @@
 # W1D review against Rev C
 
-The table records GitHub status at review time. W1D is a packaging and power study without a schematic or routed PCB. Its proposals leave all open issues unresolved.
+The table records findings from the Rev C review and subsequent source fixes. W1D is a packaging and power study without a schematic or routed PCB. Hardware issues still need verification.
 
 | Issue | Rev C finding | Evidence needed for W1D |
 | --- | --- | --- |
@@ -20,9 +20,9 @@ The table records GitHub status at review time. W1D is a packaging and power stu
 | [#14](https://github.com/bddap-bot/w1/issues/14) open | Emulator harness only | Build real pin drivers and boot firmware. Test LCD inversion during hangs, physical reset, fresh enrollment and interrupted updates. |
 | [#15](https://github.com/bddap-bot/w1/issues/15) open | Wrist blocks sensors and outputs | Test side light and pressure paths, LED visibility and piezo audibility with the strap fitted. |
 | [#16](https://github.com/bddap-bot/w1/issues/16) open | Sweat and ESD exposure | Shield the board and rotated flex. Test ingress and ESD at controls and USB-C. |
-| [#17](https://github.com/bddap-bot/w1/issues/17) open | Duplicated generators | Share fit inputs. Check output parity before consolidating the four PCB generators. |
+| [#17](https://github.com/bddap-bot/w1/issues/17) resolved in source | Duplicated generators | The build now generates one Rev C board. Its viewer reads the case generator’s flex path. [Historical results and sources](../README.md#rev-c-kicad-studies) remain available. |
 | [#18](https://github.com/bddap-bot/w1/issues/18) closed | Published lab differences reviewed | Check that the next release serves the tagged labs and matching checksums. |
-| [#19](https://github.com/bddap-bot/w1/issues/19) open | Unused preview renderer | Verify a consumer for each render and keep generated files in release assets. |
+| [#19](https://github.com/bddap-bot/w1/issues/19) resolved in source | Unused preview renderer | The [studio renderer](../../tools/studio.py) produces the assembly picture used by the site and release. |
 | [#20](https://github.com/bddap-bot/w1/issues/20) open | Back posts risk PCB preload | Check cover travel, board restraint, internal 20 mm strap hardware and pouch clearance at tolerance extremes. |
 | [#21](https://github.com/bddap-bot/w1/issues/21) open | Glass seat tolerance inadequate | Measure printed stops, spacer and rotated glass. Test compliant retention and tail bending. |
 

@@ -27,12 +27,11 @@ W1C/firmware/app.x
 /W1C/pcb/*
 !/W1C/pcb/route.out
 !/W1C/pcb/W1.kicad_pro
-/studies/W1C-*/pcb/*
-!/studies/W1C-*/pcb/route.out
-!/studies/W1C-*/pcb/W1.kicad_pro
 /W1C/mechanical/
 /W1C/checks/
 /W1C/fab/
+# Old checkouts may still have generated files from the retired studies.
+/studies/W1C-*/pcb/
 /studies/W1C-*/checks/
 /studies/Power/*.cir
 /studies/Power/sweep.csv

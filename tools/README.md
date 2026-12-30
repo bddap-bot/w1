@@ -21,14 +21,14 @@ For the four-colour mockup alone, install the Python requirements and run `pytho
 | --- | --- | --- |
 | `power` | W1C-Power-Lab.html | Python standard library and generated `studies/Power/sweep.csv` |
 | `print` | W1C-Four-Color.3mf, W1C-PrusaSlicer.3mf and four aligned STLs | Python packages and `W1C/pcb/route.out` |
-| `watch` | W1C-Watch-Lab.html and print files | Print dependencies, npm packages, KiCad CLI, Inkscape, generated boards, case meshes and QR |
+| `watch` | W1C-Watch-Lab.html and print files | Print dependencies, npm packages, KiCad CLI, Inkscape, generated board, case meshes and QR |
 | `all` (default) | Power, print and watch | Combined requirements above |
 | `render` | W1C-Assembly-and-Print.png plus watch and print | Watch dependencies and Blender 4.3 |
 
 ## How the assets are built
 
 - [mock.py](mock.py) reads the reference board's stored routing, clips the visible traces to the case openings and enlarges them for a 0.4 mm nozzle. It checks solid volumes, overlaps and connectivity. [three_mf.py](three_mf.py) exports a four-component model, validates it with lib3mf and adds Bambu-style part metadata. [prusa.py](prusa.py) converts this model to four volumes in one object for PrusaSlicer.
-- [data.py](data.py) exports each of the four KiCad board variants to SVG, rasterizes their layers and packages the textures, BOM, public demo QR and STL meshes. [app.js](app.js) builds the interactive scene. The hardware variants appear in PCB mode. Assembly and print modes use the 48 × 45 mm Rev C board. Component envelopes, antenna and fasteners are illustrative.
+- [data.py](data.py) exports the Rev C KiCad board to SVG, rasterizes its layers and packages the textures, BOM, public demo QR and STL meshes. [app.js](app.js) builds the interactive scene. The PCB, assembly and print views all use the 48 × 45 mm Rev C board. Component envelopes, antenna and fasteners are illustrative.
 - [build.py](build.py) embeds those assets and the bundled script in [base.html](base.html). It also embeds the power sweep into [power.html](power.html). To regenerate the sweep, run [study.py](../studies/Power/study.py) with ngspice from its own directory.
 - [studio.py](studio.py) renders the assembly and print side by side.
 
