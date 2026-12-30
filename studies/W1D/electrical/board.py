@@ -220,13 +220,13 @@ def render(scene, design):
         for a,b in TARGETS[pad.side]:
             assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
         assert pad.y-pad.h/2 >= base-1e-6
-    routes, pending = connect(pads,components,xy)
+    routes, optical = connect(pads,components,xy)
     lines.extend(routes)
     placed = sorted(set(components)|set(nets))
     pending_pads = sorted(pin for pins in design['nets'].values()
                           for pin in pins if pin.split('.')[0] not in placed)
     report = dict(placed=placed, unplaced_connected_pads=pending_pads,
-                  open_route_attempts=pending,
+                  optical_reservations=optical,
                   status='Incomplete placement and trial routing. Refill zones before checking. No fabrication.',
                   land_nets={ref:design['parts'][ref]['nets'] for ref in placed},
                   missing=sorted(set(design['parts'])-set(components)-set(nets)),
@@ -275,7 +275,6 @@ def verify(nets):
         missing = Counter(re.search(r'\[([^]]+)\]',v['items'][0]['description'])[1]
                           for v in report['unconnected_items'])
         print('Open connections after refill',dict(missing),'warnings',dict(warnings))
-        assert missing == Counter(layout['open_route_attempts'])
         assert not missing, missing
 
         saved = ' '.join(copy.read_text().split())

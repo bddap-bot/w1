@@ -4,7 +4,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 from markings import TARGETS
-from optics import LANDS
+from optics import LANDS, clearances
 from schematic import uid
 
 
@@ -54,4 +54,4 @@ def connect(pads, parts, xy):
         else:
             end = xy(*(int(d)/10 for d in coords[2:]))
             lines.append(f'(segment (start {start})(end {end})(width .15)(layer "{kind}.Cu"){key}')
-    return lines, pending
+    return lines, clearances(pads, paths)
