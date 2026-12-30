@@ -64,6 +64,22 @@ The two ERA2A patterns fit the [Panasonic 1005 example](https://industrial.panas
 
 An illustrative 5.50 V across each individual setting or sense resistor at 98% of nominal gives an upper bound of 37.65 mW for the ERA2A group (R18), 0.233 mW for CPF0402 and 15.44 mW for TNPW0402 (R24), from V²/R. The respective ratings are 63 mW at 85 °C, 63 mW at 70 °C and 70 mW at 70 °C in general mode. Derate above those temperatures. The screen excludes R17 and does not authorize driving any IC pin at that voltage. Verify actual stresses, transients, self-heating and long-term drift. Separate endurance tests establish no combined service-life guarantee.
 
+## Bypass and timing capacitors
+
+The draft now assigns order codes to **136 of 138 positions**. C5 and C6 remain open pending mounted NFC measurements. They have physical pads but no selected value. None of the codes authorizes procurement.
+
+| Positions | Part and evidence | Checks before use |
+| --- | --- | --- |
+| C1, C25 | [Murata GRM188Z71A106KA73D](https://search.murata.co.jp/Ceramy/image/img/A01X/G101/ENG/GRM188Z71A106KA73-01A.pdf) 10 µF, 10 V | Measure effective V3 bypass capacitance. Check the 1.00 mm maximum height against local clearances with solder. |
+| C28 | [Murata GRM188Z71C475KE21D](https://search.murata.co.jp/Ceramy/image/img/A01X/G101/JPN/GRM188Z71C475KE21-01.pdf) 4.7 µF, 16 V | Verify SENS rise, discharge and inrush including all parallel bypasses. Both GRM18 parts use Murata's X7R classification. |
+| C2, C10, C23, C24, C31, C32, C34–C36, C38, C39 | [TDK C1005X7R1C104K050BC](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1005X7R1C104K050BC) 100 nF, 16 V | Same code as C18, with a different land. Verify front C36 spacing to the display and light sensor. |
+| C7 | [Murata GRM1555C1H561JA01D](https://search.murata.co.jp/Ceramy/image/img/A01X/G101/ENG/GRM1555C1H561JA01-01A.pdf) 560 pF | Check [Sharp DISP timing](../display.md#electrical-checks). |
+| C8, C9, C27, C41 | [TDK C1005X5R1V105K050BC](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1005X5R1V105K050BC) 1 µF, 35 V | Use the BC termination. Check the [bias curve](https://product.tdk.com/en/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c1005x5r1v105k050bc.pdf) and X5R temperature ceiling. Verify LCD and switch bypasses under DC bias and ageing. |
+| C26, C40 | [Murata GRM1555C1H222JA01D](https://datasheet.octopart.com/GRM1555C1H222JA01D-Murata-datasheet-138739521.pdf) 2.2 nF, 50 V, C0G | Scope both TPS22918 ramps over temperature and simultaneous load. |
+| C33, C42 | [TDK C1005X7R1A224K050BB](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1005X7R1A224K050BB) 220 nF, 10 V | Same code as C17 and C44. [ST p. 13](https://www.st.com/resource/en/datasheet/lis2mdl.pdf#page=13) recommends low ESR on C33. Check the 200 mΩ target and the pin 5–6 loop. |
+
+For these positions the footprint audit checks maximum body rectangles, both lands, side, rotation and paste layers from KiCad. The GRM18 reflow row for ±0.2 mm parts in Murata table 2 permits a 0.7–0.9 mm gap, 0.7–0.8 mm length and 0.8–1.0 mm width. Use 0.80, 0.75 and 0.90 mm with a 1.80 × 1.00 mm body. For the 1005 metric parts use 0.45, 0.45 and 0.55 mm with a 1.05 × 0.55 mm body. Include C5 and C6 in that latter geometry check and confirm it again after tuning. These checks do not account for pick error, solder lift or component skew.
+
 ## Lifecycle checks
 
 Evidence reviewed 2026-12-30 for [issue 11](https://github.com/bddap-bot/w1/issues/11). Catalog status does not establish assembler stock or delivery.
@@ -77,6 +93,14 @@ The design IDs include package families. The following candidates clarify ambigu
 
 | Position | Candidate and checks |
 | --- | --- |
+| U1 | [Raytac revision L p. 22](https://www.raytac.com/document-detail/285/#page=22) lists MD-240A3-007 for the tray-packed MDBT50Q-1MV2 with chip antenna. Check maximum 10.70 × 15.70 × 2.25 mm against the nominal 10.5 × 15.5 × 2.10 mm reservation, edge alignment, antenna clearance and insulation. |
+| L1 | [Abracon AANI-CH-0029-T](https://abracon.com/datasheets/AANI-CH-0029.pdf) reel. Check the mounted resonance and the two-reflow limit. |
+| SW1–SW4 | [Panasonic EVQP7J01P](https://industrial.panasonic.com/cdbs/www-data/pdf/ATK0000/ATK0000C378.pdf#page=2) straight terminals without bosses. Verify plunger reach over package and case tolerances. |
+| PV1 | [ANYSOLAR tube listing](https://www.digikey.com/en/products/detail/anysolar-ltd/KXOB25-05X3F-TB/9990459) for KXOB25-05X3F-TB. Preserve the [separate attachment process](../assembly.md#solar-assembly) and verify positive end at twelve before joining. |
+| Q1–Q6 | Use the Nexperia SOT883B ordering tables for [Q1](https://www.nexperia.com/chemical-content/PMZB220VPE.html) and [Q2–Q6](https://www.nexperia.com/chemical-content/PMZB290UNE2.html). Confirm G, S and D in order on the specific B package. |
+| U7, U10 | ST lists [LIS3DHTR](https://www.st.com/en/mems-and-sensors/lis3dh.html) and [LIS2MDLTR](https://www.st.com/en/mems-and-sensors/lis2mdl.html). Check address straps, axis alignment and supply timing. |
+| U12, D4 | Verify [VEML3328](https://www.vishay.com/docs/84968/veml3328.pdf) aperture and [Kingbright APHF1608LSEEQBDZGKC](https://www.kingbrightusa.com/images/catalog/SPEC/APHF1608LSEEQBDZGKC.pdf) orientation with one channel active at a time. Test light leakage. |
+| U16, D1, D2 | [Vishay drawings and optical tests](../assembly.md#flashlight-and-two-way-infrared). Validate the small detector against actual range and noise requirements. |
 | J1 | [Hirose FH34SRJ-10S-0.5SH(50)](https://www.hirose.com/en/product/p/CL0580-1251-5-50). Check the [Sharp flex](../display.md), contact order, latch travel and stencil. |
 | U2, U13, U14 | [SN74LVC1G17DCKR](https://www.ti.com/product/SN74LVC1G17/part-details/SN74LVC1G17DCKR) has five pins. U14 uses the six-pin [SN74AUP2G17DCKR](https://www.ti.com/product/SN74AUP2G17/part-details/SN74AUP2G17DCKR). Verify powered-off isolation and timing. |
 | U8, U15 | [TPS22918DBVR](https://www.ti.com/ods/sysadd/pm/symlink/tps22918_pm.pdf#page=2), six-pin DBV. Check timing and quick discharge. |

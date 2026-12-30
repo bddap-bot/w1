@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 import csv
 from dataclasses import asdict
 import json
-from math import dist, isclose
+from math import dist, isclose, pi
 import re
 
 from design import OUT, design
@@ -354,6 +354,9 @@ ERJ2RK = {
 }
 
 TWO_PAD = {
+    **dict.fromkeys(('C1','C25','C28'), ('C_GRM18_X7R',.775,.75,.90)),
+    **dict.fromkeys('C2 C5 C6 C7 C8 C9 C10 C23 C24 C26 C27 C31 C32 C33 C34 C35 C36 C38 C39 C40 C41 C42'.split(),
+                    ('C1005',.45,.45,.55)),
     **dict.fromkeys(('R21','R22','R23','R24','R25'), ('TNPW0402',.475,.55,.60)),
     **dict.fromkeys(('R12','R13','R15','R16'), ('ERA2A',.475,.45,.46)),
     **dict.fromkeys(('R18','R19','R20'), ('ERA2A_PMIC',.51,.50,.52)),
@@ -367,6 +370,28 @@ TWO_PAD = {
 # Each entry names an ordering code to investigate. Stock and qualification remain open.
 CANDIDATES = {
     # refs : (design value, package, manufacturer, MPN)
+    'U1': ('MDBT50Q-1MV2', 'MDBT50Q_1MV2', 'Raytac', 'MD-240A3-007'),
+    'L1': ('AANI-CH-0029', 'AANI_CH_0029', 'Abracon', 'AANI-CH-0029-T'),
+    'SW1 SW2 SW3 SW4': ('EVQP7J01P', 'EVQP7J01P', 'Panasonic', 'EVQP7J01P'),
+    'PV1': ('KXOB25-05X3F', 'KXOB25_05X3F', 'ANYSOLAR', 'KXOB25-05X3F-TB'),
+    'U12': ('VEML3328', 'VEML3328', 'Vishay', 'VEML3328'),
+    'U16': ('VSOP38338', 'VSOP38338', 'Vishay', 'VSOP38338'),
+    'D1': ('VEMD2023SLX01', 'VEMD2023SLX01', 'Vishay', 'VEMD2023SLX01'),
+    'D2': ('VSMY14940', 'VSMY14940', 'Vishay', 'VSMY14940'),
+    'D4': ('APHF1608LSEEQBDZGKC', 'APHF1608LSEEQBDZGKC', 'Kingbright', 'APHF1608LSEEQBDZGKC'),
+    'Q1': ('PMZB220VPE', 'SOT883B', 'Nexperia', 'PMZB220VPEYL'),
+    'Q2 Q3 Q4 Q5 Q6': ('PMZB290UNE2', 'SOT883B', 'Nexperia', 'PMZB290UNE2YL'),
+    'U7': ('LIS3DHTR', 'LGA16_3x3', 'STMicroelectronics', 'LIS3DHTR'),
+    'U10': ('LIS2MDLTR', 'LGA12_2x2', 'STMicroelectronics', 'LIS2MDLTR'),
+    'C1 C25': ('10u', 'C_GRM18_X7R', 'Murata', 'GRM188Z71A106KA73D'),
+    'C28': ('4u7', 'C_GRM18_X7R', 'Murata', 'GRM188Z71C475KE21D'),
+    'C2 C10 C23 C24 C31 C32 C34 C35 C36 C38 C39': ('100n', 'C1005', 'TDK', 'C1005X7R1C104K050BC'),
+    'C7': ('560p', 'C1005', 'Murata', 'GRM1555C1H561JA01D'),
+    'C8': ('1u VDDA', 'C1005', 'TDK', 'C1005X5R1V105K050BC'),
+    'C9': ('1u VDD', 'C1005', 'TDK', 'C1005X5R1V105K050BC'),
+    'C27 C41': ('1u', 'C1005', 'TDK', 'C1005X5R1V105K050BC'),
+    'C26 C40': ('2n2', 'C1005', 'Murata', 'GRM1555C1H222JA01D'),
+    'C33 C42': ('220n', 'C1005', 'TDK', 'C1005X7R1A224K050BB'),
     'R12': ('31k6 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB3162X'),
     'R13': ('2k49 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB2491X'),
     'R14': ('133k', 'CPF0402', 'TE Connectivity', 'CPF0402B133KE1'),
@@ -428,8 +453,48 @@ def candidate(ref, value, package):
         assert ref.startswith('R') and (ref=='R10') == (package=='W1D:R_0402_CC')
         code = ERJ2RK[value.removesuffix(' 1%')]
         return 'Panasonic', f'ERJ2RKF{code}X', 'unverified candidate'
-    assert not ref.startswith('R'), ref
+    assert ref in ('C5','C6') and value=='C0G tune' and package=='W1D:C1005', ref
     return '', '', 'unresolved'
+
+
+def verify_mems(ref, footprint):
+    """Reconstruct ST bottom views with +Y towards six o'clock in KiCad."""
+    if ref == 'U7':
+        # LIS3DH fig. 12. Rows of five terminals at left and right.
+        row, length = 1.225, .45
+        right = [(row,y) for y in (-1,-.5,0,.5,1)]
+        bottom = [(x,row) for x in (.5,0,-.5)]
+    elif ref == 'U10':
+        # LIS2MDL fig. 10.
+        row, length = .7625, .375
+        right = [(row,y) for y in (-.75,-.25,.25,.75)]
+        bottom = [(x,row) for x in (.25,-.25)]
+    else:
+        # LPS22HB fig. 23, rotated clockwise through the display.
+        row, length = .7625, .375
+        right = [(x,row) for x in (.25,-.25)]
+        bottom = [(-row,y) for y in (.5,0,-.5)]
+    half = right + bottom
+    centers = half + [(-x,-y) for x,y in half]
+    pads = fields(footprint,'pad')
+    copper = {p[0]:p for p in pads if p[0]}
+    paste = {pair(p,'at'):p for p in pads if not p[0]}
+    assert len(copper)==len(paste)==len(centers) and len(pads)==2*len(centers)
+    for pin, center in enumerate(centers,1):
+        pad = copper[str(pin)]
+        assert pair(pad,'at')==center and fields(pad,'layers')==[['B.Cu','B.Mask']]
+        w,h = (length,.35) if abs(center[0])==row else (.35,length)
+        assert pair(pad,'size')==(w,h)
+        radius = 0 if ref=='U10' else .35*.25
+        if radius:
+            assert pad[2]=='roundrect' and fields(pad,'roundrect_rratio')==[['0.25']]
+        else:
+            assert pad[2]=='rect'
+        opening = paste[center]
+        assert opening[2]=='rect' and fields(opening,'layers')==[['B.Paste']]
+        x,y = pair(opening,'size')
+        assert isclose(w-x,.052) and isclose(h-y,.052)
+        assert .70 <= x*y/(w*h-(4-pi)*radius**2) <= .90
 
 
 def validate(parts, layout, footprints):
@@ -476,16 +541,9 @@ def validate(parts, layout, footprints):
             for pad in fields(footprint,'pad'):
                 assert pair(pad,'at')==(0,{'1':.45,'2':-.45}[pad[0]])
                 assert pair(pad,'size')==(.48,.44)
-        if ref == 'U11':
-            # LPS22HB package bottom view rotated clockwise through the display.
-            # In the KiCad file +Y points to six o'clock.
-            centers = [(.25,.7625),(-.25,.7625),(-.7625,.5),(-.7625,0),(-.7625,-.5),
-                       (-.25,-.7625),(.25,-.7625),(.7625,-.5),(.7625,0),(.7625,.5)]
-            assert side=='rear' and name=='W1D:HLGA10_2x2'
-            for pad in fields(footprint,'pad'):
-                x,y = pair(pad,'at')
-                assert (x,y)==centers[int(pad[0])-1]
-                assert pair(pad,'size')==((.35,.375) if abs(y)>.5 else (.375,.35))
+        if ref in ('U7','U10','U11'):
+            assert side=='rear'
+            verify_mems(ref, footprint)
         erj = ref.startswith('R') and ref not in TWO_PAD and ref != 'R17'
         assert (name in ERJ_LANDS) == erj, ref
         if erj:
@@ -508,13 +566,19 @@ def validate(parts, layout, footprints):
             else:
                 kind,offset,w,h = TWO_PAD[ref]
                 assert name == 'W1D:'+kind
-            assert side == 'rear'
+            assert side == ('front' if ref=='C36' else 'rear')
+            if name in ('W1D:C1005','W1D:C_GRM18_X7R'):
+                a,b = (.525,.275) if name == 'W1D:C1005' else (.90,.50)
+                rect, = fields(footprint, 'fp_rect')
+                assert pair(rect,'start')==(-a,-b) and pair(rect,'end')==(a,b), ref
+                assert len(fields(footprint,'pad'))==2
             angle = fields(footprint,'at')[0][2:]
             for pad in fields(footprint,'pad'):
                 x,y,*rotation = fields(pad,'at')[0]
                 assert rotation == angle and float(y)==0
                 assert float(x) == {'1':-offset, '2':offset}[pad[0]]
-                assert pair(pad,'size')==(w,h) and fields(pad,'layers')==[['B.Cu','B.Mask','B.Paste']]
+                layers = [layer[0]+suffix for suffix in ('.Cu','.Mask','.Paste')]
+                assert pair(pad,'size')==(w,h) and fields(pad,'layers')==[layers], ref
         nets = {}
         if ref == 'PV1':
             assert side == 'front' and name == 'W1D:KXOB25_05X3F'
@@ -562,17 +626,21 @@ def requirements(ref, value, package):
         if ref == 'C12':
             spec = 'C0G / 50 V / 5%'
         elif ref in ('C26', 'C40'):
-            spec = 'C0G / 16 V or higher / 5% target / confirm timing'
+            spec = 'C0G / 50 V / 5% / confirm timing'
+        elif ref in ('C8','C9','C27','C41'):
+            spec = 'X5R / 35 V / 10% / verify effective capacitance and temperature range'
         elif ref == 'C22':
             spec = 'X7R / 50 V / 10%'
-        elif ref in ('C17','C44'):
+        elif ref in ('C17','C33','C42','C44'):
             spec = 'X7R / 10 V / 10%'
-        elif ref == 'C18':
+        elif value == '100n':
             spec = 'X7R / 16 V / 10%'
         elif ref in ('C3','C4'):
             spec = 'C0G / 50 V / 5%'
         elif ref=='C7':
-            spec = 'C0G / 10 V or higher / 5% target / check available package'
+            spec = 'C0G / 50 V / 5% / measure DISP ramp'
+        elif ref in ('C1','C25','C28'):
+            spec = 'X7R (Murata) / '+('16 V' if ref=='C28' else '10 V')+' / 10% / verify effective capacitance'
         elif ref=='C37':
             spec = 'C0G / 50 V / 5% / check height and vibration'
         elif ref in ('C14','C15','C16'):
@@ -590,7 +658,7 @@ def requirements(ref, value, package):
     if ref in ('L2', 'L3'):
         return 'inductor', value, 'check saturation, RMS current, DCR and height'
     if ref == 'Y1':
-        return 'crystal TBD', value, 'verify load, ESR, tolerance and startup'
+        return 'crystal', value, 'verify load, ESR, tolerance and startup'
     if 'TBD' in value:
         return 'selection TBD', value, value+' / select device and verify pin mapping'
     return 'design ID', value, 'confirm exact ordering code, package, polarity and lifecycle'
@@ -600,6 +668,7 @@ NOTES = {
     'C3 C4': '13 pF trial only. Check crystal load and parasitics.',
     'C7': 'DISP edges within 50 ns at J1.',
     'C8 C9': 'Separate LCD supply bypasses. Check derating at 3 V.',
+    'C33': 'U10 C1 to ground. Verify effective 220 nF, ESR at most 200 mΩ and short return.',
     'C11': 'Total exposed VBUS capacitance 1–10 µF.',
     'C12': 'Verify eFuse slew with downstream load.',
     'C13': 'At least 22 µF effective at 5V_IN. Check RC with R17 tolerance.',
@@ -636,7 +705,7 @@ NOTES = {
     'Q3 Q4': 'Check gate drive, standby leakage and stencil registration.',
     'Q5 Q6': 'Validate sensor bus isolation, logic levels and rise time.',
     'U12': 'Verify 0x10, optical centre, crosstalk and local supply droop.',
-    'U16': 'Check shielding, exposed paddle and bypass against receiver drawing.',
+    'U16': 'D1 is below the recommended detector area. Check sensitivity, shielding, paddle and bypass.',
     'D1 D2 D3': 'Verify cathode, optical axis, stencil and clearance to case window.',
     'R38 R39': 'Check LED current and optical output across rail limits.',
     'J1': 'Verify latch access, contact order and reduced paste.',
@@ -677,6 +746,10 @@ def verify_candidates(filename, parts, actual):
                 seen[ref] = result
     assert not pending
     assert seen['C5'] == seen['C6'] == ('', '', 'unresolved')
+    assert {ref for ref, row in seen.items() if not row[1]} == {'C5','C6'}
+    assert seen['C2'] == seen['C18'] == seen['C36']
+    assert seen['C8'] == seen['C9'] == seen['C27'] == seen['C41']
+    assert seen['U1'][1] == 'MD-240A3-007'
     assert seen['R15'] == ('Panasonic', 'ERA2AEB103X', 'unverified candidate')
     assert seen['R17'] == ('Vishay', 'CRCW06033R60FKEAHP', 'unverified candidate')
     assert seen['R10'] == seen['R11'] == ('Panasonic', 'ERJ2RKF5101X', 'unverified candidate')
@@ -685,7 +758,8 @@ def verify_candidates(filename, parts, actual):
     # Also reject swapped divider arms, drift in a design key and wrong copper.
     for ref, value, package in [('U17','TPS2553DRVR','DRV0006'), ('R23','2k 0.1%','TNPW0402'),
                                 ('R16','6k49 1%','ERA2A'), ('R14','133k','R_0402'),
-                                ('C11','4u7 X5R 16V','C_0603')]:
+                                ('C11','4u7 X5R 16V','C_0603'), ('C28','4u7','C1005'),
+                                ('C5','33p','C1005'), ('U1','MDBT50Q-P1MV2','MDBT50Q_1MV2')]:
         try:
             candidate(ref, value, 'W1D:'+package)
         except AssertionError:

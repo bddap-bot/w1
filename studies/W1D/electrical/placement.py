@@ -153,7 +153,6 @@ def lands(design, xy):
     def passive(ref, x=None, y=None, direction='R', large=False, side='B'):
         # The direction runs from pad 1 to pad 2.
         assert (x is None) == (y is None)
-        package = ref[0]+('_0603' if large else '_0402')
         if ref.startswith('R'):
             # Half pitch, land size, then maximum body in the board plane.
             assert not large
@@ -164,10 +163,17 @@ def lands(design, xy):
                 package = 'ERA2A_PMIC'
                 d,w,h,a,b = .51,.50,.52,1.1,.6
             else:
+                package = 'R_0402'
                 d,w,h,a,b = .51,.50,.55,1.05,.55
+        elif large:
+            assert ref in ('C1','C25','C28')
+            # GRM18 ±0.2 mm bodies. Gap 0.80, land 0.75 × 0.90.
+            package = 'C_GRM18_X7R'
+            d,w,h,a,b = .775,.75,.90,1.80,1.00
         else:
-            d,w,h = (.775,.9,.95) if large else (.48,.56,.62)
-            a,b = (1.6,.8) if large else (1,.5)
+            assert ref.startswith('C')
+            package = 'C1005'
+            d,w,h,a,b = .45,.45,.55,1.05,.55
         u,v = {'R':(1,0),'L':(-1,0),'U':(0,1),'D':(0,-1)}[direction]
         if v:
             w,h,a,b = h,w,b,a
@@ -217,23 +223,25 @@ def lands(design, xy):
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
     put('Y1','ABS06',(2,1.2),[(-.725,0,.75,1.4),(.725,0,.75,1.4)],(-12.27,2.01))
     buffer('U2',1.80,5.60)
-    put('U7','LGA16_3x3',(3,3),
-        [(1.225,1-.5*i,.55,.35) for i in range(5)] +
-        [(.5-.5*i,-1.225,.35,.55) for i in range(3)] +
-        [(-1.225,-1+.5*i,.55,.35) for i in range(5)] +
-        [(-.5+.5*i,1.225,.35,.55) for i in range(3)], radius=.25)
-    put('U10','LGA12_2x2',(2,2),
+    # LIS3DH fig. 12 and TN0018 §3.7. Expand each terminal 50 µm per side.
+    put('U7','LGA16_3x3',(3.15,3.15),
+        [(1.225,1-.5*i,.45,.35) for i in range(5)] +
+        [(.5-.5*i,-1.225,.35,.45) for i in range(3)] +
+        [(-1.225,-1+.5*i,.45,.35) for i in range(5)] +
+        [(-.5+.5*i,1.225,.35,.45) for i in range(3)], radius=.25, paste_inset=[(.026,.026)]*16)
+    put('U10','LGA12_2x2',(2.10,2.10),
         [(.7625,.75-.5*i,.375,.35) for i in range(4)] +
         [(.25-.5*i,-.7625,.35,.375) for i in range(2)] +
         [(-.7625,-.75+.5*i,.375,.35) for i in range(4)] +
-        [(-.25+.5*i,.7625,.35,.375) for i in range(2)])
+        [(-.25+.5*i,.7625,.35,.375) for i in range(2)], paste_inset=[(.026,.026)]*12)
     # LPS22HB fig. 23, TN0018 §3.7. Add 0.10 to 0.275 x 0.25 terminals.
     # Rotate the barometer clockwise to escape between TP7 and the IR LED.
     barometer = ([(.7625,.25-.5*i,.375,.35) for i in range(2)] +
                  [(.5-.5*i,-.7625,.35,.375) for i in range(3)] +
                  [(-.7625,-.25+.5*i,.375,.35) for i in range(2)] +
                  [(-.5+.5*i,.7625,.35,.375) for i in range(3)])
-    put('U11','HLGA10_2x2',(2,2),[(y,-x,h,w) for x,y,w,h in barometer],radius=.25)
+    put('U11','HLGA10_2x2',(2,2),[(y,-x,h,w) for x,y,w,h in barometer],
+        radius=.25,paste_inset=[(.026,.026)]*10)
 
     passive('C1',-6.25,1.94,'R',True)
     passive('C2',-8.26,1.95,'U')

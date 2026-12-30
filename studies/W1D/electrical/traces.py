@@ -13,7 +13,23 @@ from schematic import uid
 
 
 def inputs(pads, parts):
+    small = {(p.ref, p.pin): p for p in pads if p.package == 'C1005'}
     for pad in pads:
+        if pad.package in ('C1005','C_GRM18_X7R'):
+            # Reserve extra copper clearance for bypasses. The C1005
+            # routing targets sit 30 µm outward within their copper lands.
+            x,y = pad.x,pad.y
+            if pad.package == 'C1005':
+                other = small[pad.ref, '2' if pad.pin=='1' else '1']
+                x = round(x+(x-other.x)*.03/.90, 6)
+                y = round(y+(y-other.y)*.03/.90, 6)
+                w,h = .56,.62
+            else:
+                w,h = .90,.95
+            if pad.w>pad.h:
+                w,h = h,w
+            assert pad.w+2*abs(x-pad.x) <= w and pad.h+2*abs(y-pad.y) <= h, pad
+            pad = replace(pad, x=x, y=y, w=w, h=h)
         if pad.package in ('R_0402','R_0402_CC','CPF0402','ERA2A_PMIC'):
             # Reserve a larger rectangle for routing. At R10 and R14 the
             # negotiated targets sit slightly off-centre inside the lands.
@@ -40,6 +56,10 @@ def inputs(pads, parts):
             assert pad.w<=.55 and pad.h+.06<=.56
             net = '-' if harvester.internal(pad) else pad.net
             yield net,0,pad.x,y,.55,.56,.205,.38
+        elif pad.ref=='U7':
+            assert sorted((pad.w,pad.h)) == [.35,.45]
+            w,h = (.55,.35) if pad.w>pad.h else (.35,.55)
+            yield pad.net,0,pad.x,pad.y,w,h,.205,.38
         elif pad.ref=='U11':
             # Extend the routing exclusion 25 µm along each end of the pad.
             assert sorted((pad.w,pad.h)) == [.35,.375]
