@@ -4,8 +4,9 @@ SHELL := bash
 check:
 	cd firmware && cargo test --workspace --release --locked
 
+verify: override D2_CHECK_FLAGS := --kicad
 verify: preview
-	python3 studies/W1D/electrical/check.py --kicad
+	# Regenerate the routed board and compare the checked inputs with the archive.
 	python3 studies/W1D/electrical/board.py --kicad
 	python3 tools/pages.py
 
@@ -16,8 +17,8 @@ d2:
 	python3 studies/W1D/rail.py > dist/W1D/rail.txt
 	python3 studies/W1D/viewer.py
 	python3 studies/W1D/print.py
-	python3 studies/W1D/electrical/check.py
-	python3 studies/W1D/electrical/board.py
+	python3 studies/W1D/electrical/check.py $(D2_CHECK_FLAGS)
+	python3 studies/W1D/electrical/board.py $(D2_CHECK_FLAGS)
 	python3 studies/W1D/electrical/bom.py
 
 arm:

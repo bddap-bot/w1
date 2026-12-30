@@ -1,17 +1,17 @@
 name: D2 preview
 on:
   push:
-    branches: [main]
+    branches: [main, validation/d2]
   workflow_dispatch:
 
 permissions: {}
 concurrency:
-  group: w1-d2-preview
+  group: w1-d2-preview-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.repository == 'bddap-bot/w1' && github.ref == 'refs/heads/main'
+    if: github.repository == 'bddap-bot/w1' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/validation/d2')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -27,20 +27,35 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Install KiCad from the signed Nix binary cache
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get install -y --no-install-recommends binutils-arm-none-eabi nix-bin
+          # Private single-user store on a fresh hosted runner. No daemon or builds.
+          [[ ! -e /nix || ( -d /nix && -z "$(ls -A /nix)" ) ]]
+          sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" /nix
+          export NIX_REMOTE=local
+          export NIX_CONFIG='experimental-features = nix-command'
+          nix-store --init
+          out=$(nix eval --impure --raw --expr '(import ./nixpkgs.nix { config = {}; overlays = []; }).kicad-small.outPath')
+          echo "Requested $out"
+          [[ $out == /nix/store/*-kicad-small-10.* ]]
+          nix --option require-sigs true copy --from https://cache.nixos.org "$out"
+          "$out/bin/kicad-cli" version
+          echo "$out/bin" >> "$GITHUB_PATH"
       - name: Check and build the preview
         run: |
           make check
           python3 -m pip install --only-binary=:all: -r tools/requirements.txt
-          sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo apt-get install -y --no-install-recommends binutils-arm-none-eabi
           url=https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
           curl --fail --silent --show-error --location --proto '=https' --retry 3 "$url" -o "$RUNNER_TEMP/renode.tar.gz"
           echo "ac94177678f0ad8f76f0a95bb1b8ad666b448d9a71545b1a06c80b3a847f8d9c  $RUNNER_TEMP/renode.tar.gz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/renode"
           tar -xf "$RUNNER_TEMP/renode.tar.gz" -C "$RUNNER_TEMP/renode" --strip-components=1
           PATH="$RUNNER_TEMP/renode:$PATH" make simulate
-          make preview
-          python3 tools/pages.py
+          make verify
+          python3 -c 'import json, zipfile; z = zipfile.ZipFile("dist/preview/W1D-Electrical.zip"); assert json.loads(z.read("checks.json"))["kicad"] and z.read("W1D-Schematic.pdf").startswith(b"%PDF-")'
           cmp dist/pages/fit/index.html dist/preview/W1D-Fit-Lab.html
           cmp dist/pages/virtual/index.html dist/preview/W1D-Virtual-Watch.html
           tar --format=posix --hard-dereference -cf "$RUNNER_TEMP/artifact.tar" -C dist/pages .
@@ -58,6 +73,7 @@ jobs:
           retention-days: 7
 
   release:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 5

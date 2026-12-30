@@ -25,7 +25,7 @@ def electrical_inputs():
         raise ValueError('Unrecognized footprint library')
     yield from ('W1D.kicad_pro', 'W1D.kicad_dru', 'W1D.kicad_pcb', 'W1D.kicad_sch', 'W1D.kicad_sym',
                 'sym-lib-table', 'fp-lib-table', 'design.json', 'layout.json',
-                'BOM-review.csv', 'placement-audit.csv')
+                'BOM-review.csv', 'placement-audit.csv', 'checks.json')
     for package in sorted(set(patterns)):
         yield f'W1D.pretty/{package}.kicad_mod'
 
@@ -72,7 +72,9 @@ Do not fabricate, fit a live cell or flash firmware from this study.
     with ZipFile(electrical, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
         for name in electrical_inputs():
             z.write(OUT / 'electrical' / name, name)
-        z.write(OUT / 'electrical/checks.json', 'checks.json')
+        if json.loads((OUT / 'electrical/checks.json').read_text())['kicad']:
+            for name in ('erc.txt', 'W1D-Schematic.pdf'):
+                z.write(OUT / 'electrical' / name, name)
         for name in ['README.md', 'board.md', 'bom.md', 'pins.csv']:
             z.write(ROOT / 'studies/W1D/electrical' / name, name)
         for name in ['LICENSE-MIT', 'LICENSE-APACHE']:

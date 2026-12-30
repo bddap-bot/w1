@@ -3,10 +3,7 @@ let
     url = "https://github.com/oxalica/rust-overlay/archive/1f26bb4b0f4cecf7c26719a27b80a581808b037b.tar.gz";
     sha256 = "01860l9glz6aij75k9yc5gmnj8kznsgavwfr8gb05diavbsmnr5k";
   });
-  pkgs = import (fetchTarball {
-    url = "https://github.com/NixOS/nixpkgs/archive/c4761e97a7a1219b83355ea42658cecc5f6d9b40.tar.gz";
-    sha256 = "1wdk360yldpzlaqhg5y37k404m3xggd65mcw0zgqxk0mf4r19hp4";
-  }) { overlays = [ rust-overlay ]; };
+  pkgs = import ./nixpkgs.nix { overlays = [ rust-overlay ]; };
   kicad = pkgs.kicad-small;
 in
 pkgs.mkShell {
