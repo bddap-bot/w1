@@ -214,7 +214,7 @@ def model():
     def mic_bore(radius, z, length):
         return cq.Solid.makeCylinder(radius, length, (aisle, 7.15, z))
 
-    pcb = pcb.cut(mic_bore(.30, -1, 2))
+    pcb = pcb.cut(mic_bore(.30, -1, 2)).cut(flex_slot)
     cover = cover.cut(mic_bore(.60, lens-.1, 1))
     add('Mic gasket', 'case', IRON, mic_bore(1.05, 0, lens).cut(mic_bore(.45, -.1, lens+.2)), 17)
     mic = block(3.5, 2.65, -1.9, -.8, aisle+.71, 7.15, .15)
@@ -239,7 +239,7 @@ def model():
     add('IR transmitter', 'io', STEEL, block(3, 1.1, -2, -.8, emitter, 14.88, .1), -4)
     add('IR lens', 'io', '#886b8c', block(1.6, 1.41, -2, -.8, emitter, 16.135, .42, 'Y'), -4)
     add('Clear cover', 'lens', '#cde8f0', cover, 29)
-    add('Board', 'board', GREEN, pcb.cut(flex_slot))
+    add('Board', 'board', GREEN, pcb)
 
     panel_top = .50+lcd.t
     gx = 11.8-lcd.w/2

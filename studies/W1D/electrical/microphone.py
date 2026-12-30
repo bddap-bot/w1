@@ -27,9 +27,12 @@ def annulus(dx,dy,label):
            '(primitives (gr_circle (center .6625 0)(end 0 0)(width .30)(fill no))))')
     # Four arcs. A radial line at 45° plus the .10 mm half web offsets
     # each arc end, preserving .20 mm bridges across the full strip.
+    # Inset radially relative to Knowles §10. The mask and paste
+    # plotters polygonize their two sets of curves independently.
+    inset = .010
     for i in range(4):
         points = []
-        for r,sign in [(.8125,1),(.5125,-1)]:
+        for r,sign in [(.8125-inset,1),(.5125+inset,-1)]:
             half = pi/4-asin(.10/r)
             for j in range(-12,13):
                 theta = i*pi/2+sign*half*j/12

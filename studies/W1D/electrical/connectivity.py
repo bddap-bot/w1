@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import binary_dilation, find_objects, label
+from scipy.ndimage import find_objects, label
 
 
 # 10 µm grid. Both plot and drill outputs use mm with negative Y.
@@ -147,6 +147,27 @@ def contacts(path, schematic, vias):
     return pads, expected, barrels
 
 
+def orientation(pads):
+    """Read from six toward twelve in the display view, on the specified side."""
+    # D2 assembly drawing and connector conventions in board.md. A footprint
+    # mirror can preserve the whole netlist while reversing physical order.
+    for side, ref, pins, pitch in [(6, 'J1', '1 2 3 4 5 6 7 8 9 10', .50),
+                                    (6, 'J3', '1 2 3', .80),
+                                    (6, 'C13', '2 1', 2.40),
+                                    (1, 'PV1', 'NEG POS', 21.60)]:
+        points = dict(pads[side])
+        row = [points[ref+'.'+pin] for pin in pins.split()]
+
+        def ordered(coords):
+            x, y = coords[0]
+            return all(a == x and abs(y-b-i*pitch*SCALE) <= 1
+                       for i, (a, b) in enumerate(coords))
+
+        assert ordered(row), (ref, 'check side, pin order and spacing', row)
+        assert not ordered(row[::-1])
+    print('Verified J1, J3, C13 and PV1 contact order from both sides')
+
+
 def components(image, pads, vias):
     """Drill the image, then identify islands by four-neighbour flood fill."""
     draw = ImageDraw.Draw(image)
@@ -237,13 +258,9 @@ def stencil(directory, side, pads, vias):
         coverage = ids[box]
         window = printed[box] == i
         lands = set(np.unique(coverage[window]))
-        land, = lands - {0}
-        pin = exposed[land]
-        if 0 in lands:
-            # Concentric arc polygons on M1 can round to different edge
-            # pixels. Permit one pixel there, never over the sound port.
-            assert pin == 'M1.3' and binary_dilation(coverage == land)[window].all()
-        tally[pin] += 1
+        assert len(lands) == 1 and 0 not in lands, ('paste outside mask', side, box)
+        land, = lands
+        tally[exposed[land]] += 1
     assert tally == targets, ('paste', side, tally.items() ^ targets.items())
     print(side, count, 'mask openings and', sum(tally.values()), 'paste windows')
 
@@ -292,6 +309,7 @@ def check_faults(image, pads, vias, inner, expected, barrels, side_groups):
 def verify(directory, schematic, copper_layers):
     vias = holes(directory/'W1D.drl')
     pads, expected, barrels = contacts(directory/'pads.d356', schematic, vias)
+    orientation(pads)
     groups = []
     for layer, name in enumerate(copper_layers, 1):
         path = directory/('W1D-'+name.replace('.', '_')+'.gbr')
