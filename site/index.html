@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101719">
+    <meta name="description" content="Explore the W1 open-source watch in 3D and simulate how its display, sensors and radio share a coin cell.">
+    <title>W1 · Watch Lab and Power Lab</title>
+    <style>
+      * { box-sizing: border-box }
+      body {
+        --lime: #c4ee90;
+        --soft: #afc2c2;
+        --rule: #344144;
+        margin: auto;
+        width: min(92%, 1250px);
+        background: #101719;
+        color: #eef5f3;
+        font: 16px/1.5 system-ui, sans-serif;
+      }
+      a { color: inherit; text-decoration: none }
+      a:focus-visible { outline: 3px solid var(--lime); outline-offset: 4px }
+      a:hover, a:focus-visible { color: var(--lime) }
+      header, nav, figcaption, footer { display: flex; align-items: center }
+      header, figcaption { justify-content: space-between }
+      header { border-bottom: 1px solid var(--rule); padding: 20px 0 }
+      header strong { color: var(--lime); font: bold italic 30px/1 Arial, sans-serif; letter-spacing: -2px }
+      nav { gap: clamp(16px, 3vw, 36px); font-size: 14px; font-weight: 550 }
+      nav a { padding: 6px 0 }
+      main {
+        padding-block: clamp(40px, 5vw, 80px);
+        display: grid;
+        grid-template-columns: 2fr 3fr;
+        grid-template-areas: "intro photo" "labs photo";
+        gap: 30px 5%;
+        align-items: center;
+      }
+      .intro { grid-area: intro }
+      small, figcaption {
+        font: 12px/1.4 ui-monospace, monospace;
+        color: var(--soft);
+        letter-spacing: .1em;
+        text-transform: uppercase;
+      }
+      small { color: var(--lime) }
+      h1 {
+        margin: 14px 0 18px;
+        font-size: clamp(36px, 4.3vw, 60px);
+        font-weight: 550;
+        letter-spacing: -.055em;
+        line-height: 1.05;
+        text-wrap: balance;
+      }
+      p { color: var(--soft); margin: 0; text-wrap: pretty }
+      .labs { grid-area: labs; display: grid; gap: 12px }
+      .labs a {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 2px 18px;
+        align-items: center;
+        background: #172325;
+        border: 1px solid var(--rule);
+        border-radius: 14px;
+        padding: 18px;
+      }
+      .labs a:hover, .labs a:focus-visible { border-color: var(--lime); background: #1b2c2c }
+      svg { width: 34px; color: var(--lime); grid-row: 1 / 3; fill: none; stroke: currentColor; stroke-width: 1.5 }
+      .labs strong { font-size: 20px; letter-spacing: -.03em; font-weight: 600 }
+      .labs span { grid-column: 2; color: var(--soft); font-size: 14px }
+      .labs b { grid-column: 3; grid-row: 1 / 3; font: 24px/1 sans-serif; color: var(--lime) }
+      figure { grid-area: photo; margin: 0 }
+      img { display: block; width: 100%; height: auto; border-radius: 15px }
+      figcaption { margin-top: 14px; gap: 10px }
+      footer { gap: 12px; border-top: 1px solid var(--rule); padding: 24px 0; font-size: 14px }
+      footer strong { color: #ffd096; font-weight: 550 }
+      @media (max-width: 900px) {
+        body { width: min(90%, 680px) }
+        main {
+          grid-template-areas: "intro" "photo" "labs";
+          grid-template-columns: 1fr;
+          gap: 24px;
+          padding-block: 30px;
+        }
+        h1 { font-size: clamp(34px, 8.5vw, 48px); margin: 8px 0 12px }
+        footer { display: block }
+      }
+      @media (max-width: 500px) {
+        header { padding: 12px 0 }
+        .labs a { gap: 2px 12px; padding: 13px }
+        .labs span, nav { font-size: 13px }
+        svg { width: 26px }
+        figcaption { font-size: 10px; margin-top: 8px; letter-spacing: .05em }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>W1</strong>
+      <nav aria-label="Project">
+        <a href="https://github.com/bddap-bot/w1">GitHub</a>
+        <a href="https://github.com/bddap-bot/w1/releases">Downloads</a>
+      </nav>
+    </header>
+    <main>
+      <div class="intro">
+        <small>Open source · Rev C</small>
+        <h1>A watch you can program.</h1>
+        <p>W1 is a design for a coin-cell watch with Bluetooth and an always-visible display.</p>
+      </div>
+      <figure>
+        <img src="assembly.jpg" width="1580" height="860" alt="W1 renders showing the exposed green circuit board around the display and the raised traces on the printable mockup.">
+        <figcaption><span>Rev C assembly</span><span>Four-color mockup</span></figcaption>
+      </figure>
+      <div class="labs">
+        <a href="watch/">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M2 11 18 3l16 8-16 8zM2 18l16 8 16-8M2 25l16 8 16-8"/>
+          </svg>
+          <strong>Watch Lab</strong>
+          <span>Take the watch apart in 3D and compare four board layouts.</span>
+          <b aria-hidden="true">→</b>
+        </a>
+        <a href="power/">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M1 19h8l5-15 7 28 5-13h9"/>
+          </svg>
+          <strong>Power Lab</strong>
+          <span>Simulate voltage dips and estimate battery life for different workloads.</span>
+          <b aria-hidden="true">→</b>
+        </a>
+      </div>
+    </main>
+    <footer>
+      <strong>Engineering prototype</strong>
+      <p>The hardware is unbuilt. Do not order boards or flash the test firmware.</p>
+    </footer>
+  </body>
+</html>

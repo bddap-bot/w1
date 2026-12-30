@@ -1,5 +1,7 @@
 # KiCad studies
 
+Download `W1C-Hardware.zip` and `W1C-Checks.zip` from [GitHub Releases](https://github.com/bddap-bot/w1/releases) or run `make boards` from the repository root after [setting up the tools](../RELEASING.md).
+
 | Project | mm | Layers | Vias | Total explicit track mm | Clock ground-fill overlap, LCD / mic |
 |---|---|---|---|---|---|
 | ../W1C | 48 × 45 | 4 | 161 | 1379 | 94% / 91% |
@@ -15,7 +17,7 @@ For a first prototype favor the compact four-layer direction after mechanical de
 
 ## Power
 
-Open [Power Lab](../downloads/W1C-Power-Lab.html). See Power/sweep.csv for raw results and Power/study.py to regenerate with ngspice. Run the script from its own directory. Each of 36 source conditions has 10 steady or pulsed profiles and 9 independent switch-on tests. These are parameter sweeps, not probabilities. Assumptions and references are inside the page. No measured cell, RF or startup waveforms were available. The 2.7 V threshold belongs to the LCD. A transient excursion does not demonstrate visible failure, CPU reset or flash corruption.
+Open [Power Lab](https://bddap-bot.github.io/w1/power/). See Power/sweep.csv for raw results and Power/study.py to regenerate with ngspice. Run the script from its own directory. Each of 36 source conditions has 10 steady or pulsed profiles and 9 independent switch-on tests. These are parameter sweeps, not probabilities. Assumptions and references are inside the page. No measured cell, RF or startup waveforms were available. The 2.7 V threshold belongs to the LCD. A transient excursion does not demonstrate visible failure, CPU reset or flash corruption.
 
 At 3 V, full discharge and recharge of the nominal 11.5 µF sensor bank costs about 34.5 µC per wake before any sensor activity. At one wake per second that alone averages 34.5 µA. At an effective 8 µF it is 24 µA. C9, C12, C14, C15, C16, C21 and C22 feed this load. R1 also sinks about 3 µA when DISP is high at 3 V. Vary the switch slew in the model before changing hardware. TPS22919 has fixed slew. A slower startup may require changing the switch or splitting the power domains. Verify capacitor bias and vendor decoupling requirements before changing any value.
 

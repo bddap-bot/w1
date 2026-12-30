@@ -1,5 +1,13 @@
 import cadquery as c,math,json,os,itertools
-os.chdir(os.path.dirname(os.path.abspath(__file__))+'/../mechanical')
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+if not all((root/'pcb'/name).is_file() for name in ['BOM.csv', 'outline.json']):
+ raise SystemExit('Missing board data. Run bash W1C/src/rebuild.sh from the repository root first.')
+(root/'checks').mkdir(exist_ok=True)
+(root/'mechanical').mkdir(exist_ok=True)
+os.chdir(root/'mechanical')
+
 def box(w,h,z0,z1,x=0,y=0,r=0):
  s=c.Workplane('XY').box(w,h,z1-z0,centered=(True,True,False))
  if r:s=s.edges('|Z').fillet(r)

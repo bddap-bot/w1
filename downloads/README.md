@@ -1,5 +1,7 @@
 # Four-color mockup
 
+Extract `W1C-Print.zip` from [GitHub Releases](https://github.com/bddap-bot/w1/releases). The separate `W1C-Mechanical.zip` contains the enclosure and fit samples.
+
 W1C-Four-Color.3mf is one 1:1 object with four components. It contains base materials and Bambu-style part slot metadata, with no machine profile or tool commands. Choose your own printer and filaments, confirm that all parts stay together and verify the colors. For PrusaSlicer use the rewrapped W1C-PrusaSlicer.3mf. If needed, import all four files in Aligned-STLs together as one multipart object. Do not auto-arrange or individually drop the meshes to the bed.
 
 1. Graphite for the body and display details

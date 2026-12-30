@@ -1,7 +1,9 @@
 """Transient design-space sweep. No battery chemistry fitting implied."""
 import numpy as np,os,csv,subprocess,re,math
 from pathlib import Path
-os.chdir(Path(__file__).resolve().parent.parent/'checks')
+checks = Path(__file__).resolve().parents[1]/'checks'
+checks.mkdir(exist_ok=True)
+os.chdir(checks)
 # Series ESR plus a slow polarization RC. Same stimulus for all cases.
 text='''W1C illustrative supply margin
 .options numdgt=8
@@ -30,9 +32,14 @@ assert len(v)==len(runs)
 with open('supply.csv','w') as f:
  c=csv.writer(f);c.writerow(['open_V','ESR_ohm','effective_uF','scenario','peak_mA','min_V','LCD_2.7V_margin_mV'])
  for i,row in enumerate(runs):c.writerow(row+[v[i],round(1000*(v[i]-2.7),2)])
+summary=[]
 for job in ['paced','radio','sensor','update','overlap']:
  ids=[i for i,row in enumerate(runs) if row[3]==job]
- print(job,sum(v[i]<2.7 for i in ids),'of',len(ids),'under 2.7V',[(runs[i][1],v[i]) for i in ids if runs[i][0]==3 and runs[i][2]==35])
+ examples=[(runs[i][1],v[i]) for i in ids if runs[i][0]==3 and runs[i][2]==35]
+ summary.append(f'{job} {sum(v[i]<2.7 for i in ids)} of {len(ids)} under 2.7V {examples}')
+report = '\n'.join(summary)
+Path('summary.txt').write_text(report+'\n')
+print(report)
 # NFC parallel LC resonance, equal capacitors and estimated net differential parasitic C
 with open('tuning.csv','w') as f:
  c=csv.writer(f);c.writerow(['L_uH','each_pF','parasitic_pF','ideal_MHz'])

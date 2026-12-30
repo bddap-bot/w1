@@ -1,5 +1,7 @@
 # W1 Rev C compact 44 × 42 mm two-layer experiment
 
+Use the generated files in `W1C-Hardware.zip` from [GitHub Releases](https://github.com/bddap-bot/w1/releases), or run `make boards` from the repository root before opening the project.
+
 **Engineering study only. Hold for electrical review.** Open pcb/W1.kicad_pro in KiCad 10.0.8. The 0.8 mm thickness, one-sided assembly, components and pin assignments match the 48 × 45 mm Rev C baseline. The new 44 × 42 mm board changes placement, outline and copper. The Rev C enclosure does not fit. No fabrication or order files are included.
 
 ## What changed

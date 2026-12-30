@@ -1,6 +1,15 @@
 import bpy as b,os,math
 from mathutils import Vector
-os.chdir(os.path.dirname(os.path.abspath(__file__))+'/../mechanical')
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+inputs = [root/'mechanical'/(part+'.stl') for part in ['Shell', 'Back', 'Lens', 'Board']]
+inputs.extend([root/'checks/Board.png', root/'checks/demo.png'])
+missing = [str(p.relative_to(root)) for p in inputs if not p.is_file()]
+if missing:
+ raise RuntimeError('Missing render inputs ' + ', '.join(missing) + '. Run make viewers from the repository root first.')
+os.chdir(root/'mechanical')
+
 b.ops.wm.read_factory_settings(use_empty=True)
 s=b.context.scene
 s.render.engine='CYCLES';s.cycles.samples=40;s.cycles.use_denoising=False;s.render.resolution_x=1200;s.render.resolution_y=1000;s.render.resolution_percentage=100

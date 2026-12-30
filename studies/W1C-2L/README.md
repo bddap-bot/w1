@@ -1,5 +1,7 @@
 # W1 Rev C two-layer routing experiment
 
+Use the generated files in `W1C-Hardware.zip` from [GitHub Releases](https://github.com/bddap-bot/w1/releases), or run `make boards` from the repository root before opening the project.
+
 **Engineering study only. Hold for electrical review.** Open pcb/W1.kicad_pro in KiCad 10.0.8. The outline, thickness, assembly side, components, placement and pin assignments match the 48 × 45 × 0.8 mm Rev C baseline. This two-layer layout has different exposed copper patterns. Case and orbit previews of the original four-layer W1C will show different traces. No fabrication or order files are included.
 
 ## What changed

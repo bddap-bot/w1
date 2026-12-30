@@ -6,7 +6,7 @@ Print fit samples and review the design. Do not order from these files yet. Neve
 
 This revision favors the complete I/O list and one-sided assembly. It grows from the Rev B 40 × 38.5 mm two-layer board to 48 × 45 mm and four layers. The shell body is 54 × 51.5 × 12.6 mm, about 62.7 mm lug to lug, for nominal 20 mm spring bars. It's large for a watch. A later [two-layer study](../studies/W1C-2L/) uses this same footprint and needs further ground-return review. The previous cost target needs a new quote. The display faces the exposed solder mask side. All 54 soldered parts face the wrist behind a screw back. Holes admit dust, sweat and static. Treat it as a dry bench prototype. No haptic motor.
 
-Open mechanical/W1C.step for the assembly, checks/W1C-Schematic.pdf for the schematic and pcb/W1.kicad_pro in KiCad 10 for editing. Parts use labels for connectivity. checks/PartsSide.png shows the bare assembly face. The preview uses approximate materials. The QR is a public test fixture. Rev B parts and firmware pin maps are incompatible.
+Download the [release archives](https://github.com/bddap-bot/w1/releases) or follow the [build guide](../RELEASING.md). The paths here are relative to W1C after generation. Open mechanical/W1C.step for the assembly, checks/W1C-Schematic.pdf (also a standalone release file) for the schematic and pcb/W1.kicad_pro in KiCad 10 for editing. Parts use labels for connectivity. checks/PartsSide.png shows the bare assembly face. The preview uses approximate materials. The QR is a public test fixture. Rev B parts and firmware pin maps are incompatible.
 
 ## First physical check without buying electronics
 
@@ -52,7 +52,7 @@ The proposed NFC antenna is Molex 1462362151, a 15 mm square ferrite-backed coil
 
 Run from W1C. Use KiCad 10 libraries and pcbnew, CadQuery, Shapely, NumPy, qrcode, Pillow, OpenCV, ngspice 44, Blender 4.3, Rust with thumbv7em-none-eabihf, Arm GNU tools, Python cryptography and Renode on PATH. The scripts generate local files. Run in a working copy.
 
-    bash src/release.sh
+    bash src/rebuild.sh
     python3 src/audit.py
     python3 src/case.py
     python3 src/qr.py

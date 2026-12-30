@@ -6,16 +6,14 @@ import io
 import json
 import math
 import subprocess
-from pathlib import Path
 
 import trimesh
 from PIL import Image, ImageDraw, ImageOps
 from shapely.geometry import Point, Polygon
 
-ROOT = Path(__file__).resolve().parents[1]
-REF = ROOT / "W1C"
-STUDIES = ROOT / "studies"
-BOARDS = [REF, STUDIES / "W1C-2L", STUDIES / "W1C-Compact-4L", STUDIES / "W1C-Compact-2L"]
+from build import BOARDS, OUT, PARTS
+
+REF = BOARDS[0]
 
 
 def image_url(image):
@@ -48,7 +46,7 @@ def flex():
 
 
 def export_layers(board, compact):
-    plots = Path(board.name)
+    plots = OUT / board.name
     plots.mkdir(exist_ok=True)
     layers = ["B.Cu", "F.Cu", "F.Mask", "F.Silkscreen"]
     subprocess.run(
@@ -115,10 +113,12 @@ def copper(board, plots, side):
 
 
 def main():
+    if not (OUT / "print.json").is_file():
+        raise SystemExit("Missing print meshes. Run make viewers from the repository root.")
     data = {"QR": image_url(Image.open(REF / "checks/demo.png"))}
-    for key in ["Shell", "Back", "Lens", "Board"]:
+    for key in PARTS:
         data[key] = geometry(trimesh.load(REF / "mechanical" / (key + ".stl")))
-    data["print"] = json.loads(Path("print.json").read_text())
+    data["print"] = json.loads((OUT / "print.json").read_text())
     with (REF / "pcb/BOM.csv").open(newline="") as bom:
         data["bom"] = list(csv.reader(bom))[1:]
     data["flex"] = flex()
@@ -135,8 +135,8 @@ def main():
             layer = copper(board, plots, side)
             data[side + str(j)] = image_url(layer)
             if j == 0 and side == "B":
-                layer.save("pcbface.png", optimize=True)
-    Path("d.json").write_text(json.dumps(data, separators=(",", ":")))
+                layer.save(OUT / "pcbface.png", optimize=True)
+    (OUT / "d.json").write_text(json.dumps(data, separators=(",", ":")))
 
 
 if __name__ == "__main__":

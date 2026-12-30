@@ -2,6 +2,11 @@
 Two data slots and two separate journal pages. No wear, torn operations or faults.
 The journal has sequence, state and final validity word. No executable implementation."""
 from dataclasses import dataclass
+from pathlib import Path
+
+checks = Path(__file__).resolve().parents[1]/'checks'
+checks.mkdir(exist_ok=True)
+
 @dataclass
 class State:
  a:int=81920
@@ -32,6 +37,7 @@ class State:
    for self.b in range(1,81921):yield
    yield from self.record('j1',2,'TRIAL')
    yield from self.record('j0',3,'B' if kind=='confirm' else 'A')
+summary=[]
 for kind in ['confirm','rollback','wipe']:
  s=State(); counts={}
  for _ in s.run(kind):
@@ -42,4 +48,7 @@ for kind in ['confirm','rollback','wipe']:
   elif k=='WIPE':assert kind=='wipe' # resume erasure, no dispatch
   elif k in ['EMPTY','ENROLL']:assert s.a==s.b==0 and (s.key==2 if k=='ENROLL' else s.key!=1)
   else:raise ValueError(k)
- print(kind,sum(counts.values()),counts)
+ summary.append(f'{kind} {sum(counts.values())} {counts}')
+report = '\n'.join(summary)
+(checks/'cuts.txt').write_text(report+'\n')
+print(report)
