@@ -1,0 +1,308 @@
+"""Reconstruct D2 connectivity from temporary, unlabelled copper and drill plots.
+
+Only the KiCad 10 plot subset exercised here is supported. Reject new constructs.
+No source trace, zone, footprint net or IPC-D-356 net name joins any copper.
+"""
+from collections import defaultdict
+from math import atan2, cos, hypot, pi, sin
+import re
+from xml.etree import ElementTree
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import binary_dilation, find_objects, label
+
+
+# 10 µm grid. Both plot and drill outputs use mm with negative Y.
+SCALE = 100
+
+
+def pixel(x, y):
+    x, y = round((x-76)*SCALE), round((-y-82)*SCALE)
+    assert 0 < x < 48*SCALE and 0 < y < 34*SCALE, (x, y)
+    return x, y
+
+
+def plot(path, function, polarity="Positive"):
+    image = Image.new('L', (48*SCALE, 34*SCALE))
+    draw = ImageDraw.Draw(image)
+    apertures = {}
+    point = region = aperture = None
+    arc = False
+    lines = path.read_text().splitlines()
+    assert lines[-1] == 'M02*'
+    for header in ('%FSLAX46Y46*%', '%MOMM*%', '%LPD*%', f'G04 #@! TF.FilePolarity,{polarity}*'):
+        assert lines.count(header) == 1, (path, header)
+    assert f'G04 #@! TF.FileFunction,{function}*' in lines
+    for line in lines[:-1]:
+        if line.startswith('G04 ') or line in ('%FSLAX46Y46*%', '%MOMM*%', '%LPD*%', 'G75*'):
+            continue
+        if line in ('G01*', 'G02*'):
+            arc = line == 'G02*'
+        elif m := re.fullmatch(r'%ADD(\d+)([CR]),([.\d]+)(?:X([.\d]+))?\*%', line):
+            code, shape, w, h = m.groups()
+            assert code not in apertures and (shape == 'R') == bool(h)
+            apertures[code] = shape, float(w), float(h or w)
+        elif m := re.fullmatch(r'D(\d+)\*', line):
+            aperture = apertures[m[1]]
+        elif line == 'G36*':
+            assert region is None
+            region = []
+        elif line == 'G37*':
+            assert len(region) >= 3 and region[0] == region[-1]
+            draw.polygon(region, fill=1)
+            region = None
+        else:
+            m = re.fullmatch(r'X(-?\d+)Y(-?\d+)(?:I(-?\d+)J(-?\d+))?D0([123])\*', line)
+            assert m, (path, line)
+            x, y, i, j = (int(n or 0)/1e6 for n in m.groups()[:4])
+            end = pixel(x, y)
+            op = m[5]
+            if op == '2':
+                assert not arc and not region
+                if region is not None:
+                    region.append(end)
+            elif op == '3':
+                assert not arc and region is None
+                kind, w, h = aperture
+                bounds = [pixel(x-w/2, y+h/2), pixel(x+w/2, y-h/2)]
+                (draw.ellipse if kind == 'C' else draw.rectangle)(bounds, fill=1)
+            elif region is not None:
+                assert region and arc == bool(i or j)
+                if arc:
+                    # Rounded lands use clockwise quarter circles.
+                    cx, cy = point[0]+i, point[1]+j
+                    assert hypot(x-(cx-j), y-(cy+i)) < .000003
+                    a, radius = atan2(-j, -i), hypot(i, j)
+                    for n in range(1, 12):
+                        t = a - n*pi/24
+                        region.append(pixel(cx + radius*cos(t), cy + radius*sin(t)))
+                region.append(end)
+            else:
+                kind, width, _ = aperture
+                assert not arc and not i and not j and kind == 'C'
+                draw.line([pixel(*point), end], fill=1, width=round(width*SCALE))
+                for a, b in (point, (x, y)):
+                    draw.ellipse([pixel(a-width/2, b+width/2), pixel(a+width/2, b-width/2)], fill=1)
+            point = x, y
+    assert region is None
+    return image
+
+
+def holes(path):
+    # D2 uses one size for through vias and one non-plated acoustic port.
+    lines = [s for s in path.read_text().splitlines() if not s.startswith(';')]
+    assert lines[:9] == ['M48', 'FMAT,2', 'METRIC', 'T1C0.250', 'T2C0.600', '%', 'G90', 'G05', 'T1']
+    assert lines[-3:] == ['T2', 'X111.15Y-92.85', 'M30']
+    text = path.read_text()
+    assert 'Plated,PTH,ViaDrill\nT1C' in text and 'NonPlated,NPTH,ComponentDrill\nT2C' in text
+    vias = []
+    for s in lines[9:-3]:
+        match = re.fullmatch(r'X([.\d]+)Y(-[.\d]+)', s)
+        assert match, s
+        vias.append(tuple(map(float, match.groups())))
+    assert len(set(vias)) == len(vias)
+    return vias
+
+
+def contacts(path, schematic, vias):
+    # Use IPC-D-356A as probe locations in 0.0001 inch units. Get the
+    # electrical intent independently from the exported schematic XML.
+    expected = {}
+    for net in ElementTree.parse(schematic).findall('./nets/net'):
+        name = net.attrib['name']
+        for node in net.findall('node'):
+            pin = node.attrib['ref']+'.'+node.attrib['pin']
+            assert pin not in expected
+            expected[pin] = pin if name.startswith('unconnected-') else name
+    seen = set()
+    pads = defaultdict(list)
+    barrels = {}
+    records = path.read_text().splitlines()
+    assert records[2].strip() == 'P  UNITS CUST 0' and records[-1].strip() == '999'
+    for n, s in enumerate(records[6:-1]):
+        assert s[41] == 'X' and s[49] == 'Y'
+        x, y = (int(s[k:k+7])*.00254 for k in (42, 50))
+        net = s[3:20].strip()
+        if s.startswith('317'):
+            assert s[20:23] == 'VIA' and s[32:41] == 'D0098PA00'
+            hole, = [v for v in vias if max(abs(x-v[0]), abs(y-v[1])) <= .0013]
+            assert hole not in barrels and net != 'N/C'
+            barrels[hole] = net
+        elif s.startswith('327'):
+            side = {'A01':1, 'A06':6}[s[38:41]]
+            ref = s[20:26].strip()
+            if s[26] == '-':
+                pin = ref+'.'+s[27:31].strip()
+                assert pin not in seen
+                seen.add(pin)
+                assert expected[pin] == (pin if net == 'N/C' else net), (pin, net)
+            else:
+                assert net == 'N/C' and s[31] == 'M'
+                pin = f'{ref}#{n}'
+            pads[side].append((pin, pixel(x, y)))
+        else:
+            assert s.startswith('367N/C') and s[20:22] == 'H1'
+    assert seen == expected.keys() and set(vias) == barrels.keys()
+    return pads, expected, barrels
+
+
+def components(image, pads, vias):
+    """Drill the image, then identify islands by four-neighbour flood fill."""
+    draw = ImageDraw.Draw(image)
+    for x, y in vias:
+        draw.ellipse([pixel(x-.125, y+.125), pixel(x+.125, y-.125)], fill=0)
+    assert not image.crop((*pixel(110.85, -92.55), *pixel(111.45, -93.15))).getbbox()
+    ids, count = label(np.asarray(image))
+    groups = defaultdict(list)
+    for pin, (x, y) in pads:
+        if pin == 'U4.EP':
+            # A thermal drill coincides with the exact centre of the
+            # 3.6 mm exposed pad. Probe solid copper in all four quadrants.
+            assert (x, y) == pixel(89.10, -93.94) and not ids[y, x]
+            offset = round(.4*SCALE)
+            samples = {ids[y+a, x+b] for a in (-offset, offset) for b in (-offset, offset)}
+            assert len(samples) == 1
+            island, = samples
+        else:
+            island = ids[y, x]
+        assert island, ('missing land', pin)
+        groups[island].append(pin)
+    for hole in vias:
+        x, y = hole
+        probes = [pixel(x+.18*cos(i*pi/8), y+.18*sin(i*pi/8)) for i in range(16)]
+        ring = {ids[b, a] for a, b in probes}
+        assert len(ring) == 1 and 0 not in ring, ('broken annulus', hole)
+        groups[ring.pop()].append(hole)
+    assert len(groups) == count, ('unprobed copper islands', count-len(groups))
+    return list(groups.values())
+
+
+def compare(groups, expected):
+    # Shared keys are plated holes in the Excellon file. All other joins
+    # come solely from connected pixels on a single physical layer.
+    roots = {}
+    def find(k):
+        roots.setdefault(k, k)
+        while roots[k] != k:
+            roots[k] = roots[roots[k]]
+            k = roots[k]
+        return k
+
+    for group in groups:
+        for pin in group[1:]:
+            roots[find(pin)] = find(group[0])
+        find(group[0])
+    nets, islands = defaultdict(set), defaultdict(set)
+    for pin in roots:
+        net = expected.get(pin, pin)
+        nets[net].add(find(pin))
+        islands[find(pin)].add(net)
+    opens = {k: len(v) for k, v in nets.items() if len(v) != 1}
+    shorts = [v for v in islands.values() if len(v) != 1]
+    assert not shorts and not opens, ('copper mismatch', shorts, opens)
+    assert not expected.keys()-roots.keys(), 'missing probes'
+    return len(islands)
+
+
+def stencil(directory, side, pads, vias):
+    """Assign every printed paste window to exactly one exposed land."""
+    face = 'F' if side == 'Top' else 'B'
+    mask = plot(directory/f'W1D-{face}_Mask.gbr', f'Soldermask,{side}', 'Negative')
+    paste = plot(directory/f'W1D-{face}_Paste.gbr', f'Paste,{side}')
+    # The negative mask plot draws openings. Require tented via centres.
+    for hole in vias:
+        assert not mask.getpixel(pixel(*hole)) and not paste.getpixel(pixel(*hole)), hole
+    ids, count = label(np.asarray(mask))
+    port = pixel(111.15, -92.85)
+    exposed = {ids[port[1], port[0]]: 'H1'}
+    targets = {'H1':0}
+    splits = {'U3.5':2, 'U3.6':2, 'M1.3':4, 'U6.EP':2, 'U17.EP':2}
+    for pin, (x, y) in pads:
+        if pin == 'U4.EP':
+            offsets = [round(a*SCALE) for a in (-1.35, -.55, .55, 1.35)]
+            for a in offsets:
+                for b in offsets:
+                    key = f'{pin}/{a}/{b}'
+                    exposed[ids[y+a, x+b]] = key
+                    targets[key] = 1
+        else:
+            exposed[ids[y, x]] = pin
+            no_paste = pin.startswith(('FID','TP','PV1.'))
+            targets[pin] = 0 if no_paste else splits.get(pin, 1)
+    assert 0 not in exposed and count == len(exposed) == len(targets), ('mask', side)
+    printed, _ = label(np.asarray(paste))
+    tally = dict.fromkeys(targets, 0)
+    for i, box in enumerate(find_objects(printed), 1):
+        coverage = ids[box]
+        window = printed[box] == i
+        lands = set(np.unique(coverage[window]))
+        land, = lands - {0}
+        pin = exposed[land]
+        if 0 in lands:
+            # Concentric arc polygons on M1 can round to different edge
+            # pixels. Permit one pixel there, never over the sound port.
+            assert pin == 'M1.3' and binary_dilation(coverage == land)[window].all()
+        tally[pin] += 1
+    assert tally == targets, ('paste', side, tally.items() ^ targets.items())
+    print(side, count, 'mask openings and', sum(tally.values()), 'paste windows')
+
+
+def check_faults(image, pads, vias, inner, expected, barrels, side_groups):
+    # Introduce physical defects only in the in-memory plots. The schematic,
+    # pad locations and all net labels remain unchanged.
+    positions = dict(pads)
+    x, y = positions['TP1.1']
+    for fault in ('short', 'open'):
+        bad = image.copy()
+        draw = ImageDraw.Draw(bad)
+        if fault == 'short':
+            draw.line([(x, y), positions['TP2.1']], fill=1, width=10)
+        else:
+            # Isolate the centre of the SWDCLK contact, leaving copper
+            # under the probe so only the continuity check can detect it.
+            draw.ellipse((x-24, y-24, x+24, y+24), outline=0, width=6)
+        failed = inner + components(bad, pads, vias)
+        try:
+            compare(failed, expected | barrels)
+        except AssertionError as error:
+            assert error.args[0][0] == 'copper mismatch'
+            _, shorts, opens = error.args[0]
+            if fault == 'short':
+                assert {'SWDCLK','SWDIO'} in shorts and not opens
+            else:
+                assert not shorts and opens == {'SWDCLK':2}
+        else:
+            raise AssertionError('undetected '+fault)
+    # Leave a drilled AUX1 hole unplated. Remove only the inter-layer
+    # joins at that location. Keep the same annular copper on each layer.
+    missing = next(h for h in vias if barrels[h] == 'AUX1')
+    groups = inner + side_groups
+    unplated = [[k for k in group if k != missing] for group in groups]
+    try:
+        compare([group for group in unplated if group],
+                expected | {k:v for k,v in barrels.items() if k != missing})
+    except AssertionError as error:
+        assert error.args[0] == ('copper mismatch', [], {'AUX1':2})
+    else:
+        raise AssertionError('undetected missing via plating')
+    print('Rejected a copper bridge, an isolated SWD contact and a missing via barrel')
+
+
+def verify(directory, schematic, copper_layers):
+    vias = holes(directory/'W1D.drl')
+    pads, expected, barrels = contacts(directory/'pads.d356', schematic, vias)
+    groups = []
+    for layer, name in enumerate(copper_layers, 1):
+        path = directory/('W1D-'+name.replace('.', '_')+'.gbr')
+        side = {1:"Top", 6:"Bot"}.get(layer, "Inr")
+        image = plot(path, f"Copper,L{layer},{side}")
+        if layer in (1, 6):
+            stencil(directory, side, pads[layer], vias)
+        side_groups = components(image, pads[layer], vias)
+        if layer == 6:
+            check_faults(image, pads[layer], vias, groups, expected, barrels, side_groups)
+        groups.extend(side_groups)
+    islands = compare(groups, expected | barrels)
+    print('Reconstructed', islands, 'copper groups from six plots,',
+          len(vias), 'plated drills and', len(expected), 'schematic pads')

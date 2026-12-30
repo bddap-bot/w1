@@ -63,9 +63,9 @@ Use a [TPS2553DRVR-1](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf) on VSAFE 
 | Screen | Result and required check |
 | --- | --- |
 | Current | R14 at 133 kΩ with ±2% total error gives about 172–236 mA by TI equations 1–3. At the high end, [CRCW06033R60FKEAHP](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=7) dissipates 218 mW. Combine ±2% for tolerance and temperature with ±(4% + 0.10 Ω) from the 8,000 h endurance row at 70 °C for 3.284–3.916 Ω. Its 330 mW rating at 70 °C assumes adequate cooling. Verify mounted temperatures. A fault below the threshold can still dissipate roughly 1.10 W locally. A VSAFE short bypasses U17. |
-| Startup | At 55 mA the longest modeled current-limit interval is 2.806 ms, only 194 µs short of the earliest trip. At 70 mA it can exceed 3 ms. Measure actual attach, charger startup, marginal cables, rapid replug, cold start and retained charge. |
+| Startup | At 55 mA immediate load the modeled current-limit interval reaches 2.806 ms at 67.68 µF and **3.156 ms at [76.14 µF](#startup)**. The latter exceeds the earliest trip. Measure actual attach, charger startup, marginal cables, rapid replug, cold start and retained charge. |
 | Fault duration | [TI §§6.5 and 8.3](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=7) give 3–11 ms overcurrent deglitch before latch-off. At 236 mA over 11 ms the regulated interval contributes about 2.40 mJ at R17 and about 14.06 mJ at U17 in the static screen. The 2 µs response at 5 V is typical. Measure initial surge, thermal cycling and latch recovery after full and partial power cycles. |
-| Reverse discharge | The switch can conduct in reverse for 3–7 ms at 5 V. A 67.68 µF C13 charged to 5.411 V stores 0.991 mJ. A VSAFE short could impose roughly 8.92 W peak on low R17, [equivalent to a 111 µs rectangular pulse](https://www.vishay.com/docs/31049/carbcompcrossref.pdf#page=7) ignoring other losses. Check the actual peak, pulse train, average power and resistance drift against the Vishay curves on page 5. Measure unplugged leakage. |
+| Reverse discharge | The switch can conduct in reverse for 3–7 ms at 5 V. C13 at 5.411 V stores 0.991 mJ at 67.68 µF or 1.115 mJ at 76.14 µF. A VSAFE short could impose roughly 8.92 W peak on low R17, [equivalent to rectangular pulses](https://www.vishay.com/docs/31049/carbcompcrossref.pdf#page=7) of 111 or 125 µs respectively, ignoring other losses. Check the actual peak, pulse train, average power and resistance drift against the Vishay curves on page 5. Measure unplugged leakage. |
 
 ### Input transients
 
@@ -73,16 +73,18 @@ Use a [TPS2553DRVR-1](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf) on VSAFE 
 
 #### Startup
 
-Ramp VSAFE to 4.75 or 5.411 V at 0.18, 0.513 or 1 V/ms. Connect U17 at its high UVLO threshold of 2.45 V plus 0, 3 or 20 ms delay. The earliest case extrapolates below its 2.5 V recommended operating minimum. The longest delay forces a fully charged supply. Sweep path resistance, current limit, 22–67.68 µF C13 and 0–200 mΩ ESR. Integrate in 2 µs steps with a constant sink from its first threshold crossing. Check the hard step against the exact constant-current solution down to 0.5 µs steps.
+Ramp VSAFE to 4.75 or 5.411 V at 0.18, 0.513 or 1 V/ms. Connect U17 at its high UVLO threshold of 2.45 V plus 0, 3 or 20 ms delay. The earliest case extrapolates below its 2.5 V recommended operating minimum. The longest delay forces a fully charged supply. Sweep path resistance, current limit, two C13 values per scenario and 0–200 mΩ ESR. Integrate in 2 µs steps with a constant sink from its first threshold crossing. Check the hard step against the exact constant-current solution down to 0.5 µs steps.
 
-| Total sink | Onset | Longest continuous limiting | Cases ≥ 3 ms out of 576 |
-| --- | --- | --- | --- |
-| 55 mA | 3.60 V | 2.140 ms | 0 |
-| 55 mA | Immediate | 2.806 ms | 0 |
-| 70 mA | 3.60 V | 2.246 ms | 0 |
-| 70 mA | Immediate | 3.220 ms | 48 |
+The first sweep uses the 22 µF PMIC floor and 67.68 µF high sensitivity. The second uses [KEMET’s humidity test, page 6](https://yageogroup.com/content/datasheet/asset/file/KEM_T2076_T52X-530#page=6). After 500 hours without load at 60 °C and 90% RH, the T520A criterion allows −5% to +35% change from initial capacitance. Footnote 1 excludes T520A from the alternate limits. Applying those factors directly to 47 µF ±20% gives **35.72–76.14 µF**. This separate qualification scenario does not predict capacitance in service.
 
-An immediate sink is deliberately adverse. With 67.68 µF C13, 171.93 mA current limit and low R17 the ideal step reaches 3 ms at **62.59 mA** immediate demand. Actual switch slew, thermal shutdown, source sag and PMIC behavior during warm replug are unknown.
+| Total sink | Onset | 22 / 67.68 µF longest | Cases ≥ 3 ms | 35.72 / 76.14 µF longest | Cases ≥ 3 ms |
+| --- | --- | --- | --- | --- | --- |
+| 55 mA | 3.60 V | 2.140 ms | 0 | 2.406 ms | 0 |
+| 55 mA | Immediate | 2.806 ms | 0 | **3.156 ms** | **48** |
+| 70 mA | 3.60 V | 2.246 ms | 0 | 2.526 ms | 0 |
+| 70 mA | Immediate | 3.220 ms | 48 | 3.622 ms | 96 |
+
+Each count covers 576 simulated cases. Reaching [TI’s minimum 3 ms deglitch interval](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=7) indicates a possible latch. The simulation continues current limiting to show the full interval. At 171.93 mA current limit and low R17 the ideal step reaches 3 ms at **72.38 µF** with 55 mA immediate demand. Raising C13 from 67.68 to 76.14 µF lowers the immediate demand boundary from 62.59 to 48.93 mA. An immediate sink is deliberately adverse. Test both sides of the capacitance boundary and capture when the PMIC starts drawing current during cold attach and warm replug.
 
 #### Charge remaining after overvoltage cutoff
 Start at either high trip and force VSAFE to 6 or 6.5 V for 1.2 or 3 µs before opening U3. [TI specifies 1.2 µs typical to the start of output decay](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=11). The actual time to isolation remains unknown. Assume no load, U17 held on with zero loss, no current limiting, R17 at 3.284 Ω and C13 ESR of 0, 45, 90 or 200 mΩ. These synthetic pulses impose a voltage downstream of U3. Cable, source, clamp, switch and parasitic behavior still need characterization.

@@ -20,6 +20,18 @@ KiCad 10.0.9 reread 507 identified pads including intentional opens. Their refer
 
 The 152 references include 14 test contacts and 138 physical component positions in 77 [BOM review groups](bom.md). KiCad reported zero open connections, zero DRC errors and zero warnings after refilling all three planes. There are 1957 trace segments, 319 through vias and 53 project footprint definitions. The six fiducials and acoustic bore add seven board-only features. Repeat schematic parity and DRC after every change. Solderability, optical performance and physical fit remain unverified.
 
+### Copper and stencil reconstruction
+
+[connectivity.py](connectivity.py) independently follows the plotted copper. Verification plots six copper layers without net attributes plus both masks and stencils, an Excellon drill file and IPC-D-356A probe locations. The files live only in the temporary check directory. Each layer is rasterized at 10 µm. Flood fill finds the continuous copper after drilling. Only the common plated holes join layers. The recovered connections must agree with the schematic XML, including the intentional opens. Test coordinates and via labels provide checks on the export. Labels never create a connection.
+
+The 157 groups comprise 97 connected nets, 50 isolated numbered lands and ten isolated anchors or fiducials. The check exercises three defects in memory, bridging the SWD lines, isolating TP1 and leaving one AUX1 hole unplated. Each must fail for its expected reason. All 319 via rings are sampled on all six layers. U4's central thermal via requires four offset pad probes.
+
+The mask and stencil check accounts for 534 mask openings and 517 paste windows. It requires separate mask openings, mask over via centres for tenting, no paste at PV1, test points or fiducials, and the split windows on the microphone, charger and power devices. The two mask plots must expose H1 without paste. The four microphone arcs have a one-pixel allowance for differences between curves.
+
+This check can miss defects below grid resolution, a shared coordinate error or an incorrect physical pin assignment. It cannot certify plating, etching, mask registration, stencil release, solder joints or substitutions. Require independent CAM review and bare-board electrical test against the approved schematic before [first-article acceptance](first-article.md).
+
+### Project library
+
 Keep `W1D.kicad_dru`, `fp-lib-table` and `W1D.pretty/` beside the board. [library.py](library.py) generates one project pattern per package from the same geometry as the board. Repeated instances must agree after removing their net assignments, side and placement. KiCad checks the resulting files against the placed parts. A missing or mismatched pattern fails verification. This catches library drift, while an error shared by both still requires independent drawing review.
 
 The placement screen measures each copper pad rectangle against other packages on its side, CAD body envelopes and the actual projected faces of the rear adhesive supports. It rejects nominal gaps below 0.12 mm and lists those under 0.20 mm in `layout.json`. This design threshold still needs tolerance, paste, adhesive and assembler review.

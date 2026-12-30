@@ -64,7 +64,7 @@ The [ANYSOLAR back view, p. 3](https://www.ariat-tech.nl/datasheet/d0/KXOB25-05X
 | Item | D2 approach | Verification still needed |
 | --- | --- | --- |
 | Ambient light | [Vishay VEML3328](https://www.vishay.com/docs/84968/veml3328.pdf) on switched 3 V I²C with a 100 nF bypass. Includes clear, RGB and IR channels. | Check land pattern, supply transients, offset, glare, daylight saturation and readings with each LED channel on. |
-| RGB | [Kingbright APHF1608LSEEQBDZGKC](https://www.kingbrightusa.com/images/catalog/SPEC/APHF1608LSEEQBDZGKC.pdf), 19.35 from the light sensor. Each color has a 1 kΩ series resistor. | Measure at the lowest rail voltage. Blue and green may be dim. Keep critical status readable on the LCD. |
+| RGB | [Kingbright APHF1608LSEEQBDZGKC](https://www.kingbrightusa.com/images/catalog/SPEC/APHF1608LSEEQBDZGKC.pdf), 19.35 from the light sensor. Each color has a 2.2 kΩ series resistor (R42–R44). | Measure at the lowest rail voltage. Blue and green may be dim. Keep critical status readable on the LCD. |
 | Microphone | [SPH0641LU4H-1](https://www.mouser.com/catalog/specsheets/know-s-a0010889928-1.pdf) PDM candidate. Rear microphone with a [front sound path](#microphone). | Confirm production availability. Check the acoustic seal around the front passage, alignment, dust protection and sounder feedback. |
 | Pressure and sound | LPS22HBTR pressure sensor at the top vent. The [piezo](#piezo-sounder) vents above the right buttons. | Check pressure response, volume, coupling and electrical load. |
 | Motion and compass | Remain on the rear. Neither needs a view of the outside. | Calibrate with pack and strap attached. Check errors during charging, speaker drive and NFC. |

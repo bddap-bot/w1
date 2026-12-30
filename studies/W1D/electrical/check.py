@@ -3,6 +3,7 @@ import argparse
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import asdict
+from itertools import combinations
 import json
 from math import exp, isclose, log
 import sys
@@ -18,9 +19,29 @@ BUS = {'MOTION': {'U7': 0x19}, 'SENS': {'U10': 0x1e, 'U11': 0x5c, 'U12': 0x10}}
 RESOURCES = {'display': 'SPIM2', 'motion': 'TWIM0', 'sensors': 'TWIM1', 'mic': 'PDM',
              'ir_tx': 'PWM0', 'flashlight': 'PWM1', 'rgb': 'PWM2', 'sounder': 'PWM3'}
 
+# Raytac MDBT50Q-1MV2 rev K, §2.5 pp. 16–19 and §2.1 p. 7 (including D+).
+# https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=16
+# Physical pad order is fixed by the module, independent of the board nets.
+# Keep this check independent of pins.csv, which drives both U1 and the BSP.
+RAYTAC_PINS = tuple("""
+    GND   GND   P1.10 P1.11 P1.12 P1.13 P1.14 P1.15 P0.03 P0.29
+    P0.02 P0.31 P0.28 P0.30 GND   P0.27 P0.00 P0.01 P0.26 P0.04
+    P0.05 P0.06 P0.07 P0.08 P1.08 P1.09 P0.11 VDD   P0.12 VDDH
+    DCCH  VBUS  GND   D-    D+    P0.14 P0.13 P0.16 P0.15 P0.18
+    P0.17 P0.19 P0.21 P0.20 P0.23 P0.22 P1.00 P0.24 P0.25 P1.02
+    SWDIO P0.09 SWDCLK P0.10 GND  P1.04 P1.06 P1.07 P1.05 P1.03
+    P1.01
+""".split())
+
 
 def audit(pins, parts):
-    assert [int(p['pad']) for p in pins] == list(range(1, 62))
+    module = parts['U1']
+    assert module.value == 'MDBT50Q-1MV2'
+    assert len(module.pins) == len(pins) == len(RAYTAC_PINS) == 61
+    for pad, (row, expected) in enumerate(zip(pins, RAYTAC_PINS, strict=True), 1):
+        assert row['pad'] == str(pad)
+        actual = row['pin'], module.pins.get(str(pad))
+        assert actual == (expected, expected), f'U1.{pad} expects {expected}, CSV and symbol have {actual}'
     gpios = [p for p in pins if p['pin'].startswith('P')]
     assert {p['pin'] for p in gpios} == {f'P{x}.{y:02}' for x, width in [(0, 32), (1, 16)] for y in range(width)}
     used = {p['net']: p['pin'] for p in gpios if p['mode'] != 'nc'}
@@ -56,6 +77,11 @@ def audit(pins, parts):
 
     net('U1', '1 2 15 33 55 28 30 31 32 34 35', 'GND GND GND GND GND V3 V3 - GND - -')
     net('U1', '17 18 40 51 52 53 54', 'XL1 XL2 RESET SWDIO NFC1 SWDCLK NFC2')
+    # No other load on either leg of the 32.768 kHz recovery and LCD clock.
+    only('XL1', 'U1.17 Y1.1 C3.1')
+    only('XL2', 'U1.18 Y1.2 C4.1')
+    for ref in ('C3', 'C4'):
+        net(ref, '2', 'GND')
     for i in range(1,5):
         assert parts[f'SW{i}'].value == 'EVQP7J01P'
     net('SW1', '1 1p 2 2p', 'RESET RESET GND GND')
@@ -66,7 +92,10 @@ def audit(pins, parts):
         net(f'R{i+1}', '1 2', f'KEY{i} V3')
     net('J1', '1 2 3 4 5 6 7 8 9 10', 'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND')
     net('U2', '2 3 4 5', 'LCD_DISP GND DISP V3')
+    net('C10', '1 2', 'V3 GND')
+    # Sharp LD-2023X05 Fig. 10-1 specifies the DISP capacitor return to VSS.
     only('DISP', 'C7.1 U2.4 J1.5')
+    net('C7', '2', 'GND')
     assert parts['C7'].value == '560p'
     for ref, value in [('C8','1u VDDA'), ('C9','1u VDD')]:
         net(ref, '1 2', 'V3 GND')
@@ -80,8 +109,10 @@ def audit(pins, parts):
         assert parts[f'R{i}'].value == '100k'
     for i, name in enumerate('SWDCLK SWDIO GND RESET VTREF GND AUX1 AUX2 AUX3 AUX4 AUX5 AUX6 GND VMON'.split(), 1):
         net(f'TP{i}', '1', name)
-    for v in ['VTREF', 'VMON']:
-        assert len(nets[v]) == 2 and not any(t.startswith('U') for t in nets[v])
+    for ref, signal, test_pad in [('R8', 'VTREF', 'TP5'), ('R9', 'VMON', 'TP14')]:
+        net(ref, '1 2', f'V3 {signal}')
+        only(signal, f'{ref}.2 {test_pad}.1')
+        assert parts[ref].value == '1k'
 
     net('J2', 'A5 B5 A9 B9 A12 B12 SH1 SH2 SH3 SH4', 'CC1 CC2 VBUS VBUS GND GND GND GND GND GND')
     for i in (1, 2):
@@ -392,8 +423,32 @@ def reservations(parts):
     return loc
 
 
+def raytac_swap_tests(pins, parts):
+    """Simulate a shared pin-name error with all net assignments intact."""
+    rejected = 0
+    for i, j in combinations(range(len(pins)), 2):
+        a, b = pins[i], pins[j]
+        if a['pin'] == b['pin']:  # Both are GND.
+            continue
+        rows = pins.copy()
+        rows[i], rows[j] = dict(a, pin=b['pin']), dict(b, pin=a['pin'])
+        module = deepcopy(parts['U1'])
+        module.pins = {row['pad']: row['pin'] for row in rows}
+        try:
+            audit(rows, parts | {'U1': module})
+        except AssertionError:
+            rejected += 1
+            continue
+        raise AssertionError(f'missed Raytac swap U1.{i+1} and U1.{j+1}')
+    return rejected
+
+
 def negative_tests(pins, parts):
     faults = [('C7','1','V3'), ('C8','2','-'), ('C9','1','-'), ('L1','1','NFC2'),
+              ('Y1','1','XL2'), ('Y1','2','XL1'), ('C3','1','XL2'), ('C4','1','GND'),
+              ('C3','2','V3'), ('C4','2','V3'),
+              ('C7','2','LCD_SCLK'), ('C7','2','LCD_DISP'), ('C10','1','GND'), ('C10','2','V3'),
+              ('R8','1','GND'), ('R9','1','GND'), ('R8','1','RESET'), ('R9','1','LCD_DISP'),
               ('R13','2','GND'), ('R15','2','V3'), ('R16','2','V3'), ('U3','3','VSAFE'),
               ('U3','4','GND'), ('U3','10','GND'),
               ('U4','32','GND'), ('C16','1','V3'), ('R18','2','STO'), ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
@@ -446,6 +501,7 @@ def main():
     locations = reservations(parts)
     summary = dict(references=len(parts), nets=len(nets), terminals=sum(map(len, nets.values())),
                    cad_links=len(locations), rejected_faults=negative_tests(pins, parts),
+                   rejected_raytac_swaps=raytac_swap_tests(pins, parts),
                    kicad=args.kicad, modeled=metrics(parts))
     data = dict(parts={k: asdict(p) for k,p in parts.items()}, nets=nets, pads=pins, i2c=BUS,
                 peripherals=RESOURCES, cad_reservations=locations)

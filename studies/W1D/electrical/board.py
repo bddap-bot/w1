@@ -10,6 +10,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 import antenna
+import connectivity
 from harvester import PVSW_BOUNDS, vias
 from library import write_library
 from markings import markings, TARGETS
@@ -423,6 +424,16 @@ def verify(nets):
         # The temporary IPC export never enters a release or the source tree.
         cli('export', 'ipc2581', '--version', 'C', '--units', 'mm', '-o', 'copper.xml')
         antenna.verify(directory/'copper.xml', COPPER, layout)
+
+        # Compare the schematic to geometry that has been through the
+        # plotters. Keep these engineering trials out of release artifacts.
+        layers = (*COPPER, 'F.Mask', 'B.Mask', 'F.Paste', 'B.Paste')
+        cli('export', 'gerbers', '--no-protel-ext', '--no-x2', '--no-netlist',
+            '--disable-aperture-macros', '--layers', ','.join(layers), '-o', 'plots')
+        cli('export', 'drill', '-o', 'plots/')
+        cli('export', 'ipcd356', '-o', 'plots/pads.d356')
+        connectivity.verify(directory/'plots', OUT/'nets.xml', COPPER)
+
         landing = {}
         for fp in saved.split('(footprint "')[1:]:
             ref = re.search(r'\(property "Reference" "([^"]+)"',fp)[1]

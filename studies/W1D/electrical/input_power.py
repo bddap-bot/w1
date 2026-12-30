@@ -7,6 +7,7 @@ from math import ceil, exp, isclose, log
 ESR = (0, .045, .090, .200)
 ABS_MAX = 5.50
 INPUT_TEST = .055
+EARLIEST_TRIP_US = 3000  # TPS2553-1 overcurrent deglitch minimum
 
 
 def ohms(part):
@@ -36,30 +37,46 @@ def clamp_us(peak, rate, delay, series, cap, esr, limit, trigger, demand, dt=2):
     return longest
 
 
-def startup_screen(peak, rlo, rhi, cmax, imin, imax):
+def startup_screen(peak, rlo, rhi, caps, imin, imax):
     """Compare each ramp sweep to the hard-step constant-current solution."""
     results = []
+    cmin, cmax = caps
+    assert 0 < cmin < cmax
     cutoff = peak-rlo*imin
     for demand, trigger in product((INPUT_TEST, .070), (3.60, 0)):
         assert trigger < cutoff and demand < imin
-        analytic = cmax*(trigger/imin + (cutoff-trigger)/(imin-demand))
-        for dt in (2, 1, .5):
-            hard = clamp_us(peak, 1, 20000, rlo, cmax, 0, imin, trigger, demand, dt)
-            assert abs(analytic-hard) <= dt
+        us_per_uF = trigger/imin + (cutoff-trigger)/(imin-demand)
+        analytic = cmax*us_per_uF
+        trip_cap = EARLIEST_TRIP_US/us_per_uF
+        for dt, esr in product((2, 1, .5), ESR):
+            # ESR carries the full current before load onset, then only
+            # capacitor current. Compare at the internal capacitor voltage.
+            start = max(0, trigger-esr*imin)
+            end = cutoff-esr*(imin-demand)
+            assert start < end
+            expected = cmax*(start/imin + (end-start)/(imin-demand))
+            hard = clamp_us(peak, 1, 20000, rlo, cmax, esr, imin, trigger, demand, dt)
+            assert abs(expected-hard) <= dt
+        # Numerically bracket the calculated trip boundary, independently
+        # of which side the chosen capacitor falls on.
+        for scale in (.99, 1.01):
+            hard = clamp_us(peak, 1, 20000, rlo, scale*trip_cap, 0, imin, trigger, demand)
+            assert (hard >= EARLIEST_TRIP_US) == (scale > 1)
         corners = product((4.75, peak), (.18, 2000/3900, 1), (0, 3000, 20000),
-                          (rlo, rhi+.150), (22, cmax), ESR, (imin, imax))
+                          (rlo, rhi+.150), caps, ESR, (imin, imax))
         durations = [clamp_us(*corner, trigger, demand) for corner in corners]
         longest = max(durations)
         assert abs(longest-analytic) <= 2
-        trips = sum(t >= 3000 for t in durations)
-        # The excessive, immediate 70 mA sink must still expose a false trip.
-        assert bool(trips) == (demand == .070 and trigger == 0)
+        trips = sum(t >= EARLIEST_TRIP_US for t in durations)
+        if abs(analytic-EARLIEST_TRIP_US) > 2:
+            assert bool(trips) == (cmax > trip_cap)
         results.append(dict(demand_mA=round(1000*demand), load_on_V=trigger,
                             sweep_max_us=longest, step_us=round(analytic, 2),
+                            step_trip_c13_uF=round(trip_cap, 3),
                             cases=len(durations), at_least_3ms=trips))
-    boundary = imin - cmax*cutoff/3000
-    assert INPUT_TEST < boundary < .070
-    return dict(samples=results, immediate_trip_boundary_mA=round(boundary*1000, 3))
+    boundary = imin - cmax*cutoff/EARLIEST_TRIP_US
+    return dict(c13_sweep_uF=[round(c, 2) for c in caps], samples=results,
+                immediate_trip_boundary_mA=round(boundary*1000, 3))
 
 
 def pulse_response(base, pulse, width, r, esr, reservoir, upstream):
@@ -211,7 +228,11 @@ def usb_limits(parts):
     peak = limits['ovlo_stress_V'][1]
     # Combine purchase tolerance with a separate ±20% temperature/life
     # sensitivity. This second factor is not a manufacturer guarantee.
-    cmin, cmax = 47*.8*.8, 47*1.2*1.2
+    initial_low, initial_high = 47*.8, 47*1.2
+    cmin, cmax = initial_low*.8, initial_high*1.2
+    # KEMET T52X humidity criterion (p. 6, footnote 1 excludes T520A
+    # from the alternate limits). Apply to initial capacitance separately.
+    humidity = (initial_low*.95, initial_high*1.35)
     assert cmin > 22
     # Vishay CRCW-HP, endurance at 70 °C for 8000 h includes an
     # absolute 0.10 ohm term. Allow 2% for initial tolerance and TCR.
@@ -235,14 +256,15 @@ def usb_limits(parts):
     fault = (imax/1000)*(peak-rlo*imax/1000)
     max_charge = (4.75-4.40-.050)/(rhi+.150)
     assert required < 4.75 and .070 < max_charge < .075 and power < .33
-    transient = startup_screen(peak, rlo, rhi, cmax, imin/1000, imax/1000)
+    transient = startup_screen(peak, rlo, rhi, (22, cmax), imin/1000, imax/1000)
+    humid = startup_screen(peak, rlo, rhi, humidity, imin/1000, imax/1000)
     pulse = overshoot_screen(limits['ovlo_static_V'][1], peak, rlo, cmin)
     return dict(usb_nominal_mA=round(nominal*1000,3), usb_cc_stress_mA=round(stressed*1000,3),
                 usb_total_test_mA=round(INPUT_TEST*1000), usb_headroom_mV=round((4.75-required)*1000,2),
                 ladder_at_5V_uA=round(5e6/sum(ladder),2),
                 ov_pin_4p75_to_6p50_V=[round(v,5) for v in (min(ov),max(ov))],
                 u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
-                u17_startup=transient, vin5_step=pulse,
+                u17_startup=transient, u17_startup_humidity=humid, vin5_step=pulse,
                 usb_stress_max_charge_mA=round(max_charge*1000,2),
                 u17_regulated_11ms_mJ=round(peak*imax*.011,3),
                 downstream_subtrip_W=round(fault,3),
@@ -251,5 +273,7 @@ def usb_limits(parts):
                 r17_limited_mW=round(power*1000,2), r17_regulated_11ms_mJ=round(power*11,3),
                 c13_reverse_uJ=round(cmax*peak**2/2,1), r17_reverse_peak_W=round(peak**2/rlo,2),
                 r17_reverse_equivalent_us=round(rlo*cmax/2,2),
+                c13_humidity_reverse_uJ=round(humidity[1]*peak**2/2,1),
+                r17_humidity_reverse_equivalent_us=round(rlo*humidity[1]/2,2),
                 usb_screen_rc_us=round(rc, 3), usb_screen_min_V=round(required, 4),
                 **{name:[round(x, 4) for x in pair] for name,pair in limits.items()})

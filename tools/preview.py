@@ -79,7 +79,7 @@ Do not fabricate, fit a live cell or flash firmware from this study.
         if json.loads((OUT / 'electrical/checks.json').read_text())['kicad']:
             for name in ('erc.txt', 'W1D-Schematic.pdf'):
                 z.write(OUT / 'electrical' / name, name)
-        for name in ['README.md', 'board.md', 'bom.md', 'pins.csv']:
+        for name in ['README.md', 'board.md', 'bom.md', 'fixture.md', 'first-article.md', 'pins.csv']:
             z.write(ROOT / 'studies/W1D/electrical' / name, name)
         for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
             z.write(ROOT / name, name)
