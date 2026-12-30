@@ -5,9 +5,11 @@ import json
 from math import hypot, isclose, pi, sqrt
 import re
 from pathlib import Path
+from shutil import copyfile, copytree
 from subprocess import run
 from tempfile import TemporaryDirectory
 
+from library import write_library
 from markings import markings, TARGETS
 from placement import lands, Pad
 from optics import LANDS
@@ -69,6 +71,7 @@ def exclusions():
     # Raytac §2.2 also reserves a smaller area on the module side.
     yield 'BLE antenna', COPPER, (-21.95,-14.7,21.95,-10.9)
     yield 'RF matching', ('B.Cu',), (-12.25,-10.9,-10.65,-9.7)
+    yield 'NFC coil', COPPER[:3], (-19.55,10.4,-14.85,14.7)
 
 
 def keepout(name, layers, limits):
@@ -209,6 +212,14 @@ def render(scene, design):
         spot = design['cad_reservations'][ref]
         assert spot['side'] == 'rear' and spot['center_mm'][0] == x
         assert abs(spot['center_mm'][1]-y) <= .051 and top-y-h/2 >= .4
+    # Match the panel lands against the independent 3D solder allowances.
+    pv = {p.pin:p for p in pads if p.ref == 'PV1'}
+    assert set(pv) == {'POS','NEG'} and pv['POS'].net == 'PV' and pv['NEG'].net == 'GND'
+    toes = sorted(map(bounds, rims(parts['Solar end lands'],0)), key=lambda toe: toe[1])
+    for p,(x1,y1,x2,y2) in zip([pv['NEG'],pv['POS']], toes, strict=True):
+        assert p.side == 'F'
+        assert [round(v,5) for v in ((x1+x2)/2,(y1+y2)/2,x2-x1,y2-y1)] == [p.x,p.y,p.w,p.h]
+        assert min(y1-base, top-y2) >= .60-1e-6
     for layer,net in [('In1.Cu','GND'), ('In2.Cu','V3')]:
         margin = [(left,top),(left,base+.1),(right,base+.1),(right,top),
                   (-14.85,top),(-14.85,10.4),(-19.55,10.4),(-19.55,top)]
@@ -284,6 +295,8 @@ def verify(nets):
         directory = Path(tmp)
         copy = directory / DEST.name
         copy.write_bytes(DEST.read_bytes())
+        copyfile(OUT/'fp-lib-table', directory/'fp-lib-table')
+        copytree(OUT/'W1D.pretty', directory/'W1D.pretty')
         project = DEST.with_suffix('.kicad_pro')
         (directory/project.name).write_bytes(project.read_bytes())
 
@@ -308,7 +321,7 @@ def verify(nets):
         cli('drc', '--format', 'json', '--refill-zones', '--save-board', '-o', 'report.json')
         report = json.loads((directory/'report.json').read_text())
         warnings = Counter(v['type'] for v in report['violations'])
-        assert set(warnings) <= {'lib_footprint_issues'}, warnings
+        assert not warnings, warnings
         missing = Counter(re.search(r'\[([^]]+)\]',v['items'][0]['description'])[1]
                           for v in report['unconnected_items'])
         print('Open connections after refill',dict(missing),'warnings',dict(warnings))
@@ -356,6 +369,7 @@ def main():
     text,nets = render(json.loads((OUT.parent/'scene.json').read_text()),
                        json.loads((OUT/'design.json').read_text()))
     DEST.write_text(text)
+    write_library(text)
     if args.kicad:
         verify(nets)
     print('D2 partial routing study. Not for fabrication.')

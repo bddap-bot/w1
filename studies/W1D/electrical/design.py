@@ -44,7 +44,7 @@ def design():
     for i, net in enumerate(['RESET', 'KEY1', 'KEY2', 'KEY3']):
         cad = 'Reset body' if not i else f'Key {i} body'
         contact = net+'_SW' if i else net
-        logical(f'SW{i+1}', 'N.O. side', 'COM NO', contact+' GND', cad)
+        logical(f'SW{i+1}', 'EVQP7J01P', '1 1p 2 2p', f'{contact} {contact} GND GND', cad)
         if i:
             pair(f'R{45+i}', '1k', net, contact)
         pair(f'R{i+1}', '100k' if i else '10k', net, 'V3')

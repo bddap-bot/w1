@@ -42,9 +42,9 @@ struct Net {
            name=="VMON"||name=="V3"||name=="MOTION_INT"||name=="MIC_DATA"||name=="SENS_SDA")return 2;
         if(name=="GND"||name=="NFC1")return 3;
         if(name=="DISP"||name=="GREEN_K")return 4;
-        if(name=="SWDIO"||name=="AUX1")return 5;
-        if(name=="RESET"||name=="LCD_DISP"||name=="RED_K"||name=="NFC2"||name=="SENS")return 6;
-        if(name=="BLUE_K"||name=="SCL_SW"||name=="SDA_SW"||name=="SWDCLK"||name=="IR_RAW")return 7;
+        if(name=="SWDIO"||name=="AUX1"||name=="CLK_SW"||name=="SD_SW")return 5;
+        if(name=="RESET"||name=="LCD_DISP"||name=="RED_K"||name=="NFC2"||name=="SENS"||name=="KEY1")return 6;
+        if(name=="BLUE_K"||name=="SCL_SW"||name=="SDA_SW"||name=="SWDCLK"||name=="IR_RAW"||name=="IR_TX")return 7;
         if(name=="AUX6")return 9;
         return 8;
     }
@@ -247,6 +247,9 @@ void launch(int n){
     else if(net.name=="MIC_DATA")via(n,idx(-46,-64));
     else if(net.name=="IR_EN")via(n,idx(-130,-60));
     else if(net.name=="SENS_EN")via(n,idx(-153,-64));
+    else if(net.name=="KEY1")via(n,idx(-153,-88));
+    else if(net.name=="KEY2")via(n,idx(-153,-72));
+    else if(net.name=="KEY3")via(n,idx(-130,-68));
     else if(y(t)==-7&&x(t)>=-120&&x(t)<=-80)via(n,idx(x(t),-14));
     else if(x(t)==-62&&y(t)>=-76&&y(t)<=-20)via(n,idx(-69,y(t)));
     else return;

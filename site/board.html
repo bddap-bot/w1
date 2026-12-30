@@ -157,7 +157,10 @@ function draw() {
   scene.classList.toggle('unlabeled', !visible.includes('labels'))
   scene.classList.toggle('detail', zoom>=2.5)
   box(outline.body,{fill:'#173d37',stroke:'#7aa397','stroke-width':.08})
-  for (const path of keepouts) shape('polygon',{points:path.join(' '),transform:'translate(-100 -100)',fill:'url(#hatch)'})
+  for (const {name,layers,path} of keepouts) if (layers.some(layer=>visible.includes(layer))) {
+    shape('polygon',{points:path.join(' '),transform:'translate(-100 -100)',fill:'url(#hatch)',
+      'data-tip':name+' · Keep copper clear on '+layers.join(', ')})
+  }
   tag(0,12.8,'BLE ANTENNA   /   NO COPPER')
   box(outline.slot,{fill:'#0b1618',stroke:'#89aaa6','stroke-width':.055})
   if (visible.includes('reserved')) for (const ref of missing) {
@@ -184,7 +187,10 @@ function draw() {
       const net=parts[ref]?.nets[pin]
       const attrs=parts[ref]?{class:'pad',...target(ref,net,ref+(pin?'.'+pin:'')+' · '+parts[ref].value+(net?' · '+(net==='-'?'Open':net):''))}
         : {fill:f.hole?'#0b1618':'#edbe76',stroke:'#819e98','stroke-width':.04}
-      if (Array.isArray(outline[0])) {
+      if (outline.ring) {
+        const d=outline.ring.map(r=>`M${x-r},${y}a${r},${r} 0 1 0 ${2*r},0a${r},${r} 0 1 0 ${-2*r},0z`).join('')
+        shape('path',{d,'fill-rule':'evenodd',...attrs})
+      } else if (Array.isArray(outline[0])) {
         shape('polygon',{points:outline.join(' '),transform:'translate('+x+' '+y+')',...attrs})
       } else {
         const [width,height,rx]=outline
@@ -245,7 +251,7 @@ function describe() {
     html(info,'h2','At twelve o’clock')
     html(info,'p','Follow the optical paths along the top edge. Choose a part to inspect its pins, then a net to follow its copper.')
     for (const ref of Object.keys(optics)) link(info,ref,ref,parts[ref].cad+' →')
-    html(info,'p','Gold marks pads. Rings are through vias. Front view looks through the display, with rear parts visible beneath it.')
+    html(info,'p','Gold marks pads. Small rings are vias. M1 surrounds the microphone hole. Front view looks through the display, with rear parts visible beneath it.')
     html(info,'p','Use the layer switches to isolate traces. The ground plane on In1 and supply fill on In2 are omitted.')
   }
 }

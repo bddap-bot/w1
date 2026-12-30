@@ -3,8 +3,8 @@ from schematic import uid
 
 # X and Y as seen through the front with twelve o'clock up.
 TARGETS = {
-    'F': [(-19.45, -8.8), (-19.45, 11.8), (8.4, -8.85)],
-    'B': [(-19.5, -8.7), (19.4, -9.6), (-20.45, 12.7)],
+    'F': [(-19.45, -8.8), (-20.65, 12.7), (8.4, -8.85)],
+    'B': [(-19.5, -8.7), (17.25, -9.6), (-20.45, 12.7)],
 }
 LEGEND = dict(SWDCLK='C', SWDIO='D', GND='G', RESET='R', VTREF='V', VMON='M',
               **{f'AUX{i}': str(i) for i in range(1, 7)})
@@ -20,6 +20,9 @@ def label(ref, text, x, y, side='B', size=.8):
 def markings(scene, design):
     assert scene['id'] == 'D2'
     yield label('rev', 'W1 D2', 16.55, -12.35, 'F', 1.0)
+    x,y = design['cad_reservations']['PV1']['center_mm']
+    for pin, mark, dy in [('POS','+',10.8),('NEG','-',-10.8)]:
+        yield label('PV1/'+pin, mark, x+4.5, y+dy, 'F')
     for i in range(1, 15):
         ref = f'TP{i}'
         x, y = design['cad_reservations'][ref]['center_mm']

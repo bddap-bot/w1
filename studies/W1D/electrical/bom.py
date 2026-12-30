@@ -64,8 +64,16 @@ def validate(parts, layout, footprints):
         value, = [p[1] for p in fields(footprint, 'property') if p[0] == 'Value']
         assert value == parts[ref]['value'] and fields(footprint, 'path') == [['/'+uid(ref)]], ref
         nets = {}
+        if ref == 'PV1':
+            assert side == 'front' and name == 'W1D:KXOB25_05X3F'
+            assert len(fields(footprint, 'pad')) == 2
         for pad in fields(footprint, 'pad'):
             pin = pad[0]
+            if ref == 'PV1':
+                # KiCad Y increases toward six. Leave both ends off the normal stencil.
+                assert fields(pad, 'layers') == [['F.Cu', 'F.Mask']]
+                assert fields(pad, 'at') == [['0', {'POS':'-10.8', 'NEG':'10.8'}[pin]]]
+                assert fields(pad, 'size') == [['7.4','2.6']]
             links = fields(pad, 'net')
             if not pin:
                 assert not links, ref
@@ -104,7 +112,7 @@ def requirements(ref, value):
         return 'inductor', value, 'check saturation, RMS current, DCR and height'
     if ref == 'Y1':
         return 'crystal TBD', value, 'verify load, ESR, tolerance and startup'
-    if 'TBD' in value or ref.startswith('SW'):
+    if 'TBD' in value:
         kind = {'TVS1':'VBUS clamp', 'TVS2':'CC clamp', 'TVS3':'CC clamp',
                 'J3':'keyed three-wire board socket', 'Q2':'sense switch'}.get(ref, value)
         return 'selection TBD', value, kind+' / select device and verify pin mapping'
@@ -122,7 +130,7 @@ NOTES = {
     'C19': 'Check 5 µF effective input minimum at reference conditions.',
     'C20 C21': 'Combined converter output target 33 µF effective.',
     'C26 C40': 'Check ramp and sensor inrush on both gates.',
-    'C37': 'Class I specified. Check size for 100 nF.',
+    'C37': 'C3216C0G1H104J160AA candidate. Verify height, solder and vibration.',
     'C43': 'Low ESR, above 1 µF effective on VSAFE before R17.',
     'L2': 'Solar boost. At least 135 mA peak.',
     'L3': 'Buck boost. Verify startup and fault peak.',
@@ -131,6 +139,7 @@ NOTES = {
     'R17': 'Check startup pulse energy and sustained fault.',
     'R18': 'Set charging current only after pack qualification.',
     'R19': 'Match actual thermistor and check temperature cutoffs.',
+    'SW1 SW2 SW3 SW4': 'Verify both paired contacts, button travel, solder strength and debounce.',
     'Q3 Q4': 'Check gate drive, standby leakage and stencil registration.',
     'Q5 Q6': 'Validate sensor bus isolation, logic levels and rise time.',
     'U12': 'Verify 0x10, optical centre, crosstalk and local supply droop.',
@@ -140,7 +149,7 @@ NOTES = {
     'J1': 'Verify latch access, contact order and reduced paste.',
     'J3': 'Pack and mating lead separate. Verify polarity and NTC.',
     'L1': 'Check mounted impedance beside strap and pouch.',
-    'PV1': 'Confirm separate local attachment process.',
+    'PV1': 'Positive at twelve. No stencil. Confirm separate local attachment and joint inspection.',
     'M1': 'Confirm inlet, annular pad, H1 alignment and stencil.',
     'BZ1': 'Check side outlet, piezo load and available drive.',
     'U1': 'Verify land pattern, RF clearance and oscillator.',

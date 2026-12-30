@@ -1,6 +1,6 @@
 # D2 electrical study
 
-**Unbuilt.** The [partial layout](board.md) includes the display interface, module, switched sensor bus, edge optics, fixture contacts, fiducials and trial routes. The [BOM audit](bom.md) separates missing parts from placed ones. The power system and several interfaces still need land patterns. Manufacturer drawings and capacitor derating must be checked before signoff. The [power](../power.md), [assembly](../assembly.md) and [physical review](../review.md) gates remain open.
+**Unbuilt.** The [partial layout](board.md) includes the display interface, module, switched sensor bus, solar contacts, edge optics, microphone, switches, fixture contacts, fiducials and trial routes. The [BOM audit](bom.md) separates missing parts from placed ones. The power system and several interfaces still need land patterns. Manufacturer drawings and capacitor derating must be checked before signoff. The [power](../power.md), [assembly](../assembly.md) and [physical review](../review.md) gates remain open.
 
 From the repository root, with the [build dependencies](../../../RELEASING.md) installed, run the following.
 
@@ -59,4 +59,4 @@ The assignment covers hardware resources. Actual driver support varies. Preserve
 
 Use the Fit Lab coordinate frame in millimeters, origin at PCB center, looking through the front, +Y toward twelve o’clock. TP1–7 span the row nearer the center left-to-right, TP8–14 the row nearer the upper edge. Reverse the horizontal order when viewing the rear. VTREF and VMON each sense V3 via 1 kΩ. Keep the debugger disconnected until the target is powered. Do not inject power at any pad. AUX6 is low-frequency only. The rear legend marks signal identity. Mechanically key the fixture and add exposed-pad ESD protection.
 
-CAD links locate nominal package envelopes only. No rotations or land patterns are implied. Named terminals on J3, switches, transistors, diodes and BZ1 still need mapping. Select the keyed pack socket, side switches, piezo, transistors, TVS devices, crystal, inductors and rated capacitors. Resolve placement for the extra switches, buffers, timing components and passives before routing. Check the 3.8 mm antenna strip across all layers. Validate the board bare and cased.
+CAD links locate nominal package envelopes only. Refer to the [layout notes](board.md) for the draft footprints and the separate [assembly checks](bom.md) for unresolved parts. Complete the power, charging and sound circuits, including the keyed pack socket, battery monitor, sounder and transient protection. Confirm part numbers, rated capacitors and pad orientation before ordering. Recheck the 3.8 mm antenna strip across all layers after every routing change. Validate the board bare and cased.

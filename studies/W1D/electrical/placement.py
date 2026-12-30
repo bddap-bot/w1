@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from drivers import drivers
+from microphone import annulus, microphone
 from schematic import uid
 
 
@@ -62,7 +63,7 @@ def lands(design, xy):
     pads, components = [], {}
 
     def put(ref, package, size, coordinates, at=None, side='B', radius=0,
-            *, names=(), mask=0, paste_inset=()):
+            *, names=(), mask=0, paste_inset=(), rotation=0):
         if at is None:
             p = positions[ref]
             assert p['side'] == ('front' if side == 'F' else 'rear')
@@ -72,12 +73,18 @@ def lands(design, xy):
         part = design['parts'][ref]
         assert ref not in components
         components[ref] = (side, x, y, *size)
+        # Router and clearance checks use absolute axes. KiCad stores local
+        # positions but absolute pad rotations. Use a single land pattern per part.
+        assert rotation in (0,90,-90,180)
+        angle = f' {rotation}' if rotation else ''
         body = [f'(footprint "W1D:{package}" (layer "{side}.Cu")(locked yes)'
-                f'(uuid "{uid("board/"+ref)}")(at {xy(x,y)})(path "/{uid(ref)}")']
+                f'(uuid "{uid("board/"+ref)}")(at {xy(x,y)}{angle})(path "/{uid(ref)}")']
         for key, value in [('Reference',ref),('Value',part['value'])]:
             body.append(f'(property "{key}" "{value}" (at 0 0)(layer "{side}.Fab")(hide yes)'
                         f'(effects (font (size .5 .5))) (uuid "{uid(ref+key)}"))')
         a,b = [round(v/2,6) for v in size]
+        if abs(rotation) == 90:
+            a,b = b,a
         body.append(f'(attr smd)(fp_rect (start {-a} {-b})(end {a} {b})(stroke (width .05)'
                     f'(type default))(fill no)(layer "{side}.Fab")(uuid "{uid(ref+"/body")}"))')
         assert len(coordinates) == len(part['nets']) + (2 if ref == 'J1' else 0)
@@ -93,23 +100,33 @@ def lands(design, xy):
             dx,dy = round(dx,6),round(dy,6)
             net = part['nets'][number] if number else '-'
             pads.append(Pad(ref, number, net, round(x+dx,6), round(y+dy,6), w,h, side))
+            if abs(rotation) == 90:
+                dx,dy = (dy,-dx) if rotation == 90 else (-dy,dx)
+                w,h = h,w
+                assert not paste_inset
+            elif rotation == 180:
+                dx,dy = -dx,-dy
             label = f'(net "{net}")' if net != '-' else ''
+            if ref == 'M1' and number == '3':
+                body.extend(annulus(dx,dy,label))
+                continue
             if ref == 'D3':
                 assert side == 'B' and (abs(dx),w,h) == (1.65,1,.7)
                 body.append(sideled(number, label, dx, dy))
                 continue
             shape = 'roundrect' if radius else 'rect'
             rounded = f'(roundrect_rratio {radius})' if radius else ''
-            paste = f'"{side}.Paste"'
+            # PV1 is fitted separately after ordinary SMT reflow.
+            paste = '' if ref == 'PV1' else f'"{side}.Paste"'
             if paste_inset or (ref == 'J1' and number):
                 # Hirose offsets its reduced stencil aperture toward the toes.
                 u,v = paste_inset[index-1] if paste_inset else (.075,.025)
                 px = dx if paste_inset else dx-.075
                 assert 0 <= 2*u < w and 0 <= 2*v < h
                 paste = ''
-                body.append(f'(pad "" smd rect (at {px:.6f} {-dy})(size {w-2*u:.6f} {h-2*v:.6f})'
+                body.append(f'(pad "" smd rect (at {px:.6f} {-dy}{angle})(size {w-2*u:.6f} {h-2*v:.6f})'
                             f'(layers "{side}.Paste")(uuid "{uid("paste/"+ref+number)}"))')
-            body.append(f'(pad "{number}" smd {shape} (at {dx} {-dy})(size {w} {h})'
+            body.append(f'(pad "{number}" smd {shape} (at {dx} {-dy}{angle})(size {w} {h})'
                         f'(layers "{side}.Cu" "{side}.Mask" {paste}){rounded}{margin}{label}'
                         f'(uuid "{uid("pad/"+ref+"/"+str(index))}"))')
         lines.append(''.join(body)+')')
@@ -124,7 +141,8 @@ def lands(design, xy):
             w,h,a,b = h,w,b,a
         put(ref, ref[0]+('_0603' if large else '_0402'), (a,b),
             [(k*u*d,k*v*d,w,h) for k in (-1,1)],
-            None if x is None else (x,y),side=side,radius=.25)
+            None if x is None else (x,y),side=side,radius=.25,
+            rotation={'R':0,'L':180,'U':90,'D':-90}[direction])
 
     def buffer(ref,x,y):
         put(ref,'DCK0005A',(2.1,2.0),
@@ -139,6 +157,10 @@ def lands(design, xy):
     put('L1','AANI_CH_0029',(3.2,2.5),[(s*1.25,0,1.5,2) for s in (1,-1)])
     put('D4','APHF1608LSEEQBDZGKC',(.8,1.6),
         [(x,y,.4,.5) for x,y in [(-.35,-.65),(.35,-.65),(.35,.65),(-.35,.65)]], side='F')
+    # KXOB25-05X3F p. 3. Orient the marked positive end toward twelve.
+    # Each 2 mm contact gets the 0.60 mm exposed toe from fit.py.
+    put('PV1','KXOB25_05X3F',(8,23),
+        [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
     put('Y1','ABS06',(2,1.2),[(-.725,0,.75,1.4),(.725,0,.75,1.4)],(-13.2,1.95))
     buffer('U2',.1,5.05)
     put('U7','LGA16_3x3',(3,3),
@@ -172,6 +194,22 @@ def lands(design, xy):
     passive('R8',3.98,9.12,'D')
     passive('R9',6.52,9.12,'D')
     passive('R1',-17.5,-7.5)
+    # Panasonic ANCTB21E EVQP7J, straight terminals without bosses.
+    # The inner row 1/1′ carries the active-low signal and 2/2′ is ground.
+    # Mirrored through the board, pin 1 faces twelve on the right buttons.
+    for i in range(1,5):
+        sign = -1 if i == 1 else 1
+        ref = f'SW{i}'
+        assert positions[ref]['center_mm'][0] == sign*19.87
+        put(ref,'EVQP7J01P',(2.9,3.5),
+            [(sign*x,sign*y,1.05,1.4) for x in (-.725,.725) for y in (1.8,-1.8)],
+            names=('1','1p','2','2p'), rotation=180 if i == 1 else 0)
+    passive('R2',-16.44,-9.43,'L')
+    passive('R3',15.52,-.10,'L')
+    passive('R4',-17.52,-6.45,'L')
+    passive('R46',19.65,3.00,'L')
+    passive('R47',17.70,-.93,'D')
+    passive('R48',17.87,-5.38,'U')
     passive('C23',1.5,-8.92,'L')
     passive('C24',-1.92,-5.4,'L')
     passive('C25',-3.89,-6.4,'U',True)
@@ -206,4 +244,5 @@ def lands(design, xy):
         [(-.35,-.95,.35,.90),(.35,-.95,.35,.90),
          (.35,.90,.35,1),(-.35,.95,.35,.90)], side='F')
     passive('C36', side='F')
+    microphone(put)
     return lines, pads, components

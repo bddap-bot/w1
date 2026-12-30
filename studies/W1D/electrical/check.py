@@ -55,10 +55,12 @@ def audit(pins, parts):
 
     net('U1', '1 2 15 33 55 28 30 31 32 34 35', 'GND GND GND GND GND V3 V3 - GND - -')
     net('U1', '17 18 40 51 52 53 54', 'XL1 XL2 RESET SWDIO NFC1 SWDCLK NFC2')
-    net('SW1', 'COM NO', 'RESET GND')
+    for i in range(1,5):
+        assert parts[f'SW{i}'].value == 'EVQP7J01P'
+    net('SW1', '1 1p 2 2p', 'RESET RESET GND GND')
     net('R1', '1 2', 'RESET V3')
     for i in (1, 2, 3):
-        net(f'SW{i+1}', 'COM NO', f'KEY{i}_SW GND')
+        net(f'SW{i+1}', '1 1p 2 2p', f'KEY{i}_SW KEY{i}_SW GND GND')
         net(f'R{45+i}', '1 2', f'KEY{i} KEY{i}_SW')
         net(f'R{i+1}', '1 2', f'KEY{i} V3')
     net('J1', '1 2 3 4 5 6 7 8 9 10', 'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND')
@@ -95,6 +97,7 @@ def audit(pins, parts):
     only('NTC', 'J3.NTC U4.38 R19.2')
     only('IMAX', 'U4.16 R18.1')
     only('VINT', 'U4.28 C15.1')
+    net('PV1', 'POS NEG', 'PV GND')
     only('PV', 'PV1.POS U4.2')
     only('PVBUF', 'U4.3 L2.1 C14.1')
     only('PVSW', 'U4.4 L2.2')
@@ -125,6 +128,7 @@ def audit(pins, parts):
     net('U12', '1 2 3 4', 'GND SDA_SW SCL_SW SENS')
     net('C36', '1 2', 'SENS GND')
     assert parts['C36'].value == '100n'
+    net('C37', '1 2', 'SENS GND')
     net('M1', '1 2 3 4 5', 'SD_SW GND GND CLK_SW SENS')
     net('U13', '2 3 4 5', 'MIC_CLK GND CLK_SW SENS')
     net('U14', '1 2 3 4 5 6', 'SD_SW GND IR_RAW IR_OUT V3 SD_BUF')
@@ -251,6 +255,8 @@ def negative_tests(pins, parts):
               ('D4','3','GREEN_K'), ('R42','1','RGB_B'), ('R43','2','BLUE_K'), ('R44','1','RGB_G'),
               ('R36','2','IR_RAW'), ('C40','1','CT1'), ('C42','1','V3'),
               ('U12','4','V3'), ('C36','1','V3'), ('Q4','3','IR_K'), ('D1','K','GND'), ('D2','K','IR_A'), ('D3','A','WHITE_K'),
+              ('PV1','NEG','V3'), ('M1','3','SENS'), ('C37','1','V3'),
+              ('SW1','1p','GND'), ('SW2','2p','KEY1_SW'), ('R46','1','KEY1_SW'),
               ('U1','32','VBUS'), ('R41','2','V3'), ('R23','2','STO')]
     for ref, pad, bad in faults:
         broken = deepcopy(parts)

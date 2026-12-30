@@ -15,13 +15,14 @@ def drivers(put, passive, buffer):
         put(ref,'SOT883B',(.6,1),
             [(direction*a,direction*b,w,h) for a,b,w,h in
              [(.225,-.35,.25,.4),(-.225,-.35,.25,.4),(0,.35,.7,.4)]],
-            (x,y),mask=.05,paste_inset=[(0,.05),(0,.05),(.05,.05)])
+            (x,y),mask=.05,paste_inset=[(0,.05),(0,.05),(.05,.05)],
+            rotation=0 if direction == 1 else 180)
 
     switch('Q3',12.55,11.39,1)
     switch('Q4',-6.70,11.96,1)
-    passive('R38',14.04,11.39,'R')
+    passive('R38',14.00,11.58,'R')
     passive('R39',-3.78,11.95,'R')
-    passive('R40',12.55,10.20,'L')
+    passive('R40',14.00,10.73,'R')
     passive('R41',-4.55,10.83,'L')
 
     # TI DBV0006A. Viewed through the board, input is upper right.
@@ -30,14 +31,14 @@ def drivers(put, passive, buffer):
             [(1.30,y,1.1,.6) for y in (.95,0,-.95)] +
             [(-1.30,y,1.1,.6) for y in (-.95,0,.95)],(x,y),radius=1/12)
 
-    load_switch('U8',15.82,2.25)
-    passive('C27',18.23,2.93,'D')
+    load_switch('U8',15.49,2.25)
+    passive('C27',17.90,2.93,'D')
     passive('C28',13.86,4.47,'L',True)
-    passive('C26',13.40,1.34,'D')
-    passive('R29',18.23,1.02,'D')
+    passive('C26',13.07,1.34,'D')
+    passive('R29',17.90,1.02,'D')
     switch('Q5',15.50,6.36,-1)
     switch('Q6',17.25,6.36,-1)
-    passive('R49',15.72,4.82,'D')
+    passive('R49',15.58,4.82,'D')
     passive('R50',17.45,4.82,'D')
     passive('R51',15.50,7.86,'U')
     passive('R52',17.25,7.86,'U')

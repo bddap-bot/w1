@@ -22,7 +22,7 @@ The panel clears the slot by 0.92 mm and leaves 1.4 mm to the PCB edge. The acti
 
 ## What the model checks
 
-[fit.py](fit.py) checks every pair of solid reservations, including removable strap and inserted plug, with bounding boxes and exact solid intersections for potential conflicts. It measures the margins and checks the active rectangle, nominal 0.35 mm control stroke, sensor and sound paths, USB insertion, a 0.75 mm growth allowance behind the pouch and a 3.8 mm antenna strip along the bottom edge. It exports STEP assemblies, printable size gauges, machine-readable reports and the meshes for the offline viewer. Colored markings and screen art are illustrative and excluded from interference checks.
+[fit.py](fit.py) checks every pair of solid reservations, including removable strap and inserted plug, with bounding boxes and exact solid intersections for potential conflicts. It measures the margins and checks the active rectangle, 0.20 mm nominal switch travel plus a separate 0.10 mm clearance allowance, sensor and sound paths, USB insertion, a 0.75 mm growth allowance behind the pouch and a 3.8 mm antenna strip along the bottom edge. It exports STEP assemblies, printable size gauges, machine-readable reports and the meshes for the offline viewer. Colored markings and screen art are illustrative and excluded from interference checks.
 
 - The glass clears the frame by 1.81 mm in the nominal model. Measure corner relief, shimming, retention, edge load and print errors before fitting glass.
 - The solar lands clear the Bluetooth antenna strip by 0.60 mm. The Bluetooth antenna faces six o’clock. The [optical paths](https://bddap-bot.github.io/w1/fit/#optics) point out of the opposite edge. The plastic transmitter lens projects 0.14 mm beyond the board. The LCD sits in front of the radio. Check every copper layer against the module guide and test through the complete case on a wrist.
@@ -55,3 +55,9 @@ Open `dist/W1D/W1D-Fit-Lab.html` locally in a WebGL 2 browser. Click or tap a pa
 `D2.step` contains the cased assembly and `D2-board.step` contains the uncased solids. These represent space reservations. The nominal size of a group spans all its pieces. Keep generated files out of version control.
 
 The bench kit uses a nominal 12.8 mm stack. A 0.4 mm cover shim increases it to 13.2 mm when necessary. Check the fit with inert parts only.
+
+## Repeat the browser rendering test
+
+With Python Playwright and its Chromium installed, run `python3 tools/test_fit.py` after building the lab. The test compares screenshots of the visible canvas across repeated views in one session. It forces two graphics resets, checks the recovery message and compares the restored component and optics views with their originals.
+
+For [#23](https://github.com/bddap-bot/w1/issues/23), use `--headed --passes 12 --parts` on an idle GPU and repeat under load. Use `--chromium /path/to/chromium` to select another executable. Record the printed renderer and context events. Options for ANGLE include `--angle gl`, `--angle vulkan` and `--angle swiftshader`. The last option runs a software control on trusted, locally built content. Recovery after a known context loss and intermittent partial frames without a loss need separate checks.

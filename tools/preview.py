@@ -57,7 +57,15 @@ Do not fabricate, fit a live cell or flash firmware from this study.
             raise ValueError('Damaged CAD archive')
     electrical = DEST / 'W1D-Electrical.zip'
     with ZipFile(electrical, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
-        for name in ['W1D.kicad_pro', 'W1D.kicad_pcb', 'W1D.kicad_sch', 'W1D.kicad_sym', 'sym-lib-table', 'design.json', 'checks.json', 'layout.json', 'BOM-review.csv', 'placement-audit.csv']:
+        for name in ['W1D.kicad_pro', 'W1D.kicad_pcb', 'W1D.kicad_sch', 'W1D.kicad_sym', 'sym-lib-table', 'fp-lib-table', 'design.json', 'checks.json', 'layout.json', 'BOM-review.csv', 'placement-audit.csv']:
+            z.write(OUT / 'electrical' / name, name)
+        # Only include patterns used by this board. Never glob a developer's library.
+        pcb = (OUT / 'electrical/W1D.kicad_pcb').read_text()
+        patterns = re.findall(r'\(footprint "W1D:(\w+)"', pcb)
+        if not patterns or len(patterns) != pcb.count('(footprint '):
+            raise ValueError('Unrecognized footprint library')
+        for package in sorted(set(patterns)):
+            name = f'W1D.pretty/{package}.kicad_mod'
             z.write(OUT / 'electrical' / name, name)
         for name in ['README.md', 'board.md', 'bom.md', 'pins.csv']:
             z.write(ROOT / 'studies/W1D/electrical' / name, name)

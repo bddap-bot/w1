@@ -143,9 +143,10 @@ def kit(out, solids, mid, block, bundle):
             cap = caps[name, gap]
             label = f'{name} gap {gap:.2f}'
             assert abs(cap.distance(stem)-gap) < 1e-6
-            pressed = cap.translate((-sign*(gap+.30), 0, 0))
-            assert pressed.distance(stem.translate((-sign*.30, 0, 0))) < 1e-6
-            assert pressed.distance(body) > .06
+            for stroke in (.20, .30):  # Nominal travel and 0.10 additional sweep margin.
+                pressed = cap.translate((-sign*(gap+stroke), 0, 0))
+                assert pressed.distance(stem.translate((-sign*stroke, 0, 0))) < 1e-6
+                assert pressed.distance(body) > .06
             for half in [lower, upper]:
                 assert cap.translate((sign*.10, 0, 0)).intersect(half).Volume() > .001
             # Carry each constant-X section through its full travel toward the stem.
@@ -159,7 +160,7 @@ def kit(out, solids, mid, block, bundle):
 
     # A tray fitted with the blank PCB can be tested at either limit of travel.
     blanks = {}
-    for state, stroke in [('rest', 0), ('pressed', .30)]:
+    for state, stroke in [('rest', 0), ('pressed', .20)]:
         blank = pcb.fuse(pack_block)
         u = shapes['USB-C shell'].BoundingBox()
         blank = blank.fuse(box(u.xmin, u.xmax, u.ymin, u.ymax, u.zmin, u.zmax))

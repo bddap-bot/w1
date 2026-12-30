@@ -113,7 +113,7 @@ def model():
     mouth = block(4, 10.1, -4.60, -.25, left, 0, 1.1, 'X')
     shell = shell.cut(mouth)
     travel = []
-    key_positions = (6.4, 0, -6.4, 8.4)
+    key_positions = (6.125, -.125, -6.375, 8.275)
     for k, y in enumerate(key_positions):
         sign = 1 if k < 3 else -1
         x = right if k < 3 else left
@@ -123,10 +123,14 @@ def model():
         cap = block(1.3 if k < 3 else 1, span, -2.95, -.85,
                     x-sign*(.68 if k < 3 else .83), y, .55, 'X')
         add(key, 'case', GOLD if k in (1, 3) else STEEL, cap)
-        add(key+' body', 'controls', IRON, block(2.7, 3.5, -2.8, -.8, x-sign*3.1, y, .25))
-        stem = block(.37, 1.3, -2.4, -1.4, x-sign*1.565, y, .2, 'X')
+        # EVQP7J01P, excluding leads. Preserve the tip 0.02 beyond the board.
+        add(key+' body', 'controls', IRON, block(2.9, 3.5, -2.15, -.8, x-sign*3.48, y, .12))
+        stem = block(.65, 1.7, -2.025, -.925, x-sign*1.705, y, .2, 'X')
         add(key+' stem', 'controls', BLACK, stem)
-        travel.append((key, cap.translate((-sign*.35, 0, 0)), stem.translate((-sign*.3, 0, 0))))
+        # Nominal switch travel plus a separate CAD-only overshoot screen.
+        for stroke in (.20, .30):
+            travel.append((key, stroke, cap.translate((-sign*(.05+stroke), 0, 0)),
+                           stem.translate((-sign*stroke, 0, 0))))
 
     shell = shell.cut(block(1.7, 4, -2.65, -.95, 11, half, .8, 'Y'))
     add('Barometer', 'io', STEEL, block(2.65, 2.25, -2.65, -.8, 11, half-3.25, .2))
@@ -266,7 +270,7 @@ def model():
     for label, x, y, w, h in [('Accelerometer', 2.6, -6.5, 3, 3), ('Magnetometer', 6.1, -6.5, 2.4, 2.4)]:
         add(label, 'io', IRON, block(w, h, -3.15, -.8, x, y, .25), -4)
     add('Pack plug', 'io', '#e8e5cf', block(3.2, 5, -3.15, -.8, 17.2, -3.25, .25), -4)
-    add('NFC chip', 'radio', '#c8853b', block(3.5, 2.8, -3.1, -.8, -15.15, 12.3, .12), -4)
+    add('NFC chip', 'radio', '#c8853b', block(3.5, 2.8, -3.1, -.8, -15.15, 12.60, .12), -4)
     add('NFC tuning', 'radio', STEEL, bundle(block(1, .5, -1.35, -.8, -12.09, y)
                                              for y in (12.78, 13.78)), -4)
     add('SWD and GPIO', 'io', GOLD, bundle(block(.95, .95, -.83, -.8, .95+i*1.27, 11.88+j*1.27, .22)
@@ -295,10 +299,16 @@ def model():
                 hits.append((a, n, round(volume, 6)))
     assert not hits, (code, hits)
     tests['body pairs screened'] = pairs
-    for key, probe, stem in travel:
+    for key, stroke, probe, stem in travel:
         skip = [key, key+' stem', key+' body']
         assert probe.distance(stem) < 1e-6 and probe.intersect(stem).Volume() < 1e-6
-        clearance(key+' stroke 0.35', bundle([probe, stem]), skip)
+        clearance(f'{key} stroke {stroke+.05:.2f}', bundle([probe, stem]), skip)
+    # Four-pad Panasonic EVQP7 land pattern on the back. Check the whole
+    # footprint including the toes against the USB anchors and sounder.
+    for k, y in enumerate(key_positions):
+        key = 'Key '+str(k+1) if k < 3 else 'Reset'
+        key_x = mid+(19.87 if k < 3 else -19.87)
+        clearance(key+' land envelope', block(2.5, 5, -.95, -.8, key_x, y), [key+' body'])
     clearance('Barometer corridor', block(1.15, 2.4, -2.375, -1.225, 11, half-.85, .56, 'Y'))
     clearance('Sounder corridor', block(3.3, 1.6, -2.55, -1.25, right-.75, 11.6, .4, 'X'))
 
@@ -347,7 +357,7 @@ def model():
     assert all(abs(gap-BORDER)<1e-5 for gap in margins)
     tests['outer border and panel gap mm'] = BORDER
     tests['solar footer mm'] = round(panel.ymin-glass.ymin, 3)
-    clearance('NFC land and package envelope', block(4.5, 3.25, -3.3, -.8, -15.15, 12.30), ['NFC chip'])
+    clearance('NFC land and package envelope', block(4.5, 3.25, -3.3, -.8, -15.15, 12.60), ['NFC chip'])
     clearance('Rear test access', block(8.61, 2.25, -12, -.83, 4.76, 12.515),
               [n for n, (_, _, group) in solids.items() if group in ('case', 'strap')])
     for optical in ('Ambient light', 'RGB status'):
@@ -373,7 +383,7 @@ def model():
     for k, y in enumerate(key_positions):
         key = 'Key '+str(k+1) if k < 3 else 'Reset'
         x = right+.38 if k < 3 else left-.38
-        clearance(key+' uncased approach', block(3.5, 1, -2.35, -1.45, x, y),
+        clearance(key+' uncased approach', block(3.5, 1, -1.85, -.95, x, y),
                   ['Frame', key, 'Cable relief'])
 
     bare = [(k, s) for k,(s,_,g) in solids.items() if g not in ('case','lens','plug','strap')]
