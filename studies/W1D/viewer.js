@@ -9,6 +9,13 @@ const presets = [...document.querySelectorAll('[data-view]')]
 const explode = byId('explode')
 const toggles = ['hide', 'plug', 'strap', 'battery'].map(byId)
 
+function showError(error) {
+  console.error(error)
+  const status = byId('status')
+  status.textContent = 'Could not display the watch. Reload the page in a WebGL 2 browser with graphics acceleration enabled.'
+  status.hidden = false
+}
+
 function start() {
   const bytes = Uint8Array.from(atob(byId('cad').textContent), c => c.charCodeAt(0))
   const model = JSON.parse(strFromU8(gunzipSync(bytes)))
@@ -21,16 +28,24 @@ function start() {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   const canvas = renderer.domElement
-  canvas.style.filter = 'drop-shadow(0 13px 15px #02090c80)'
+  const status = byId('status')
   canvas.setAttribute('aria-label', 'Interactive 3D watch assembly')
   canvas.setAttribute('aria-describedby', 'hint')
   surface.append(canvas)
-  const pmrem = new THREE.PMREMGenerator(renderer)
-  const room = new RoomEnvironment()
-  scene.environment = pmrem.fromScene(room, .04).texture
+  // Three restores its own GL resources. Rebuild the GPU-only room texture here.
+  let lighting
+  function lightRoom() {
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const room = new RoomEnvironment()
+    try {
+      lighting = pmrem.fromScene(room, .04)
+      scene.environment = lighting.texture
+    } finally {
+      room.dispose()
+      pmrem.dispose()
+    }
+  }
   scene.environmentIntensity = .48
-  room.dispose()
-  pmrem.dispose()
   const key = new THREE.DirectionalLight(0xfff8e8, 1.65)
   key.position.set(-4, 7, 5)
   const rim = new THREE.DirectionalLight(0xb7e3ff, 1.5)
@@ -156,9 +171,29 @@ function start() {
       component.dispatchEvent(new Event('change'))
     } else draw()
   })
+  // A selection changes the layout and camera together. Present their final state once.
+  let frame = null, lost = false
+  const size = new THREE.Vector2()
   function draw() {
-    if (!corners.length) return
-    const aspect = surface.clientWidth / surface.clientHeight
+    if (frame === null && !lost && !document.hidden) frame = requestAnimationFrame(render)
+  }
+  function render() {
+    frame = null
+    if (lost || !corners.length || renderer.getContext().isContextLost()) return
+    const width = surface.clientWidth, height = surface.clientHeight
+    if (!width || !height) return
+    renderer.getSize(size)
+    if (size.x !== width || size.y !== height) renderer.setSize(width, height, false)
+    try {
+      if (!lighting) lightRoom()
+      fitCamera(width / height)
+      renderer.render(scene, camera)
+      if (!renderer.getContext().isContextLost()) status.hidden = true
+    } catch (error) {
+      if (!renderer.getContext().isContextLost()) showError(error)
+    }
+  }
+  function fitCamera(aspect) {
     camera.updateMatrixWorld()
     let half = 0
     for (const point of corners) {
@@ -171,7 +206,6 @@ function start() {
     camera.bottom = -half
     camera.top = half
     camera.updateProjectionMatrix()
-    renderer.render(scene, camera)
   }
 
   function chooseView(view) {
@@ -427,6 +461,11 @@ function start() {
   let press
   function partAt(e) {
     const { left, top, width, height } = canvas.getBoundingClientRect()
+    if (lost || !width || !height) return
+    if (frame !== null) {
+      fitCamera(width / height)
+      watch.updateMatrixWorld()
+    }
     pointer.set(2*(e.clientX-left)/width - 1, 1 - 2*(e.clientY-top)/height)
     ray.setFromCamera(pointer, camera)
     const hits = ray.intersectObjects(watch.children.filter(mesh => mesh.visible), false)
@@ -515,21 +554,31 @@ function start() {
   })
   window.addEventListener('hashchange', () => setOptics(location.hash === '#optics'))
   orbit.addEventListener('change', draw)
-  function resize() {
-    renderer.setSize(surface.clientWidth, surface.clientHeight, false)
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault()
+    lost = true
+    press = undefined
+    if (frame !== null) cancelAnimationFrame(frame)
+    frame = null
+    lighting?.dispose()
+    lighting = scene.environment = null
+    status.textContent = 'Graphics paused. Waiting for the browser to restore the 3D view…'
+    status.hidden = false
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    lost = false
     draw()
-  }
-  new ResizeObserver(resize).observe(surface)
-  resize()
+  })
+  window.addEventListener('pageshow', draw)
+  document.addEventListener('visibilitychange', draw)
+  new ResizeObserver(draw).observe(surface)
   chooseView('orbit')
   updateLayout()
   setOptics(location.hash === '#optics')
-  byId('status').remove()
 }
 
 try {
   start()
 } catch (error) {
-  console.error(error)
-  byId('status').textContent = 'Could not open this 3D model. Use a WebGL 2 browser with graphics acceleration enabled.'
+  showError(error)
 }
