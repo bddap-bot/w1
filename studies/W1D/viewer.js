@@ -62,7 +62,7 @@ function start() {
     'Raytac module': ['back', 'The nRF52840 runs watch apps and communicates with a phone or computer over Bluetooth LE.'],
     'USB-C shell': ['side', 'GCT USB4135-GF-A · Charging input for a 5 V cable. Firmware uploads use Bluetooth.'],
     '150 mAh allowance': ['back', 'Space reserved for a protected lithium polymer battery with a temperature sensor. Final pack selection is open.'],
-    'Microphone': ['back', 'ICS-43434 · The bottom port faces a hole through the board toward the front of the watch.'],
+    'Microphone': ['back', 'SPH0641LU4H-1 · PDM microphone. Its bottom port faces a hole through the board toward the front of the watch.'],
     'Harvester': ['back', 'e-peas AEM13920 · Charges the pack from the solar panel or USB-C and monitors battery temperature.'],
     'Buck boost': ['back', 'TI TPS63900 · Regulates the 3 V supply as the battery voltage changes.'],
     'NFC chip': ['back', 'Abracon AANI-CH-0029 · A soldered coil near reset. Tune and test phone taps with and without the case.'],

@@ -4,7 +4,7 @@
 
 ## Test on a development machine
 
-With rustup, which installs the version in [rust-toolchain.toml](rust-toolchain.toml), run the verifier test from this directory.
+With rustup, which installs the version in [rust-toolchain.toml](../../rust-toolchain.toml), run the verifier test from this directory.
 
 ```sh
 cargo test --locked --release --lib

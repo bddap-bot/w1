@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>W1 · Virtual watch</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.5 system-ui,sans-serif;background:#101719;color:#f1f5f3;--lime:#c4ee90;--dim:#b0c3c2;--line:#304245}
+body{margin:0 auto;width:min(1100px,92vw)}
+header,footer,.row,dl{display:flex;justify-content:space-between;align-items:center;gap:16px}
+header{padding:20px 0;border-bottom:1px solid var(--line)}
+header strong{color:var(--lime);font:bold italic 30px/1 Arial;letter-spacing:-2px}
+header .row{gap:24px}
+small,label,dt,#phase,summary{font:12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.085em;color:var(--dim)}
+#phase{color:var(--lime)}
+main{display:grid;grid-template-columns:1.15fr 1fr;gap:6%;padding:6% 0 4%;align-items:center}
+figure{margin:0}
+.stage{background:radial-gradient(ellipse at 25% 10%,#354e4e,#192729 70%);border-radius:24px;display:grid;place-items:center;aspect-ratio:1.12;overflow:hidden}
+.watch{width:82%;aspect-ratio:46.7/32.2;background:#057664;position:relative;border-radius:7% / 10%;box-shadow:0 0 0 5px #3d5053,0 5px 0 6px #071113,0 25px 40px #0006,inset 0 0 0 5px #0d2628}
+.lcd{position:absolute;left:6%;top:8.7%;width:64.88%;height:82.6%;background:#112426;border-radius:3%;display:flex;align-items:center;padding-left:3.3%}
+canvas{display:block;width:80.1%;aspect-ratio:1;image-rendering:pixelated;background:#dce6ce;box-shadow:inset 0 0 6px #192a25}
+.solar{position:absolute;left:77%;top:20%;width:17%;height:71%;border-block:3px solid #cf9b47;border-inline:5px solid #1e2626;background:linear-gradient(90deg,transparent 15%,#c28e47 15% 19%,transparent 19% 81%,#c28e47 81% 85%,transparent 85%),repeating-linear-gradient(0deg,#172628 0 9%,#b17b3c 9% 10%)}
+.watch em{position:absolute;font:bold 14px/1 monospace;color:#eeecc6;left:81%;top:11%}
+.watch i{position:absolute;background:#0f2424;border:1px solid #7ea59a;width:3%;aspect-ratio:1;left:72.4%;top:20%;box-shadow:0 40px #142325,0 60px #dfb95c}
+.watch b{position:absolute;right:-3%;width:3%;height:10%;background:#6a8080;top:15%;border-radius:0 3px 3px 0}
+.watch b+b{top:45%}.watch b+b+b{top:75%}
+dl{padding:0 4%;margin:22px 0 0}dd{margin:3px 0;font:20px/1.3 ui-monospace,monospace}
+h1{font-size:clamp(32px,4vw,52px);line-height:1.05;letter-spacing:-.05em;margin:12px 0 18px;font-weight:550}
+p{color:var(--dim);margin:4px 0 18px}
+#status{min-height:4.6em;margin-bottom:12px}
+label{display:block;margin:10px 0 6px}
+select,button{border:1px solid #415355;background:#1b282b;color:inherit;font:inherit;padding:12px 15px;border-radius:11px;cursor:pointer}
+button:hover:not(:disabled),select:hover{border-color:var(--lime)}
+button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+button{font-weight:550;flex:1}
+select,#primary{width:100%}
+#primary{margin:10px 0 12px;background:var(--lime);color:#122015}
+#primary:hover{background:#d7ffa5}
+.row.actions{gap:10px;font-size:14px}
+#erase{margin:14px 0 0;font-size:14px;color:#ffd39a;user-select:none;touch-action:none;width:100%}
+#erase[hidden],[hidden]{display:none}
+footer{padding:18px 0;border-top:1px solid var(--line);font-size:14px;color:var(--dim)}
+footer a{color:var(--lime);white-space:nowrap}
+summary{cursor:pointer}
+details{padding:10px 0 20px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:var(--dim)}
+@media(max-width:760px){body{width:min(92%,490px)}header{padding:12px 0}header .row{gap:14px}main{grid-template-columns:1fr;gap:24px;padding:18px 0}.stage{aspect-ratio:1.68}.watch{width:69%}.watch em{font-size:11px}dl{margin-top:16px}dt,small{font-size:11px}dd{font-size:17px}h1{margin:6px 0 10px}#status{min-height:0}footer{flex-wrap:wrap}button{padding:11px 8px}}
+</style>
+<header><div class="row"><strong>W1</strong> Virtual watch</div><small>D2 · Simulator</small></header>
+<main>
+<figure>
+<div class="stage"><div class="watch"><div class="lcd"><canvas width="128" height="128" aria-label="Virtual LCD"></canvas></div><div class="solar"></div><em>W1</em><i></i><b></b><b></b><b></b></div></div>
+<dl><div><dt id="bankLabel">Next slot</dt><dd id="bank">—</dd></div><div><dt>Running</dt><dd id="version">—</dd></div><div><dt>Next update</dt><dd id="next">—</dd></div></dl>
+</figure>
+<section>
+<div id="phase">Starting Rust simulator</div>
+<h1 id="title">Virtual watch</h1>
+<p role="status" id="status">Loading the watch firmware in this browser…</p>
+<div id="controls" hidden>
+<div id="options">
+<label for="fault">Transfer</label>
+<select id="fault">
+<option value="0">Signed update</option>
+<option value="1">Disconnect halfway</option>
+<option value="2">Corrupt one byte</option>
+<option value="3">Use a different owner key</option>
+</select>
+</div>
+<button id="primary">Install test app</button>
+<div class="row actions">
+<button id="reset">Restart</button>
+<button id="recover">Enter recovery</button>
+</div>
+<button id="erase" hidden>Hold 5 seconds to factory reset</button>
+</div>
+</section>
+</main>
+<footer>
+<div>Runs the Rust recovery core and LCD code locally. App execution, radio, keys and flash are simulated. All QR codes here are public fixtures.</div>
+<a href="https://github.com/bddap-bot/w1/tree/main/firmware">Firmware source ↗</a>
+</footer>
+<details><summary>Software licenses</summary><pre>__NOTICES__</pre></details>
+<script>
+const byId = id => document.getElementById(id)
+async function start() {
+  const wasm = Uint8Array.from(atob('__WASM__'), c => c.charCodeAt(0))
+  const {instance:{exports:w}} = await WebAssembly.instantiate(wasm)
+  const ctx = document.querySelector('canvas').getContext('2d')
+  const image = ctx.createImageData(128,128)
+  function draw() {
+    const t = new Date()
+    const ptr = w.frame(t.getHours()*3600 + t.getMinutes()*60 + t.getSeconds())
+    const px = new Uint8Array(w.memory.buffer,ptr,16384)
+    for (let i=0;i<px.length;i++) {
+      image.data.set(px[i] ? [23,38,37,255] : [222,232,204,255],4*i)
+    }
+    ctx.putImageData(image,0,0)
+  }
+  let recovery = false, hold
+  const choice = byId('fault'), erase = byId('erase')
+  function cancel() {
+    clearInterval(hold)
+    hold = undefined
+    erase.textContent = 'Hold 5 seconds to factory reset'
+  }
+  function show(message) {
+    cancel()
+    const trial = w.state()===1
+    byId('phase').textContent = recovery ? 'Physical recovery' : ['Enrollment','Trial boot','Confirmed app'][w.state()]
+    byId('title').textContent = recovery ? 'Recovery mode' : ['First boot','Keep this version?','Watch running'][w.state()]
+    byId('status').textContent = message
+    byId('version').textContent = w.version() ? 'v'+w.version() : '—'
+    byId('next').textContent = 'v'+(w.floor()+1)
+    byId('bankLabel').textContent = w.state() ? 'Active slot' : 'Next slot'
+    byId('bank').textContent = w.bank() ? 'B' : 'A'
+    byId('options').hidden = trial
+    byId('primary').textContent = trial ? 'Confirm v'+w.version() : 'Install test app v'+(w.floor()+1)
+    byId('reset').textContent = trial ? 'Simulate crash' : 'Restart'
+    erase.hidden = !recovery
+    byId('recover').hidden = recovery
+    byId('controls').hidden = false
+    draw()
+  }
+  byId('primary').onclick = () => {
+    const confirm = w.state()===1
+    const result = w.act(confirm ? 4 : Number(choice.value))
+    choice.value = '0'
+    if (result===0 || result===1) recovery = false
+    show([
+      confirm ? 'Version confirmed. Try another update and simulate a crash to see this version return.' :
+        'The signature and installed bytes passed verification. Confirm the trial, or simulate a crash before confirmation.',
+      'Power was cut after 64 of 128 writes. The partial image cannot boot. The last confirmed app stays available.',
+      'The payload digest failed after transfer. The watch discarded the update.',
+      'The signature does not match this owner. The loader rejected the update before erasing a slot.'
+    ][result] || 'The loader refused this operation. Restart to return to a known state.')
+  }
+  byId('reset').onclick = () => {
+    const trial = w.state()===1
+    w.act(5)
+    recovery = false
+    show(trial ? (w.version() ? 'The trial failed. The watch rolled back to v'+w.version()+'. The next update needs a higher version.' :
+      'The trial failed. There was no confirmed app, so the loader is waiting for a signed update.') :
+      (w.version() ? 'The confirmed version passed verification and restarted.' : 'The loader is waiting for a signed update.'))
+  }
+  byId('recover').onclick = () => {
+    w.act(6)
+    recovery = true
+    show('The control stops the app at reset. Restart to resume, install a replacement, or hold the button below to erase both slots and change the owner.')
+  }
+  function begin() {
+    if (hold || !recovery) return
+    const start = performance.now()
+    hold = setInterval(() => {
+      const left = 5000-(performance.now()-start)
+      erase.textContent = 'Keep holding · '+Math.ceil(left/1000)+' s'
+      if (left > 0) return
+      const result = w.act(7)
+      recovery = false
+      choice.options[3].textContent = 'Use the previous owner key'
+      show(result ? 'Reset failed.' : 'The apps and owner were erased. A new test QR is on screen. Try a transfer with the previous owner key.')
+    },80)
+  }
+  erase.onpointerdown = e => { if(e.button===0) { erase.setPointerCapture(e.pointerId); begin() } }
+  erase.onkeydown = e => { if ([' ','Enter'].includes(e.key)) { e.preventDefault(); begin() } }
+  for (const ev of ['keyup','pointerup','pointercancel','lostpointercapture','blur']) erase.addEventListener(ev,cancel)
+  window.addEventListener('blur',cancel)
+  document.addEventListener('visibilitychange',cancel)
+  setInterval(() => { if(w.state() && !document.hidden) draw() },1000)
+  show('This QR contains a public test key. This simulator already knows it. Install the first signed app, then confirm it to create a fallback.')
+}
+start().catch(e => {
+  console.error(e)
+  byId('status').textContent='The simulator needs a browser with WebAssembly enabled.'
+})
+</script>
+</html>

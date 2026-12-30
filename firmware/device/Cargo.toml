@@ -1,0 +1,25 @@
+[package]
+name = "w1-device"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+w1-bsp = { path = "../bsp", optional = true }
+w1-recovery = { path = "../recovery", optional = true }
+
+[features]
+renode = ["dep:w1-bsp", "dep:w1-recovery"]
+
+[[bin]]
+name = "loader"
+path = "src/bin/loader.rs"
+required-features = ["renode"]
+test = false
+
+[[bin]]
+name = "watch"
+path = "src/bin/watch.rs"
+required-features = ["renode"]
+test = false

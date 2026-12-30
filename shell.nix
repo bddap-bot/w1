@@ -23,7 +23,7 @@ pkgs.mkShell {
     pkgs.imagemagick
     pkgs.renode
     pkgs.gcc-arm-embedded
-    (pkgs.rust-bin.fromRustupToolchainFile ./W1C/firmware/rust-toolchain.toml)
+    (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
     pkgs.nodejs_24
     pkgs.python312
   ];

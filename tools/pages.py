@@ -39,7 +39,10 @@ def watch_face(path):
 
 
 def stage():
-    for folder, name in [(PREVIEW, 'W1D-Fit-Lab.html'), (PREVIEW, 'W1D-Four-Color.3mf'), (DIST, 'W1C-Labs.zip')]:
+    for folder, name in [
+        (PREVIEW, 'W1D-Fit-Lab.html'), (PREVIEW, 'W1D-Four-Color.3mf'),
+        (PREVIEW, 'W1D-Virtual-Watch.html'), (DIST, 'W1C-Labs.zip'),
+    ]:
         expected = (folder / 'SHA256SUMS.txt').read_text().splitlines()
         digest = sha256((folder / name).read_bytes()).hexdigest()
         if f'{digest}  {name}' not in expected:
@@ -50,8 +53,9 @@ def stage():
     SITE.mkdir(exist_ok=False)
     index = (ROOT / 'site/index.html').read_text().replace('__REV__', rev)
     (SITE / 'index.html').write_text(index)
-    (SITE / 'fit').mkdir()
-    copyfile(PREVIEW / 'W1D-Fit-Lab.html', SITE / 'fit/index.html')
+    for url, lab in [('fit', 'W1D-Fit-Lab.html'), ('virtual', 'W1D-Virtual-Watch.html')]:
+        (SITE / url).mkdir()
+        copyfile(PREVIEW / lab, SITE / url / 'index.html')
     watch_face(PREVIEW / 'W1D-Four-Color.3mf')
     with ZipFile(DIST / 'W1C-Labs.zip') as archive:
         for member, output in [

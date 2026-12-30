@@ -12,7 +12,7 @@ Edit the generators in `src/`, `W1.kicad_pro` and `pcb/route.out`. Everything el
 the output of `route.cpp`.
 
 Build the one routed board from `W1C/src/`. The other Rev C layouts are historical comparisons in
-[studies/README.md](studies/README.md). Rev D is a separate fit and power study in `studies/W1D/`.
+[studies/README.md](studies/README.md). D2 hardware lives in `studies/W1D/` and the Rust workspace is in `firmware/`. Edit the shared pin allocation in `studies/W1D/electrical/pins.csv`.
 
 Say whether a result was measured or simulated.
 
@@ -20,7 +20,8 @@ Say whether a result was measured or simulated.
 
 Run inside `nix-shell`, which pins every tool. `test-map.json` maps touched paths to the commands they owe:
 
-- `make check`: Rust verifier test and power-cut model. CI runs this on every push to `main` and on pull requests.
+- `make preview` builds the D2 schematic, CAD, print and browser labs. Run `python3 studies/W1D/electrical/check.py --kicad` for schematic checks, `python3 studies/W1D/electrical/board.py --kicad` for the unrouted board template and `make simulate` for D2 Renode and QR tests.
+- `make check`: D2 host tests, Rust verifier test and power-cut model. CI runs this on every push to `main` and on pull requests.
 - `make tests`: `check`, the supply model, and the Renode boot and radio tests.
 - `make viewers`: the Rev C board with ERC, DRC and parity, the case fit, the QR, both labs and the print models.
 

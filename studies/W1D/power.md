@@ -19,7 +19,7 @@ The [e-peas AEM13920, v2.5](https://e-peas.com/documents/AEM13920/DS-AEM13920.pd
 
 Use the [GCT USB4135-GF-A](https://www1.futureelectronics.com/doc/Global%20Connector%20Technology/USB4135.pdf) with separate 5.1 kΩ sink resistors from CC1 and CC2 to ground. Join both VBUS contacts and both grounds respectively. Include port ESD protection. No data or higher-voltage negotiation is needed.
 
-Keep the directly exposed [Type-C sink capacitance](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/USB-Type_2D00_C-Spec-R2.4-_2D00_-October-2024.pdf) within 1–10 µF. Put the larger reservoir behind a [TPS259470A](https://www.ti.com/lit/ds/symlink/tps25947.pdf) with reverse-current blocking, adjustable overvoltage shutdown and controlled slew. Its minimum current-limit setting is 0.5 A. Set the much lower charge current at the PMIC. Target a 10 ms controlled rise for the downstream bulk capacitance. Charging 47 µF to 5 V in 10 ms averages 23.5 mA. Verify total attach current including charging, capacitance spread and start-up transients.
+Keep the directly exposed [Type-C sink capacitance](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/USB-Type_2D00_C-Spec-R2.4-_2D00_-October-2024.pdf) within 1–10 µF. Put the larger reservoir behind a [TPS259470A](https://www.ti.com/lit/ds/symlink/tps25947.pdf) with reverse-current blocking, adjustable overvoltage shutdown and controlled slew. Its minimum current-limit setting is 0.5 A. Set the much lower charge current at the PMIC. Target a 10 ms controlled rise for the downstream bulk capacitance. The first schematic adds 4.7 µF directly at the eFuse output, ahead of the 2.2 Ω series resistor and 47 µF reservoir. A nominal 0.513 V/ms slew into 51.7 µF needs about 26.5 mA for capacitor charging alone. Verify total attach current including charging, capacitance spread and start-up transients.
 
 Use 2.2 Ω in series and 47 µF at 5V_IN as a starting point from the e-peas example. Verify effective capacitance above 22.8 µF to keep RC above 50 µs after voltage bias, tolerances and temperature. The PMIC needs at least 3.6 V and 200 mV above STO. At 4.13 V and 61 mA, allow at least 4.47 V before the resistor, plus switch loss and margin. **5.5 V is the absolute maximum on 5V_IN.** Set and test the overvoltage trip with worst-case tolerances, response time and cable ringing. A high-end 5 V source may trip a conservatively set switch. Resolve this input window before claiming universal charger compatibility.
 
@@ -31,6 +31,12 @@ Use 2.2 Ω in series and 47 µF at 5V_IN as a starting point from the e-peas exa
 ## Panel attachment
 
 D2 reserves access to both ends of the solar cell so the assembler can complete normal SMT before fitting the panel. The [panel process and validation plan](assembly.md#solar-assembly) needs a separate quote. Test USB-C charging independently of available solar input.
+
+### Display bias current
+
+Keep LCD inputs low while the processor is held in reset. Once running, a 100 kΩ pull-down on the high DISP control costs 30 µA at 3 V. The same value on the 50% duty inversion signal averages another 15 µA, even if the face never changes. With a nominal 150 mAh × 3.7 V pack, 90% conversion and zero solar input, those two paths alone use the available energy in about **154 days**. This example omits every other load and all cell losses. See the generated `rail.txt` for the active component values.
+
+Before increasing either resistance, bound high-temperature leakage for the pin, receiver, board and contamination, check the worst low threshold and verify discharge during reset. Confirm the enabled waveform with a scope. Also measure sleep current with each peripheral group unpowered, and check static current from the rest of the pull network.
 
 ## Solar contribution
 
@@ -45,6 +51,8 @@ Drive EN from a [TPS3840PL33DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf)
 A first idle budget adds 275–460 nA typical for the AEM in sleep or supply with its buck disabled, 75 nA for the converter and 300 nA for the supervisor. That gives **0.65–0.84 µA** for these three ICs under their respective datasheet conditions. Add protector current, leakage, thermistor sampling, light-load conversion loss, self-discharge and the watch itself before estimating runtime.
 
 ### D2 flashlight and infrared
+
+The first [schematic](electrical/README.md) uses resistors as conservative current limits. Allow for lower brightness and shorter IR range. The following table sets stress budgets and design targets. It does not predict the resistor-driven optical output.
 
 Use independent hardware current limits on the 3 V rail. Both emitters default off at reset. Size the circuit for an app holding both on continuously, with the receiver powered and all other functions active. PWM may dim the flashlight. Electrical stability must never depend on a duty cycle or timeout.
 

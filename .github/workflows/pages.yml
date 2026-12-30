@@ -39,9 +39,13 @@ jobs:
         run: |
           make check
           python3 -m pip install --only-binary=:all: -r tools/requirements.txt
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get install -y --no-install-recommends binutils-arm-none-eabi
+          make arm
           make preview
           python3 tools/pages.py
           cmp dist/pages/fit/index.html dist/preview/W1D-Fit-Lab.html
+          cmp dist/pages/virtual/index.html dist/preview/W1D-Virtual-Watch.html
           tar --format=posix --hard-dereference -cf "$RUNNER_TEMP/artifact.tar" -C dist/pages .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,16 +84,18 @@ jobs:
           [[ $head == "$GITHUB_SHA" ]] || exit 0
           cd assets
           tag="d2-$GITHUB_SHA"
-          files=(W1D-D2-Fit.zip W1D-Fit-Lab.html W1D-Four-Color.3mf W1D-Print.zip)
+          files=(W1D-D2-Fit.zip W1D-Electrical.zip W1D-Fit-Lab.html W1D-Four-Color.3mf W1D-Print.zip W1D-Virtual-Watch.html)
           sha256sum "${files[@]}" > "$RUNNER_TEMP/expected"
           cmp SHA256SUMS.txt "$RUNNER_TEMP/expected"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release download "$tag" -p W1D-Fit-Lab.html -D "$RUNNER_TEMP"
-            cmp W1D-Fit-Lab.html "$RUNNER_TEMP/W1D-Fit-Lab.html"
+            for lab in W1D-Fit-Lab.html W1D-Virtual-Watch.html; do
+              gh release download "$tag" -p "$lab" -D "$RUNNER_TEMP"
+              cmp "$lab" "$RUNNER_TEMP/$lab"
+            done
           else
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
               --title "W1 D2 · ${GITHUB_SHA:0:10}" \
-              --notes "Engineering preview. Use W1D-Print.zip for a solid four-color wrist model. The fit study is unbuilt. Do not fabricate electronics or flash firmware." \
+              --notes "Engineering preview. Use W1D-Print.zip for a solid four-color wrist model. W1D-Electrical.zip contains an unrouted PCB template and draft schematic. Do not fabricate electronics or flash firmware." \
               "${files[@]}" SHA256SUMS.txt
           fi
           echo 'current=true' >> "$GITHUB_OUTPUT"

@@ -1,6 +1,6 @@
 # W1D review against Rev C
 
-The table records findings from the Rev C review and subsequent source fixes. W1D is a packaging and power study without a schematic or routed PCB. Hardware issues still need verification.
+The table records findings from the Rev C review and subsequent source fixes. W1D includes a [draft schematic](electrical/README.md), CAD and power study. There is no routed D2 PCB. Hardware issues still need verification.
 
 | Issue | Rev C finding | Evidence needed for W1D |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ The table records findings from the Rev C review and subsequent source fixes. W1
 | [#11](https://github.com/bddap-bot/w1/issues/11) open | Supply uncertain | Confirm stock and lifecycle for LCD, switches, pressure sensor and piezo before freezing footprints. |
 | [#12](https://github.com/bddap-bot/w1/issues/12) open | Assembly files incomplete | Specify rated parts, separate bare contacts, add fiducials and verify placement origins, rotation and polarity. |
 | [#13](https://github.com/bddap-bot/w1/issues/13) open | RGB headroom uncertain | Check pin order and brightness at minimum rail voltage for each color. |
-| [#14](https://github.com/bddap-bot/w1/issues/14) open | Emulator harness only | Build real pin drivers and boot firmware. Test LCD inversion during hangs, physical reset, fresh enrollment and interrupted updates. |
+| [#14](https://github.com/bddap-bot/w1/issues/14) open | Emulator harness only | [Rust drivers and simulated A/B boot](../../firmware/) are in development. Test LCD inversion during hangs, physical reset, fresh enrollment and interrupted updates. |
 | [#15](https://github.com/bddap-bot/w1/issues/15) open | Wrist blocks sensors and outputs | D2 has front optics and side pressure and sound paths. Check glare, light leakage, IR range, flashlight beam, pressure and audibility bare and worn. |
 | [#16](https://github.com/bddap-bot/w1/issues/16) open | Sweat and ESD exposure | Shield the board and rotated flex. Test ingress and ESD at controls and USB-C. |
 | [#17](https://github.com/bddap-bot/w1/issues/17) resolved in source | Duplicated generators | The build now generates one Rev C board. Its viewer reads the case generator’s flex path. [Historical results and sources](../README.md#rev-c-kicad-studies) remain available. |

@@ -2,7 +2,7 @@
 
 **Fully functional without an enclosure.** With the display and protected pack attached, the watch must boot, display a QR code, update over BLE, recover from bad firmware, charge from either input and expose all supported I/O. The enclosure protects the watch and carries the strap. No electrical connection may depend on pressure from it. Use the bare version for dry bench tests only.
 
-This is a CAD feasibility study. The D2 solids represent space claims. There is no Rev D schematic, PCB routing, solder stencil, validated BOM or tested pack. All dimensions below are in mm.
+This is a CAD feasibility study. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic. PCB routing, a solder stencil, a validated BOM and a tested pack remain open. All dimensions below are in mm.
 
 ## Separate factory work from final assembly
 
@@ -31,7 +31,7 @@ D2 reserves two 7.4 × 2.6 contact areas based on 2 × 7.4 end pads, including a
 | --- | --- | --- |
 | Ambient light | [Broadcom APDS-9253-001](https://www.broadcom.com/products/optical-sensors/ambient-light-photo-sensors/apds-9253-001) on switched 3 V I²C with a 1 µF bypass. Includes RGB and IR channels. | Check land pattern, supply transients, offset, glare, daylight saturation and readings with each LED channel on. |
 | RGB | [Kingbright APHF1608LSEEQBDZGKC](https://www.kingbrightusa.com/images/catalog/SPEC/APHF1608LSEEQBDZGKC.pdf), 19.05 from the light sensor. Reserve series resistors for each color. | Measure at the lowest rail voltage. Blue and green may be dim. Keep critical status readable on the LCD. |
-| Microphone | [ICS-43434](https://invensense.tdk.com/wp-content/uploads/2016/02/DS-000069-ICS-43434-v1.2.pdf) package study. Rear microphone with a [front sound path](#microphone). | Confirm stock or select a replacement. Check the acoustic seal around the front passage, alignment, dust protection and sounder feedback. |
+| Microphone | [SPH0641LU4H-1](https://www.mouser.com/catalog/specsheets/know-s-a0010889928-1.pdf) PDM candidate. Rear microphone with a [front sound path](#microphone). | Confirm production availability. Check the acoustic seal around the front passage, alignment, dust protection and sounder feedback. |
 | Pressure and sound | Pressure vent at the lower edge, sound outlet below the right buttons. | Select an actual vented sensor and 6 × 5.45 × 2.35 or smaller side outlet sounder. The Rev C 9 × 9 piezo will not fit. Check pressure response, volume, coupling and electrical load. |
 | Motion and compass | Remain on the rear. Neither needs a view of the outside. | Calibrate with pack and strap attached. Check errors during charging, speaker drive and NFC. |
 
@@ -41,9 +41,11 @@ A central 0.40 diameter beam widening by 20° on each side clears the nominal su
 
 Keep the inlet on the front. The bottom port of the rear microphone faces a 0.60 diameter hole through the 0.80 board. With the optional shell on, sound travels through a 1.20 hole in the 0.60 clear cover and a 0.90 bore in a soft gasket that spans the 2.40 gap. Bond the gasket to the cover so it comes off with the shell. Leave the PCB port open on a bare assembly.
 
-The [ICS-43434 drawing and land pattern](https://invensense.tdk.com/wp-content/uploads/2016/02/DS-000069-ICS-43434-v1.2.pdf#page=17) recommend a PCB hole of at least 0.50. Keep solder paste, adhesive and debris clear. [InvenSense AN-1003](https://invensense.tdk.com/documents/mems-microphones/app-notes-user-guides/an-1003-recommendations-for-mounting-and-connecting-invensense-mems-microphones.pdf) explains how a broad cavity behind a small vent can resonate. The gasket isolates the inlet from the shared space under the cover. The 2.10 outer diameter and 2.40 installed height are reservations. Determine free height, compression and adhesive thickness using real parts.
+The [ICS-43434](https://product.tdk.com/system/files/dam/doc/product/sw_piezo/mic/mems-mic/data_sheet/ds-000069-ics-43434-v1.2.pdf#page=13) needs 64 serial clocks per stereo frame. The [nRF52840 I²S master](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/i2s.html) generates two sample widths per frame and tops out at 24 bits per sample. D2 instead uses the native PDM peripheral with a [SPH0641LU4H-1](https://www.mouser.com/catalog/specsheets/know-s-a0010889928-1.pdf#page=9). This keeps the 3.50 × 2.65 nominal package, 0.71 port offset and 1.10 height allowance. The electrical pads change. Check the ±0.10 body tolerances, reflow height and the clock and data edges at the microphone.
 
-The cover-to-gasket and gasket-to-board steps each allow 0.15 radial misalignment before the wider opening starts to mask the narrower one. The nominal 0.375 microphone port has only 0.1125 radial clearance inside the PCB bore. The CAD recess represents the port entrance only. Check accumulated error and bore shrinkage under compression. Verify the seal and compare a swept tone, speech and sounder pickup with the board bare, cased and worn. Include a suitable acoustic membrane in the sweat protection tests. The open vent has no ingress rating.
+The package port is Ø0.325 ±0.05. CAD uses the maximum Ø0.375, leaving 0.1125 radial clearance inside the proposed board bore. The example annular ground pad has Ø1.625 outside and Ø1.025 inside. The bore leaves 0.2125 radial clearance to copper before manufacturing tolerances. Verify the drill and segmented stencil against the latest SiSonic design guide. Keep solder paste, adhesive, support posts and debris out of the acoustic path.
+
+The 2.10 gasket has 0.35 nominal clearance to each of the glass and solar panel and 1.365 to the folded tail. Keep the display pads under the glass. Offset between the board and gasket or between gasket and cover may be at most 0.15 before one opening starts masking the next. Check adhesive squeeze-out, drill and placement errors together. The gasket isolates the small port from the rest of the cover cavity. Its 2.40 installed height is a reservation. Determine free height and compression using real parts. Compare a swept tone, speech and sounder pickup bare, cased and worn. Test an acoustic membrane before considering sweat exposure.
 
 ## Flashlight and two-way infrared
 

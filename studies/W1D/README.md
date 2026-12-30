@@ -2,7 +2,7 @@
 
 **D2 Direct** is the current design. The [assembly study](assembly.md) puts the solar strip, light sensor, RGB LED and microphone inlet on the display face. The flashlight and infrared pair face the 12 o’clock edge. The rear carries a soldered NFC coil. All functions should remain available with the enclosure removed.
 
-**Unbuilt.** These are nominal mechanical layouts and power calculations. Rev D has no schematic, routed board, working firmware or verified cell. Rev C remains the last routed reference. Read the [independent review](review.md) before reusing any part of it. In particular, the coin cell cannot meet the simultaneous-load requirement.
+**Unbuilt.** The feature set is provisionally frozen. D2 has a [draft schematic and shared pin map](electrical/README.md), [emulated loader and Rust BSP](../../firmware/) and nominal fit and power calculations. It has no routed board, deployable firmware or verified cell. Rev C remains the last routed reference. Read the [independent review](review.md) before reusing any part of it. In particular, the coin cell cannot meet the simultaneous-load requirement.
 
 ## Front layout
 
@@ -35,7 +35,7 @@ Use [USB-C as the primary input](power.md), BLE for uploads and a single 23 × 8
 
 Supported peripherals must operate simultaneously without app-managed staggering throughout the supported battery range. [rail.py](rail.py) bounds charge deficits and source sag. It is an analytical screen with assumed response times. The modeled [sensor supply ramp](power.md#d2-flashlight-and-infrared) limits the estimated startup peak to 82 mA at 1 V/ms. Verify the ramp, voltage limits, pack response and cold starts in hardware. External power must permit recovery of a depleted device without relying on the installed application.
 
-Reserve a guarded hardware reset on the left and three finger controls on the right. Double-press the upper right button (Key 1) within 400 ms to toggle the white LED in the default watch app. Keep reset independent of that gesture. Reset must reach protected recovery even if an app hangs. Require physical confirmation to wipe, revoke old credentials, generate a fresh secret and show its QR. Preserve a verified image during update. These remain firmware requirements.
+Reserve a guarded hardware reset on the left and three finger controls on the right. Double-press the upper right button (Key 1) within 400 ms to toggle the white LED in the default watch app. Keep reset independent of that gesture. Reset must reach protected recovery even if an app hangs. Require physical confirmation to wipe, revoke old credentials, generate a fresh secret and show its QR. Preserve a verified image during update. Try the update policy in the [virtual watch](https://bddap-bot.github.io/w1/virtual/). Physical controls, secret handling and fault recovery still need hardware validation.
 
 ## Reproduce and print
 

@@ -75,9 +75,29 @@ def check():
             assert isclose(loaded(ocv_floor(r, p), r, p), RUN_MIN)
 
 
+def display_bias(parts):
+    currents = []
+    for ref, net, duty in [('R6', 'LCD_DISP', 1), ('R7', 'LCD_VCOM', 0.5)]:
+        resistor = parts[ref]
+        assert set(resistor.nets.values()) == {net, 'GND'}
+        value = resistor.value.split()[0]
+        ohms = float(value[:-1]) * {'k': 1e3, 'M': 1e6}[value[-1]]
+        currents.append(1e6 * TARGET * duty / ohms)
+    return currents
+
+
 def report():
+    from electrical.design import design
+
+    _, parts = design()
+    disp, vcom = display_bias(parts)
+    days = .150 * 3.7 * .9 / ((disp + vcom) * 1e-6 * TARGET * 24)
+    print(f"""LCD bias at {TARGET:.1f} V with DISP high and EXTCOMIN at 50% duty.
+R6 {disp:.2f} uA, R7 {vcom:.2f} uA. Two pulls alone {days:.1f} days at
+150 mAh, 3.7 V, 90% conversion. Excludes all other loads and solar.
+""")
     print(f"""W1D #4 analytical bounds. No measurements or converter waveform simulation.
-TPS63900, 3.0 V, 2.2 uH, unrestricted input setting, 22 uF nominal.
+TPS63900, 3.0 V, 2.2 uH, unrestricted input setting, 22 uF effective target.
 TI specifies +/-1.5% at 1 mA, 10 uF effective, 2.2 uH. Here assume +/-2%
 DC across loads plus 25 mV peak ripple and 0.10 ohm total ESR + distribution.
 3 V rail target window 2.7-3.3 V from the D2 LCD.

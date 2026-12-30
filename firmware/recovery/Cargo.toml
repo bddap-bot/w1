@@ -1,0 +1,15 @@
+[package]
+name = "w1-recovery"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "W1 D2 signed update, trial boot and physical recovery core"
+publish = false
+
+[features]
+sim = []
+signing = []
+
+[dependencies]
+ed25519-dalek = { version = "2.2", default-features = false }
+sha2 = { version = "0.10", default-features = false }

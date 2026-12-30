@@ -7,6 +7,11 @@
       "why": "prose, a static page, workflows only GitHub runs and the script that publishes"
     },
     {
+      "paths": ["firmware/**", "studies/W1D/electrical/**", "rust-toolchain.toml"],
+      "tests": ["nix-shell --run 'make check simulate preview && python3 studies/W1D/electrical/check.py --kicad && python3 studies/W1D/electrical/board.py --kicad'"],
+      "why": "the D2 pinout, generated schematic, host and target tests and both D2 labs share sources"
+    },
+    {
       "paths": ["studies/W1D/**", "tools/preview.py"],
       "tests": ["nix-shell --run 'make preview'"],
       "why": "standalone fit and supply study with its own offline viewer"

@@ -10,11 +10,13 @@ The goal is to scan a code on the watch, send your application over Bluetooth fr
 
 **Power requirement.** Any combination of supported peripherals must be able to operate simultaneously without electrical instability throughout the supported battery range. Apps can trade battery life for performance without having to stagger operations to keep the watch stable. [Rev C validation is still open.](W1C/README.md#simultaneous-peripheral-operation)
 
-**Engineering prototype.** The hardware is unbuilt. The verifier and radio demos run in an emulator. On-device enrollment, Bluetooth installation, isolation and power-loss recovery are still under development. Do not flash the test firmware or order boards from these files.
+**Engineering prototype.** D2 has a [draft KiCad schematic](studies/W1D/electrical/README.md), [Rust BSP](firmware/bsp/) and [recovery loader](firmware/recovery/). The hardware is unbuilt. The loader executes in Renode. Board routing, physical protection, on-device enrollment, BLE installation and hardware validation remain open. Do not flash the test firmware or order boards from these files.
 
 ![W1 D2 four-color print face](https://bddap-bot.github.io/w1/face.png)
 
 ## Try it without hardware
+
+**[Virtual watch](https://bddap-bot.github.io/w1/virtual/)** runs the Rust updater and display code in your browser. Confirm the first install, crash the next one and watch the old version come back. The [firmware workspace](firmware/) includes an editable face, host CLI, two-slot simulator and Cortex-M4 integration tests.
 
 [Open W1 Labs](https://bddap-bot.github.io/w1/). Inspect D2 by hovering over a part or tapping it. For a 1:1 wrist check download `W1D-Print.zip` from the [current preview](https://github.com/bddap-bot/w1/releases) and follow the [four-color printing guide](studies/W1D/print.md). To build all D2 preview assets locally run `nix-shell --run 'make preview'`.
 
@@ -40,14 +42,15 @@ The 48 × 45 mm Rev C board puts all 54 soldered parts on the wrist side and lea
 
 ## Run a first test
 
-With [rustup](https://rustup.rs) installed, run the host-side checks on a signed test image.
+With [rustup](https://rustup.rs) installed, run the D2 host tests and render a face.
 
 ```sh
-cd W1C/firmware
-cargo test --locked --release --lib
+cd firmware
+cargo test --workspace --locked --release
+cargo run --locked -p w1-bsp --example watch > target/face.pbm
 ```
 
-The [firmware guide](W1C/firmware/README.md) also covers the emulated Cortex-M4 and two-radio tests. All keys and QR payloads in this repository are deterministic public test fixtures. Never reuse them as credentials.
+Use [make simulate](firmware/README.md) from the root for the D2 Cortex-M4 tests. The [Rev C firmware guide](W1C/firmware/README.md) covers the separate two-radio experiment. All keys and QR payloads in this repository are deterministic public test fixtures. Never reuse them as credentials.
 
 For the board, extract the hardware archive and open `W1C/pcb/W1.kicad_pro` in KiCad 10. Read the [verification reports](https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Checks.zip) and [release gates](W1C/README.md#release-gates) before changing the layout. To build the current Rev C release files from a clean checkout, use [Nix](https://nixos.org/download/) to run `nix-shell --run 'make release'`. The [build guide](RELEASING.md) covers other setups. The project tracks generators, project settings and reviewed routing. Generated boards, models, viewers and reports stay out of Git.
 

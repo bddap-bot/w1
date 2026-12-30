@@ -12,7 +12,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist/W1D'
 DEST = ROOT / 'dist/preview'
-MEDIA = ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Print.zip']
+MEDIA = ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Print.zip', 'W1D-Virtual-Watch.html']
 CAD = ['D2.step', 'D2-board.step', 'D2-gauge.stl', 'D2-back.stl', 'D2-tab.stl', 'D2.json', 'rail.txt']
 
 
@@ -49,8 +49,20 @@ Do not fabricate, fit a live cell or flash firmware from this study.
     with ZipFile(cad) as z:
         if z.testzip():
             raise ValueError('Damaged CAD archive')
+    electrical = DEST / 'W1D-Electrical.zip'
+    with ZipFile(electrical, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
+        for name in ['W1D.kicad_pro', 'W1D.kicad_pcb', 'W1D.kicad_sch', 'W1D.kicad_sym', 'sym-lib-table', 'design.json', 'checks.json']:
+            z.write(OUT / 'electrical' / name, name)
+        for name in ['README.md', 'board.md', 'pins.csv']:
+            z.write(ROOT / 'studies/W1D/electrical' / name, name)
+        for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
+            z.write(ROOT / name, name)
+        z.writestr('SOURCE.txt', f'Unrouted mechanical template and draft schematic. No fabrication.\nhttps://github.com/bddap-bot/w1/tree/{rev}/studies/W1D/electrical\n')
+    with ZipFile(electrical) as z:
+        if z.testzip():
+            raise ValueError('Damaged schematic archive')
     with (DEST / 'SHA256SUMS.txt').open('w') as sums:
-        for name in sorted([*MEDIA, cad.name]):
+        for name in sorted([*MEDIA, cad.name, electrical.name]):
             print(sha256((DEST / name).read_bytes()).hexdigest(), name, sep='  ', file=sums)
 
 
