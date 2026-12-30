@@ -36,3 +36,15 @@ studio: viewers
 export TAG
 publish:
 	bash tools/publish.sh
+
+.PHONY: d2 preview
+d2:
+	npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+	python3 studies/W1D/fit.py
+	python3 studies/W1D/rail.py > dist/W1D/rail.txt
+	python3 studies/W1D/viewer.py
+	python3 studies/W1D/print.py
+
+preview: d2
+	python3 tools/preview.py
+	cd dist/preview && sha256sum --check SHA256SUMS.txt

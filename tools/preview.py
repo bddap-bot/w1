@@ -1,0 +1,58 @@
+"""Package only the D2 study exports. Never include the working tree or target/."""
+from base64 import b64decode
+from gzip import decompress
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+from shutil import copyfile
+import subprocess
+from zipfile import ZipFile, ZIP_DEFLATED
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'dist/W1D'
+DEST = ROOT / 'dist/preview'
+MEDIA = ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Print.zip']
+CAD = ['D2.step', 'D2-board.step', 'D2-gauge.stl', 'D2-back.stl', 'D2-tab.stl', 'D2.json', 'rail.txt']
+
+
+def package():
+    rev = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    html = (OUT / MEDIA[0]).read_bytes()
+    packed = re.search(rb'id="cad"[^>]*>([^<]+)', html)
+    if not packed or decompress(b64decode(packed[1], validate=True)) != (OUT / 'scene.json').read_bytes():
+        raise ValueError('Lab does not embed this build of the watch')
+    with ZipFile(OUT / MEDIA[2]) as z:
+        if z.testzip() or z.read(MEDIA[1]) != (OUT / MEDIA[1]).read_bytes():
+            raise ValueError('Exported 3MF and print archive disagree')
+    dims = json.loads((OUT / 'D2.json').read_text())['outside_mm']
+    DEST.mkdir(exist_ok=True)
+    for name in MEDIA:
+        copyfile(OUT / name, DEST / name)
+    cad = DEST / 'W1D-D2-Fit.zip'
+    with ZipFile(cad, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
+        for name in CAD:
+            z.write(OUT / name, name)
+        for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
+            z.write(ROOT / name, name)
+        for name in ['README.md', 'assembly.md', 'display.md', 'power.md', 'review.md']:
+            z.write(ROOT / 'studies/W1D' / name, 'notes/' + name)
+        z.writestr('READ-ME.txt', f"""W1 D2 · unbuilt fit study · {' × '.join(map(str, dims))} mm
+https://github.com/bddap-bot/w1/tree/{rev}/studies/W1D
+
+D2.step includes the shell. D2-board.step is the bench assembly.
+See notes/README.md for the empty gauge, back and flexible tabs.
+For the solid four-color dummy use the separate W1D-Print.zip.
+D2.json records nominal fit. Power calculations in rail.txt are estimates.
+Do not fabricate, fit a live cell or flash firmware from this study.
+""")
+    with ZipFile(cad) as z:
+        if z.testzip():
+            raise ValueError('Damaged CAD archive')
+    with (DEST / 'SHA256SUMS.txt').open('w') as sums:
+        for name in sorted([*MEDIA, cad.name]):
+            print(sha256((DEST / name).read_bytes()).hexdigest(), name, sep='  ', file=sums)
+
+
+if __name__ == '__main__':
+    package()

@@ -39,6 +39,8 @@ Reserve a guarded hardware reset on the left and three finger controls on the ri
 
 ## Reproduce and print
 
+For a **solid four-color model** use the [print guide](print.md). To generate the entire D2 preview run `make preview`. The separate empty gauge below is for checking the back and tabs.
+
 From a source checkout with the [build dependencies](../../RELEASING.md), run the following in the project root.
 
 ```sh

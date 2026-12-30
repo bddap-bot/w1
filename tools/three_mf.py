@@ -14,7 +14,7 @@ def xml(el):
     return et.tostring(el, encoding="UTF-8", xml_declaration=True)
 
 
-def write_3mf(path, solids, names, colors):
+def write_3mf(path, solids, names, colors, *, title="W1 Rev C", bed="back"):
     model = et.Element(
         "model",
         {
@@ -23,17 +23,17 @@ def write_3mf(path, solids, names, colors):
             "xml:lang": "en-US",
         },
     )
-    add(model, "metadata", name="Title").text = "W1 Rev C - 1 to 1 appearance study"
+    add(model, "metadata", name="Title").text = f"{title} - 1 to 1 appearance study"
     add(
         model, "metadata", name="Description"
-    ).text = "Import as a single object with four material parts. Place flat back on the bed. No printer profile."
+    ).text = f"Import as a single object with four material parts. Place flat {bed} on the bed. No printer profile."
     res = add(model, "resources")
     materials = add(res, "basematerials", id=1)
     for n, col in zip(names, colors):
         add(materials, "base", name=n, displaycolor=col + "FF")
     assembly = et.Element("config")
     ao = add(assembly, "object", id=6)
-    add(ao, "metadata", key="name", value="W1 Rev C")
+    add(ao, "metadata", key="name", value=title)
     add(ao, "metadata", key="extruder", value=1)
     for i in range(4):
         child = add(res, "object", id=i + 2, type="model", name=names[i], pid=1, pindex=i)
@@ -48,7 +48,7 @@ def write_3mf(path, solids, names, colors):
         prt = add(ao, "part", id=i + 2, subtype="normal_part")
         add(prt, "metadata", key="name", value=names[i])
         add(prt, "metadata", key="extruder", value=i + 1)
-    a = add(res, "object", id=6, type="model", name="W1 Rev C")
+    a = add(res, "object", id=6, type="model", name=title)
     c = add(a, "components")
     for i in range(4):
         add(c, "component", objectid=i + 2)

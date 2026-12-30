@@ -2,7 +2,17 @@
 
 Use a fresh checkout without spaces in the path. The generators overwrite local KiCad files and exports. Keep design changes in the Python and C++ sources, project settings and reviewed routing. The saved `W1C/pcb/route.out` includes hand corrections. Running the experimental router is optional.
 
-## Build
+## Current D2 preview
+
+Every push to `main` runs [D2 preview](.github/workflows/pages.yml). A manual run on the current `main` can retry a failed publication. It builds the fit and power reports, the solid four-color wrist model and the standalone Fit Lab. Release tags use `d2-<full commit SHA>`. Keep these engineering previews separate from versioned hardware releases.
+
+- The build has read-only access. It runs checks, uses the locked npm dependency tree and Python wheels, and retrieves the two historic Rev C labs using the pinned v0.1.0 archive digest.
+- A separate job with contents write access uses the current run’s artifact only. It skips stale commits, compares the exact four allowed checksums and publishes a prerelease. It never checks out code, runs a downloaded script or overwrites release files. On rerun it verifies the published HTML matches.
+- Only the Pages job gets Pages and OIDC write permissions. The `github-pages` environment should allow deployment from `main` alone. The site offers the current D2 print download, serves that release’s HTML at `fit/`, and preserves the original `watch/`, `power/` and `assembly.jpg` URLs. PR checks cannot publish. No user tokens or signing keys are needed.
+
+For a local build, run `nix-shell --run 'make preview'` or use the Python and npm setup below. Check `dist/preview/SHA256SUMS.txt` in its directory. After building Rev C locally or fetching the pinned archive and checksum per the workflow, run `python3 tools/pages.py` with a fresh `dist/pages` destination and serve with `python3 -m http.server --directory dist/pages`. Preview links target the checked-out commit.
+
+## Rev C build
 
 With [Nix](https://nixos.org/download/), [shell.nix](shell.nix) provides every build tool at a pinned version and installs the Python packages into `.venv`.
 
@@ -39,20 +49,6 @@ For smaller builds use `make boards` for the Rev C KiCad project and electrical 
 
 These are engineering previews. The allowlist in [package.py](tools/package.py) excludes manufacturing exports, raw emulator files and test binaries. Do not send these files to a factory or flash test firmware. Review the [physical release gates](W1C/README.md#release-gates).
 
-## Publish
+## Manual Rev C publication
 
-Use a clean checkout of the current GitHub `main`. Review the generated assets with `make release`. Sign in with the GitHub CLI, replace the example tag with the next unused version and run the following.
-
-```sh
-make publish TAG=v0.2.0
-```
-
-The [publishing script](tools/publish.sh) rebuilds the files, verifies their checksums, creates a GitHub prerelease and starts [Publish W1 Labs](.github/workflows/pages.yml) from `main`. GitHub Pages allows deployments from that branch. The workflow downloads the released labs, checks the manifest and deploys the landing page and both viewers to [GitHub Pages](https://bddap-bot.github.io/w1/).
-
-For a release created through GitHub's website, or to redeploy an existing release, run the workflow on `main` with the published tag. This also works from the command line.
-
-```sh
-gh workflow run pages.yml --ref main -f tag=v0.1.0
-```
-
-To preview locally, run `python3 tools/pages.py` once in a fresh build, then `python3 -m http.server --directory dist/pages`.
+For a separately reviewed Rev C release, run `make publish TAG=v0.2.0` with an unused version in a clean, authenticated checkout of the current GitHub `main`. This publishes the six reference assets and their checksums. It leaves the D2 site unchanged.

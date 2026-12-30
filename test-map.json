@@ -7,8 +7,8 @@
       "why": "prose, a static page, workflows only GitHub runs and the script that publishes"
     },
     {
-      "paths": ["studies/W1D/**"],
-      "tests": ["nix-shell --run 'npm --prefix tools ci --no-audit --no-fund && python3 studies/W1D/fit.py && python3 studies/W1D/rail.py && python3 studies/W1D/viewer.py'"],
+      "paths": ["studies/W1D/**", "tools/preview.py"],
+      "tests": ["nix-shell --run 'make preview'"],
       "why": "standalone fit and supply study with its own offline viewer"
     },
     {
@@ -28,7 +28,7 @@
     },
     {
       "paths": ["tools/pages.py"],
-      "tests": ["nix-shell --run 'make release && rm -rf dist/pages && python3 tools/pages.py'"],
+      "tests": ["nix-shell --run 'make release && make preview && python3 tools/pages.py'"],
       "why": "it stages a release's labs"
     },
     {

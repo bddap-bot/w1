@@ -2,7 +2,7 @@
 
 A programmable nRF52840 watch with an always-visible monochrome display.
 
-**[Rev D fit study](studies/W1D/README.md)** pairs a rechargeable LiPo with USB-C and solar. The current D2 design adds a flashlight and two-way infrared at 12 o’clock, plus a front microphone inlet. The labs and release downloads below describe the earlier coin-cell Rev C. [The independent review](studies/W1D/review.md) found power and mechanical problems that the automated checks missed.
+**[Rev D fit study](studies/W1D/README.md)** pairs a rechargeable LiPo with USB-C and solar. The current D2 design adds a flashlight and two-way infrared at 12 o’clock, plus a front microphone inlet. The [Fit Lab](https://bddap-bot.github.io/w1/fit/) and [D2 previews](https://github.com/bddap-bot/w1/releases) track the current study. [The independent review](studies/W1D/review.md) found power and mechanical problems that the automated checks missed.
 
 The goal is to scan a code on the watch, send your application over Bluetooth from a phone or laptop, and recover from bad firmware with a physical control. A factory reset should revoke the previous owner's credentials and generate a fresh enrollment secret.
 
@@ -12,15 +12,17 @@ The goal is to scan a code on the watch, send your application over Bluetooth fr
 
 **Engineering prototype.** The hardware is unbuilt. The verifier and radio demos run in an emulator. On-device enrollment, Bluetooth installation, isolation and power-loss recovery are still under development. Do not flash the test firmware or order boards from these files.
 
-![Rev C assembly on the left and printable four-color appearance model on the right](https://bddap-bot.github.io/w1/assembly.jpg)
+![W1 D2 four-color print face](https://bddap-bot.github.io/w1/face.png)
 
 ## Try it without hardware
 
-[Open W1 Labs](https://bddap-bot.github.io/w1/) in your browser or download `W1C-Labs.zip` from [GitHub Releases](https://github.com/bddap-bot/w1/releases) to run both labs offline.
+[Open W1 Labs](https://bddap-bot.github.io/w1/). Inspect D2 by hovering over a part or tapping it. For a 1:1 wrist check download `W1D-Print.zip` from the [current preview](https://github.com/bddap-bot/w1/releases) and follow the [four-color printing guide](studies/W1D/print.md). To build all D2 preview assets locally run `nix-shell --run 'make preview'`.
+
+### Rev C archive
 
 - [Watch Lab](https://bddap-bot.github.io/w1/watch/) lets you orbit the case, separate the layers, and inspect the battery and radio. Select **Inside** for an open-back view. The clock, stopwatch and demo QR run in JavaScript.
 - [Power Lab](https://bddap-bot.github.io/w1/power/) lets you change battery resistance, capacitance and workload. Explore 684 simulated supply cases alongside an average-current calculator.
-- [Four-color print](https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Print.zip) is a full-size solid mockup of the watch on the right. See the [print instructions](downloads/README.md) for slicer settings and alternatives.
+- [Four-color print](https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Print.zip) is a full-size solid mockup of Rev C. See the [print instructions](downloads/README.md) for slicer settings and alternatives.
 
 ## Explore the design
 

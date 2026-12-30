@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish only the explicit artifact list and deploy those same labs from main.
+# Manual publication of the historical Rev C assets only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ ${TAG:-} =~ ^v[0-9][0-9A-Za-z._-]*$ ]] && git check-ref-format "refs/tags/$TAG" || {
@@ -22,4 +22,3 @@ gh release create "$TAG" --repo "$repo" --target "$head" --prerelease \
   --title "W1 $TAG" --notes "Engineering preview only. Do not fabricate or flash." \
   dist/W1C-{Labs,Print,Mechanical,Hardware,Checks}.zip \
   dist/W1C-Schematic.pdf dist/SHA256SUMS.txt
-gh workflow run pages.yml --repo "$repo" --ref main -f "tag=$TAG"
