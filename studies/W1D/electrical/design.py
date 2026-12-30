@@ -100,10 +100,10 @@ def design():
     pair('C14', '22u', 'PVBUF')
     pair('C15', '10u', 'VINT')
     pair('C16', '47u', 'STO')
-    logical('J3', 'Protected pack TBD', 'POS NTC NEG', 'STO NTC GND', 'Pack plug')
+    add('J3', 'BM03B-SURS-TF(LF)(SN)', 'POS NTC NEG', 'STO NTC GND', 'Pack plug')
     add('U5', 'TPS3840PL33DBVR', 'RESET_N VDD GND MR_N CT', 'RUN STO GND - DELAY', 'Supervisor')
-    pair('C17', '100n', 'STO')
-    pair('C18', '100n', 'DELAY')
+    pair('C17', '220n', 'STO', cad='Supervisor bypass')
+    pair('C18', '100n', 'DELAY', cad='Supervisor delay')
     add('U6', 'TPS63900DSKR', 'EN SEL CFG1 CFG2 CFG3 VOUT LX2 GND LX1 VIN EP',
         'RUN GND GND GND SET3 V3 LX2 GND LX1 STO GND', 'Buck boost')
     pair('R20', '13k3', 'SET3')

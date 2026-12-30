@@ -178,6 +178,39 @@ def assembly_gaps(pads, components, reservations, supports):
     return result
 
 
+def supply_copper(text):
+    """Series sum for routed conductors only. No planes, pads or contacts."""
+    from math import dist
+    from bom import fields, pair, read_board
+
+    board = read_board(text)
+    segments, holes = defaultdict(list), Counter()
+    for segment in fields(board,'segment'):
+        name, = fields(segment,'net')[0]
+        width = float(fields(segment,'width')[0][0])
+        length = dist(pair(segment,'start'),pair(segment,'end'))
+        assert width > 0 and length > 0
+        segments[name].append((length,width))
+    for hole in fields(board,'via'):
+        name, = fields(hole,'net')[0]
+        assert float(fields(hole,'drill')[0][0]) == .25
+        holes[name] += 1
+
+    # Sensitivity to the stack and routing. Apply the full test current to
+    # each branch in series with every via, even for stubs and parallel paths.
+    # Assume 1.25 mΩ/square and 2 mΩ per via. See the power study.
+    result = {}
+    for name,ma in [('STO',150), ('VBUS',70), ('VSAFE',70), ('VIN5',70)]:
+        assert segments[name], name
+        length = sum(d for d,w in segments[name])
+        squares = sum(d/w for d,w in segments[name])
+        resistance = 1.25*squares+2*holes[name]
+        result[name] = dict(length_mm=round(length,3), squares=round(squares,2),
+                            vias=holes[name], modeled_series_mOhm=round(resistance,2),
+                            test_mA=ma, modeled_drop_mV=round(ma*resistance/1000,2))
+    return result
+
+
 def render(scene, design):
     assert scene['id'] == 'D2'
     parts = {obj['name']: obj for obj in scene['parts']}
@@ -276,7 +309,8 @@ def render(scene, design):
     placed = sorted(set(components)|set(nets))
     pending_pads = sorted(pin for pins in design['nets'].values()
                           for pin in pins if pin.split('.')[0] not in placed)
-    report = dict(placed=placed, unplaced_connected_pads=pending_pads,
+    report = dict(supply_tracks=supply_copper('(kicad_pcb'+''.join(routes)+')'),
+                  placed=placed, unplaced_connected_pads=pending_pads,
                   assembly_gaps_under_0_2_mm=gaps, optical_lands=optical, outline=dict(body=body, slot=cutout),
                   status='Incomplete placement and trial routing. Refill zones before checking. No fabrication.',
                   land_nets={ref:design['parts'][ref]['nets'] for ref in placed},

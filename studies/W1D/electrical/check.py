@@ -103,8 +103,9 @@ def audit(pins, parts):
         net(f'C{i}', '1 2', rail_name+' GND')
     net('U3', '1 2 3 4 5 6 7 8 9 10', 'UV OV - - VBUS VSAFE DVDT GND ILIM -')
     assert parts['U3'].value == 'TPS259470ARPWR'
-    net('J3', 'POS NEG NTC', 'STO GND NTC')
-    only('NTC', 'J3.NTC U4.38 R19.2')
+    net('J3', '1 2 3', 'STO NTC GND')
+    assert parts['J3'].value == 'BM03B-SURS-TF(LF)(SN)'
+    only('NTC', 'J3.2 U4.38 R19.2')
     only('IMAX', 'U4.16 R18.1')
     only('VINT', 'U4.28 C15.1')
     net('PV1', 'POS NEG', 'PV GND')
@@ -121,6 +122,8 @@ def audit(pins, parts):
     net('U4', '5 6 7 8 9 10 11 12 13 14 17 18 19 20 21 36 40 EP',
         '- GND GND GND GND GND GND - STO - GND - GND GND - GND TH_REF GND')
     net('U4', '24 23 22 25 31 30 29 27 26', '- GND - - - GND - GND -')
+    assert parts['U5'].value == 'TPS3840PL33DBVR'  # Active-low push-pull, 3.3 V
+    only('DELAY', 'U5.5 C18.1')
     net('U5', '1 2 3 4 5', 'RUN STO GND - DELAY')
     net('U6', '1 2 3 4 5 6 7 8 9 10 EP', 'RUN GND GND GND SET3 V3 LX2 GND LX1 STO GND')
     only('RUN', 'U5.1 U6.1')
@@ -129,7 +132,8 @@ def audit(pins, parts):
     only('LX2', 'U6.7 L3.2')
     assert parts['U6'].value == 'TPS63900DSKR'
     assert parts['L3'].value == '2u2H'
-    for ref, value, node in [('R20','13k3','SET3'), ('C19','10u','STO'),
+    for ref, value, node in [('C17','220n','STO'), ('C18','100n','DELAY'),
+                             ('R20','13k3','SET3'), ('C19','10u','STO'),
                              ('C20','47u','V3'), ('C21','100u','V3')]:
         assert parts[ref].value == value, ref
         net(ref, '1 2', node+' GND')
@@ -245,6 +249,21 @@ def thermal_screen():
     return result
 
 
+def supervisor_screen():
+    """TI TPS3840 Rev E §§6.5, 7.3.2. Bounds on the RC term alone."""
+    falling = (3.3*.985, 3.3*1.015)
+    rising = (falling[0]+.175, falling[1]+.225)
+    # TPS63900 EN. Compare at the low end of the asserted supply range.
+    assert .2 < .4 and .8*falling[0] > 1.2
+    # Sensitivity only. Assume C18 retains 60–120 nF after all effects.
+    rc = (-log(.36)*350e3*60e-9, -log(.26)*650e3*120e-9)
+    nominal = 618937*100e-9 + 50e-6
+    assert rc[0] < nominal < rc[1]
+    return dict(fall_V=[round(x,4) for x in falling], rise_V=[round(x,4) for x in rising],
+                nominal_delay_ms=round(1000*nominal,3),
+                modeled_rc_only_ms=[round(1000*x,3) for x in rc])
+
+
 def metrics(parts):
     # Supply bounds are hypotheses for bench review. Use worst component tolerance on the eFuse divider.
     for ref, val in [('R12','31k6 0.1%'), ('R13','2k49 0.1%'), ('R15','10k 0.1%'),
@@ -272,7 +291,7 @@ def metrics(parts):
     bounds = {ma:[round(v,4) for v in rail.envelope(ma/1000,rail.TARGET_UF,50)]
               for ma in (rail.D2_PEAK_MA, 100, rail.STRESS_FAST_MA, 127)}
     assert all(rail.LCD_MIN < lo < hi < rail.LCD_MAX for lo,hi in bounds.values())
-    return dict(ntc_ideal_1pct_trip_C=thermal_screen(),
+    return dict(ntc_ideal_1pct_trip_C=thermal_screen(), supervisor=supervisor_screen(),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 sens_cap_nominal_uF=round(bank,3), sens_design_uF=rail.SENSOR_UF,
                 modeled_fast_step_mA=rail.D2_PEAK_MA, oversized_fast_step_mA=rail.STRESS_FAST_MA,
@@ -325,9 +344,12 @@ def negative_tests(pins, parts):
               ('U4','32','GND'), ('C16','1','V3'), ('R18','2','STO'), ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
               ('Q5','1','V3'), ('Q6','1','V3'), ('Q5','3','SDA_SW'), ('Q6','2','SENS_SCL'), ('R51','2','V3'),
               ('R52','2','V3'), ('C43','1','VIN5'), ('R53','2','V3'), ('R54','2','V3'),
-              ('U13','5','V3'), ('U14','5','SENS'), ('J2','A5','CC2'), ('J2','SH3','VBUS'),
+              ('U13','5','V3'), ('U14','5','SENS'), ('J3','1','GND'), ('J3','2','STO'), ('J3','3','STO'),
+              ('J2','A5','CC2'), ('J2','SH3','VBUS'),
               ('TVS1','2','VBUS'), ('TVS3','1','CC1'), ('Q3','2','V3'),
               ('D4','3','GREEN_K'), ('R42','1','RGB_B'), ('R43','2','BLUE_K'), ('R44','1','RGB_G'),
+              ('U5','1','STO'), ('U5','4','GND'), ('C17','1','V3'), ('C18','2','STO'),
+              ('R21','1','DELAY'),
               ('U6','EP','-'), ('U6','2','STO'), ('L3','1','LX2'), ('R20','2','V3'),
               ('C19','1','V3'), ('C20','2','-'), ('C21','2','STO'),
               ('R21','1','RUN'), ('R21','1','SET3'), ('R21','1','LX1'), ('R21','1','LX2'),

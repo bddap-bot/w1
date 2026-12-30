@@ -13,13 +13,33 @@ This is a CAD feasibility study. The D2 solids represent space claims. The [elec
 
 The model checks contact on both faces of the pads and supports, clearance for 0.75 of pack growth, each exposed switch stem and both rows of test pads. The fixture is for production test only. Sheet stiffness, adhesive aging, board flex and latch access need physical parts.
 
+### J3 and the pack lead
+
+Use the top-entry [JST SUH header and crimp system, pp. 1–2](https://www.jst-mfg.com/product/pdf/eng/eSUH.pdf). The trial assembly specifies [BM03B-SURS-TF(LF)(SN)](https://www.lcsc.com/product-image/C594379.html) fitted on the board and a protected pack supplied with a plain [SUHR-03V-S housing](https://www.digikey.com/en/products/detail/jst-sales-america-inc/SUHR-03V-S/9921967) and three [SSUH-003T-P0.15 contacts](https://www.digikey.com/en/products/detail/jst-sales-america-inc/SSUH-003T-P0-15/7423918) already crimped. Specify AWG 28 stranded wire, insulation OD 0.50–0.60. JST rates this pairing at 1 A with AWG 28, 30 V AC/DC. Those connector ratings do not determine the pack's charge or discharge limits. The protruding SUHR-03V-S-B and the horizontal SM03B header need different clearance checks.
+
+W1 specifies this harness. **Matching housings can be wired in reverse.** Keep twelve up, with the header on the rear, contact tails toward the display slot and board anchors toward the buttons. The [C594379 CAD pad order](https://easyeda.com/api/products/C594379/components?version=6.5.22) matches the following assignment. Use the triangle on the crimp housing to identify circuit 1. Verify the actual first article against the keyed pair and signed pack drawing.
+
+| Contact | Through-display Y | Connection |
+| --- | --- | --- |
+| 1, toward six | −4.25 | STO to the pack's protected positive terminal |
+| 2 | −3.45 | Bonded 10 kΩ, β3380 K thermistor returning to protected negative |
+| 3, toward twelve | −2.65 | Ground to the pack's protected negative terminal |
+
+Require a factory fixture check for positive single-cell voltage from 1 to 3 and the specified thermistor response from 2 to 3 before mating. A missing, reversed, bypassed or unidentified protection path fails acceptance. Review connector make/break behavior, short-circuit protection and contact bounce with current-limited emulation before a cell trial. Include both leads and ground contact drop in the charger and sensor calculations. At 150 mA, the two 50 mΩ contact limits after environmental testing alone would cost 15 mV round trip, with up to 7.5 mV at the thermistor return. Test temperature trips under load and under charge in both power modes.
+
+JST gives 4.15 mated height above the rear PCB face, leaving 3.75 to the caseback. [JST handling precautions, pp. 1–2](https://www.jst-mfg.com/precaution/eP-Handling.pdf#page=2) call for slack to keep mechanical loads off the contacts. The trial cable leaves the plug straight for 0.40 and turns toward three o’clock on a 1.85 center radius. Three concentric returns below the buttons bring it back to the pack. The modeled free lengths for pins 1–3 are 18.93, 16.42 and 13.91. At the pack edge the positive lead is nearest twelve. Confirm this order and the protection board layout on the pack drawing. These are nominal paths, not wire cut lengths.
+
+Reserve a 2.0 × 2.8 × 1.2 insulated strain relief anchored on the protected pack end. Both pack retention and cable support must work without the shell. The leads have 1.05 clearance to the wall and 1.20 to the back. The relief has 0.90 to the back. For example, allowing 0.20 wall error, 0.40 board float and 0.25 lead error leaves 0.20 at the wall. The supplier must confirm the housing exit offset, preforming capability, minimum bend, slack, anchorage and tolerance stack. Reject any design that loads the pouch seal or requires the back to hold the wires in place.
+
+CAD checks a straight housing sweep with the back removed. Test dynamic wire motion, tool access, housing extraction and resistance to snagging on an unpowered dummy first. Repeat with the pack growth allowance and exercise the buttons. Inspect for rubbing, crimp loads, pinching and seal stress. Never lift the plug by its wires or pry against the pouch.
+
 ## Split shell and tolerance tests
 
 The [inert enclosure kit](enclosure.md) tests assembly order with printed substitutes. The general Fit Lab model shows the outer wall as a single envelope. `D2-inert.step` in the enclosure kit shows the actual split at Z = −1.90, cap ears and support ledges. With screen up, the USB nose prevents lowering the board straight through an intact front rim. The strap pockets obstruct rear loading. Open the bezel, drop the board into the tray, insert the buttons and install the bezel last. Tray and bezel sweeps include the button ears and USB nose. The back bears on the rim. There are no rear posts loading the PCB.
 
 The pads retain the LCD from below, with 1.175 nominal air above it. The [fit calculation](enclosure.py) leaves 0.585 after a 0.20 depth error, 0.08 thick-board error, 0.10 window deflection, 0.10 pad allowance and 0.11 of extra glass. The last value uses the older [display tolerance](display.md#glass-flex-and-seat) as a screening assumption. Verify actual edges and stops. Adhesion and glass loads during drops remain open.
 
-The pack and insulation are now centred along twelve to six o’clock. The inner edge of each strap pocket wall moved 0.25 toward the outside. The resulting 0.975 nominal side gap to the pouch leaves 0.225 in the example budget. CAD reserves two overlapping channels 2.20 wide about Y = −3.25 from the pouch's right edge to the outward side of the pack socket. One passes below the insulation from X = 13.11 to 18.45. The other turns beside the socket from Z = −5.50 to −1.20. Verify the actual exit, bend radius, slack, strain relief and latch motion. The fixture remains accessible above the insulation's upper edge.
+The pack and insulation are now centred along twelve to six o’clock. The inner edge of each strap pocket wall moved 0.25 toward the outside. The resulting 0.975 nominal side gap to the pouch leaves 0.225 in the example budget. The fixture remains accessible above the insulation's upper edge.
 
 The [Hirose FH34SRJ drawing](https://www.hirose.com/en/product/p/CL0580-1251-5-50) EDC-159714-50-08, sheet 1 detail Q, places the nominal 0.30 tongue 0.35 above the board and 1.30 into the connector. The folded tail centre is at Z = −1.30 and J1 centre at X ≈ −0.145 in board coordinates. The clearances to adjacent power parts and latch sweep need review before layout signoff.
 

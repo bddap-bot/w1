@@ -116,7 +116,7 @@ int search(int n,int target,const vector<int>& tree,bool plane,bool through=fals
         seen[v]=attempt;
         cost[v]=d;
         parent[v]=from;
-        queue.push({-d-(plane?0:distance(through?v%S:v,target)*3/2),-d,v});
+        queue.push({-d-(plane?0:distance(through?v%S:v,target)*6/5),-d,v});
     };
     if(plane)add(target,0,-1);
     else for(int p:tree)add(p,0,-1);
@@ -138,7 +138,7 @@ int search(int n,int target,const vector<int>& tree,bool plane,bool through=fals
             // the reset and eFuse returns. Recheck real segments in traces.py.
             if(!coil&&layer(v)==0&&x(v)>=-195&&x(v)<=-149&&y(v)>=109)continue;
             if(conflict(fixed_mask.trace[v],n)||conflict(active.trace[v],n))continue;
-            int turn=parent[p]>=0 && p-parent[p]!=delta?20:0;
+            int turn=parent[p]>=0 && p-parent[p]!=delta?12:0;
             int step=(abs(delta)==W||abs(delta)==1)?10:14;
             int tax=repairing?history.trace[v]+(soft.trace[v]?trace_tax:0):0;
             add(v,d+step+turn+tax,p);
@@ -384,7 +384,9 @@ void negotiate(const vector<int>& order){
             movable.push_back(n);
             continue;
         }
-        if(net.priority()>0&&net.name!="GND"&&net.name!="V3")
+        // Preserve the direct LED cathode escape at D2 before the power
+        // plane bridges consume the last passage beside Q3.
+        if(net.priority()>0&&net.name!="GND"&&net.name!="V3"&&net.name!="IR_K")
             movable.push_back(n);
     }
     active=locked;

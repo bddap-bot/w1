@@ -11,7 +11,7 @@ Keep the body close to the combined size of the display module and solar panel. 
 | Part | Nominal dimensions |
 | --- | --- |
 | Cased watch, including controls, without cable or band | **46.7 × 32.2 × 12.8 mm** |
-| Bare assembly with USB-C receptacle, button stems and nominal pack | 45.22 × 29.54 × 9.35 mm |
+| Bare assembly with USB-C receptacle, button stems and nominal pack | 45.22 × 29.54 × 9.40 mm |
 | PCB | 43.9 × 29.4 mm |
 | [Sharp LCD](display.md) | 30.30 × 26.60 mm glass with 128 × 128 pixels in a 23.04 mm square |
 | Solar strip | 8 × 23 mm |
@@ -27,7 +27,7 @@ The panel clears the slot by 0.92 mm and leaves 1.4 mm to the PCB edge. The acti
 - The glass clears the frame by 1.81 mm in the nominal model. Measure corner relief, shimming, retention, edge load and print errors before fitting glass.
 - The solar lands clear the Bluetooth antenna strip by 0.60 mm. The Bluetooth antenna faces six o’clock. The [optical paths](https://bddap-bot.github.io/w1/fit/#optics) point out of the opposite edge. The plastic transmitter lens projects 0.14 mm beyond the board. The LCD sits in front of the radio. Check every copper layer against the module guide and test through the complete case on a wrist.
 - The 0.11 mm flex has a 0.90 mm straight lead and a 0.60 mm center radius. The connector slot and control bodies are approximations. Verify the 0.05 mm button cap gap, latch access, polarities, cable boots, optical cones, microphone loss and pressure equalization. Test insulating barriers and compliant glass retention before assembly.
-- The rear placement blocks reserve space for major functions. The [board](electrical/board.md) includes the USB-C receptacle, input protection, solar charger and converter. Finish the startup supervisor, battery connection, sense circuit and sounder. Qualify the barometer vent, passives and charging path. Validate NFC coupling and the optical stack. Neither the case nor USB-C opening has a water or sweat rating.
+- The rear placement blocks reserve space for major functions. The [board](electrical/board.md) includes the USB-C receptacle, input protection, solar charger, converter, supervisor and three-wire battery socket. Finish the sense circuit and sounder. Qualify the pack and harness. Qualify the barometer vent, passives and charging path. Validate NFC coupling and the optical stack. Neither the case nor USB-C opening has a water or sweat rating.
 
 ## Power and recovery
 

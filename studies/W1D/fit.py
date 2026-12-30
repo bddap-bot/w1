@@ -28,6 +28,32 @@ def bundle(shapes):
     return cq.Compound.makeCompound(list(shapes))
 
 
+def pack_leads(x, y, end):
+    # Preformed cable study. Each wire leaves the housing along -Z, turns
+    # toward three and loops back to the pack. Exit X is an assumption.
+    wires, lengths = [], []
+    radius = 1.85
+    z = -4.95-.40
+    level = z-radius
+    turn, cy = x+2.20, y+2.65
+    for tail in (y-.80, y, y+.80):
+        r = cy-tail
+        a, b = (x,tail,-4.95), (x,tail,z)
+        c, d = (x+radius,tail,level), (turn,tail,level)
+        e, f = (turn,cy+r,level), (end,cy+r,level)
+        arc = radius/2**.5
+        path = cq.Wire.assembleEdges([
+            cq.Edge.makeLine(a,b),
+            cq.Edge.makeThreePointArc(b, (x+radius-arc,tail,z-arc), c),
+            cq.Edge.makeLine(c,d),
+            cq.Edge.makeThreePointArc(d, (turn+r,cy,level), e),
+            cq.Edge.makeLine(e,f)])
+        lengths.append(round(path.Length(),2))
+        wires.append(cq.Workplane('XY', origin=a).circle(.30).sweep(path).val())
+    assert min(a.distance(b) for a,b in combinations(wires,2)) >= .199
+    return bundle(wires), lengths
+
+
 def overlap(a, b):
     return all(min(getattr(a, d+'max'), getattr(b, d+'max')) >
                max(getattr(a, d+'min'), getattr(b, d+'min')) + 1e-6 for d in 'xyz')
@@ -271,14 +297,21 @@ def model():
     for label, x, y, w, h in [('Harvester', -8.85, 6.06, 5, 5), ('Solar coil', -4.84, 6.14, 1.8, 2.2),
                                ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8),
                                ('USB protection', -14.19, 8.28, 2.1, 2.1), ('Decoupling', 16.95, -8.40, 5.3, 3.8),
-                               ('Supervisor', -5.15, 9.82, 3.3, 2.45), ('Passives', -1.40, 11.05, 3.3, 2)]:
+                               ('Passives', -1.40, 11.05, 3.3, 2)]:
         add(label, 'power', BLACK if 'coil' not in label else IRON,
             block(w, h, -3.05, -.8, x, y, .24), -4)
+    # Maximum TPS3840 DBV body and the two local 0402 capacitors on the rear.
+    add('Supervisor', 'power', IRON, block(3.05, 3, -2.25, -.8, mid+8.05, -7.75, .12), -4)
+    for name,x,y in [('Supervisor bypass', 8.45, -5.40), ('Supervisor delay', 7.50, -10.10)]:
+        add(name, 'power', STEEL, block(1.05, .55, -1.35, -.8, mid+x, y, .05), -4)
     sx, sy = right-5.4, 11.6
     add('Sounder allowance', 'io', BLACK, block(6, 5.45, -3.15, -.8, sx, sy, .85), -4)
     for label, x, y, w, h in [('Accelerometer', 2.6, -6.5, 3, 3), ('Magnetometer', 6.1, -6.5, 2.4, 2.4)]:
         add(label, 'io', IRON, block(w, h, -3.15, -.8, x, y, .25), -4)
-    add('Pack plug', 'io', '#e8e5cf', block(3.2, 5, -3.15, -.8, 17.2, -3.25, .25), -4)
+    # JST SUH pp. 1–2, top-entry BM03B-SURS-TF with plain SUHR-03V-S.
+    # Bound both pieces by the full header footprint and mated height.
+    plug_x, plug_y = mid+15.35, -3.45
+    add('Pack plug', 'io', '#e8e5cf', block(2.20,4.60,-4.95,-.8,plug_x,plug_y), -4)
     add('NFC chip', 'radio', '#c8853b', block(3.5, 2.8, -3.1, -.8, -15.15, 12.60, .12), -4)
     add('NFC tuning', 'radio', STEEL, bundle(block(1, .5, -1.35, -.8, -12.09, y)
                                              for y in (12.78, 13.78)), -4)
@@ -294,6 +327,8 @@ def model():
     add('Insulation', 'battery', '#c69251', block(27.2, 20.8, -3.5, -3.35, px, py, .75), -8)
     add('150 mAh allowance', 'battery', '#a1acb7',
         block(26.02, 19.75, -7.45, -3.65, px, py, .9), -13)
+    leads, lengths = pack_leads(plug_x, plug_y, px+13.01)
+    add('Pack leads', 'battery', '#945636', leads, -13)
     add('Pack tape', 'battery', GOLD, block(2.1, 19.35, -7.47, -7.45, px+11.7, py, .35), -13, True)
     back = block(width, height, -9.8, -8.7, mid, 0, 2.6)
     add('Caseback', 'case', IRON, back, -24)
@@ -405,8 +440,19 @@ def model():
     board_assy.export(str(OUT / (code+'-board.step')))
 
     clearance('Pack growth 0.75', block(26.02, 19.75, -8.2, -7.45, px, py))
-    clearance('Pack lead underside', block(5.34, 2.20, -5.50, -4, mid+15.78, -3.25))
-    clearance('Pack lead turn', block(1.70, 2.20, -5.50, -1.20, mid+17.60, -3.25))
+    # No caseback during insertion. Sweep the mating face straight out.
+    clearance('Pack plug access', block(2.60, 5.00, -10, -4.95, plug_x, plug_y),
+              ['Caseback', 'Pack leads'])
+    # Space for a supplier-applied strain relief on the protected pack end.
+    relief = block(2.0, 2.8, -7.80, -6.60, px+14.01, plug_y+5.30)
+    clearance('Pack strain relief', relief, ['Pack leads'])
+    tests['plug to insulation mm'] = round((plug_x-1.10)-(px+13.6),3)
+    tests['lead lengths at pins 1 to 3 mm'] = lengths
+    tests['lead to wall mm'] = round(leads.distance(solids['Frame'][0]),3)
+    tests['lead to back mm'] = round(leads.distance(back),3)
+    tests['strain relief to back mm'] = round(relief.distance(back),3)
+    assert tests['plug to insulation mm'] >= .50
+    assert tests['lead to wall mm'] >= 1 and tests['strain relief to back mm'] >= .90
     clearance('Active rectangle', block(lcd.aw, lcd.ah, panel_top, lens, cx))
     # Screen the full land rectangles, not just the shell's folded SMT feet.
     clearance('USB shield lands', bundle(
@@ -423,8 +469,9 @@ def model():
     tests['nominal gaps mm'] = {a+' to '+b: round(solids[a][0].distance(solids[b][0]), 3)
                                 for a,b in [('LCD module', 'Frame'), ('Folded tail', 'Board'),
                                             ('SolarBIT', 'Clear cover'), ('Insulation', 'Sounder allowance'),
-                                            ('NFC chip', 'Reset body'),
+                                            ('NFC chip', 'Reset body'), ('Folded tail', 'Supervisor bypass'),
                                             ('Key 2', 'Key 2 stem')]}
+    assert tests['nominal gaps mm']['Folded tail to Supervisor bypass'] >= .35
     actual = bundle(s for s, _, g in solids.values() if g not in ('plug', 'strap')).BoundingBox()
     dims = [actual.xlen, actual.ylen, actual.zlen]
     assert all(abs(a-b) < 1e-5 for a,b in zip(dims, [width, height, top-bottom])), dims

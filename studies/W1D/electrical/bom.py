@@ -74,6 +74,21 @@ def pair(element, key):
     return a,b
 
 
+def verify_pack(name, side, footprint):
+    """Check JST SUH top-entry copper and circuit order in local KiCad axes."""
+    assert side == 'rear' and name == 'W1D:BM03B_SURS_TF'
+    assert pair(footprint,'at') == (115.35,103.45)
+    expected = {
+        ('1',-.85,.80,1.10,.50), ('2',-.85,0,1.10,.50), ('3',-.85,-.80,1.10,.50),
+        ('',.55,2.10,1.70,1.20), ('',.55,-2.10,1.70,1.20),
+    }
+    for pad in fields(footprint,'pad'):
+        assert pad[1:3] == ['smd','rect']
+        assert fields(pad,'layers') == [['B.Cu','B.Mask','B.Paste']]
+        expected.remove((pad[0],*pair(pad,'at'),*pair(pad,'size')))
+    assert not expected
+
+
 def verify_input(board):
     """Reconstruct RPW0010A in local KiCad axes, pin 1 at the lower left."""
     from shapely.geometry import Polygon, box
@@ -122,6 +137,43 @@ def verify_input(board):
     assert fields(cap,'layer')==[['B.Cu']] and len(fields(cap,'at')[0])==2
     assert {(p[0],pair(p,'at'),pair(p,'size'),fields(p,'net')[0][0]) for p in fields(cap,'pad')}=={
         ('1',(0,-1.25),(1.2,1.2),'VIN5'), ('2',(0,1.25),(1.2,1.2),'GND')}
+
+
+def verify_supervisor(board):
+    """Compare the emitted rear SOT-23 and local MLCCs with the TI and TDK drawings."""
+    group = {}
+    for fp in footprints(board):
+        ref, = [p[1] for p in fields(fp,'property') if p[0]=='Reference']
+        if ref in ('U5','C17','C18'):
+            assert fields(fp,'layer') == [['B.Cu']]
+            group[ref] = fp
+    u5 = group['U5']
+    assert u5[1] == 'W1D:DBV0005A'
+    (at,) = fields(u5,'at')
+    x,y,angle = map(float,at)
+    assert angle == 90
+    # In PCB axes, pads 1–3 are above centre. KiCad stores local X along -Y.
+    points = [(-.95,-1.3),(0,-1.3),(.95,-1.3),(.95,1.3),(-.95,1.3)]
+    layers = [['B.Cu','B.Mask','B.Paste']]
+    pads = fields(u5,'pad')
+    assert len(pads)==5
+    for p in pads:
+        (pos,) = fields(p,'at')
+        dx,dy,rotation = map(float,pos)
+        assert rotation == angle and (dy,-dx) == points[int(p[0])-1]
+        assert pair(p,'size') == (1.1,.6) and fields(p,'layers') == layers
+        assert p[1:3] == ['smd','roundrect']
+        assert isclose(float(fields(p,'roundrect_rratio')[0][0])*.6,.05)
+    for ref,pin in [('C17',2),('C18',5)]:
+        cap = group[ref]
+        assert cap[1] == 'W1D:C1005_X7R'
+        u,v = pair(cap,'at')
+        # TDK PA/PB/PC = .40/.40/.55. Require the nearest end to be pin 1.
+        for p in fields(cap,'pad'):
+            assert fields(p,'layers') == layers and pair(p,'size') == (.4,.55)
+            assert pair(p,'at') == ((-.4 if p[0]=='1' else .4),0)
+        dx,dy = points[pin-1]
+        assert dist((u-.4,v),(x+dx,y+dy)) <= 1.1
 
 
 def verify_converter(board):
@@ -268,6 +320,8 @@ def validate(parts, layout, footprints):
         value, = [p[1] for p in fields(footprint, 'property') if p[0] == 'Value']
         assert value == parts[ref]['value'] and fields(footprint, 'path') == [['/'+uid(ref)]], ref
         verify_usb(ref, name, side, footprint)
+        if ref == 'J3':
+            verify_pack(name, side, footprint)
         nets = {}
         if ref == 'PV1':
             assert side == 'front' and name == 'W1D:KXOB25_05X3F'
@@ -308,7 +362,11 @@ def requirements(ref, value):
             return 'tuning TBD', value, 'C0G matched pair / select after measuring mounted NFC coil'
         if ref in ('C12', 'C26', 'C40'):
             spec = 'C0G / 16 V or higher / 5% target / confirm timing'
-        elif ref in ('C3', 'C4', 'C7', 'C18', 'C37'):
+        elif ref == 'C17':
+            spec = 'X7R / 10 V / 10% / C1005X7R1A224K050BB candidate'
+        elif ref == 'C18':
+            spec = 'X7R / 16 V / 10% / C1005X7R1C104K050BC candidate'
+        elif ref in ('C3', 'C4', 'C7', 'C37'):
             spec = 'C0G / 10 V or higher / 5% target / check available package'
         elif ref in ('C14','C15','C16'):
             mpn = {'C14':'GRM188R61A226ME15D','C15':'GRM155R60J106ME44D','C16':'GRM188R60J476ME15D'}
@@ -328,7 +386,7 @@ def requirements(ref, value):
     if ref == 'Y1':
         return 'crystal TBD', value, 'verify load, ESR, tolerance and startup'
     if 'TBD' in value:
-        kind = {'J3':'keyed three-wire board socket', 'Q2':'sense switch'}.get(ref, value)
+        kind = {'Q2':'sense switch'}.get(ref, value)
         return 'selection TBD', value, kind+' / select device and verify pin mapping'
     return 'design ID', value, 'confirm exact ordering code, package, polarity and lifecycle'
 
@@ -340,6 +398,8 @@ NOTES = {
     'C11': 'Total exposed VBUS capacitance 1–10 µF.',
     'C12': 'Verify eFuse slew with downstream load.',
     'C13': 'At least 22 µF effective at 5V_IN. Check RC with R17 tolerance.',
+    'C17': 'Require more than 100 nF effective over the STO operating range.',
+    'U5': 'PL33 active-low push-pull. Check release delay, pack sag and repeated starts.',
     'C18': 'Confirm reset delay across temperature and leakage.',
     'C19': 'C2012X7R1A106K125AC candidate. Verify at least 5 µF effective at maximum STO.',
     'C20': 'C2012X5R1A476M125AC candidate. Verify 33 µF effective with C21. Check rail.txt.',
@@ -369,7 +429,7 @@ NOTES = {
     'J1': 'Verify latch access, contact order and reduced paste.',
     'J2': 'Six contacts and four SMT shell joints. Check coplanarity, wetting and mechanical load.',
     'TVS1 TVS2 TVS3': 'Pin 1 IO. 5.5 V standoff. Verify orientation and transient clamp performance.',
-    'J3': 'Pack and mating lead separate. Verify polarity and NTC.',
+    'J3': 'Factory lead SUHR-03V-S and 3 SSUH-003T-P0.15 crimps. Verify pin 1 positive, 2 NTC, 3 negative.',
     'L1': 'Check mounted impedance beside strap and pouch.',
     'PV1': 'Positive at twelve. No stencil. Confirm separate local attachment and joint inspection.',
     'M1': 'Confirm inlet, annular pad, H1 alignment and stencil.',
@@ -392,6 +452,7 @@ def report(folder):
     board = read_board((folder/'W1D.kicad_pcb').read_text())
     actual = validate(parts, layout, footprints(board))
     verify_input(board)
+    verify_supervisor(board)
     verify_converter(board)
     verify_harvester(board)
     for ref, spot in circuit['cad_reservations'].items():

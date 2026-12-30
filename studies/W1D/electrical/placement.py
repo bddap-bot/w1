@@ -90,7 +90,7 @@ def lands(design, xy):
             a,b = b,a
         body.append(f'(attr smd)(fp_rect (start {-a} {-b})(end {a} {b})(stroke (width .05)'
                     f'(type default))(fill no)(layer "{side}.Fab")(uuid "{uid(ref+"/body")}"))')
-        assert len(coordinates) == len(part['nets']) + (2 if ref == 'J1' else 0)
+        assert len(coordinates) == len(part['nets']) + (2 if ref in ('J1','J3') else 0)
         if names:
             assert len(names) == len(coordinates) and set(names) == set(part['nets'])
         if paste_inset:
@@ -98,7 +98,7 @@ def lands(design, xy):
         margin = f'(solder_mask_margin {mask})' if mask else ''
         for index, (dx,dy,w,h) in enumerate(coordinates,1):
             number = names[index-1] if names else str(index)
-            if ref == 'J1' and index > 10:
+            if ref in ('J1','J3') and index > len(part['nets']):
                 number = ''
             dx,dy = round(dx,6),round(dy,6)
             net = part['nets'][number] if number else '-'
@@ -182,6 +182,11 @@ def lands(design, xy):
             radius=1/6, mask=.07, rotation=180 if sign<0 else 0)
     passive('R10',-18.55,-5.80,'L')
     passive('R11',-18.73,4.80,'L')
+    # JST SUH p.1, top entry. Signal tails toward the flex slot, two
+    # unconnected solder tabs toward three o'clock. Pin 1 toward six.
+    put('J3','BM03B_SURS_TF',(2.2,4.6),
+        [(-.85,y,1.10,.50) for y in (-.80,0,.80)] +
+        [(.55,y,1.70,1.20) for y in (-2.10,2.10)])
     put('L1','AANI_CH_0029',(3.2,2.5),[(s*1.25,0,1.5,2) for s in (1,-1)])
     put('D4','APHF1608LSEEQBDZGKC',(.8,1.6),
         [(x,y,.4,.5) for x,y in [(-.35,-.65),(.35,-.65),(.35,.65),(-.35,.65)]], side='F')
@@ -274,6 +279,12 @@ def lands(design, xy):
     passive('C36', side='F')
     harvester(put)
     microphone(put)
+    # TI DBV0005A, rear viewed through the glass. RUN at upper left.
+    put('U5','DBV0005A',(3.05,3),
+        [(x,y,.6,1.1) for x,y in [(-.95,1.3),(0,1.3),(.95,1.3),(.95,-1.3),(-.95,-1.3)]],
+        rotation=90,radius=1/12)
+    for ref in ('C17','C18'):
+        put(ref,'C1005_X7R',(1.05,.55),[(x,0,.4,.55) for x in (-.4,.4)],radius=.125)
     converter(put,passive)
     front_end(put, passive)
     return lines, pads, components

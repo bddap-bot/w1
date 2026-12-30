@@ -83,7 +83,7 @@ TRACKS = [
 
 
 def internal(pad):
-    return (pad.ref in ('U4','L2','R19') or pad.net in ('VIN5','IMAX','VINT','PVBUF')
+    return (pad.ref in ('U4','L2') or (pad.ref,pad.pin)==('R19','1') or pad.net in ('VIN5','IMAX','VINT','PVBUF')
             or (pad.ref in ('C2','C4','C16') and pad.pin=='2'))
 
 
@@ -100,6 +100,10 @@ def obstacles():
                 if x >= -7.79:
                     continue
                 a = min(a,-7.79)
+            # Stop at R19.2, where the lead to the pack thermistor starts.
+            if net=='NTC' and a < -10.04:
+                assert (x,y,a,b)==(-9.90,8.93,-10.31,9.34)
+                a,b=-10.04,9.07
             yield '-',int(face=='F'),(x+a)/2,(y+b)/2,abs(a-x)+width,abs(b-y)+width,.205,.38
 
 

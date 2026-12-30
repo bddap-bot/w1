@@ -66,9 +66,28 @@ The 23 × 8 mm strip is rated at 1.67 V × 18.4 mA ≈ 30.7 mW under rated illum
 
 Use a [TPS63900](https://www.ti.com/lit/ds/symlink/tps63900.pdf) buck-boost converter in 2.5 × 2.5 mm WSON. Set SEL low, CFG1 and CFG2 to ground and CFG3 to ground through 13.3 kΩ, 1%, for 3.0 V and unrestricted input current mode (tables 7-2 and 7-3). Start with 2.2 µH, 10 µF input and 47 µF plus 100 µF output. Check inductor saturation during startup and faults, and check effective capacitance after derating. TI gives 5 µF input and 10 µF output minima at its reference operating point. Require **33 µF effective** at C20 and C21 together, after tolerance, bias, ageing and temperature. The nominal 147 µF must retain at least 22.45%. [TI §8.2.2.3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=20) permits larger output capacitance. Verify the actual response time, input surge, leakage, package size and cold startup with the chosen parts. TI specifies over 400 mA at 3.3 V out and at least 2 V in. Use **100 mA continuous at 3.0 V** as the initial board qualification target subject to the selected pack, layout and measured transients.
 
-Drive EN from a [TPS3840PL33DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf) on STO, nominal 3.30 V falling and 3.50 V rising. Check reset delay, worst-case hysteresis and pack rebound under repeated starts. The separate supervisor keeps heavy loads off during deep recovery. Define the supported battery range from loaded voltage, threshold tolerances and measured sag. For example, the worst-case rising threshold is about 3.60 V. A pack at 3.30 V open circuit cannot guarantee startup. At 3.3 V with 85% efficiency, 100 mA on the rail needs about 107 mA at the pack. Require discharge and protection limits with headroom for input pulses.
+### Startup supervisor
+
+The [TPS3840PL33DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf#page=6) monitors STO and drives U6 EN directly. Its active-low push-pull output holds the converter off during deep discharge. Pin 4 uses the internal pull-up. The [circuit checks](electrical/check.py) require the PL33 variant, C17 on STO and a private timing net between pin 5 and C18.
+
+- Applying ±1.5% threshold error and 175–225 mV hysteresis gives 3.2505–3.3495 V falling and 3.4255–3.5745 V rising. The 0.2 V low and 0.8 × VDD high limits clear the [TPS63900 EN thresholds](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=6) of 0.4 and 1.2 V. Check both slow ramps and abrupt load steps.
+- TI equations 4, 6 and 7 give 61.94 ms nominal with 100 nF. Assuming 60–120 nF effective for sensitivity testing gives a 21.46–105.07 ms RC contribution, excluding the internal delay. Short sags can leave CT partially charged and shorten the delay. Test repeated collapse and recovery at cold startup and while charging.
+- At 3.3 V with 85% efficiency, a 100 mA load at 3 V needs about 107 mA from the pack. A 3.30 V open-circuit pack cannot guarantee startup. Set the supported range from measured loaded voltage, pack resistance, connector loss and rebound. Verify startup with the full capacitor bank and all allowed simultaneous loads. A restart loop fails qualification.
 
 A first idle budget adds 275–460 nA typical for the AEM in sleep or supply with its buck disabled, 75 nA for the converter and 300 nA for the supervisor. That gives **0.65–0.84 µA** for these three ICs under their respective datasheet conditions. Add protector current, leakage, thermistor sampling, light-load conversion loss, self-discharge and the watch itself before estimating runtime.
+
+### Routed supply loss
+
+[board.py](electrical/board.py) reads the generated track endpoints, widths and via counts back into the `supply_tracks` entry of `layout.json`. The following sensitivity test assumes 1.25 mΩ per square and 2 mΩ per via. A square is one track width of length. These are trial resistance values until a stack-up, finished copper thickness and plating are specified.
+
+| Net | Total track length | Squares | Vias | Assumed current | Modeled drop |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| STO | 43.43 mm | 278.69 | 7 | 150 mA | 54.35 mV |
+| VBUS | 15.58 mm | 103.89 | 0 | 70 mA | 9.09 mV |
+| VSAFE | 4.17 mm | 27.82 | 0 | 70 mA | 2.43 mV |
+| VIN5 | 8.81 mm | 27.28 | 2 | 70 mA | 2.67 mV |
+
+The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The three USB nets alone consume about 14 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 150 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 69 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
 
 ### Converter capacitance
 

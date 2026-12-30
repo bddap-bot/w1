@@ -7,7 +7,7 @@ def drivers(put, passive, buffer):
     put('U16', 'VSOP38338', (2,2),
         [(.975,.75-.5*i,.65,.35) for i in range(4)] +
         [(-.975,-.75+.5*i,.65,.35) for i in range(4)])
-    passive('C42',-9.30,10.73,'U')
+    passive('C42',-8.40,10.30,'R')
     passive('R36',-8.05,11.65,'L')
 
     # SOT883B. Mirror about X=0, then rotate to point the drain up or down.
