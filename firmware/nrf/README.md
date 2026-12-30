@@ -46,6 +46,7 @@ Only trusted board startup code on the exact target may call the unsafe claim fu
 | `Battery::claim()` | BAT_EN on P1.15, BAT_SENSE on P0.28, SAADC and a static aligned DMA word | Single-ended AIN4, gain 1, internal 0.6 V, 12 bits and 40 µs acquisition. Release BAT_EN on every return. |
 | `Sounder::claim()` | BUZZ on P0.27, PWM3 and 504 bytes of aligned static DMA RAM | Optional blocking 4 kHz alerts, 50% duty, low idle. The bench clock leaves this output off. |
 | `MotionBus::claim()` | MOTION_SDA, MOTION_SCL and TWIM0 including its shared peripheral ID | 100 kHz. A transfer accepts up to 16 bytes in each direction. STOP timeout reserves the static DMA buffers until reset. |
+| `Sensors::claim()` | SENS_EN, SENS_SCL, SENS_SDA, MIC_CLK, MIC_DATA and TWIM1 including shared ID 4 | A [powered session](#switched-sensors) owns the sensor bank. TWIM1 has its own 16-byte TX and RX buffers. |
 | `Lcd::claim()` | LFCLK startup, five LCD pins, SPIM2 and its shared peripheral ID | Require stable power with the panel inputs low. Use a 32.768 kHz crystal. Configure mode 0 at 1 MHz, MSB first, MISO disconnected. |
 | `Display::start(&mut lcd)` | RTC2, PPI channel 0 and its fork, GPIOTE channels 0 and 1 | Clear the panel, then start a hardware inversion signal. The display handle borrows the adapter. |
 
@@ -59,3 +60,24 @@ Only trusted board startup code on the exact target may call the unsafe claim fu
 * Dropping the adapter leaves inversion active. System OFF, hard reset, untrusted native firmware and power-down need a separate safe panel shutdown or independent inversion source. This adapter alone cannot maintain inversion if software can reconfigure those peripherals.
 
 The register offsets and fields were checked against Nordic's nRF52840 SVD and product specification for [CLOCK](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html), [RTC](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/rtc.html), [PPI](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/ppi.html), [GPIOTE](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/gpiote.html), [GPIO](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/gpio.html) and [SPIM](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/spim.html).
+
+## Switched sensors
+
+Claim `Sensors` once at cold startup. Only the live session implements `I2c`. Share one session across several measurements to avoid repeated startup. Each new session power cycles U8 and loses sensor configuration.
+
+```rust
+use w1_nrf::{bsp::light, BusError, Sensors};
+
+fn read(
+    sensors: &mut Sensors,
+    sleep_ms: impl FnMut(u16),
+) -> Result<light::Sample, light::Error<BusError>> {
+    let mut bus = sensors.power_on().map_err(light::Error::Bus)?;
+    light::measure(&mut bus, light::Integration::Ms100, sleep_ms)
+}
+```
+
+* The blocking startup allows 20 ms off and 35 ms on using conservative CPU delay loops. The [LPS22HB](https://www.st.com/resource/en/application_note/an4833-measuring-pressure-data-from-sts-lps22hb-digital-pressure-sensor-stmicroelectronics.pdf#page=6) needs at least 10 ms below 0.2 V for reset and 3 ms for boot. The [LIS2MDL](https://www.st.com/resource/en/application_note/an5069-lis2mdl-ultralowpower-highperformance-3d-magnetometer-stmicroelectronics.pdf#page=11) needs 20 ms to boot. Verify discharge below 0.2 V within 10 ms, rise to a stable rail within 15 ms, U12 startup and rapid cycling over load and temperature. The enable latch and idle bus cannot establish the actual rail voltage. Check sensor identities on every cycle.
+* [TWIM](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/twim.html) table 2 specifies input, S0D1. Motion uses that configuration. For the heavier [switched pull-ups](../../studies/W1D/electrical/README.md#sensor-power), the trial uses H0D1 (stronger sink, still open drain, no internal pulls). Confirm that deviation with Nordic. Scope both sides of Q5/Q6 for low levels at 1.85 mA, rise time and shortened pulses after clock stretching. Both buses run at 100 kHz, outside the 400 kHz condition of [anomaly 219](https://docs.nordicsemi.com/r/bundle/errata_nrf52840_rev3/page/err/nrf52840/rev3/latest/anomaly_840_219.html).
+* Dropping the session disconnects idle TWIM1 and drives SENS_EN low. An unacknowledged STOP immediately requests power off and locks out the controller until reset. The peripheral stays enabled with its pins and DMA reserved because Nordic requires STOPPED before disable. Check stuck-low current, reverse leakage and recovery on hardware. Reset, abort or a deliberately forgotten guard can bypass destructor cleanup. Isolation and default-off levels must work in hardware.
+* The microphone shares SENS. This adapter holds MIC_CLK low and leaves MIC_DATA disconnected. Future PDM support needs the same power owner and must quiesce the clock and DMA before releasing SENS. The bench clock still uses only the always-on motion bus.

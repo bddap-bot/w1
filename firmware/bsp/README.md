@@ -64,9 +64,16 @@ Supply logical pressed levels and a monotonic wrapping millisecond counter. Each
 
 [Motion](src/motion.rs) uses a caller-supplied I²C bus on the always-on rail. Start with `Motion::start(&mut bus, Rate::Hz10)`, read `sample()` when ready, and call `power_down()` when finished. Readings use native sensor axes until the mounting rotation is verified.
 
-[Ambient light](src/light.rs) uses the **switched sensor bus**, separate from the motion bus. With the supply stable at 2.6–3.6 V, pass a [blocking I²C adapter](src/lib.rs) and a sleep function to `light::measure(&mut bus, Integration::Ms100, sleep_ms)`. The driver checks U12's identity, requests one exposure and returns raw clear, red, green, blue and IR counts. It requests shutdown on success and after conversion errors. A failed shutdown means the power state is uncertain.
+[Compass and barometer](src/sensors.rs) share the 100 kHz **switched sensor bus** with the light sensor. Use a fresh SENS power cycle. For LPS22HB reset, VDD must fall below 0.2 V for at least 10 ms. Allow 20 ms after the rail settles for the LIS2MDL to boot. Use an adapter with bounded transfers and a sleep callback in milliseconds. Release the bank and cycle its supply after an error so late data cannot masquerade as a new reading.
 
-All five channels use unity gain. Choose 50, 100, 200 or 400 ms and keep the watch LEDs dark during integration. The call borrows the bus while sleeping. If still busy, the driver allows another half interval before timeout. This margin is a test policy. Verify timing on silicon and calibrate through the finished cover before reporting lux. The BSP does not switch the rail or provide the second hardware bus yet. See the [Vishay datasheet](https://www.vishay.com/docs/84968/veml3328.pdf) and [application note](https://www.vishay.com/docs/80010/designingveml3328.pdf).
+- `sensors::compass(&mut bus, sleep_ms)` returns one low-power XYZ sample. Use `.nanoteslas()` for nominal field units. Heading needs axis mapping and calibration with the final hardware.
+- `sensors::pressure(&mut bus, sleep_ms)` returns one low-current sample. Use `.pascals()` and `.centi_celsius` for pressure and die temperature. Validate pressure against a reference and test the case vent.
+
+Both devices return to idle or power-down after one conversion. The two calls budget at most 16 and 30 ms of sleep respectively, plus bus time. The trace tests check register ordering, stale data, signed values, timeouts and failure at every transaction. Verify startup, timing, idle current and signal levels on hardware.
+
+[Ambient light](src/light.rs) also uses this bus. With the supply stable at 2.6–3.6 V, pass a [blocking I²C adapter](src/lib.rs) and a sleep function to `light::measure(&mut bus, Integration::Ms100, sleep_ms)`. The driver checks U12's identity, requests one exposure and returns raw clear, red, green, blue and IR counts. It requests shutdown on success and after conversion errors. A failed shutdown means the power state is uncertain.
+
+All five channels use unity gain. Choose 50, 100, 200 or 400 ms and keep the watch LEDs dark during integration. The call borrows the bus while sleeping. If still busy, the driver allows another half interval before timeout. This margin is a test policy. Verify timing on silicon and calibrate through the finished cover before reporting lux. The board adapter controls the switched rail. See the [Vishay datasheet](https://www.vishay.com/docs/84968/veml3328.pdf) and [application note](https://www.vishay.com/docs/80010/designingveml3328.pdf).
 
 ## Integration boundaries
 

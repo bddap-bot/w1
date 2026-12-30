@@ -34,7 +34,7 @@ pub use w1_bsp as bsp;
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 mod twim;
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-pub use twim::{BusError, MotionBus};
+pub use twim::{BusError, MotionBus, SensorBus, Sensors};
 
 #[cfg(any(
     test,

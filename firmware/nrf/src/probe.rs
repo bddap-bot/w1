@@ -1,4 +1,4 @@
-use crate::{bench, BusError, Controls, Error, Lcd, MotionBus};
+use crate::{bench, twim::Bus, BusError, Controls, Error, Lcd, MotionBus, Sensors};
 use std::{collections::BTreeMap, vec::Vec};
 use w1_bsp::display::{Color, Display, Panel};
 use w1_bsp::I2c;
@@ -28,8 +28,11 @@ pub(super) struct Io {
     vcom: bool,
     sleeps: usize,
     crystal_missing: bool,
-    motion_nack: bool,
-    motion_short: bool,
+    twim_nack: bool,
+    twim_short: bool,
+    twim_timeout: bool,
+    lose_enable: bool,
+    power_waits: Vec<(bool, u16)>,
     motion_config: [u8; 6],
     bus_data: Vec<u8>,
     disp: bool,
@@ -74,10 +77,11 @@ impl Io {
             0x4000_7008 if !self.stop_fault => {
                 self.registers.insert(0x4000_7114, 1);
             }
-            0x4000_3008 => self.twim(),
-            0x4000_3014 if !self.stop_fault => {
-                self.registers.insert(0x4000_3104, 1);
+            0x4000_3008 | 0x4000_4008 => self.twim(addr - 8),
+            0x4000_3014 | 0x4000_4014 if !self.stop_fault => {
+                self.registers.insert(addr - 0x14 + 0x104, 1);
             }
+            0x4000_4508 | 0x4000_450c => assert_eq!(self.read(0x4000_4500), 0),
             0x4000_0008 => {
                 assert_eq!(self.read(0x4000_0518), 1);
                 self.registers.insert(0x4000_0418, 0x10001);
@@ -149,6 +153,8 @@ impl Io {
 
     pub fn wait_us(&mut self, us: u16) {
         self.adc_delay_us = us;
+        let powered = self.read(P1 + 0x504) & (1 << 13) != 0;
+        self.power_waits.push((powered, us));
     }
 
     pub fn stage_sound(&mut self, levels: &[bool]) -> u32 {
@@ -176,43 +182,72 @@ impl Io {
         self.sleeps += 1;
     }
 
-    pub fn stage_bus(&mut self, bytes: &[u8]) -> (u32, u32) {
+    pub fn stage_bus(&mut self, bus: Bus, bytes: &[u8]) -> (u32, u32) {
         self.staged = bytes.to_vec();
-        (0x2000_1000, 0x2000_1010)
+        match bus {
+            Bus::Motion => (0x2000_1000, 0x2000_1010),
+            Bus::Switched => (0x2000_1100, 0x2000_1110),
+        }
     }
 
-    pub fn finish_bus(&mut self, bytes: &mut [u8]) {
-        assert_eq!(self.read(0x4000_3104), 1);
+    pub fn finish_bus(&mut self, bus: Bus, bytes: &mut [u8]) {
+        assert_eq!(self.read(bus as u32 + 0x104), 1);
+        assert_eq!(self.read(bus as u32 + 0x500), 0);
         bytes.copy_from_slice(&self.bus_data);
+        if self.lose_enable {
+            self.write(P1 + 0x50c, 1 << 13);
+        }
     }
 
-    fn twim(&mut self) {
-        let n = self.read(0x4000_3538);
-        assert_eq!(self.read(0x4000_3500), 6);
-        assert_eq!(self.read(0x4000_3588), 0x19);
-        assert_eq!(self.read(0x4000_3544), 0x2000_1000);
-        assert_eq!(self.read(0x4000_3534), 0x2000_1010);
-        assert_eq!(self.read(0x4000_3548), self.staged.len() as u32);
-        assert_eq!(self.read(0x4000_3200), if n == 0 { 0x200 } else { 0x1080 });
-        if self.motion_nack {
-            self.registers.insert(0x4000_3124, 1);
+    fn twim(&mut self, base: u32) {
+        let n = self.read(base + 0x538);
+        let address = self.read(base + 0x588);
+        let tx = if base == 0x4000_3000 {
+            assert_eq!(address, 0x19);
+            0x2000_1000
+        } else {
+            assert_eq!(self.read(P1 + 0x504) & (1 << 13), 1 << 13);
+            assert_eq!(self.read(P0 + 0x504) & (1 << 20), 0);
+            assert_eq!(self.read(P0 + 0x738), 7 << 8);
+            assert_eq!(self.read(P0 + 0x740), 7 << 8);
+            assert_eq!(self.read(base + 0x508), 14);
+            assert_eq!(self.read(base + 0x50c), 16);
+            assert_eq!(self.read(base + 0x524), 0x0198_0000);
+            assert!(self.power_waits.ends_with(&SENS_WAITS));
+            0x2000_1100
+        };
+        assert_eq!(self.read(base + 0x500), 6);
+        assert_eq!(self.read(base + 0x544), tx);
+        assert_eq!(self.read(base + 0x534), tx + 16);
+        assert_eq!(self.read(base + 0x548), self.staged.len() as u32);
+        assert_eq!(self.read(base + 0x200), if n == 0 { 0x200 } else { 0x1080 });
+        assert_eq!(self.read(base + 0x124) | self.read(base + 0x104), 0);
+        if self.twim_timeout {
+            return;
+        }
+        if self.twim_nack {
+            self.registers.insert(base + 0x124, 1);
             return;
         }
         self.bus_data.clear();
-        match &self.staged[..] {
-            [0x0f] => self.bus_data.push(0x33),
-            [0xa0] => self.bus_data.extend(self.motion_config),
-            [0xa8] => self.bus_data.extend([0; 6]),
-            [0x9f, 0, rest @ ..] => self.motion_config.copy_from_slice(rest),
-            [0x20, config] => self.motion_config[0] = *config,
-            [0xa0, 7, 0, 0] => self.motion_config[..3].copy_from_slice(&[7, 0, 0]),
-            _ => panic!("unexpected LIS3DH transaction"),
+        match (address, &self.staged[..]) {
+            (0x19, [0x0f]) => self.bus_data.push(0x33),
+            (0x19, [0xa0]) => self.bus_data.extend(self.motion_config),
+            (0x19, [0xa8]) => self.bus_data.extend([0; 6]),
+            (0x19, [0x9f, 0, rest @ ..]) => self.motion_config.copy_from_slice(rest),
+            (0x19, [0x20, config]) => self.motion_config[0] = *config,
+            (0x19, [0xa0, 7, 0, 0]) => self.motion_config[..3].copy_from_slice(&[7, 0, 0]),
+            (0x10, [0x0c]) => self.bus_data.extend([0x28, 0]),
+            (0x10, [0, 1, 0x80]) => {}
+            (0x1e, [0x4f]) => self.bus_data.push(0x40),
+            (0x5c, [0x0f]) => self.bus_data.push(0xb1),
+            _ => panic!("unexpected TWIM transaction"),
         }
         assert_eq!(self.bus_data.len() as u32, n);
-        self.registers.insert(0x4000_354c, self.staged.len() as u32);
+        self.registers.insert(base + 0x54c, self.staged.len() as u32);
         self.registers
-            .insert(0x4000_353c, if self.motion_short { 0 } else { n });
-        self.registers.insert(0x4000_3104, 1);
+            .insert(base + 0x53c, if self.twim_short { 0 } else { n });
+        self.registers.insert(base + 0x104, 1);
     }
 
     fn tick(&mut self) {
@@ -371,12 +406,12 @@ fn failed_twim_never_returns_partial_data_or_reuses_stalled_ram() {
         bus.write_read(0x19, &[15], &mut [0; 17]),
         Err(BusError::Invalid)
     );
-    bus.io.motion_short = true;
+    bus.io.twim_short = true;
     assert_eq!(
         bus.write_read(0x19, &[15], &mut data),
         Err(BusError::Transfer)
     );
-    bus.io.motion_nack = true;
+    bus.io.twim_nack = true;
     assert_eq!(
         bus.write_read(0x19, &[15], &mut data),
         Err(BusError::Transfer)
@@ -387,7 +422,7 @@ fn failed_twim_never_returns_partial_data_or_reuses_stalled_ram() {
         Err(BusError::Stalled)
     );
     assert_eq!(data, [0x55]);
-    bus.io.motion_nack = false;
+    bus.io.twim_nack = false;
     assert_eq!(bus.write(0x19, &[0x20, 0x07]), Err(BusError::Stalled));
     assert_eq!(bus.io.staged, [15]);
 }
@@ -497,4 +532,113 @@ fn sound_clears_stale_events_and_never_reuses_stalled_dma() {
     assert_eq!(io.read(0x4002_d500), 0);
     assert_eq!(io.read(0x4002_d560), 1 << 31);
     assert_eq!(io.read(P0 + 0x504) & (1 << 27), 0);
+}
+
+const SENS_WAITS: [(bool, u16); 3] = [(false, 20_000), (true, 35_000), (true, 5)];
+
+fn sensor_io() -> Io {
+    let mut io = Io::default();
+    io.write(P0 + 0x510, (1 << 14) | (1 << 16)); // external pull-ups
+    io
+}
+
+fn assert_sensors_off(io: &Io) {
+    assert_eq!(io.read(P1 + 0x504) & (1 << 13), 0);
+    assert_eq!(io.read(P0 + 0x504) & (1 << 20), 0);
+    assert_eq!(io.read(P0 + 0x750), 3);
+    assert_eq!(io.read(P0 + 0x758), 2);
+    assert_eq!(io.read(P1 + 0x734), 3);
+    assert_eq!(io.read(P0 + 0x738), 2);
+    assert_eq!(io.read(P0 + 0x740), 2);
+    assert_eq!(io.read(0x4000_4500), 0);
+    assert_eq!(io.read(0x4000_4508), 1 << 31);
+    assert_eq!(io.read(0x4000_450c), 1 << 31);
+}
+
+#[test]
+fn switched_twim_power_cycles_before_access_and_releases_on_drop() {
+    let mut io = sensor_io();
+    io.write(P0 + 0x508, 1 << 20);
+    io.write(P1 + 0x508, 1 << 13);
+    let mut bank = Sensors::configure(io);
+    assert_sensors_off(&bank.io);
+    {
+        let mut bus = bank.power_on().unwrap();
+        let mut data = [0; 2];
+        bus.write_read(0x10, &[0x0c], &mut data).unwrap();
+        assert_eq!(data, [0x28, 0]);
+        bus.write(0x10, &[0, 1, 0x80]).unwrap();
+        bus.write_read(0x1e, &[0x4f], &mut data[..1]).unwrap();
+        bus.write_read(0x5c, &[0x0f], &mut data[1..]).unwrap();
+        assert_eq!(data, [0x40, 0xb1]);
+    }
+    assert_sensors_off(&bank.io);
+    assert_eq!(bank.io.power_waits, SENS_WAITS);
+    drop(bank.power_on().unwrap());
+    assert_eq!(bank.io.power_waits.len(), 6);
+    assert_sensors_off(&bank.io);
+}
+
+#[test]
+fn switched_twim_rejects_transfers_after_loss_of_enable() {
+    let mut io = sensor_io();
+    io.lose_enable = true;
+    let mut bank = Sensors::configure(io);
+    {
+        let mut bus = bank.power_on().unwrap();
+        bus.write(0x10, &[0, 1, 0x80]).unwrap();
+        let mut data = [0x55; 2];
+        assert_eq!(
+            bus.write_read(0x10, &[0x0c], &mut data),
+            Err(BusError::Transfer)
+        );
+        assert_eq!(data, [0x55; 2]);
+    }
+    assert_eq!(bank.io.staged, [0, 1, 0x80]);
+    assert_sensors_off(&bank.io);
+}
+
+#[test]
+fn switched_twim_faults_release_power_and_never_publish_partial_reads() {
+    fn read(bank: &mut Sensors, out: &mut [u8]) -> Result<(), BusError> {
+        bank.power_on()?.write_read(0x10, &[0x0c], out)
+    }
+    let mut data = [0x55; 2];
+    let mut bank = Sensors::configure(Io::default()); // lines stuck low
+    assert_eq!(read(&mut bank, &mut data), Err(BusError::Transfer));
+    assert!(bank.io.staged.is_empty());
+    assert_sensors_off(&bank.io);
+    for fault in 0..3 {
+        let mut bank = Sensors::configure(sensor_io());
+        bank.io.twim_nack = fault == 0;
+        bank.io.twim_short = fault == 1;
+        bank.io.twim_timeout = fault == 2;
+        assert_eq!(read(&mut bank, &mut data), Err(BusError::Transfer));
+        assert_eq!(data, [0x55; 2]);
+        assert_sensors_off(&bank.io);
+        bank.io.twim_nack = false;
+        bank.io.twim_short = false;
+        bank.io.twim_timeout = false;
+        assert_eq!(read(&mut bank, &mut [0; 2]), Ok(()));
+    }
+}
+
+#[test]
+fn switched_twim_stall_locks_only_its_own_controller() {
+    let mut io = sensor_io();
+    io.twim_nack = true;
+    io.stop_fault = true;
+    let mut bank = Sensors::configure(io);
+    {
+        let mut bus = bank.power_on().unwrap();
+        assert_eq!(bus.write(0x10, &[0, 1, 0x80]), Err(BusError::Stalled));
+        assert_eq!(bus.write(0x10, &[1]), Err(BusError::Stalled));
+    }
+    assert!(matches!(bank.power_on(), Err(BusError::Stalled)));
+    assert_eq!(bank.io.staged, [0, 1, 0x80]);
+    assert_eq!(bank.io.read(P1 + 0x504) & (1 << 13), 0);
+    assert_eq!(bank.io.read(0x4000_4500), 6);
+    assert_eq!(bank.io.read(0x4000_4508), 14);
+    assert_eq!(bank.io.read(0x4000_450c), 16);
+    assert!(bench::check_motion(&mut MotionBus::configure(Io::default())));
 }

@@ -1,16 +1,26 @@
 use core::{arch::asm, ptr};
 
-use super::{adapter::MAX_WRITE, twim::CAPACITY};
+use super::adapter::MAX_WRITE;
+use super::twim::{Bus, CAPACITY};
 
 // A failed STOP must never leave DMA reading an expired stack frame.
 static mut TX: [u8; MAX_WRITE] = [0; MAX_WRITE];
-static mut BUS_TX: [u8; CAPACITY] = [0; CAPACITY];
 // One signed halfword in aligned, permanently allocated EasyDMA RAM.
 static mut ADC_RESULT: u32 = 0;
 // Word-aligned halfwords, one per millisecond and a low terminator.
 const SOUND_WORDS: usize = (w1_bsp::sound::MAX_MS + 1).div_ceil(2);
 static mut SOUND: [u32; SOUND_WORDS] = [0; SOUND_WORDS];
-static mut BUS_RX: [u8; CAPACITY] = [0; CAPACITY];
+
+// Each controller owns a permanent TX half and RX half, even if STOP fails.
+static mut MOTION_DMA: [u8; 2 * CAPACITY] = [0; 2 * CAPACITY];
+static mut SENS_DMA: [u8; 2 * CAPACITY] = [0; 2 * CAPACITY];
+
+fn bus_ram(bus: Bus) -> *mut u8 {
+    match bus {
+        Bus::Motion => ptr::addr_of_mut!(MOTION_DMA).cast::<u8>(),
+        Bus::Switched => ptr::addr_of_mut!(SENS_DMA).cast::<u8>(),
+    }
+}
 
 pub(super) struct Io;
 
@@ -77,27 +87,23 @@ impl Io {
         }
     }
 
-    pub fn stage_bus(&mut self, bytes: &[u8]) -> (u32, u32) {
+    pub fn stage_bus(&mut self, bus: Bus, bytes: &[u8]) -> (u32, u32) {
         assert!(bytes.len() <= CAPACITY);
-        let tx = ptr::addr_of_mut!(BUS_TX).cast::<u8>();
-        // A single MotionBus can stage only when the previous transfer is stopped.
+        let tx = bus_ram(bus);
+        // Each exclusive owner stages only while its own TWIM is stopped.
         unsafe {
             ptr::copy_nonoverlapping(bytes.as_ptr(), tx, bytes.len());
             asm!("dmb", options(nostack, preserves_flags));
         }
-        (tx as u32, ptr::addr_of_mut!(BUS_RX) as u32)
+        (tx as u32, tx.wrapping_add(CAPACITY) as u32)
     }
 
-    pub fn finish_bus(&mut self, out: &mut [u8]) {
+    pub fn finish_bus(&mut self, bus: Bus, out: &mut [u8]) {
         assert!(out.len() <= CAPACITY);
         // The caller checked STOPPED and both byte counts before reading EasyDMA RAM.
         unsafe {
             asm!("dmb", options(nostack, preserves_flags));
-            ptr::copy_nonoverlapping(
-                ptr::addr_of!(BUS_RX).cast::<u8>(),
-                out.as_mut_ptr(),
-                out.len(),
-            );
+            ptr::copy_nonoverlapping(bus_ram(bus).add(CAPACITY), out.as_mut_ptr(), out.len());
         }
     }
 
