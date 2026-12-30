@@ -1,0 +1,55 @@
+{
+  "about": "Touched-path to test-suite map. First matching rule wins. `tests: []` means consciously untested and carries its why. Commands run from the repo root.",
+  "rules": [
+    {
+      "paths": ["**/*.md", ".gitignore", ".gitattributes", "site/**", ".github/**", "test-map.json", "tools/publish.sh"],
+      "tests": [],
+      "why": "prose, a static page, workflows only GitHub runs and the script that publishes"
+    },
+    {
+      "paths": ["studies/metrics.py"],
+      "tests": ["cd studies && python3 metrics.py ../W1C/pcb/route.out W1*/pcb/route.out"],
+      "why": "no make target runs it"
+    },
+    {
+      "paths": ["**/route.cpp", "**/reroute.sh"],
+      "tests": ["nix-shell --run 'for f in $(git ls-files \"*/route.cpp\"); do g++ -std=c++17 -fsyntax-only $f || exit 1; done'", "for f in studies/*/src/reroute.sh; do bash -n $f || exit 1; done"],
+      "why": "the router is an experiment; the boards build from the reviewed route.out"
+    },
+    {
+      "paths": ["W1C/firmware/**", "W1C/src/cuts.py", "W1C/src/power.py"],
+      "tests": ["nix-shell --run 'make tests'"],
+      "why": "nothing else reads the firmware or the two models"
+    },
+    {
+      "paths": ["W1C/src/render.py"],
+      "tests": ["nix-shell --run 'make viewers && blender -b --python-exit-code 1 -P W1C/src/render.py'"],
+      "why": "no make target runs it"
+    },
+    {
+      "paths": ["tools/package.py", "tools/studio.py", "tools/build.py", "tools/mock.py"],
+      "tests": ["nix-shell --run 'make release'"],
+      "why": "only a release build runs the renderer and the packager, which import or read these"
+    },
+    {
+      "paths": ["tools/pages.py"],
+      "tests": ["nix-shell --run 'make release && rm -rf dist/pages && python3 tools/pages.py'"],
+      "why": "it stages a release's labs"
+    },
+    {
+      "paths": ["tools/requirements.txt", "tools/constraints.txt"],
+      "tests": ["nix-shell --run 'make release'"],
+      "why": "the firmware tests use these packages too"
+    },
+    {
+      "paths": ["W1C/**", "studies/**", "tools/**"],
+      "tests": ["nix-shell --run 'make viewers'"],
+      "why": "boards, case and power sweep all feed the labs"
+    },
+    {
+      "paths": ["**"],
+      "tests": ["nix-shell --run 'make release'"],
+      "why": "the toolchain and the Makefile reach everything, and the packager ships the licences"
+    }
+  ]
+}
