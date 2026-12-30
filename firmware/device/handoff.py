@@ -5,7 +5,8 @@ from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC,
                                UC_ARM_REG_PRIMASK, UC_ARM_REG_R0)
 
-from fixture import CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, VECTORS, blank, inputs, update
+from fixture import (CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, VECTORS,
+                     blank, inputs, unowned_snapshot, update)
 
 sys.path.insert(0, str(ROOT / 'nrf'))
 from emulate import KEYS, Machine, SPI, RTC
@@ -163,6 +164,10 @@ class Board(Machine):
         assert self.vectors == self.read(MAILBOX + 28)
         return bytes(self.cpu.mem_read(0, 0x100000))
 
+    def unowned(self):
+        pins = self.read(0x10001200), self.read(0x10001204)
+        return unowned_snapshot(self.cpu.mem_read(0, 0x100000), pins)
+
     def check_handoff(self, slot, version, trial):
         assert self.result == (2 if trial else 7)
         assert self.read(RUNSTATUS) == int(trial)
@@ -197,14 +202,31 @@ class Board(Machine):
         return self.vectors, self.version
 
 
+def check_unowned(flash):
+    """Observe the fixture before first boot. No command can re-blank a watch."""
+    pins = (18, 18)
+    assert Board(flash).unowned()
+    for invalid in [(18,), (18, 17), (0xffffffff, 18), (0x80000012, 18)]:
+        assert not unowned_snapshot(flash, invalid)
+    assert not unowned_snapshot(flash[:-1], pins)
+    assert not unowned_snapshot(flash+b'\xff', pins)
+    # One changed byte in each region, including the end of user storage.
+    for offset in (4, 0x3ffff, 0x40000, 0x90000, 0xe0000, 0xe1000, 0xe2000, 0xe3000, 0xfffff):
+        dirty = bytearray(flash)
+        dirty[offset] ^= 1
+        assert not unowned_snapshot(dirty, pins)
+
+
 def main():
     flash = blank()
+    check_unowned(flash)
     u = Board(flash)
     assert u.reset(wrong_id=True) == flash and u.result == 0xee
     for pin in (0xffffffff, 17, 0x80000012):
         unprovisioned = Board(flash)
         assert unprovisioned.reset(reset_pin=pin) == flash
         assert unprovisioned.result == 0xee and not unprovisioned.pages
+        assert not unprovisioned.unowned()
     for data in (b'', SEED[:17], bytes([0x33])*32):
         fault = Board(flash, rng=data)
         fault.set(RNG + 0x100, 1)  # stale ready flag
@@ -216,15 +238,19 @@ def main():
     dark = Board(flash, stall=True, rng=SECOND)
     unseen = dark.reset(keys=CANCEL_KEYS)
     assert dark.result == 0xed and dark.transfers == 1 and unseen != flash
+    assert not dark.unowned()
     locked = Board(unseen)
     assert locked.reset() == unseen and locked.result == 1 and not locked.transfers
     replaced = Board(unseen, rng=SEED)
     replaced.reset(keys=WIPE_KEYS)
     assert replaced.result == 4 and replaced.draws == 32 and replaced.transfers > 1
+    assert not replaced.unowned()
 
     u = Board(flash, rng=SEED)
     flash = u.reset()
     assert u.result == 4 and u.draws == 32 and u.pages == [0xe0000] and u.words > 0
+    assert not u.unowned()
+    print('Unowned snapshot rejected unseen enrollment, ordinary enrollment and physical wipe.')
 
     def launch(slot, version, trial=False, stall=False, confirmation=None):
         nonlocal flash

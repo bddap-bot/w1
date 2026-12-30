@@ -14,6 +14,10 @@ This `no_std` Rust crate implements enrollment, signed installation, one trial b
 
 An interrupted wipe blocks all dispatch once its intent word is durable. The previous owner remains active if the cut precedes that point. An ambiguous, partially programmed wipe or journal commit word blocks dispatch and automatic erasure. Re-enter physical recovery and explicitly confirm the wipe again. The next `enroll` erases both slots, the two journal pages and all modeled user data, then commits a new owner before clearing the intent. Validate the random source, reset routing, key timing and flash behavior on silicon. Sensitive memory clearing, protected storage, watchdog isolation and BLE access control remain open.
 
+## Private first boot
+
+Factory diagnostics must not enroll a watch. A physical wipe immediately commits a new owner, even if the screen fails. The [simulation](../device/handoff.py) checks an unpowered unit's modeled flash and both reset selections against the expected blank build. It rejects leftover data anywhere in flash, a missed QR and a completed wipe. The test reads simulated state only. Follow the [acceptance plan](../../studies/W1D/electrical/first-article.md#private-first-boot) for outstanding production and shipping requirements.
+
 ## Transfer paths
 
 Use the [GATT receiver](../ble/README.md) for connection-bound authorization and ordered writes. It calls the same underlying [Session](src/transport.rs) used for local simulations. The local API on its own does not check freshness, offsets, timing, or power. Keep that API off the radio.

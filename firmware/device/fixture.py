@@ -1,6 +1,7 @@
 """Common inputs to the two Cortex-M4 simulators. No device connection."""
 import os
 from pathlib import Path
+import struct
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,8 +36,20 @@ from upload import frames, package
 
 def blank():
     loader = (OUT / 'loader.bin').read_bytes()
-    assert len(loader) <= 0x40000
+    assert 256 < len(loader) <= 0x40000
+    stack, reset = struct.unpack_from('<II', loader)
+    assert stack == 0x20040000 and reset & 1 and 256 <= reset-1 < len(loader)
     return loader.ljust(0x100000, b'\xff')
+
+
+def unowned_snapshot(flash, reset_selections):
+    """Check a simulated, halted unit against the build, without booting it.
+
+    A clean journal alone says nothing about leftover apps or user data.
+    Compare the full flash including the loader, padding and erased areas.
+    This fixture has no device access and does not qualify a release image.
+    """
+    return reset_selections == (18, 18) and flash == blank()
 
 
 def update(slot, version, nonce, *, corrupt=False, interrupt=False):

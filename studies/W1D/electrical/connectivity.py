@@ -165,7 +165,17 @@ def orientation(pads):
 
         assert ordered(row), (ref, 'check side, pin order and spacing', row)
         assert not ordered(row[::-1])
-    print('Verified J1, J3, C13 and PV1 contact order from both sides')
+        # Reversing X can leave a vertical row unchanged. The unnumbered
+        # mounting tabs must land to its right when viewed through the LCD.
+        if ref in ('J1', 'J3'):
+            dx, dy = {'J1': (2.50, 3.25), 'J3': (1.40, 2.10)}[ref]
+            tabs = sorted((y, x) for pin, (x, y) in points.items() if pin.startswith(ref+'#'))
+            assert len(tabs) == 2, (ref, tabs)
+            mid = (row[0][1]+row[-1][1])/2
+            for (y, x), sign in zip(tabs, (-1, 1)):
+                assert abs(x-row[0][0]-dx*SCALE) <= 1, (ref, 'anchor side', x)
+                assert abs(y-mid-sign*dy*SCALE) <= 1, (ref, 'anchor pitch', y)
+    print('Verified J1, J3, C13 and PV1 contact order and both connector anchor pairs')
 
 
 def components(image, pads, vias):
