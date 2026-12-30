@@ -1,10 +1,10 @@
-//! Emulator-only, RAM-backed command mailbox.
+//! Emulator-only, command registers outside the nRF52840 memory map.
 #![no_std]
 #![cfg(all(feature = "sim", target_arch = "arm"))]
 
 use core::ptr::{read_volatile, write_volatile};
 
-const BASE: usize = 0x2000_0fc0;
+const BASE: usize = 0x6000_0000;
 pub const INPUT: usize = 0x2000_4000;
 pub const MAX_INPUT: usize = 0x20000;
 

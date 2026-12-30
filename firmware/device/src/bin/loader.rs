@@ -1,9 +1,9 @@
-//! Simulation only. GPIO and RTC1 supply recovery gestures. RAM replaces BLE.
+//! Simulation only. GPIO and RTC1 supply recovery gestures. A fixture replaces BLE.
 //! The emulators script RNG output. Only the emulators provide the fixture device ID.
 #![no_std]
 #![no_main]
 
-use core::ptr::{read_volatile, write_volatile};
+use core::ptr::read_volatile;
 use w1_bsp::{display::Display, qr};
 use w1_device::{input, status, stop, INPUT, MAX_INPUT};
 use w1_recovery::{
@@ -53,7 +53,7 @@ fn run() -> Result<(), Error> {
     }
     // SAFETY: simulator-only cold boot with IRQ delivery masked, no other
     // writer or DMA, and emulated write power. On any failure halt until reset.
-    // Consume the command once. A watchdog reset may retain the RAM
+    // Consume the command once. A watchdog reset may retain the fixture
     // mailbox, but must boot normally instead of replaying an upload.
     let command = input(0);
     status(0, 0);
@@ -68,7 +68,7 @@ fn run() -> Result<(), Error> {
         return Err(Error::Flash);
     }
     // SAFETY: cold reset. The loader alone owns KEY1..3 and RTC1.
-    // A physical request takes priority over stale RAM or incoming data.
+    // A physical request takes priority over stale commands or incoming data.
     let keys = unsafe { w1_nrf::RecoveryKeys::sample() };
     let mut flash = unsafe { w1_nvm::claim()? };
     let request = if keys.is_some() { 0 } else { command };
@@ -131,11 +131,17 @@ fn run() -> Result<(), Error> {
             status(2, if app.trial { 2 } else { 7 });
             status(6, app.version);
             status(7, app.slot.vectors());
+            // SAFETY: boot validated the vectors. IRQs remain masked, no
+            // DMA or other bus master touches SRAM, and the simulator has
+            // no NMI source. The last block destroys its own stack and
+            // never returns. Nothing may run from RAM during this transfer.
             unsafe {
-                write_volatile(0xe000_ed08 as *mut u32, app.slot.vectors());
                 core::arch::asm!(
-                    "dsb", "isb", "msr msp, {sp}", "bx {pc}",
-                    sp = in(reg) app.sp, pc = in(reg) app.pc, options(noreturn)
+                    include_str!("../handoff.s"),
+                    in("r0") app.sp,
+                    in("r1") app.pc,
+                    in("r2") app.slot.vectors(),
+                    options(noreturn)
                 )
             }
         }

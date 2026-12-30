@@ -846,7 +846,9 @@ fn wipe_requires_new_outer_chord_full_hold_and_final_release() {
 
 #[test]
 fn wipe_refuses_clock_faults_stalls_skips_and_rollover() {
-    let keys: &'static [_] = &[(0, 2), (40, 0), (100, 5), (5300, 0)];
+    // Hold KEY2 across the counter wrap so releasing it cannot end
+    // the gesture before the timebase fault is actually exercised.
+    let keys: &'static [_] = &[(0, 2)];
     let mut io = recovery_trace(keys);
     io.write(0x4000_0418, 1 << 16); // RC, not the required crystal
     let held = crate::RecoveryKeys::latch(io).unwrap();

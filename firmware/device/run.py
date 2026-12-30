@@ -42,7 +42,7 @@ def physical_entry(lines, wipe):
                       'gpio1 OnGPIO 12 false', 'emulation RunFor "5.20"',
                       'gpio1 OnGPIO 10 true', 'gpio1 OnGPIO 12 true'])
     else:
-        lines.append('gpio1 OnGPIO 11 false')  # tap to leave the wipe prompt
+        lines.append('gpio1 OnGPIO 11 false')  # cancel the wipe gesture
     lines.append('cpu PerformanceInMips 100')
 
 
@@ -59,7 +59,8 @@ def main():
     # SPIM2, TWIM0, RTC2, RNG and PPI as registers with explicit responses.
     source = ''.join(line for line in model.read_text().splitlines(True) if 'ApplySVD' not in line)
     source = re.sub(r'^(?:spi2|twi0|rtc2|rng|ppi):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
-    for name, addr in [('part', 0x10000000), ('uicr', 0x10001000), ('nvmc', 0x4001e000), ('spim2', 0x40023000),
+    for name, addr in [('fixture', MAILBOX), ('capture', MAILBOX + 0x1000),
+                       ('samples', MAILBOX + 0x2000), ('part', 0x10000000), ('uicr', 0x10001000), ('nvmc', 0x4001e000), ('spim2', 0x40023000),
                        ('twim0', 0x40003000), ('rng', RNG), ('rtc2', 0x40024000), ('ppi', 0x4001f000)]:
         source += f'\n{name}: Memory.ArrayMemory @ sysbus {addr:#x}\n    size: 0x1000\n'
     repl.write_text(source)
@@ -84,7 +85,7 @@ def main():
         ('stale_report', 5, b, 0xee, 0),
         ('confirm_b', 5, c, 7, 3),
         ('hard_recovery', 0, b'', 1, 0),
-        ('no_ram_wipe', 4, b'', 0xee, 0),
+        ('no_command_wipe', 4, b'', 0xee, 0),
         ('resume_b', 0, b'', 7, 3),
         ('stalled_a', 2, ('a', 4), 2, 4),
         ('watchdog_reset', None, b'', 7, 3),
@@ -122,9 +123,9 @@ def main():
         # The simulated peripheral consumes the stream one VALRDY at a
         # time. Keep its fixture state separate from the command mailbox.
         stream = samples.get(name, b'')
-        lines += ['sysbus WriteDoubleWord 0x20002000 0',
-                  f'sysbus WriteDoubleWord 0x20002004 {len(stream)}']
-        lines += [f'sysbus WriteDoubleWord {0x20002008 + 4*i:#x} {b}' for i, b in enumerate(stream)]
+        lines += ['sysbus WriteDoubleWord 0x60002000 0',
+                  f'sysbus WriteDoubleWord 0x60002004 {len(stream)}']
+        lines += [f'sysbus WriteDoubleWord {0x60002008 + 4*i:#x} {b}' for i, b in enumerate(stream)]
         if name in ('hard_recovery', 'factory_reset', 'rng_timeout'):
             physical_entry(lines, wipe=name != 'hard_recovery')
         if name == 'resume_wipe':
@@ -133,7 +134,7 @@ def main():
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
         lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
         if name in scans:
-            lines += ['sysbus ReadBytes 0x20001000 4096']
+            lines += ['sysbus ReadBytes 0x60001000 4096']
     (OUT / 'run.resc').write_text('\n'.join(lines + ['quit', '']))
     r = subprocess.run([renode, '--plain', '--disable-xwt', '--console', 'run.resc'], cwd=OUT,
                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=160)
@@ -159,7 +160,7 @@ def main():
             assert stall == 2 and wake in (now + 4, now + 128), name
         else:
             assert wake == (now + 128 if version else 0) and stall == 0, name
-        if name in ('no_ram_wipe', 'rng_timeout', 'repeat_owner'):
+        if name in ('no_command_wipe', 'rng_timeout', 'repeat_owner'):
             assert addr == count == 0, name
         if version:
             assert addr == VECTORS['a' if rev == 1 else 'b']

@@ -1,8 +1,9 @@
 """Exercise the signed clock, reset and fallback against scripted nRF registers."""
 import sys
 
-from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
-from unicorn.arm_const import UC_ARM_REG_PC
+from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
+from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC,
+                               UC_ARM_REG_PRIMASK, UC_ARM_REG_R0)
 
 from fixture import CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, VECTORS, blank, inputs, update
 
@@ -44,7 +45,10 @@ class Board(Machine):
         self.transfers = 0
         self.pages = []
         self.words = 0
+        self.entered = None
+        self.cpu.mem_map(MAILBOX, 4096)
         self.cpu.mem_map(0x10000000, 4096, UC_PROT_READ)
+        self.entry_hook = self.cpu.hook_add(UC_HOOK_BLOCK, self.enter, begin=0x40000, end=0xdffff)
         self.cpu.mem_protect(0x40000, 0xc0000, UC_PROT_ALL)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x40000, end=0xfffff)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RNG, end=RNG + 0xfff)
@@ -52,6 +56,21 @@ class Board(Machine):
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.ready, begin=READY, end=READY)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RTC1, end=RTC1 + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=RTC1 + 0x504, end=RTC1 + 0x504)
+
+    def enter(self, cpu, addr, size, data):
+        # Stop observing before the clock changes its own registers or RAM.
+        cpu.hook_del(self.entry_hook)
+        vectors = self.read(VTOR)
+        assert vectors in VECTORS.values()
+        assert addr | 1 == self.read(vectors + 4)
+        assert cpu.reg_read(UC_ARM_REG_MSP) == self.read(vectors)
+        assert cpu.reg_read(UC_ARM_REG_PRIMASK) == 1
+        assert cpu.reg_read(UC_ARM_REG_LR) == 0
+        assert [cpu.reg_read(UC_ARM_REG_R0 + i) for i in range(13)] == [0, addr | 1] + [0]*11
+        # Machine starts with 0xa5 in every byte. No carve-out for the loader
+        # stack, .bss, simulated QR pixels, or the signed upload buffer.
+        assert cpu.mem_read(0x20000000, 0x40000) == bytes(0x40000)
+        self.entered = vectors
 
     def sample(self, cpu, access, addr, size, value, data):
         if self.running:
@@ -149,6 +168,7 @@ class Board(Machine):
         assert self.read(RUNSTATUS) == int(trial)
         assert self.read(MAILBOX) == 0
         vectors = VECTORS[slot]
+        assert self.entered == vectors
         assert (self.vectors, self.version) == (vectors, version)
         payload = (CLOCK / f'{slot}.bin').read_bytes()
         assert self.cpu.mem_read(vectors, len(payload)) == payload
@@ -244,7 +264,7 @@ def main():
     a = launch('a', 11, trial=True)
     launch('a', 11, confirmation=a)
 
-    # Neither a RAM command nor a partial gesture can replace the owner.
+    # Neither a fixture command nor a partial gesture can replace the owner.
     for cmd in (1, 4):
         ignored = Board(flash)
         assert ignored.reset(cmd) == flash and ignored.result == 0xee
@@ -287,6 +307,7 @@ def main():
     u = Board(bytes(bad))
     u.reset()
     assert u.result == 1 and not u.vectors and not u.transfers
+    print('All 256 KiB of SRAM and scratch registers cleared at every signed app entry.')
     print('Both signed clocks ran, woke, confirmed and recovered from failed or abandoned trials.')
 
 

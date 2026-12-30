@@ -9,15 +9,15 @@ if self.ReadDoubleWord(0x4001e504) == 2 and 0x40000 <= value < 0x100000 and valu
 sysbus AddWatchpointHook 0x40023010 DoubleWord Write """
 n = self.ReadDoubleWord(0x40023548)
 src = self.ReadDoubleWord(0x40023544)
-pos = self.ReadDoubleWord(0x20000fd0)
+pos = self.ReadDoubleWord(0x60000010)
 # Drop the first SPI completion for the watchdog trial. The app will
 # time out, panic and sleep. Leave the bus responsive for the next boot.
-if self.ReadDoubleWord(0x20000fd4) == 1:
-    self.WriteDoubleWord(0x20000fd4, 2)
+if self.ReadDoubleWord(0x60000014) == 1:
+    self.WriteDoubleWord(0x60000014, 2)
 elif (self.ReadDoubleWord(0x40023500) == 7 and 1 <= n <= 18
         and 0x20000000 <= src <= 0x20040000 - n and pos + n <= 4096):
-    self.WriteBytes(self.ReadBytes(src, n), 0x20001000 + pos)
-    self.WriteDoubleWord(0x20000fd0, pos + n)
+    self.WriteBytes(self.ReadBytes(src, n), 0x60001000 + pos)
+    self.WriteDoubleWord(0x60000010, pos + n)
     self.WriteDoubleWord(0x4002354c, n)
     self.WriteDoubleWord(0x40023118, 1)
 """
@@ -31,17 +31,17 @@ sysbus AddWatchpointHook 0x40024000 DoubleWord Write """
 self.WriteDoubleWord(0x40024504, 128 * (10*3600 + 8*60 + 32))
 self.WriteDoubleWord(0x40024100, 1)
 """
-sysbus AddWatchpointHook 0x40024540 DoubleWord Write "self.WriteDoubleWord(0x20000fcc, value)"
+sysbus AddWatchpointHook 0x40024540 DoubleWord Write "self.WriteDoubleWord(0x6000000c, value)"
 
 # RNG with bias correction and VALRDY_STOP. The host supplies public
 # test samples in a separate fixture buffer beyond the LCD capture.
 sysbus AddWatchpointHook 0x4000d000 DoubleWord Write """
-pos = self.ReadDoubleWord(0x20002000)
+pos = self.ReadDoubleWord(0x60002000)
 if (value == 1 and self.ReadDoubleWord(0x4000d504) == 1
         and self.ReadDoubleWord(0x4000d200) == 1
         and self.ReadDoubleWord(0x4000d100) == 0
-        and pos < self.ReadDoubleWord(0x20002004) and pos < 32):
-    self.WriteDoubleWord(0x4000d508, self.ReadDoubleWord(0x20002008 + 4*pos))
-    self.WriteDoubleWord(0x20002000, pos + 1)
+        and pos < self.ReadDoubleWord(0x60002004) and pos < 32):
+    self.WriteDoubleWord(0x4000d508, self.ReadDoubleWord(0x60002008 + 4*pos))
+    self.WriteDoubleWord(0x60002000, pos + 1)
     self.WriteDoubleWord(0x4000d100, 1)
 """

@@ -21,4 +21,4 @@ SECTIONS {
 ASSERT(ADDR(.vectors) == IMAGE && SIZEOF(.vectors) == 256, "bad nRF52840 vectors")
 ASSERT(SIZEOF(.data) == 0, "cold startup supports zero-initialized RAM only")
 ASSERT(__bss_end <= 0x20030000, "reserve at least 64 KiB for stack")
-ASSERT(IMAGE == 0 && LIMIT == 1M || __bss_end <= 0x20000fc0, "overlap with simulator mailbox")
+ASSERT(IMAGE != 0 || LIMIT == 1M || __bss_end <= 0x20004000, "overlap with loader input")

@@ -13,9 +13,9 @@ SECOND = bytes(b ^ 0xa5 for b in SEED)
 THIRD = bytes(b ^ 0x5a for b in SEED)
 RNG = 0x4000d000
 VECTORS = {'a': 0x40200, 'b': 0x90200}
-# The loader mailbox fits immediately below the capture buffer. The clock
-# initializes its own .bss at 0x20000000 and never reads or writes the mailbox.
-MAILBOX = 0x20000fc0
+# Synthetic command registers, LCD capture and RNG stimulus live outside
+# MCU SRAM. The clock has no dependency on them. Uploads use real RAM.
+MAILBOX = 0x60000000
 INPUT = 0x20004000
 REGISTERS = {
     0x10000010: 4096,

@@ -1,5 +1,5 @@
     @ Both the clock and simulator loader start here. Preserve the RAM
-    @ command buffer, zero only the current image's globals, then run main.
+    @ upload buffer, zero only the current image's globals, then run main.
     .section .vectors, "a"
     .word 0x20040000
     .word reset
