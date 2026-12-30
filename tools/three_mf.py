@@ -14,7 +14,7 @@ def xml(el):
     return et.tostring(el, encoding="UTF-8", xml_declaration=True)
 
 
-def write_3mf(path, solids, names, colors, *, title="W1 Rev C", bed="back"):
+def write_3mf(path, solids, names, colors, *, title, bed):
     model = et.Element(
         "model",
         {

@@ -1,55 +1,9 @@
 {
-  "about": "Touched-path to test-suite map. First matching rule wins. `tests: []` means consciously untested and carries its why. Commands run from the repo root.",
+  "about": "First matching rule. Run from the repo root in nix-shell. KiCad checks require the generated scene.",
   "rules": [
-    {
-      "paths": ["**/*.md", ".gitignore", ".gitattributes", "site/**", ".github/**", "test-map.json", "tools/publish.sh"],
-      "tests": [],
-      "why": "prose, a static page, workflows only GitHub runs and the script that publishes"
-    },
-    {
-      "paths": ["firmware/**", "studies/W1D/electrical/**", "rust-toolchain.toml"],
-      "tests": ["nix-shell --run 'make check simulate preview && python3 studies/W1D/electrical/check.py --kicad && python3 studies/W1D/electrical/board.py --kicad'"],
-      "why": "the D2 pinout, generated schematic, host and target tests and both D2 labs share sources"
-    },
-    {
-      "paths": ["studies/W1D/**", "tools/preview.py"],
-      "tests": ["nix-shell --run 'make preview'"],
-      "why": "standalone fit and supply study with its own offline viewer"
-    },
-    {
-      "paths": ["W1C/src/route.cpp"],
-      "tests": ["nix-shell --run 'g++ -std=c++17 -fsyntax-only W1C/src/route.cpp'"],
-      "why": "the experimental router is separate from the reviewed route.out input"
-    },
-    {
-      "paths": ["W1C/firmware/**", "W1C/src/cuts.py", "W1C/src/power.py"],
-      "tests": ["nix-shell --run 'make tests'"],
-      "why": "nothing else reads the firmware or the two models"
-    },
-    {
-      "paths": ["tools/package.py", "tools/studio.py", "tools/build.py", "tools/mock.py"],
-      "tests": ["nix-shell --run 'make release'"],
-      "why": "only a release build runs the renderer and the packager, which import or read these"
-    },
-    {
-      "paths": ["tools/pages.py"],
-      "tests": ["nix-shell --run 'make release && make preview && python3 tools/pages.py'"],
-      "why": "it stages a release's labs"
-    },
-    {
-      "paths": ["tools/requirements.txt", "tools/constraints.txt"],
-      "tests": ["nix-shell --run 'make release'"],
-      "why": "the firmware tests use these packages too"
-    },
-    {
-      "paths": ["W1C/**", "studies/**", "tools/**"],
-      "tests": ["nix-shell --run 'make viewers'"],
-      "why": "the board, case and power sweep all feed the labs"
-    },
-    {
-      "paths": ["**"],
-      "tests": ["nix-shell --run 'make release'"],
-      "why": "the toolchain and the Makefile reach everything, and the packager ships the licences"
-    }
+    {"paths": ["firmware/**", "rust-toolchain.toml"], "tests": ["make check simulate virtual"]},
+    {"paths": ["studies/W1D/**", "tools/**", "site/**"], "tests": ["make verify"]},
+    {"paths": ["**/*.md", ".gitignore", ".gitattributes", "test-map.json"], "tests": [], "why": "Documentation and local settings"},
+    {"paths": ["**"], "tests": ["make check simulate verify"]}
   ]
 }

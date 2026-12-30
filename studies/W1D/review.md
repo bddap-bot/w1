@@ -1,29 +1,27 @@
-# W1D review against Rev C
+# D2 engineering review
 
-The table records findings from the Rev C review and subsequent source fixes. W1D includes a [draft schematic](electrical/README.md), CAD and power study. There is no routed D2 PCB. Hardware issues still need verification.
+D2 is the active watch. The [original review](https://github.com/bddap-bot/w1/issues?q=is%3Aissue) describes problems found in an earlier board. This checklist separates the specific design corrections from the evidence still needed on real units. Source changes cannot certify hardware.
 
-| Issue | Rev C finding | Evidence needed for W1D |
+## Changes with automated checks
+
+| Finding | Evidence in D2 | Physical follow-up |
 | --- | --- | --- |
-| [#1](https://github.com/bddap-bot/w1/issues/1) open | DISP capacitor missing | Check lot-specific [LCD values](display.md) and scope DISP edges. |
-| [#2](https://github.com/bddap-bot/w1/issues/2) open | Unmarked pads | Label revision, pads and polarity. Key the SWD fixture. |
-| [#3](https://github.com/bddap-bot/w1/issues/3) closed | Renode log parsing fixed | Keep boot and link regressions for interleaved output. |
-| [#4](https://github.com/bddap-bot/w1/issues/4) open | Coin cell sags under concurrent loads | Measure [rail limits](rail.py) at every device under simultaneous load, inrush and release across the battery range. |
-| [#5](https://github.com/bddap-bot/w1/issues/5) open | NFC antenna plug mismatch | D2 replaces the harness with a [chip coil](assembly.md). Verify tuning and phone taps bare and cased. |
-| [#6](https://github.com/bddap-bot/w1/issues/6) open | LIS3DH address strap drains power | Check SA0 high, address 0x19 and reset current. |
-| [#7](https://github.com/bddap-bot/w1/issues/7) open | Coin cell exposed to backfeed | Trace reverse current through [charging and debug paths](power.md), including NFC exposure and USB transitions. |
-| [#8](https://github.com/bddap-bot/w1/issues/8) open | Rib obstructs microphone | D2 has a [stepped front path](assembly.md#microphone) through a removable gasket. Check alignment, sealing and acoustic response. |
-| [#9](https://github.com/bddap-bot/w1/issues/9) open | Copper beside BLE antenna | Check the rear PCB’s 3.8 mm antenna band on every layer, nearby metal and on-wrist range. |
-| [#10](https://github.com/bddap-bot/w1/issues/10) open | Buttons too recessed | Measure side plunger travel and finger force. Keep reset accessible and guarded. |
-| [#11](https://github.com/bddap-bot/w1/issues/11) open | Supply uncertain | Confirm stock and lifecycle for LCD, switches, pressure sensor and piezo before freezing footprints. |
-| [#12](https://github.com/bddap-bot/w1/issues/12) open | Assembly files incomplete | Specify rated parts, separate bare contacts, add fiducials and verify placement origins, rotation and polarity. |
-| [#13](https://github.com/bddap-bot/w1/issues/13) open | RGB headroom uncertain | Check pin order and brightness at minimum rail voltage for each color. |
-| [#14](https://github.com/bddap-bot/w1/issues/14) open | Emulator harness only | [Rust drivers and simulated A/B boot](../../firmware/) are in development. Test LCD inversion during hangs, physical reset, fresh enrollment and interrupted updates. |
-| [#15](https://github.com/bddap-bot/w1/issues/15) open | Wrist blocks sensors and outputs | D2 has front optics and side pressure and sound paths. Check glare, light leakage, IR range, flashlight beam, pressure and audibility bare and worn. |
-| [#16](https://github.com/bddap-bot/w1/issues/16) open | Sweat and ESD exposure | Shield the board and rotated flex. Test ingress and ESD at controls and USB-C. |
-| [#17](https://github.com/bddap-bot/w1/issues/17) resolved in source | Duplicated generators | The build now generates one Rev C board. Its viewer reads the case generator’s flex path. [Historical results and sources](../README.md#rev-c-kicad-studies) remain available. |
-| [#18](https://github.com/bddap-bot/w1/issues/18) closed | Published lab differences reviewed | Check that the next release serves the tagged labs and matching checksums. |
-| [#19](https://github.com/bddap-bot/w1/issues/19) resolved in source | Unused preview renderer | The [studio renderer](../../tools/studio.py) produces the assembly picture used by the site and release. |
-| [#20](https://github.com/bddap-bot/w1/issues/20) open | Back posts risk PCB preload | Check cover travel, board restraint, internal 20 mm strap hardware and pouch clearance at tolerance extremes. |
-| [#21](https://github.com/bddap-bot/w1/issues/21) open | Glass seat tolerance inadequate | Measure printed stops, spacer and rotated glass. Test compliant retention and tail bending. |
+| [#1](https://github.com/bddap-bot/w1/issues/1) LCD capacitors | [C7–C9](display.md#electrical-checks) at J1 use Sharp's 2023 recommendation. The schematic audit checks all three and rejects wiring errors. | Confirm the delivery specification and scope DISP edges. |
+| [#2](https://github.com/bddap-bot/w1/issues/2) Unidentified pads | [Silkscreen](electrical/markings.py) identifies the board, revision, two fixture rows and SWD orientation. Test pad names follow the same map as the schematic. | Inspect a print. Mechanically key the fixture before applying power. |
+| [#5](https://github.com/bddap-bot/w1/issues/5) Incompatible NFC harness | [L1](assembly.md#nfc-experiment) is an SMT coil directly on NFC1 and NFC2. No external antenna connector. | Tune with the pack, enclosure and wrist present. Verify phone coupling. |
+| [#6](https://github.com/bddap-bot/w1/issues/6) Sensor strap | U7 SA0 and CS connect to V3. The [driver](../../firmware/bsp/src/motion.rs) checks the accelerometer at 0x19. Shorting SA0 to ground fails the schematic test. | Measure current before firmware starts and after power-down. |
+| [#8](https://github.com/bddap-bot/w1/issues/8) Obstructed microphone | [Front sound path](assembly.md#microphone) has a through-board hole, gasket and cover opening. The CAD checks the complete stepped bore. | Check gasket squeeze and loss with the actual microphone. |
+| [#15](https://github.com/bddap-bot/w1/issues/15) Wrist blocks I/O | Front light and RGB cones and edge pressure and sound outlets have [clearance tests](fit.py). | Check optical crosstalk, pressure response and audibility bare and cased. |
+| [#21](https://github.com/bddap-bot/w1/issues/21) Glass clamped by the shell | [Board-mounted glass](enclosure.md) needs no pressure from the lens. The adverse example leaves 0.585 mm. | Measure parts, adhesive and cover deflection. Qualify retention with shock and temperature cycling. |
 
-**Release hold.** Keep the [physical release gates](../../W1C/README.md#release-gates) and [preview restrictions](../../RELEASING.md#release-files). Do not order boards, send files to a factory or flash the emulator harness. Require independent electrical and mechanical review, assembly review, protected recovery and hardware test results. Keep wear trials on hold pending cell protection, swelling clearance and charging temperature checks.
+## Release blockers
+
+- [#4](https://github.com/bddap-bot/w1/issues/4) and [#7](https://github.com/bddap-bot/w1/issues/7). Prove the [simultaneous supply envelope](power.md) including worst-case inrush. Approve the pack, temperature limits and charge profile. Check reverse current through charging, SWD and NFC. The cell and protection design have changed completely.
+- [#9](https://github.com/bddap-bot/w1/issues/9). Maintain the full-width 3.8 mm antenna exclusion across all layers through final routing. Measure range in the closed case on a wrist.
+- [#10](https://github.com/bddap-bot/w1/issues/10) and [#20](https://github.com/bddap-bot/w1/issues/20). The [inert kit](enclosure.md) replaces rear posts with a perimeter seat and provides captive keys in two lengths. Measure button seating, centring, travel and case closure with print tolerances. Add positive retention and validate the strap. The solar clearance can go negative without a shim.
+- [#11](https://github.com/bddap-bot/w1/issues/11) and [#12](https://github.com/bddap-bot/w1/issues/12). Resolve lifecycle, sourcing, land patterns, orientation, stencil, solar attachment and the [assembly audit](electrical/bom.md). Complete placement, route every net and check schematic parity, DRC and an independent review before producing order files.
+- [#13](https://github.com/bddap-bot/w1/issues/13). Verify LED polarity and visibility at the lowest rail. Keep critical status on the LCD. Check optical output, heating and eye safety.
+- [#14](https://github.com/bddap-bot/w1/issues/14). The [standalone clock](../../firmware/nrf/) and [recovery tests](../../firmware/) are separate. Verify reset provisioning, pin continuity, oscillator, inversion, fault recovery and BLE on silicon. Protect recovery from applications and commission fresh credentials locally.
+- [#16](https://github.com/bddap-bot/w1/issues/16). Protect exposed pads and controls, seal the case and test sweat and ESD. The bench kit has no ingress or wear rating.
+
+Keep live cells, powered wear trials, fabrication orders and hardware flashing on hold. Record instrument traces, production lot details and independent signoff before lifting those holds.

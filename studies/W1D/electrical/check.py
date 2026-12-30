@@ -65,6 +65,13 @@ def audit(pins, parts):
     net('U2', '2 3 4 5', 'LCD_DISP GND DISP V3')
     only('DISP', 'C7.1 U2.4 J1.5')
     assert parts['C7'].value == '560p'
+    for ref, value in [('C8','1u VDDA'), ('C9','1u VDD')]:
+        net(ref, '1 2', 'V3 GND')
+        assert parts[ref].value == value
+    only('NFC1','U1.52 L1.1 C5.1')
+    only('NFC2','U1.54 L1.2 C6.1')
+    assert parts['L1'].value == 'AANI-CH-0029'
+    assert BUS['MOTION']['U7'] == 0x19
     for i, signal in [(53, 'SCLK'), (54, 'SI'), (5, 'SCS'), (6, 'DISP'), (7, 'VCOM')]:
         net(f'R{i}', '1 2', f'LCD_{signal} GND')
         assert parts[f'R{i}'].value == '100k'
@@ -184,21 +191,22 @@ def reservations(parts):
     assert isclose(sum(mic[0])/2 - sum(bore[0])/2, .71, abs_tol=.002)
     assert isclose(sum(mic[1]), sum(bore[1]), abs_tol=.002)
     gasket = bounds('Mic gasket')
-    for name, axis, direction in [('LCD module', 0, -1), ('SolarBIT', 0, 1), ('Folded tail', 1, 1)]:
+    for name, axis, direction in [('LCD module', 0, -1), ('SolarBIT', 0, 1), ('Folded tail', 1, -1)]:
         gap = (gasket[axis][0]-bounds(name)[axis][1] if direction < 0 else bounds(name)[axis][0]-gasket[axis][1])
         assert gap >= (.349 if axis == 0 else 1.364), name
     pad = 'SWD and GPIO'
     (xmin, xmax), (ymin, ymax), _ = bounds(pad)
     assert isclose(xmax-xmin, 6*1.27+.95) and isclose(ymax-ymin, 1.27+.95)
     for i in range(14):
-        x, y = xmin+.475+(i%7)*1.27, ymax-.475-(i//7)*1.27
+        x, y = xmin+.475+(i%7)*1.27, ymin+.475+(i//7)*1.27
         assert any(abs(a-x) < .476 and abs(b-y) < .476 for a, b, _ in vertices[pad])
         loc[f'TP{i+1}'] = dict(side='rear', center_mm=[round(x, 4), round(y, 4)], span_mm=[.95,.95,.03])
     return loc
 
 
 def negative_tests(pins, parts):
-    faults = [('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
+    faults = [('C7','1','V3'), ('C8','2','-'), ('C9','1','-'), ('L1','1','NFC2'),
+              ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
               ('Q5','2','V3'), ('Q5','5','V3'), ('Q5','7','SDA_SW'), ('R51','2','V3'),
               ('R52','2','V3'), ('C43','1','VIN5'), ('R53','2','V3'), ('R54','2','V3'),
               ('U13','5','V3'), ('U14','5','SENS'), ('J2','A5','CC2'), ('Q3','S','V3'),

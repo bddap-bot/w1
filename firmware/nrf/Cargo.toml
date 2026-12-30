@@ -9,3 +9,13 @@ publish = false
 
 [dependencies]
 w1-bsp = { path = "../bsp" }
+
+[features]
+bringup = []
+
+[[bin]]
+name = "w1-bringup"
+path = "src/bin/bringup.rs"
+required-features = ["bringup"]
+test = false
+doc = false

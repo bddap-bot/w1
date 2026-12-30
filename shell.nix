@@ -8,26 +8,17 @@ let
     sha256 = "1wdk360yldpzlaqhg5y37k404m3xggd65mcw0zgqxk0mf4r19hp4";
   }) { overlays = [ rust-overlay ]; };
   kicad = pkgs.kicad-small;
-  pcbnew = pkgs.writeShellScript "pcbnew-python" ''
-    PYTHONPATH=${kicad.base}/${pkgs.python3.sitePackages} exec ${
-      pkgs.python3.withPackages (p: [ p.wxpython ])
-    }/bin/python3 "$@"
-  '';
 in
 pkgs.mkShell {
   packages = [
     kicad
-    pkgs.inkscape
-    pkgs.ngspice
-    pkgs.blender
-    pkgs.imagemagick
+    pkgs.gcc
     pkgs.renode
     pkgs.gcc-arm-embedded
     (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
     pkgs.nodejs_24
     pkgs.python312
   ];
-  PCBNEW_PYTHON = pcbnew;
   KICAD10_FOOTPRINT_DIR = kicad.libraries.footprints.src;
   W1_RENODE_MODEL = "${pkgs.renode}/lib/renode/platforms/cpus/nrf52840.repl";
   # The pip wheels expect these from the system.

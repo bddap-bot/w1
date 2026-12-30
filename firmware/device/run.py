@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import struct
+import sys
 import subprocess
 
 import cv2
@@ -16,12 +17,13 @@ CLI = TARGET / 'release/w1'
 SEED = bytes(range(32))
 
 
-def signed(slot, version):
-    image = OUT / f'{slot}{version}.w1'
-    image.unlink(missing_ok=True)
-    subprocess.run([CLI, 'sign', slot, str(version), OUT / f'{slot}.bin', image],
-                   input=b'w1d:' + SEED.hex().encode() + b'\n', check=True)
-    return image.read_bytes()
+sys.path.insert(0, str(ROOT / 'ble'))
+from upload import frames, package
+
+
+def wire(slot, version, nonce):
+    return package(bytes([nonce]*16), slot, version, OUT / f'{slot}.bin',
+                   b'w1d:' + SEED.hex().encode() + b'\n', CLI)
 
 
 def screen(trace):
@@ -56,16 +58,17 @@ def main():
     loader = (OUT / 'loader.bin').read_bytes()
     assert len(loader) <= 0x40000
     rom.write_bytes(loader.ljust(0x100000, b'\xff'))
-    a, b, c = signed('a', 1), signed('b', 2), signed('b', 3)
-    bad = b[:-1] + bytes([b[-1] ^ 1])
+    a, b, c = ('a', 1), ('b', 2), ('b', 3)
     cases = [
         ('enrollment', 0, b'', 4, 0),
         ('await_owner', 0, b'', 1, 0),
         ('trial_a', 2, a, 2, 1),
         ('confirm_a', 5, b'', 7, 1),
-        ('interrupted', 3, b[:733], 3, 0),
+        ('under_voltage', 2, b, 0xee, 0),
+        ('interrupted', 3, b, 3, 0),
         ('still_a', 0, b'', 7, 1),
-        ('corrupt_chunk', 2, bad, 0xee, 0),
+        ('stale_proof', 2, b, 0xee, 0),
+        ('corrupt_chunk', 2, b, 0xee, 0),
         ('trial_b', 2, b, 2, 2),
         ('no_confirmation', 0, b'', 7, 1),
         ('replay', 2, b, 0xee, 0),
@@ -78,12 +81,22 @@ def main():
         ('empty_after_wipe', 0, b'', 1, 0),
     ]
     lines = ['mach create', f'machine LoadPlatformDescription @{repl}', f'sysbus LoadBinary @{rom} 0']
-    for name, cmd, data, _, _ in cases:
+    for nonce, (name, cmd, app, _, _) in enumerate(cases, 1):
+        data = wire(*app, nonce - 1 if name == 'stale_proof' else nonce) if app else b''
+        if name == 'corrupt_chunk':
+            data = data[:-1] + bytes([data[-1] ^ 1])
+        if data:
+            writes = list(frames(data, size=20))
+            if name == 'interrupted':
+                writes = writes[:46]
+            data = b''.join(bytes([len(p)]) + p for p in writes)
+            if len(data) > 0x20000:
+                raise ValueError('Framed image exceeds the test mailbox, use the host streaming suite')
         lines += ['machine Reset']
         if data:
             (OUT / f'{name}.bin').write_bytes(data)
             lines += [f'sysbus LoadBinary @{OUT}/{name}.bin 0x20004000']
-        for i, word in enumerate([cmd, len(data)] + [0]*6):
+        for i, word in enumerate([cmd, len(data)] + [0]*6 + [nonce, int(name != "under_voltage")]):
             lines += [f'sysbus WriteDoubleWord {0x20000000+i*4:#x} {word}']
         lines += ['emulation RunFor "0.60"', 'sysbus ReadBytes 0x20000008 24']
         if name in ('enrollment', 'trial_a', 'factory_reset'):

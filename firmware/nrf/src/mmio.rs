@@ -1,9 +1,11 @@
 use core::{arch::asm, ptr};
 
-use super::adapter::MAX_WRITE;
+use super::{adapter::MAX_WRITE, twim::CAPACITY};
 
 // A failed STOP must never leave DMA reading an expired stack frame.
 static mut TX: [u8; MAX_WRITE] = [0; MAX_WRITE];
+static mut BUS_TX: [u8; CAPACITY] = [0; CAPACITY];
+static mut BUS_RX: [u8; CAPACITY] = [0; CAPACITY];
 
 pub(super) struct Io;
 
@@ -37,5 +39,33 @@ impl Io {
                     options(nostack));
             }
         }
+    }
+    pub fn stage_bus(&mut self, bytes: &[u8]) -> (u32, u32) {
+        assert!(bytes.len() <= CAPACITY);
+        let tx = ptr::addr_of_mut!(BUS_TX).cast::<u8>();
+        // A single MotionBus can stage only when the previous transfer is stopped.
+        unsafe {
+            ptr::copy_nonoverlapping(bytes.as_ptr(), tx, bytes.len());
+            asm!("dmb", options(nostack, preserves_flags));
+        }
+        (tx as u32, ptr::addr_of_mut!(BUS_RX) as u32)
+    }
+
+    pub fn finish_bus(&mut self, out: &mut [u8]) {
+        assert!(out.len() <= CAPACITY);
+        // The caller checked STOPPED and both byte counts before reading EasyDMA RAM.
+        unsafe {
+            asm!("dmb", options(nostack, preserves_flags));
+            ptr::copy_nonoverlapping(
+                ptr::addr_of!(BUS_RX).cast::<u8>(),
+                out.as_mut_ptr(),
+                out.len(),
+            );
+        }
+    }
+
+    #[cfg(feature = "bringup")]
+    pub fn sleep(&mut self) {
+        unsafe { asm!("dsb", "wfi", "isb", options(nostack, preserves_flags)) };
     }
 }

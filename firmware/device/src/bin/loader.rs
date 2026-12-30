@@ -7,8 +7,8 @@ use core::ptr::{read_volatile, write_volatile};
 use w1_bsp::{display::Display, qr};
 use w1_device::{input, status, stop, Capture, INPUT, MAX_INPUT};
 use w1_recovery::{
-    boot, confirm, enroll, request_wipe, transport::Session, Action, Confirmation, Error, Flash,
-    Slot, FLASH_SIZE, HEADER, PAGE,
+    boot, confirm, enroll, gatt::Gate, request_wipe, Action, Confirmation, Error, Flash, Slot,
+    FLASH_SIZE, HEADER, PAGE,
 };
 
 struct Mapped;
@@ -59,16 +59,28 @@ fn run() -> Result<(), Error> {
                 return Err(Error::Length);
             }
             let image = unsafe { core::slice::from_raw_parts(INPUT as *const u8, len) };
-            let mut stream = Session::new(&mut flash);
-            for bytes in image.chunks(20) {
-                stream.write(bytes)?;
+            // Public fixture challenge, time and power supplied by the emulator.
+            let mut gate = Gate::default();
+            let mut rx = gate
+                .open(&mut flash, [input(8) as u8; 16], 0)
+                .map_err(|_| Error::Format)?;
+            let mut packets = image;
+            let mut time = 0;
+            while let Some((&size, rest)) = packets.split_first() {
+                let (packet, tail) = rest.split_at_checked(size as usize).ok_or(Error::Length)?;
+                rx.write(packet, time, input(9) == 1)
+                    .map_err(|_| Error::Format)?;
+                time += 1;
+                packets = tail;
             }
             if input(0) == 3 {
-                stream.abort();
+                assert_eq!(rx.status()[12], 0);
                 status(2, 3);
                 return Ok(());
             }
-            stream.finish()?;
+            if rx.status()[12] != 1 {
+                return Err(Error::Length);
+            }
         }
         4 => {
             let gesture = Confirmation::from_hold(true, 5000).unwrap();

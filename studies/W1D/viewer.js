@@ -51,13 +51,13 @@ function start() {
   const locations = {
     'LCD module': ['front', 'Sharp LS013B7DH03 · Always-visible 128 × 128 monochrome display. The active area measures 23.04 mm square.'],
     'SolarBIT': ['front', 'ANYSOLAR KXOB25-05X3F · Supplements USB-C charging. The end pads allow access for soldering.'],
-    'Board': ['front', 'Two-sided circuit board. The LCD flex passes through the slot beside the solar panel.'],
+    'Board': ['front', 'Four-layer board. The radio sits at six o’clock, opposite the three optical devices.'],
     'Ambient light': ['front', 'Broadcom APDS-9253-001 · Ambient light, RGB and infrared. Check for reflections from the status LED.'],
     'RGB status': ['front', 'Kingbright RGB LED · Test brightness on the 3 V rail, especially blue and green.'],
     'Mic inlet': ['front', 'A 0.60 mm hole feeds the rear microphone. With the shell fitted, a 0.90 mm gasket bore leads to a 1.20 mm cover vent.'],
-    'Flashlight': ['edge', 'OSRAM CUW Y3SH.B2 · White LED with a 5 mA target. Double-press Key 1 to preview the light.'],
-    'IR receiver': ['edge', 'Vishay VEMD2023SLX01 · Side-facing photodiode for nearby remotes and watch-to-watch messages.'],
-    'IR transmitter': ['edge', 'Vishay VSMY14940 · 940 nm emitter for TV controls and watch replies. Range is untested.'],
+    'Flashlight': ['edge', 'OSRAM CUW Y3SH.B2 · 5 mA target. Double-press Key 1 to preview the light.'],
+    'IR receiver': ['edge', 'Vishay VEMD2023SLX01 · Side-facing photodiode. Check range in sunlight.'],
+    'IR transmitter': ['edge', 'Vishay VSMY14940 · 940 nm TV remote and watch link. Range is untested.'],
     'IR demodulator': ['back', 'Vishay VSOP38338 · Captures pulse timing near 38 kHz. Power down between listening sessions.'],
     'Raytac module': ['back', 'The nRF52840 runs watch apps and communicates with a phone or computer over Bluetooth LE.'],
     'USB-C shell': ['side', 'GCT USB4135-GF-A · Charging input for a 5 V cable. Firmware uploads use Bluetooth.'],
@@ -66,8 +66,8 @@ function start() {
     'Harvester': ['back', 'e-peas AEM13920 · Charges the pack from the solar panel or USB-C and monitors battery temperature.'],
     'Buck boost': ['back', 'TI TPS63900 · Regulates the 3 V supply as the battery voltage changes.'],
     'NFC chip': ['back', 'Abracon AANI-CH-0029 · A soldered coil near reset. Tune and test phone taps with and without the case.'],
-    'Sounder allowance': ['back', 'Space for a side-facing sounder. The outlet exits through the edge beside the lower button. Part selection is open.'],
-    'Barometer': ['back', 'A short side vent exposes the pressure sensor to air. Keep it away from the wrist.'],
+    'Sounder allowance': ['back', 'Space for a side-facing sounder. The outlet exits through the edge above the upper button. Part selection is open.'],
+    'Barometer': ['back', 'A short vent at twelve o’clock exposes the pressure sensor to air. Keep it away from the wrist.'],
     'SWD and GPIO': ['back', 'The pack leaves both rows exposed for testing on the bench.'],
     'Pack plug': ['back', 'A keyed three-wire connector beside the battery. Lead routing still needs a real pack.'],
     'LCD connector': ['back', 'Connect and latch the LCD before fitting the insulating sheet and battery.'],
@@ -91,7 +91,7 @@ function start() {
     'Key 1': 'Upper right button. Double-press to toggle the flashlight in the proposed watch app.',
     'Key 2': 'Middle right button for app input.',
     'Key 3': 'Lower right button for app input.',
-    'Reset': 'Guarded hardware control for recovery when an app stops responding.',
+    'Reset': 'Guarded upper left control for recovery when an app stops responding.',
     'Mic gasket': 'Seals the front sound path between the cover and board.',
     'ALS bypass': 'Local capacitor for the ambient light sensor.',
     'Edge pads': 'Adhesive strips support the display glass along two edges.',
@@ -171,6 +171,10 @@ function start() {
     draw()
   }
 
+  const overlay = new THREE.Group()
+  overlay.visible = false
+  scene.add(overlay)
+
   function updateLayout() {
     const bare = byId('hide').checked
     const dims = bare ? model.bare : [model.width, model.height, model.depth]
@@ -184,6 +188,13 @@ function start() {
     byId('amount').textContent = explode.value + '%'
     const bounds = new THREE.Box3()
     corners = []
+    function include(box) {
+      bounds.union(box)
+      for (const x of [box.min.x, box.max.x])
+        for (const y of [box.min.y, box.max.y])
+          for (const z of [box.min.z, box.max.z])
+            corners.push(new THREE.Vector3(x, y, z))
+    }
     for (const mesh of watch.children) {
       const { group, offset } = mesh.userData
       mesh.visible = group === 'strap' ? !bare && byId('strap').checked
@@ -192,15 +203,14 @@ function start() {
         : !bare || !['case', 'lens'].includes(group)
       if (!mesh.visible) continue
       mesh.position.z = offset * fraction
-      const box = mesh.geometry.boundingBox.clone().translate(mesh.position)
-      bounds.union(box)
-      for (const x of [box.min.x, box.max.x])
-        for (const y of [box.min.y, box.max.y])
-          for (const z of [box.min.z, box.max.z])
-            corners.push(new THREE.Vector3(x, y, z))
+      include(mesh.geometry.boundingBox.clone().translate(mesh.position))
+    }
+    if (overlay.visible) {
+      for (const guide of overlay.children) if (guide.isMesh) include(guide.geometry.boundingBox)
     }
     const center = bounds.getCenter(new THREE.Vector3())
     watch.position.copy(center).negate()
+    overlay.position.copy(watch.position)
     corners.forEach(p => p.sub(center))
     draw()
   }
@@ -224,6 +234,41 @@ function start() {
     mesh.userData = { group, offset: part.explode || 0 }
     watch.add(mesh)
   }
+
+  // Guides are separate from the watch so they never obscure part picking.
+  const optics = byId('show-optics')
+  const pcb = watch.getObjectByName('Board').geometry.boundingBox
+  const antenna = watch.getObjectByName('BLE antenna zone').geometry.boundingBox
+  function guide(geometry, color, name, note) {
+    geometry.computeBoundingBox()
+    overlay.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide,
+    })))
+    const edges = new THREE.EdgesGeometry(geometry, 16)
+    overlay.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color })))
+    const item = document.createElement('li')
+    item.style.setProperty('--swatch', color)
+    const value = document.createElement('span')
+    value.textContent = note
+    item.append(name, value)
+    byId('legend').append(item)
+  }
+
+  const colors = {'Flashlight': '#ffe387', 'IR receiver': '#78ebff', 'IR transmitter': '#ff99bd'}
+  for (const { name, origin, angle } of model.optics) {
+    const length = 5.5
+    const radius = length*Math.tan(THREE.MathUtils.degToRad(angle))
+    const cone = new THREE.ConeGeometry(radius, length, 48)
+    cone.rotateX(Math.PI).translate(origin[0], origin[1]+length/2, origin[2])
+    const gap = pcb.max.y-origin[1]
+    const note = +Math.abs(gap).toFixed(3) + ' mm ' + (gap < 0 ? 'past' : 'inset') + ' · ±' + angle + '°'
+    guide(cone, colors[name], name, note)
+    locations[name][1] += ' ' + note
+  }
+  const depth = antenna.max.y - antenna.min.y
+  const band = new THREE.BoxGeometry(pcb.max.x-pcb.min.x, depth, pcb.max.z-pcb.min.z+.04)
+  band.translate((pcb.max.x+pcb.min.x)/2, (antenna.max.y+antenna.min.y)/2, (pcb.max.z+pcb.min.z)/2)
+  guide(band, '#c4ee90', 'BLE keepout', +depth.toFixed(2) + ' mm · no copper')
 
   const info = byId('part-info')
   const ray = new THREE.Raycaster()
@@ -311,6 +356,45 @@ function start() {
     exploded = +explode.value > 0
     updateLayout()
   })
+  let saved
+  function setOptics(enabled) {
+    if (enabled === overlay.visible) return
+    overlay.visible = enabled
+    optics.setAttribute('aria-pressed', enabled)
+    byId('paths').hidden = !enabled
+    explode.disabled = enabled
+    if (enabled) {
+      saved = {
+        layers: toggles.map(t => t.checked), fraction: explode.value,
+        part: component.value, view: activeView,
+        position: camera.position.clone(), zoom: camera.zoom,
+      }
+      component.value = ''
+      target = undefined
+      byId('detail').textContent = ''
+      byId('hide').checked = byId('battery').checked = true
+      byId('plug').checked = byId('strap').checked = false
+      explode.value = 0
+      chooseView('back')
+    } else {
+      toggles.forEach((t, i) => { t.checked = saved.layers[i] })
+      explode.value = saved.fraction
+      component.value = saved.part
+      target = saved.part ? watch.getObjectByName(saved.part) : undefined
+      byId('detail').textContent = saved.part ? locations[saved.part][1] : ''
+      chooseView(saved.view)
+      camera.position.copy(saved.position)
+      camera.zoom = saved.zoom
+      orbit.update()
+    }
+    exploded = +explode.value > 0
+    updateLayout()
+  }
+  optics.addEventListener('click', () => {
+    setOptics(!overlay.visible)
+    history.replaceState(null, '', overlay.visible ? '#optics' : location.href.split('#')[0])
+  })
+  window.addEventListener('hashchange', () => setOptics(location.hash === '#optics'))
   orbit.addEventListener('change', draw)
   function resize() {
     renderer.setSize(surface.clientWidth, surface.clientHeight, false)
@@ -320,6 +404,7 @@ function start() {
   resize()
   chooseView('orbit')
   updateLayout()
+  setOptics(location.hash === '#optics')
   byId('status').remove()
 }
 

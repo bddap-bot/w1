@@ -1,14 +1,14 @@
 # W1D display engineering notes
 
-This study uses the Sharp LS013B7DH03. The primary reference is [Sharp LD-2023X05, 17 October 2023](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf). Sharp calls this a reference specification. Confirm the delivery specification for the actual lot. The following Rev C issues remain open.
+This study uses the Sharp LS013B7DH03. The primary reference is [Sharp LD-2023X05, 17 October 2023](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf). Sharp calls this a reference specification. Confirm the delivery specification for the actual lot.
 
 ## Glass, flex and seat
 
 Table 3-1 (p. 13) gives a 26.60 × 30.30 mm module with 23.04 mm square active area. Turning it counterclockwise so the tail exits right gives **30.30 × 26.60 mm**. D2 aligns the lower glass edge with the 8 × 23 mm solar strip and uses an even [2.8 mm margin](README.md#front-layout).
 
-The earlier [LD-28410A, Fig. 14-1, p. 41](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=43) puts the active center 17.23 ± 0.15 mm from the tail edge, hence 2.08 mm left of center after rotation. Its centered flex extends 13.63 ± 0.40 mm, narrowing from 9.47 mm to a 5.50 ± 0.05 mm tongue with 0.50 mm pitch and 0.30 ± 0.03 mm reinforced thickness. Contacts face rear before folding. Pin 1 projects toward 12 o'clock. Recheck against the current drawing and sample.
+The earlier [LD-28410A, Fig. 14-1, p. 41](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=43) puts the active center 17.23 ± 0.15 mm from the tail edge, hence 2.08 mm left of center after rotation. Its centered flex extends 13.63 ± 0.40 mm, narrowing from 9.47 mm to a 5.50 ± 0.05 mm tongue with 0.50 mm pitch and 0.30 ± 0.03 mm reinforced thickness. Contacts face rear before folding. Pin 1 is on the right in the rear view with the tail down. Seen through the front with the tail exiting right, it projects toward six o’clock. Folding about a vertical axis preserves that position. Recheck against the current drawing and sample.
 
-Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of the glass along the unfolded tail. Keep the inner radius above 0.45 mm, avoid glass contact and limit folding to three cycles. Confirm engagement and latch access. Sharp lists the dual-contact [Hirose FH34SRJ-10S-0.5SH](https://www.hirose.com/en/product/p/CL0580-1251-5-50) with a 7.0 × 3.8 × 1.0 mm closed body for a 0.30 mm flex. Rev C's FH12 needs separate qualification.
+Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of the glass along the unfolded tail. Keep the inner radius above 0.45 mm, avoid glass contact and limit folding to three cycles. Confirm engagement and latch access. Sharp lists the dual-contact [Hirose FH34SRJ-10S-0.5SH](https://www.hirose.com/en/product/p/CL0580-1251-5-50) with a 7.0 × 3.8 × 1.0 mm closed body for a 0.30 mm flex.
 
 [Seat #21](https://github.com/bddap-bot/w1/issues/21). [LCP-1112045](https://cdn.sparkfun.com/assets/d/e/8/9/7/LS013B7DH03_datasheet.pdf) specified 0.741 ± 0.11 mm. LD-28410A gave 0.745 ± 0.10. The 2023 polarizer change brings nominal thickness to 0.725 mm. Measure printed stops and glass, select compliant edge pads and check both retention and compression at tolerance extremes.
 

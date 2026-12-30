@@ -16,31 +16,4 @@ target/
 *.kicad_pcb-bak
 *.kicad_sch-bak
 
-# Generated emulator inputs and executables
-W1C/firmware/*.elf
-W1C/firmware/*.bin
-W1C/firmware/*.repl
-W1C/firmware/*.resc
-W1C/firmware/app.x
-
-# Reviewed routes and project settings are inputs. Other PCB files are rebuilt.
-/W1C/pcb/*
-!/W1C/pcb/route.out
-!/W1C/pcb/W1.kicad_pro
-/W1C/mechanical/
-/W1C/checks/
-/W1C/fab/
-# Old checkouts may still have generated files from the retired studies.
-/studies/W1C-*/pcb/
-/studies/W1C-*/checks/
-/studies/Power/*.cir
-/studies/Power/sweep.csv
-/studies/Power/summary.txt
-
-# Viewer bundles, print models, renders and release archives
-/tools/dist/
 /dist/
-/docs/assembly.jpg
-/downloads/*.3mf
-/downloads/*.html
-/downloads/Aligned-STLs/

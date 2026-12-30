@@ -1,0 +1,106 @@
+"""W1 D2 client for a recovery-mode GATT service. Use only on a test bench."""
+import argparse
+import asyncio
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+
+SERVICE = 'e78304a0-6724-4f1a-8c3d-257e6ac05694'
+NONCE, STATUS, WRITE = (SERVICE[:7] + i + SERVICE[8:] for i in '123')
+TARGET = Path(os.environ.get('CARGO_TARGET_DIR', Path(__file__).resolve().parents[1] / 'target'))
+CLI = TARGET / 'release' / ('w1.exe' if os.name == 'nt' else 'w1')
+
+
+def package(nonce, slot, version, path, credential, cli=CLI):
+    if len(nonce) != 16 or bytes(nonce) in (bytes(16), b'\xff'*16):
+        raise ValueError('invalid device challenge')
+    if slot not in ('a', 'b') or not 0 < version <= 0xffffffff:
+        raise ValueError('invalid target or version')
+    result = subprocess.run([cli, 'transfer', bytes(nonce).hex(), slot, str(version), path],
+                            input=credential, stdout=subprocess.PIPE, timeout=10)
+    if result.returncode:
+        raise ValueError('local signing failed')
+    return result.stdout
+
+
+def frames(wire, size=20):
+    """Offset in bytes, never an implicit packet count. Last request has no data."""
+    if not 5 <= size <= 244 or not 586 <= len(wire) <= 327744:
+        raise ValueError('invalid write or package size')
+    for pos in range(0, len(wire), size-4):
+        yield struct.pack('<I', pos) + wire[pos:pos+size-4]
+    yield struct.pack('<I', len(wire))
+
+
+async def read_status(client):
+    data = bytes(await client.read_gatt_char(STATUS))
+    if len(data) != 16 or data[:3] != b'W1\x01' or data[3:4] not in (b'a', b'b') or any(data[13:]):
+        raise ValueError('not a compatible recovery endpoint')
+    floor, offset, phase = struct.unpack_from('<IIB', data, 4)
+    return chr(data[3]), floor, offset, phase
+
+
+async def upload(client, apps, version, credential, size=20, progress=None):
+    slot, floor, offset, phase = await read_status(client)
+    if offset or phase:
+        raise ValueError('connection is not fresh')
+    if not floor < version <= 0xffffffff:
+        raise ValueError(f'choose a signed version above {floor}')
+    nonce = await client.read_gatt_char(NONCE)
+    data = package(nonce, slot, version, apps[slot], credential)
+    for frame in frames(data, size):
+        await client.write_gatt_char(WRITE, frame, response=True)
+        count = int.from_bytes(frame[:4], 'little') + len(frame) - 4
+        if progress:
+            progress(count, len(data))
+    if await read_status(client) != (slot, floor, len(data), 1):
+        raise ValueError('no matching staged receipt, check the watch before retrying')
+    return slot
+
+
+async def run(opts):
+    from bleak import BleakClient, BleakScanner
+    if sys.stdin.isatty():
+        raise ValueError('pipe the enrollment credential on stdin')
+    credential = sys.stdin.buffer.read(71)
+    found = await BleakScanner.discover(timeout=6, service_uuids=[SERVICE], return_adv=True)
+    watches = [d for d, adv in found.values()
+               if SERVICE in adv.service_uuids and (not opts.device or opts.device == d.address)]
+    if not watches:
+        raise ValueError('no matching watch advertising recovery')
+    if len(watches) != 1:
+        raise ValueError('select one watch with --device from ' + ', '.join(d.address for d in watches))
+
+    last = -1
+    def progress(sent, total):
+        nonlocal last
+        percent = 100*sent//total
+        if percent != last:
+            print(f'\r{percent:3}% sent', end='', flush=True, file=sys.stderr)
+            last = percent
+
+    async with BleakClient(watches[0], pair=False, timeout=15) as client:
+        async with asyncio.timeout(890):
+            slot = await upload(client, {'a': opts.a, 'b': opts.b}, opts.version, credential,
+                                opts.write_size, progress)
+    print(f'\nThe peer reported slot {slot.upper()} v{opts.version} staged. Check the watch for trial boot.')
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('version', type=int)
+    p.add_argument('a', type=Path, help='binary linked at 0x40200')
+    p.add_argument('b', type=Path, help='binary linked at 0x90200')
+    p.add_argument('--device', help='platform BLE identifier if multiple watches are nearby')
+    p.add_argument('--write-size', type=int, default=20, help='including offset, 20 unless a larger MTU is verified')
+    args = p.parse_args()
+    try:
+        from bleak.exc import BleakError
+    except ImportError:
+        sys.exit('Install the optional host dependency with python3 -m pip install bleak==3.1.0')
+    try:
+        asyncio.run(run(args))
+    except (BleakError, OSError, ValueError, subprocess.SubprocessError) as err:
+        sys.exit(f'Upload stopped. {err}')

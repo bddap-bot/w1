@@ -1,4 +1,4 @@
-"""Stage the D2 lab and preserve both historic Rev C lab URLs."""
+"""Stage the published D2 labs and wrist model preview."""
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -39,33 +39,28 @@ def watch_face(path):
 
 
 def stage():
-    for folder, name in [
-        (PREVIEW, 'W1D-Fit-Lab.html'), (PREVIEW, 'W1D-Four-Color.3mf'),
-        (PREVIEW, 'W1D-Virtual-Watch.html'), (DIST, 'W1C-Labs.zip'),
-    ]:
-        expected = (folder / 'SHA256SUMS.txt').read_text().splitlines()
-        digest = sha256((folder / name).read_bytes()).hexdigest()
+    expected = (PREVIEW / 'SHA256SUMS.txt').read_text().splitlines()
+    for name in ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Virtual-Watch.html']:
+        digest = sha256((PREVIEW / name).read_bytes()).hexdigest()
         if f'{digest}  {name}' not in expected:
             raise ValueError(f'Checksum missing or incorrect for {name}')
     rev = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     if not re.fullmatch('[0-9a-f]{40}', rev):
         raise ValueError('Expected a Git commit')
-    SITE.mkdir(exist_ok=False)
+    SITE.mkdir(exist_ok=True)
     index = (ROOT / 'site/index.html').read_text().replace('__REV__', rev)
     (SITE / 'index.html').write_text(index)
     for url, lab in [('fit', 'W1D-Fit-Lab.html'), ('virtual', 'W1D-Virtual-Watch.html')]:
-        (SITE / url).mkdir()
+        (SITE / url).mkdir(exist_ok=True)
         copyfile(PREVIEW / lab, SITE / url / 'index.html')
     watch_face(PREVIEW / 'W1D-Four-Color.3mf')
-    with ZipFile(DIST / 'W1C-Labs.zip') as archive:
-        for member, output in [
-            ('assembly.jpg', 'assembly.jpg'),
-            ('W1C-Watch-Lab.html', 'watch/index.html'),
-            ('W1C-Power-Lab.html', 'power/index.html'),
-        ]:
-            target = SITE / output
-            target.parent.mkdir(exist_ok=True)
-            target.write_bytes(archive.read(member))
+
+    for old, new in [('watch', '../virtual/'), ('power', f'https://github.com/bddap-bot/w1/blob/{rev}/studies/W1D/power.md')]:
+        path = SITE / old
+        path.mkdir(exist_ok=True)
+        (path/'index.html').write_text(
+            f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={new}">'
+            f'<title>W1</title><a href="{new}">Open the current W1 design</a>')
 
 
 if __name__ == '__main__':

@@ -1,12 +1,14 @@
 # D2 electrical study
 
-**Unbuilt.** The [PCB template](board.md) includes the outline, cutouts, RF keepout and 14 rear contacts. It has no traces or mounted components. This is a reviewable connection plan. A part number here does not approve a footprint, orientation, supplier or pack. No Rev D board has been routed. Keep the [power](../power.md), [assembly](../assembly.md) and [physical review](../review.md) gates open.
+**Unbuilt.** The [partial layout](board.md) includes the display interface, module and selected sensors, fixture contacts, fiducials and trial routes. The [BOM audit](bom.md) separates missing parts from placed ones. Most of the circuit still needs land patterns, especially the power system. Manufacturer drawings and capacitor derating must be checked before signoff. The [power](../power.md), [assembly](../assembly.md) and [physical review](../review.md) gates remain open.
 
 From the repository root, with the [build dependencies](../../../RELEASING.md) installed, run the following.
 
 ```sh
 python3 studies/W1D/fit.py
 python3 studies/W1D/electrical/check.py --kicad
+python3 studies/W1D/electrical/board.py --kicad
+python3 studies/W1D/electrical/bom.py
 ```
 
 Open `dist/W1D/electrical/W1D-Schematic.pdf` or the corresponding KiCad project. Matching labels connect across the sheet. A cross marks an intentional open, including internal high straps on U4. Use `design.json` for net membership, pad names, sensor addresses, peripheral allocation and CAD reservations. `checks.json` records the scope of the run. Omit `--kicad` to build the schematic sources and run the Python checks without the PDF, KiCad ERC or XML round trip.
@@ -53,6 +55,6 @@ The assignment covers hardware resources. Actual driver support varies. Preserve
 
 ## Physical handoff
 
-Use the Fit Lab coordinate frame in millimeters, origin at PCB center, looking through the front, +Y toward twelve o’clock. TP1–7 span the row nearer the center left-to-right, TP8–14 the row nearer the lower edge. Reverse the horizontal order when viewing the rear. VTREF and VMON each sense V3 via 1 kΩ. Keep the debugger disconnected until the target is powered. Do not inject power at any pad. AUX6 is low-frequency only. Add fixture keying, silk and exposed-pad ESD provisions in layout.
+Use the Fit Lab coordinate frame in millimeters, origin at PCB center, looking through the front, +Y toward twelve o’clock. TP1–7 span the row nearer the center left-to-right, TP8–14 the row nearer the upper edge. Reverse the horizontal order when viewing the rear. VTREF and VMON each sense V3 via 1 kΩ. Keep the debugger disconnected until the target is powered. Do not inject power at any pad. AUX6 is low-frequency only. The rear legend marks signal identity. Mechanically key the fixture and add exposed-pad ESD protection.
 
 CAD links locate nominal package envelopes only. No rotations or land patterns are implied. Named terminals on J3, switches, transistors, diodes and BZ1 still need mapping. Select the keyed pack socket, side switches, piezo, transistors, TVS devices, crystal, inductors and rated capacitors. Resolve placement for the extra switches, buffers, timing components and passives before routing. Check the 3.8 mm antenna strip across all layers. Validate the board bare and cased.

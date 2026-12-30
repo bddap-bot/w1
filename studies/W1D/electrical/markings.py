@@ -1,0 +1,44 @@
+"""D2 rear fixture key, board identification and paste-free optical targets."""
+from schematic import uid
+
+# X and Y as seen through the front with twelve o'clock up.
+TARGETS = {
+    'F': [(-19.45, -8.8), (-19.45, 11.8), (8.4, -8.85)],
+    'B': [(-19.5, -8.7), (19.4, -9.6), (-20.45, 12.7)],
+}
+LEGEND = dict(SWDCLK='C', SWDIO='D', GND='G', RESET='R', VTREF='V', VMON='M',
+              **{f'AUX{i}': str(i) for i in range(1, 7)})
+
+
+def label(ref, text, x, y, side='B', size=.8):
+    mirror = '(justify mirror)' if side == 'B' else ''
+    return (f'(gr_text "{text}" (at {100+x:.4f} {100-y:.4f} 0)(layer "{side}.SilkS")'
+            f'(effects (font (size {size} {size})(thickness 0.12)){mirror})'
+            f'(uuid "{uid("legend/"+ref)}"))')
+
+
+def markings(scene, design):
+    assert scene['id'] == 'D2'
+    yield label('rev', 'W1 D2', 16.55, -12.35, 'F', 1.0)
+    for i in range(1, 15):
+        ref = f'TP{i}'
+        x, y = design['cad_reservations'][ref]['center_mm']
+        net = design['parts'][ref]['nets']['1']
+        row = 0 if i <= 7 else 1
+        assert abs(y - (11.88, 13.15)[row]) < .001
+        yield label(ref, LEGEND[net], x, (10.75, 14.16)[row])
+    yield label('swd', 'DIO=D CLK=C', 2.71, -12.65)
+    yield ('(gr_poly (pts (xy 97.8 87.2)(xy 97.48 86.54)(xy 98.12 86.54))'
+           '(stroke (width 0)(type default))(fill yes)(layer "B.SilkS")'
+           f'(uuid "{uid("legend/key")}"))')
+    for side, points in TARGETS.items():
+        for i, (x,y) in enumerate(points, 1):
+            ref = f'FID{side}{i}'
+            assert abs(x) + 1 < 21.95 and -9.9 < y < 13.7
+            yield (f'(footprint "W1D:Fiducial" (layer "{side}.Cu")(locked yes)'
+                   f'(uuid "{uid(ref)}")(at {100+x:.4f} {100-y:.4f})'
+                   f'(property "Reference" "{ref}" (at 0 0)(layer "{side}.Fab")(hide yes)'
+                   f'(effects (font (size .5 .5)))(uuid "{uid(ref+"/ref")}"))'
+                   '(attr smd board_only exclude_from_pos_files exclude_from_bom)'
+                   f'(pad "" smd circle (at 0 0)(size 1 1)(layers "{side}.Cu" "{side}.Mask")'
+                   f'(solder_mask_margin 0.5)(uuid "{uid(ref+"/pad")}")))')

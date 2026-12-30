@@ -14,13 +14,13 @@ This `no_std` Rust crate implements enrollment, signed installation, one trial b
 
 An interrupted wipe blocks all dispatch once its intent word is durable. The previous owner remains active if the cut precedes that point. An ambiguous, partially programmed wipe or journal commit word blocks dispatch and automatic erasure. Re-enter physical recovery and explicitly confirm the wipe again. The next `enroll` erases both slots, the two journal pages and all modeled user data, then commits a new owner before clearing the intent. Actual random generation, key handling and zeroization, controls, flash protection, watchdog, BLE access control and MCU flash timing still require a hardware implementation and tests.
 
-## Ordered transfer
+## Transfer paths
 
-Bind one [Session](src/transport.rs) to an authorized connection. Start at offset zero and pass only contiguous bytes via `write`. A 20-byte write may contain the tail of the 512-byte header and the first payload bytes. The receiver buffers the header and a partial word. It checks the signature, target and version before erasing the inactive slot. Apply backpressure while the flash adapter is busy. On disconnect, timeout or write error call `abort` or drop the session. Call `finish` explicitly and report its result before rebooting. The loader rereads the entire image from flash and verifies the digest and vectors before staging.
+Use the [GATT receiver](../ble/README.md) for connection-bound authorization and ordered writes. It calls the same underlying [Session](src/transport.rs) used for local simulations. The local API on its own does not check freshness, offsets, timing, or power. Keep that API off the radio.
 
-A future GATT status characteristic can return `status()` as nine bytes. Byte 0 is 0 for header, 1 for payload or 2 for failure. The next two little-endian u32 values count bytes received and total bytes including the header. The total stays zero until header verification. Counts describe stream progress, never a durable resume offset. A fully received image still needs a successful `finish`.
+Authenticate before erasing the first page. Erase subsequent pages just before programming their first word, including a short padded final word. A partial transfer never erases the remainder of the slot. Bytes beyond the last touched page can retain old contents. Exclude that space from application access when implementing isolation. Only the exact signed length participates in verification. A factory wipe still clears the entire app and user areas.
 
-This adapter assumes reliable ordered delivery. It provides neither link authentication nor confidentiality. A captured header for an uncommitted update could trigger repeated erases. Require authenticated session establishment with freshness, rate limits, timeout, bounded connection ownership and a safe power check before exposing installation to radio traffic. Keep activation, confirmation and wipe under loader control.
+Header and body fragments may share a packet. An incomplete session is discarded on disconnect. Only explicit completion reads back the image, verifies it and commits a trial.
 
 ## Memory and package format
 
@@ -35,7 +35,7 @@ The model follows the [nRF52840 memory geometry](https://docs.nordicsemi.com/r/b
 | 0xe2000–0xe2fff | Independent wipe intent and previous public key when available |
 | 0xe3000–0xfffff | 116 KiB user data |
 
-Each 320 KiB slot holds a 512-byte header followed by the exact binary, at most 327,168 bytes. Integer fields are unsigned little-endian. Version zero is reserved. Rebuild the app for the selected slot. Rev C images have a different format.
+Each 320 KiB slot holds a 512-byte header followed by the exact binary, at most 327,168 bytes. Integer fields are unsigned little-endian. Version zero is reserved. Rebuild the app for the selected slot.
 
 | Bytes | Field |
 | --- | --- |

@@ -16,3 +16,21 @@ pub use adapter::{Controls, Error, Lcd};
 
 /// Shared display and input types, also usable by host previews.
 pub use w1_bsp as bsp;
+
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod twim;
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+pub use twim::{BusError, MotionBus};
+
+#[cfg(any(
+    test,
+    all(feature = "bringup", target_arch = "arm", target_os = "none")
+))]
+mod bench;
+#[cfg(all(
+    not(test),
+    feature = "bringup",
+    target_arch = "arm",
+    target_os = "none"
+))]
+pub use bench::run_bench;

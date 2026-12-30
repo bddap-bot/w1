@@ -40,26 +40,14 @@ fn glyph<P: Panel>(screen: &mut Display<P>, left: i16, top: i16, scale: i16, row
 /// Call once per tick and follow with [`Display::flush`]. Repeated draws
 /// update the previous face in place. Each input wraps in its own range.
 pub fn draw<P: Panel>(screen: &mut Display<P>, hours: u8, minutes: u8, seconds: u8) {
-    let (h, m, s) = (hours % 24, minutes % 60, seconds % 60);
+    let s = seconds % 60;
     let digit = |n: u8| DIGITS[n as usize];
-    glyph(screen, 52, 10, 2, [17, 17, 17, 17, 21, 21, 10]);
-    glyph(screen, 64, 10, 2, digit(1));
-    for (x, n) in [(5, h / 10), (34, h % 10), (69, m / 10), (98, m % 10)] {
-        glyph(screen, x, 40, 5, digit(n));
-    }
-    for x in 62..66 {
-        for y in 48..52 {
-            screen.pixel(x, y, Color::Black);
-            screen.pixel(x, y + 15, Color::Black);
-        }
-    }
+    draw_minutes(screen, hours, minutes);
     glyph(screen, 52, 89, 2, digit(s / 10));
     glyph(screen, 66, 89, 2, digit(s % 10));
     for x in 5..45 {
-        for y in [17, 96] {
-            screen.pixel(x, y, Color::Black);
-            screen.pixel(127 - x, y, Color::Black);
-        }
+        screen.pixel(x, 96, Color::Black);
+        screen.pixel(127 - x, 96, Color::Black);
     }
     for tick in 0..60 {
         let x = 4 + tick * 2;
@@ -78,5 +66,27 @@ pub fn draw<P: Panel>(screen: &mut Display<P>, hours: u8, minutes: u8, seconds: 
                 },
             );
         }
+    }
+}
+
+/// Draw only the upper HH:MM face. Start on white when switching from
+/// [draw], then call this at each minute change and flush the display.
+pub fn draw_minutes<P: Panel>(screen: &mut Display<P>, hours: u8, minutes: u8) {
+    let (h, m) = (hours % 24, minutes % 60);
+    let digit = |n: u8| DIGITS[n as usize];
+    glyph(screen, 52, 10, 2, [17, 17, 17, 17, 21, 21, 10]);
+    glyph(screen, 64, 10, 2, digit(1));
+    for (x, n) in [(5, h / 10), (34, h % 10), (69, m / 10), (98, m % 10)] {
+        glyph(screen, x, 40, 5, digit(n));
+    }
+    for x in 62..66 {
+        for y in 48..52 {
+            screen.pixel(x, y, Color::Black);
+            screen.pixel(x, y + 15, Color::Black);
+        }
+    }
+    for x in 5..45 {
+        screen.pixel(x, 17, Color::Black);
+        screen.pixel(127 - x, 17, Color::Black);
     }
 }

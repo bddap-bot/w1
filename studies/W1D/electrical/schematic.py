@@ -1,4 +1,5 @@
 """Emit the D2 connection study with embedded symbols. Check exported nets against source."""
+import json
 from subprocess import run
 from uuid import NAMESPACE_URL, uuid5
 from xml.etree import ElementTree
@@ -54,7 +55,7 @@ def draw(parts):
     note('W1   /   D2 DIRECT     •     Electrical study     /     NOT FOR FABRICATION', 331, 20, 3.8)
     note('Matching net labels connect. Crosses denote intentional opens including high straps. '
          'Named terminals on provisional parts require a landing and polarity check.', 331, 32, 1.75)
-    note('Schematic only   /   No footprints, layout, pack approval or hardware tests', 209, 433, 2)
+    note('Partial layout   /   No pack approval or hardware tests', 209, 433, 2)
     refs = list(parts)
     offsets = [refs.index(ref) for ref, _ in COLUMNS]+[len(parts)]
     assert sorted(set(offsets)) == offsets and offsets[0] == 0
@@ -101,7 +102,14 @@ def draw(parts):
         assert y < 427, (heading, y)
 
     symbols = ''.join(lib)
-    (OUT / 'W1D.kicad_pro').write_text('{}\n')
+    project = dict(
+        board=dict(design_settings=dict(rules=dict(
+            min_track_width=.15, min_clearance=.125, min_copper_edge_clearance=.4,
+            min_hole_clearance=.2, min_via_diameter=.5, min_through_hole_diameter=.25))),
+        net_settings=dict(classes=[dict(name='Default', clearance=.125, track_width=.15,
+                                         via_diameter=.5, via_drill=.25)], meta=dict(version=3)),
+        meta=dict(filename='W1D.kicad_pro', version=1))
+    (OUT / 'W1D.kicad_pro').write_text(json.dumps(project, indent=2)+'\n')
     (OUT/'W1D.kicad_sym').write_text('(kicad_symbol_lib (version 20231120)(generator "kicad_symbol_editor")'
                                     +symbols.replace('symbol "W1D:', 'symbol "')+')')
     (OUT/'sym-lib-table').write_text('(sym_lib_table (version 7)(lib (name "W1D")(type "KiCad")'

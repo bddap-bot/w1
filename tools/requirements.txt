@@ -1,9 +1,7 @@
 -c constraints.txt
 cadquery
-cryptography
 lib3mf
 manifold3d
-mapbox-earcut
 numpy
 opencv-python-headless
 Pillow
@@ -11,3 +9,4 @@ qrcode
 scipy
 shapely
 trimesh
+unicorn

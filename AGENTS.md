@@ -1,28 +1,9 @@
-# For agents
+# Working on W1
 
-The hardware is unbuilt. Never order boards, send files to a factory or flash the test firmware.
+D2 is the active watch. Keep changes in the generators under `studies/W1D/`, the Rust workspace under `firmware/` and the lab and release sources. Use Git history for retired designs. Avoid parallel copies of the same implementation.
 
-Edit by subtraction: fix a problem at its source and delete what the fix replaces. Delete code comments; keep only a
-why the code cannot show.
+Edit `studies/W1D/electrical/pins.csv` for assignments shared by the schematic and BSP. Never commit generated CAD, KiCad exports, binaries or pages. Regeneration overwrites local output.
 
-## Sources and outputs
+Use [test-map.json](test-map.json) from the repository root. See [RELEASING.md](RELEASING.md) for tool setup and the preview pipeline. Report simulation and measurements separately.
 
-Edit the generators in `src/`, `W1.kicad_pro` and `pcb/route.out`. Everything else under `pcb/`, `checks/`, `mechanical/`,
-`fab/` and `dist/` is generated and ignored; never commit it. `route.out` holds hand corrections: do not overwrite it with
-the output of `route.cpp`.
-
-Build the one routed board from `W1C/src/`. The other Rev C layouts are historical comparisons in
-[studies/README.md](studies/README.md). D2 hardware lives in `studies/W1D/` and the Rust workspace is in `firmware/`. Edit the shared pin allocation in `studies/W1D/electrical/pins.csv`.
-
-Say whether a result was measured or simulated.
-
-## Checks
-
-Run inside `nix-shell`, which pins every tool. `test-map.json` maps touched paths to the commands they owe:
-
-- `make preview` builds the D2 schematic, CAD, print and browser labs. Run `python3 studies/W1D/electrical/check.py --kicad` for schematic checks, `python3 studies/W1D/electrical/board.py --kicad` for the unrouted board template and `make simulate` for D2 Renode and QR tests.
-- `make check`: D2 host tests, Rust verifier test and power-cut model. CI runs this on every push to `main` and on pull requests.
-- `make tests`: `check`, the supply model, and the Renode boot and radio tests.
-- `make viewers`: the Rev C board with ERC, DRC and parity, the case fit, the QR, both labs and the print models.
-
-[RELEASING.md](RELEASING.md) covers releases.
+The hardware is unbuilt. Never order boards, send files to a factory or flash test firmware.

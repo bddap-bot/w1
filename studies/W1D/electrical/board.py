@@ -1,4 +1,4 @@
-"""Transfer the D2 mechanical constraints to an incomplete KiCad 10 board."""
+"""Generate the incomplete D2 layout and its mechanical constraints for KiCad 10."""
 import argparse
 from collections import Counter, defaultdict
 import json
@@ -8,6 +8,10 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 
+from markings import markings, TARGETS
+from placement import lands, Pad
+from optics import LANDS
+from traces import connect
 from schematic import OUT, uid
 
 DEST = OUT / 'W1D.kicad_pcb'
@@ -61,6 +65,42 @@ def xy(x,y):
     return f'{100+x:.6f} {100-y:.6f}'
 
 
+def exclusions():
+    # Raytac §2.2 also reserves a smaller area on the module side.
+    yield 'BLE antenna', COPPER, (-21.95,-14.7,21.95,-10.9)
+    yield 'RF matching', ('B.Cu',), (-12.25,-10.9,-10.65,-9.7)
+    for ref,(x,y,w,h) in LANDS.items():
+        limits = (x-w/2,y-h/2,x+w/2,y+h/2)
+        yield ref+' optical lands', ('B.Cu',), tuple(round(v,5) for v in limits)
+
+
+def keepout(name, layers, limits):
+    left,bottom,right,top = limits
+    corners = [(left,bottom),(right,bottom),(right,top),(left,top)]
+    points = ''.join(f'(xy {xy(x,y)})' for x,y in corners)
+    copper = ' '.join(f'"{layer}"' for layer in layers)
+    return (f'(zone (layers {copper})(uuid "{uid("board/"+name)}")(name "{name}")'
+            '(hatch edge 0.5)(connect_pads (clearance 0))(min_thickness 0.2)'
+            '(keepout (tracks not_allowed)(vias not_allowed)(pads not_allowed)'
+            '(copperpour not_allowed)(footprints allowed))'
+            f'(polygon (pts {points})))')
+
+
+def check_exclusions(saved):
+    """Read back the copper restrictions after KiCad refills and saves the PCB."""
+    for name,layers,limits in exclusions():
+        zone, = [z for z in saved.split('(zone ')[1:] if f'(name "{name}")' in z]
+        actual = re.search(r'\(layers? ([^)]+)\)',zone)[1].replace('"','').split()
+        assert set(actual) == set(layers)
+        assert all(f'({item} not_allowed)' in zone for item in ('tracks','vias','pads','copperpour'))
+        polygon = zone.split('(polygon (pts ',1)[1].split('))',1)[0]
+        points = [(round(float(x)-100,5), round(100-float(y),5))
+                  for x,y in re.findall(r'\(xy ([\d.]+) ([\d.]+)',polygon)]
+        assert len(points) == 4 and bounds(points) == limits
+        for a,b in zip(points,points[1:]+points[:1]):
+            assert (a[0] == b[0]) != (a[1] == b[1])
+
+
 def outline(label, shape):
     left, bottom, right, top, radius = shape
     corners = []
@@ -105,7 +145,7 @@ def render(scene, design):
     assert cutout == (9.85,-5.46,11.63,5.46,.45)
     a,b,c,d = bounds(bore)
     center = (round((a+c)/2,3),round((b+d)/2,3))
-    assert center == (11.15,-7.15)
+    assert center == (11.15,7.15)
     assert all(isclose(hypot(x-center[0],y-center[1]),.30,abs_tol=.00002) for x,y in bore)
 
     layers = ''.join(f'({index} "{name}" {"signal" if name in COPPER else "user"})'
@@ -117,20 +157,30 @@ def render(scene, design):
              feature('H1',center,'Mic NPTH',
                      '"" np_thru_hole circle (at 0 0)(size 0.6 0.6)(drill 0.6)(layers "*.Cu" "*.Mask")',False)]
 
-    left, _, right, top, _ = body
-    _,base,_,end = bounds(v[:2] for v in parts['BLE antenna zone']['vertices'])
-    assert end == top and isclose(top-base,3.8)
-    strip = [(left,base),(right,base),(right,top),(left,top)]
-    points = ''.join(f'(xy {xy(x,y)})' for x,y in strip)
-    copper = ' '.join(f'"{name}"' for name in COPPER)
-    lines.append(f'(zone (layers {copper})(uuid "{uid("board/rf")}")(name "BLE antenna")'
-                 '(hatch edge 0.5)(connect_pads (clearance 0))(min_thickness 0.2)'
-                 '(keepout (tracks not_allowed)(vias not_allowed)(pads not_allowed)'
-                 '(copperpour not_allowed)(footprints allowed))'
-                 f'(polygon (pts {points})))')
+    left, bottom, right, top, _ = body
+    _,edge,_,base = bounds(v[:2] for v in parts['BLE antenna zone']['vertices'])
+    assert edge == bottom and isclose(base-bottom,3.8)
+    assert (left,bottom,right,base) == (-21.95,-14.7,21.95,-10.9)
+    lines.extend(keepout(*area) for area in exclusions())
+    lines.extend(markings(scene, design))
+    layout, pads, components = lands(design, xy)
+    lines.extend(layout)
+    for ref,(x,y,w,h) in LANDS.items():
+        assert ref not in components  # Remove each reservation when placing real copper.
+        spot = design['cad_reservations'][ref]
+        assert spot['side'] == 'rear' and spot['center_mm'][0] == x
+        assert abs(spot['center_mm'][1]-y) <= .051 and top-y-h/2 >= .4
+    for layer,net in [('In1.Cu','GND'), ('In2.Cu','V3')]:
+        margin = [(left,top),(left,base+.1),(right,base+.1),(right,top),
+                  (-14.85,top),(-14.85,10.4),(-19.55,10.4),(-19.55,top)]
+        points = ''.join(f'(xy {xy(x,y)})' for x,y in margin)
+        lines.append(f'(zone (net "{net}")(layer "{layer}")(uuid "{uid("board/"+layer)}")'
+                     '(hatch edge 0.5)(connect_pads yes (clearance .15))(min_thickness .15)'
+                     '(fill yes (thermal_gap .3)(thermal_bridge_width .3))'
+                     f'(polygon (pts {points})))')
 
     contacts = sorted((profile(ring) for ring in rims(parts['SWD and GPIO'],-.8)),
-                      key=lambda item: (-item[3],item[0]))
+                      key=lambda item: (item[1],item[0]))
     assert len(contacts) == 14
     nets = {}
     for i, (x1,y1,x2,y2,r) in enumerate(contacts,1):
@@ -142,13 +192,51 @@ def render(scene, design):
         assert [round(v,5) for v in ((x1+x2)/2,(y1+y2)/2,x2-x1,y2-y1,r)] == [x,y,w,h,.22]
         net = design['parts'][ref]['nets']['1']
         assert ref+'.1' in design['nets'][net]
+        pads.append(Pad(ref,'1',net,x,y,w,h))
         nets[ref] = net, (round(100+x, 5), round(100-y, 5))
         pad = (f'"1" smd roundrect (at 0 0)(size {w} {h})(layers "B.Cu" "B.Mask")'
                f'(roundrect_rratio {r/min(w,h):.9f})(net "{net}")')
         lines.append(feature(ref,(x,y),net,pad,True))
 
-    for label,y in [('D2   /   MECHANICAL TEMPLATE ONLY',18),
-                    ('NO ROUTING   /   NOT FOR FABRICATION',-18)]:
+    for ref,(side,x,y,w,h) in components.items():
+        for other,spot in design['cad_reservations'].items():
+            if other == ref or spot['side'] != ('rear' if side=='B' else 'front'):
+                continue
+            a,b = spot['center_mm']
+            u,v,_ = spot['span_mm']
+            assert abs(a-x)>=(u+w)/2 or abs(b-y)>=(v+h)/2, (ref,other)
+        for other,(face,a,b,u,v) in components.items():
+            if ref != other and side==face:
+                assert abs(a-x)>=(u+w)/2+.15 or abs(b-y)>=(v+h)/2+.15, (ref,other)
+        for a,b,z in parts['Bonded supports']['vertices']:
+            if side=='B':
+                assert abs(x-a)>w/2 or abs(y-b)>h/2, ref
+        for a,b in TARGETS[side]:
+            assert hypot(max(0,abs(x-a)-w/2),max(0,abs(y-b)-h/2))>1, ref
+    assert components['J1'][1:3] == (-.145,0)
+    assert components['U1'][1:3] == (-9.95,-6.95)
+    assert components['U11'][1:3] == (8.95,12.85)
+    for pad in pads:
+        for a,b in TARGETS[pad.side]:
+            assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
+        assert pad.y-pad.h/2 >= base-1e-6
+    routes, pending = connect(pads,components,xy)
+    lines.extend(routes)
+    placed = sorted(set(components)|set(nets))
+    pending_pads = sorted(pin for pins in design['nets'].values()
+                          for pin in pins if pin.split('.')[0] not in placed)
+    report = dict(placed=placed, unplaced_connected_pads=pending_pads,
+                  open_route_attempts=pending,
+                  status='Incomplete placement and trial routing. Refill zones before checking. No fabrication.',
+                  land_nets={ref:design['parts'][ref]['nets'] for ref in placed},
+                  missing=sorted(set(design['parts'])-set(components)-set(nets)),
+                  segments=sum(line.startswith('(segment ') for line in routes),
+                  vias=sum(line.startswith('(via ') for line in routes))
+    print(len(report['placed']), 'placed,', len(report['missing']), 'missing,',
+          report['segments'], 'segments,', report['vias'], 'vias.')
+    (OUT/'layout.json').write_text(json.dumps(report,indent=2)+'\n')
+    for label,y in [('D2   /   PARTIAL LAYOUT',18),
+                    ('INCOMPLETE   /   NOT FOR FABRICATION',-18)]:
         lines.append(f'(gr_text "{label}" (at {xy(0,y)})(layer "Dwgs.User")'
                      f'(effects (font (size 1 1)(thickness 0.15)))(uuid "{uid(label)}"))')
     return '\n'.join(lines+[')\n']), nets
@@ -159,6 +247,8 @@ def verify(nets):
         directory = Path(tmp)
         copy = directory / DEST.name
         copy.write_bytes(DEST.read_bytes())
+        project = DEST.with_suffix('.kicad_pro')
+        (directory/project.name).write_bytes(project.read_bytes())
 
         def cli(*args):
             run(['kicad-cli', 'pcb', *args, copy.name], check=True, cwd=directory)
@@ -170,26 +260,47 @@ def verify(nets):
         assert board['has_outline']
         assert [float(board[k].split()[0]) for k in ('width','height','board_thickness')] == [43.9,29.4,.8]
         area = 43.9*29.4 - 1.78*10.92 - (4-pi)*(1.7**2-.45**2) - pi*.3**2
+        layout = json.loads((OUT/'layout.json').read_text())
+        assert stats['vias']['through'] == layout['vias']
+        area -= layout['vias']*pi*.125**2
         assert isclose(float(board['area'].split()[0]),area,abs_tol=.05)
-        assert stats['components']['smd']['back'] == stats['pads']['smd'] == 14
-        assert stats['pads']['npth'] == 1 and not any(stats['vias'].values())
-        hole, = stats['drill_holes']
-        assert not hole['plated'] and float(hole['x_size'].split()[0]) == .60
+        assert stats['pads']['npth'] == 1 and any(stats['vias'].values())
+        hole, = [h for h in stats['drill_holes'] if not h['plated']]
+        assert float(hole['x_size'].split()[0]) == .60
 
         cli('drc', '--format', 'json', '--refill-zones', '--save-board', '-o', 'report.json')
         report = json.loads((directory/'report.json').read_text())
         warnings = Counter(v['type'] for v in report['violations'])
         assert set(warnings) <= {'lib_footprint_issues'}, warnings
-        assert len(report['unconnected_items']) == 2
-        print('Incomplete template. Two open ground connections and', dict(warnings))
+        missing = Counter(re.search(r'\[([^]]+)\]',v['items'][0]['description'])[1]
+                          for v in report['unconnected_items'])
+        print('Open connections after refill',dict(missing),'warnings',dict(warnings))
+        assert missing == Counter(layout['open_route_attempts'])
+        assert not missing, missing
 
         saved = ' '.join(copy.read_text().split())
         assert saved.count('(gr_arc ') == saved.count('(gr_line ') == 8
-        assert '(segment ' not in saved and '(via ' not in saved
-        assert '(at 111.15 107.15)' in saved and '(drill 0.6)' in saved
-        zone = saved.split('(zone ')[1]
-        assert set(re.search(r'\(layers ([^)]+)\)',zone)[1].replace('"','').split()) == set(COPPER)
-        assert all(f'({item} not_allowed)' in zone for item in ('tracks','vias','pads','copperpour'))
+        assert '(segment ' in saved and '(via ' in saved
+        assert '(at 111.15 92.85)' in saved and '(drill 0.6)' in saved
+        check_exclusions(saved)
+        assert saved.count('(segment ') == layout['segments']
+        assert saved.count('(via ') == layout['vias']
+        assert saved.count('(filled_polygon ') >= 2
+        landing = {}
+        for fp in saved.split('(footprint "')[1:]:
+            ref = re.search(r'\(property "Reference" "([^"]+)"',fp)[1]
+            if ref not in layout['land_nets']:
+                continue
+            assert f'(path "/{uid(ref)}")' in fp
+            landing[ref] = {}
+            for pin in fp.split('(pad "')[1:]:
+                key = pin.split('"')[0]
+                if key:
+                    name = re.search(r'\(net "([^"]+)"',pin.split('(uuid ')[0])
+                    landing[ref][key] = name[1] if name else '-'
+        assert landing == layout['land_nets']
+        print('Verified',sum(map(len,landing.values())), 'numbered pads. Missing',
+              len(layout['unplaced_connected_pads']), 'connected schematic pads.')
         actual = {}
         for feature in saved.split('(footprint "W1D:Contact"')[1:]:
             ref = re.search(r'\(property "Reference" "(TP\d+)"',feature)[1]
@@ -204,14 +315,14 @@ def main():
     if not __debug__:
         raise RuntimeError('Use Python with assertions enabled')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--kicad',action='store_true',help='Verify the template with KiCad 10')
+    parser.add_argument('--kicad',action='store_true',help='Verify the partial layout with KiCad 10')
     args = parser.parse_args()
     text,nets = render(json.loads((OUT.parent/'scene.json').read_text()),
                        json.loads((OUT/'design.json').read_text()))
     DEST.write_text(text)
     if args.kicad:
         verify(nets)
-    print('D2 mechanical template, 14 rear contacts. Incomplete and unrouted.')
+    print('D2 partial routing study. Not for fabrication.')
 
 
 if __name__ == '__main__':

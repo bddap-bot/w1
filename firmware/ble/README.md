@@ -1,0 +1,37 @@
+# Recovery upload over BLE
+
+**Development protocol.** The desktop client, signer, and embedded GATT write handler are implemented. The radio stack, connection callbacks and power measurement are still missing from the watch. No wireless transfer has been demonstrated. The [Renode test](../device/run.py) feeds the same framed writes into the Cortex-M4 recovery image via a mailbox.
+
+## Host
+
+Run `make simulate` at the repository root to exercise both ends without Bluetooth, including acknowledged-write client tests and real Thumb execution. Use Python 3.12. The optional [Bleak client](https://bleak.readthedocs.io/en/latest/api/client.html) sends a package when connected to a compatible development endpoint. From `firmware/` with a private test credential on stdin and binaries linked for both slots, the interface is
+
+```sh
+cargo build --release --locked -p w1
+python3 -m pip install bleak==3.1.0
+python3 ble/upload.py 12 path/to/a.bin path/to/b.bin < private-test-credential
+```
+
+The uploader looks for the recovery service, requires a unique match or an explicit `--device`, reads the inactive slot and checks your chosen version against the reported floor. The Rust tool checks the vectors, builds the package and signs the connection authorization locally. Keep credentials out of process arguments and the checkout. This prototype cannot guarantee memory erasure. The client does not request pairing. OS permissions and the eventual device security configuration still apply.
+
+Default to 20-byte acknowledged writes. Increase `--write-size` only after validating both ends and ATT capacity. Lost acknowledgement, disconnection or timeout leaves the outcome uncertain. Inspect the watch before retrying. Restart from byte zero with a new nonce. The owner must confirm the trial through the trusted local path.
+
+## Bind the service
+
+Expose the service only from trusted recovery. A single [Gate](../recovery/src/gatt.rs) persists across connections. On each accepted connection create a new 16-byte challenge from a trusted local CSPRNG. Pass that challenge and monotonic milliseconds to `open`. Never reuse challenges across resets. Reject other connections while a receiver exists, and discard it on disconnect, error, timeout or loss of power qualification.
+
+The service UUID is `e78304a0-6724-4f1a-8c3d-257e6ac05694`. Replace the last digit of the first group with 1, 2 or 3 for the corresponding characteristic.
+
+| Digit | Operation | Value |
+| --- | --- | --- |
+| 1 | Read | 16-byte challenge |
+| 2 | Read | ASCII W1, protocol byte 1, ASCII a or b, initial version floor and accepted stream bytes as two little-endian u32s, phase byte, three zeros |
+| 3 | Write with response | Little-endian u32 byte offset followed by 0–240 data bytes. A four-byte final request commits the complete transfer |
+
+Phase 0 accepts data. Phase 1 means the watch has verified flash and staged a trial. Phase 2 ends an unsuccessful attempt. The offset counts the 64-byte proof, 512-byte signed header and payload. For each packet validate power locally, call `write` and acknowledge only on success. Service `expired` from a timer. Limits are one attempt per 10 seconds, 30 seconds idle and 15 minutes overall. Release the final receipt before rebooting.
+
+The proof is an Ed25519 signature over SHA-256 of ASCII `W1D-GATT-1`, a single zero byte, challenge and full signed header, in order. The header already commits to the payload. The receiver verifies the connection proof and the [independent image signature](../recovery/README.md) before erasing. Disconnecting before commit never promotes a slot.
+
+## Remaining work
+
+The proof authorizes the owner’s image for a connection. It does not authenticate the watch to the host, prevent a live relay, encrypt the program or protect acknowledgements. Treat the receipt as a peer report, never proof of a healthy boot. The production design needs device authentication and independent review. Test entropy across cold starts, concurrent access, radio scheduling, idle disconnects, real supply gating and the flash service. Each update erases the first slot page on authorization, then one page at a time when first written. Even one erase can stall the radio. At 20 bytes a full slot takes 20,485 acknowledged writes including commit. The 890-second client deadline allows about 43 ms per request at that size. Measure this before choosing a connection interval or claiming a transfer rate. Do not execute it in an interrupt handler. No remote operation can request an owner reset or mark an app healthy.

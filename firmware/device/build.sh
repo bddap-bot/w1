@@ -17,3 +17,4 @@ build watch 0x40200 0x4fe00 a
 build watch 0x90200 0x4fe00 b
 cargo build --locked --release -p w1
 cargo run --locked --release -p w1-bsp --example watch > "$out/reference.pbm"
+bash nrf/build.sh

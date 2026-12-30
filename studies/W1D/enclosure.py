@@ -1,0 +1,228 @@
+"""Split the nominal frame around the USB-C nose for an inert drop-in fit test."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile, ZIP_DEFLATED
+
+import cadquery as cq
+import trimesh
+
+HERE = Path(__file__).resolve().parent
+SPLIT = -1.90
+GROWTH = .75
+SHIM = .40
+
+
+def margins(shapes):
+    def box(name):
+        return shapes[name].BoundingBox()
+
+    glass = box('LCD module')
+    cover = box('Clear cover').zmin
+    cell = box('150 mAh allowance')
+    gaps = {}
+
+    def budget(name, nominal, **losses):
+        value = round(nominal - sum(losses.values()), 4)
+        gaps[name] = dict(nominal=round(nominal, 4), allowances=losses, remaining=value)
+        return value
+
+    # Independent worst directions. A negative margin is a release blocker.
+    stack = dict(print_depth=.20, board_thickness=.08, cover_flex=.10)
+    assert budget('LCD to cover', cover-glass.zmax, **stack, glass=.11, pads=.10) >= .5
+    assert budget('LCD to frame', shapes['LCD module'].distance(shapes['Frame']),
+                  print_xy=.20, board_float=.40, glass_placement=.20, glass_edge=.15) > .5
+    assert budget('pack to back', cell.zmin-box('Caseback').zmax, growth=GROWTH,
+                  rear_depth=.20, pack_stack=.15, back_flex=.10) > 0
+    gap = cover-box('SolarBIT').zmax
+    budget('solar to cover', gap, **stack, cell=.30, solder=.05)
+    assert budget('solar with shim', gap+SHIM, **stack, cell=.30, solder=.05, shim=.05) > .10
+    assert budget('pack to strap boss', shapes['150 mAh allowance'].distance(shapes['Frame']),
+           print_xy=.20, pack_placement=.15, board_float=.4) >= .2
+    # Relative radial errors, including bore shrink, not separate X and Y errors.
+    for name, opening, port, shrink, offset in [
+        ('mic to PCB', .60, .375, .025, .075),
+        ('PCB to gasket', .90, .60, .05, .08),
+        ('gasket to lens', 1.20, .90, .05, .08),
+    ]:
+        assert budget(name, (opening-port)/2, radial_size=shrink, registration=offset) > 0
+    return gaps
+
+
+def kit(out, solids, mid, block, bundle):
+    shapes = {name: s.translate((-mid, 0, 0)) for name, (s, b, group) in solids.items()}
+    frame = shapes['Frame']
+    pcb = shapes['Board']
+    keys = ['Key 1', 'Key 2', 'Key 3', 'Reset']
+    checks = {'budgets_mm': margins(shapes)}
+
+    def box(x0, x1, y0, y1, z0, z1):
+        return block(x1-x0, y1-y0, z0, z1, (x0+x1)/2, (y0+y1)/2)
+
+    def clear(label, a, b):
+        v = a.intersect(b).Volume()
+        assert v < 1e-6, (label, v)
+        checks[label] = 'clear'
+
+    def hand(shape, sign):
+        return shape if sign > 0 else shape.mirror('YZ')
+
+    caps = {}
+    for name in keys:
+        side = -1 if name == 'Reset' else 1
+        cap = hand(shapes[name], side)
+        b = cap.BoundingBox()
+        # Ears slide in grooves cut from inside. Relieve the back of the actuator
+        # below the board so a fully depressed button can't scrape its rear face.
+        pocket = box(21.8, 22.70, b.ymin-.80, b.ymax+.80, -2.85, -.95)
+        frame = frame.cut(hand(pocket, side))
+        ears = box(b.xmin, 22.70, b.ymin-.60, b.ymax+.60, -2.50, -1.30)
+        relief = box(21, 22.60, b.ymin-1, b.ymax+1, -1.10, 0)
+        cap = cap.fuse(ears).cut(relief).clean()
+        for gap in (.05, .15):
+            trim = box(21, b.xmin+gap-.05, b.ymin-1, b.ymax+1, -4, 0)
+            caps[name, gap] = hand(cap if gap == .05 else cap.cut(trim), side)
+
+    # Shelves register only the underside. Neither the glass nor the rear lid
+    # is a hard stop on the board. No post loads the PCB through the battery.
+    lower = frame.intersect(block(60, 50, -10, SPLIT))
+    upper = frame.intersect(block(60, 50, SPLIT, 4))
+    seats = []
+    for x, w, sy, depth in [(-19.55, 2.25, -1, 1.75), (19.55, 2.25, -1, 1.75),
+                     (-20.28, 1.2, 1, 1.75), (4.75, 3.20, 1, .90)]:
+        # Shorten the upper right shelf to keep it off the rear test lands.
+        y = sy*(14.90-depth/2)
+        ledge = block(w, depth+.75, -3.55, SPLIT, x, y+sy*.375)
+        seat = block(w, depth, -3.55, -.80, x, y)
+        lower = lower.fuse(ledge, seat)
+        assert seat.distance(pcb) < 1e-6
+        seats.append([x, y, w, depth])
+    checks['seats_xywh_mm'] = seats
+    lower = lower.clean()
+    upper = upper.clean()
+    clear('halves meet', lower, upper)
+    clear('back seated', shapes['Caseback'], lower)
+    assert shapes['Caseback'].distance(lower) < 1e-6
+    # Vertical swept bounding boxes are conservative. Keep the actual rounded
+    # PCB corners since a square-cornered substitute would snag the wall.
+    up, down = [], []
+    for name, shape in shapes.items():
+        if solids[name][2] in ('case', 'lens', 'plug', 'strap'):
+            continue
+        b = shape.BoundingBox()
+        if b.zmin < -.8-1e-5:
+            up.append(box(b.xmin, b.xmax, b.ymin, b.ymax, b.zmin, 0))
+        if b.zmax > SPLIT+1e-5:
+            down.append(block(b.xlen, b.ylen, SPLIT-.1, b.zmax,
+                              (b.xmin+b.xmax)/2, (b.ymin+b.ymax)/2, 1.70 if name == 'Board' else 0))
+    clear('board onto ledges', lower, pcb)
+    for sign in (-1, 1):
+        clear(f'strap {sign}', lower, shapes[f'Band end {sign}'])
+    pack = shapes['150 mAh allowance'].BoundingBox()
+    pack_block = box(pack.xmin, pack.xmax, pack.ymin, pack.ymax, pack.zmin-GROWTH, -.8)
+    up.append(pack_block)
+    for name in keys:
+        side = -1 if name == 'Reset' else 1
+        b = hand(caps[name, .05], side).BoundingBox()
+        for end, probes, sign in [(0, up, -1), (SPLIT, down, 1)]:
+            def span(low, high):
+                return (low, end) if sign < 0 else (end, high)
+            probes.append(hand(box(b.xmin, 22.7, b.ymin, b.ymax, *span(-2.50, -1.30)), side))
+            probes.append(hand(box(b.xmin, b.xmax, b.ymin+.6, b.ymax-.6, *span(b.zmin, b.zmax)), side))
+    for who, shell, probes in [('insert into tray', lower, up), ('close bezel', upper, down)]:
+        for i, probe in enumerate(probes):
+            assert shell.intersect(probe).Volume() < 1e-6, (who, i, probe.BoundingBox().__dict__)
+        checks[who] = len(probes)
+
+    shell = bundle([upper, lower])
+    for name in keys:
+        sign = -1 if name == 'Reset' else 1
+        stem = shapes[name+' stem']
+        body = shapes[name+' body']
+        for gap in (.05, .15):
+            cap = caps[name, gap]
+            label = f'{name} gap {gap:.2f}'
+            assert abs(cap.distance(stem)-gap) < 1e-6
+            pressed = cap.translate((-sign*(gap+.30), 0, 0))
+            assert pressed.distance(stem.translate((-sign*.30, 0, 0))) < 1e-6
+            assert pressed.distance(body) > .06
+            for half in [lower, upper]:
+                assert cap.translate((sign*.10, 0, 0)).intersect(half).Volume() > .001
+            # Carry each constant-X section through its full travel toward the stem.
+            b = hand(cap, sign).BoundingBox()
+            sweep = [box(b.xmin-gap-.30, 22.70, b.ymin, b.ymax, -2.50, -1.30),
+                     box(b.xmin-gap-.30, b.xmax, b.ymin+.60, b.ymax-.60, b.zmin, -1.10),
+                     box(22.60-gap-.30, b.xmax, b.ymin+.60, b.ymax-.60, -1.10, b.zmax)]
+            for part in sweep:
+                assert hand(part, sign).intersect(bundle([shell, pcb, body])).Volume() < 1e-6, label
+            checks[label] = 'motion clear, outward stop engaged'
+
+    # A tray fitted with the blank PCB can be tested at either limit of travel.
+    blanks = {}
+    for state, stroke in [('rest', 0), ('pressed', .30)]:
+        blank = pcb.fuse(pack_block)
+        u = shapes['USB-C shell'].BoundingBox()
+        blank = blank.fuse(box(u.xmin, u.xmax, u.ymin, u.ymax, u.zmin, u.zmax))
+        for name in keys:
+            sign = -1 if name == 'Reset' else 1
+            blank = blank.fuse(shapes[name+' body'], shapes[name+' stem'].translate((-sign*stroke, 0, 0)))
+        blanks[state] = blank.clean()
+        clear(state+' surrogate', blanks[state], shell)
+
+    # Over-height LCD/pad and solar/solder substitutes travel as a single piece.
+    glass = shapes['LCD module'].BoundingBox()
+    solar = shapes['SolarBIT'].BoundingBox()
+    deck = box(glass.xmin, glass.xmax, glass.ymin, glass.ymax, 0, 1.50).fuse(
+        box(solar.xmin, solar.xmax, solar.ymin, solar.ymax, 0, 2.30),
+        box(glass.xmax, solar.xmin, -2, 2, 0, .4)).clean()
+    clear('height gauge', deck, upper)
+    clear('cover over gauge', deck, shapes['Clear cover'])
+    rim = shapes['Clear cover'].BoundingBox()
+    shim = block(rim.xlen, rim.ylen, rim.zmin, rim.zmin+SHIM, 0, 0, 2.6).cut(
+        block(rim.xlen-1.50, rim.ylen-1.50, rim.zmin-1, rim.zmax+1, 0, 0, 1.85))
+    clear('shim', shim, upper)
+
+    with TemporaryDirectory() as work:
+        work = Path(work)
+
+        def write(name, shape, axis=None):
+            if axis:
+                shape = shape.rotate((0, 0, 0), (0, 1, 0), axis)
+            b = shape.BoundingBox()
+            obj = shape.translate((-(b.xmin+b.xmax)/2, -(b.ymin+b.ymax)/2, -b.zmin))
+            assert obj.isValid() and len(obj.Solids()) == 1, name
+            path = work / (name+'.stl')
+            obj.exportStl(str(path), .015, .12)
+            mesh = trimesh.load_mesh(path)
+            assert mesh.is_volume and mesh.body_count == 1, name
+            assert abs(mesh.bounds[0, 2]) < 1e-5 and abs(mesh.volume-obj.Volume()) < .001*obj.Volume(), name
+
+        write('01-tray', lower)
+        write('02-bezel', upper, 180)
+        write('03-cover', shapes['Clear cover'])
+        write('04-back', shapes['Caseback'])
+        for state, blank in blanks.items():
+            write('05-board-'+state, blank, 180)
+        for gap in (.05, .15):
+            write(f'06-key-{gap:.2f}', caps['Key 1', gap], -90)
+            write(f'07-reset-{gap:.2f}', caps['Reset', gap], 90)
+        write('08-height-gauge', deck)
+        write('09-tab', shapes['Band end 1'])
+        write('10-shim', shim)
+        assembly = cq.Assembly(name='D2 inert fit')
+        for name, obj in [('Tray', lower), ('Bezel', upper), ('Blank', blanks['rest']),
+                          ('Height gauge', deck), ('Caseback', shapes['Caseback']),
+                          ('Clear cover', shapes['Clear cover'])]:
+            assembly.add(obj, name=name)
+        for name in keys:
+            assembly.add(caps[name, .05], name=name)
+        assembly.export(str(work/'D2-inert.step'))
+        (work/'checks.json').write_text(json.dumps(checks, indent=2)+'\n')
+        with ZipFile(out/'D2-enclosure.zip', 'w', ZIP_DEFLATED, compresslevel=9) as z:
+            for path in sorted(work.iterdir()):
+                z.write(path, path.name)
+            z.write(HERE/'enclosure.md', 'README.md')
+            for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
+                z.write(HERE.parents[1]/name, name)
+    print('D2 enclosure. Inert gauges only.', json.dumps(checks), flush=True)
+    return checks

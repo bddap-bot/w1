@@ -1,0 +1,48 @@
+# D2 split enclosure · inert fit kit
+
+Test how the watch goes together with plastic parts on a desk. Use **no electronics, cable, battery or wrist load**. The dummy buttons have no spring return. The joints use temporary tape. Wearable fasteners, alignment, strap strength, sealing, finger force, cell protection and temperature remain open.
+
+The USB-C nose extends beyond the board edge and the strap pockets narrow the rear entrance. Two halves split at the button centres let the board drop straight into the tray. Four small ledges support the underside of the board. The back meets the perimeter of the tray without posts bearing on the PCB. Each button has ears behind the wall and a relief below the board. The bezel closes over the ears.
+
+## Print at 100% in millimetres
+
+Use the supplied orientations. Start at 0.10 mm layers with a fine nozzle, or preview a 0.4 mm nozzle carefully for missing walls. Check the 0.65 mm button lips, tiny stem overhangs, strap bridges, and 0.75 mm wide optional shim. Apply removable supports locally as needed. Clean first-layer spread off sliding surfaces. These are design dimensions. Measure the actual print.
+
+| STL prefix | Quantity | Purpose |
+| --- | ---: | --- |
+| 01, 02, 03, 04 | 1 each | Tray, bezel, front window blank and back |
+| 05-board-rest | 1 | Rigid board, USB nose, keys at rest and enlarged pack block |
+| 05-board-pressed | 1 | Alternative to the rest board, stems retracted 0.30 |
+| 06-key | 3 | Right controls. Start with 0.15 clearance. Try 0.05 separately |
+| 07-reset | 1 | Smaller recessed left control. Same two clearances |
+| 08-height-gauge | 1 | Oversize glass and solar stand-ins, connected by a thin bridge |
+| 09-tab | 2 | Optional flexible strap-end samples |
+| 10-shim | 1 | Optional perimeter spacer under the window |
+
+Keep the two key lengths in separate trays. The 0.15 version is 0.10 shorter on its inner face. The two boards are separate tests. The supplied STEP shows the rest board, 0.05 buttons and no shim in assembly coordinates.
+
+## Assemble and measure
+
+1. Place the tray with the four ledges up, USB opening to the left and three optical openings away from you. Lower the rest board, pack block first. Its USB nose sits in the left cutout. Check all four ledges for contact and centre the board. The shallow ledge at the top clears the test pads. The nominal 0.40 edge play exceeds the button clearance. Hold the board centred with temporary side shims while measuring.
+2. Lower the buttons from the seam, ears in their grooves. Each cutaway faces the screen. The narrower reset fits left of the board near twelve o'clock. Set the bezel on the tray. Check that the seam closes and the buttons slide freely without pulling out. Tape the corners. Never force a pinched cap.
+3. Push each cap gently against the rest board. Measure the face setback from the wall. Swap in the pressed board and repeat with the same caps and centring. The increase should be 0.30. With 0.15 clearance a user key moves 0.45 from the outer stop to the pressed stem, or 0.35 with the 0.05 version. Reject preload, binding, loose ears and unreliable finger reach. These stand-ins test travel only.
+4. Put the height gauge on the front of the board, wide block left, shorter solar strip at upper right. Align the upper edges with the same 1.4 gap to the PCB edge as on the outer sides. The window hole lines up with the board hole above the flex slot. Measure clearance before taping the window. The 2.30 tall solar stand-in leaves only 0.10 nominal. If necessary, insert the 0.40 perimeter shim. Record the actual thickness and any window bowing. Never use force to close it.
+5. Hold the assembly together and turn it over. Fit the optional tabs in the two T-shaped pockets, then place the back against the rim. Verify it seats without pressure on the pack block. A 0.50 nominal gap remains above the enlarged block. Tape the back temporarily. Measure the complete body and check for rocking. No part of this test establishes a safe pouch clearance.
+
+## What the model checks
+
+The nominal body measures 46.70 × 32.20 × 12.80 including the window and back. Adding the shim raises thickness to 13.20 and would require revisiting the microphone gasket. The inert board includes a 0.75 growth allowance. The gauge rounds the estimated maximum glass stack up to 1.50 and the solar stack up to 2.30.
+
+`checks.json` records vertical insertion sweeps, hard stops, strap and lid clearance and example tolerance budgets. The budgets add selected errors in the same adverse direction. They are hypotheses for testing. The print, adhesive, stack and deflection values are unmeasured. Positive residuals do not establish a process capability.
+
+| Interface | Nominal gap | Remaining under stated allowances |
+| --- | ---: | ---: |
+| Glass to window | 1.175 | 0.585 |
+| Pouch to back | 1.25 | 0.05 including growth |
+| Pouch to strap pocket wall | 0.975 | 0.225 |
+| Solar to window | 0.50 | **−0.23, possible interference** |
+| Solar to window, 0.40 shim | 0.90 | 0.12 |
+
+The optical window, microphone alignment and actuator lengths need measured parts. The powered design must positively locate the board relative to both shell halves. The inert fit test uses loose insertion and temporary registration to find the dimensions that need adjustment.
+
+Generated by [the W1 D2 study](https://github.com/bddap-bot/w1/tree/main/studies/W1D) with `python3 studies/W1D/fit.py`. MIT OR Apache-2.0.

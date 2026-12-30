@@ -27,21 +27,18 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Retrieve the fixed Rev C archive
-        run: |
-          mkdir -p dist
-          cd dist
-          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
-            https://github.com/bddap-bot/w1/releases/download/v0.1.0/W1C-Labs.zip -o W1C-Labs.zip
-          echo 'dcaa42cb064f4a41b79baadb6164b8d9ba5da9ad87d0fbbae98f4bb9fadc7952  W1C-Labs.zip' > SHA256SUMS.txt
-          sha256sum --check SHA256SUMS.txt
       - name: Check and build the preview
         run: |
           make check
           python3 -m pip install --only-binary=:all: -r tools/requirements.txt
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get install -y --no-install-recommends binutils-arm-none-eabi
-          make arm
+          url=https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 "$url" -o "$RUNNER_TEMP/renode.tar.gz"
+          echo "ac94177678f0ad8f76f0a95bb1b8ad666b448d9a71545b1a06c80b3a847f8d9c  $RUNNER_TEMP/renode.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/renode"
+          tar -xf "$RUNNER_TEMP/renode.tar.gz" -C "$RUNNER_TEMP/renode" --strip-components=1
+          PATH="$RUNNER_TEMP/renode:$PATH" make simulate
           make preview
           python3 tools/pages.py
           cmp dist/pages/fit/index.html dist/preview/W1D-Fit-Lab.html
@@ -84,7 +81,7 @@ jobs:
           [[ $head == "$GITHUB_SHA" ]] || exit 0
           cd assets
           tag="d2-$GITHUB_SHA"
-          files=(W1D-D2-Fit.zip W1D-Electrical.zip W1D-Fit-Lab.html W1D-Four-Color.3mf W1D-Print.zip W1D-Virtual-Watch.html)
+          files=(W1D-D2-Fit.zip W1D-Electrical.zip W1D-Enclosure.zip W1D-Fit-Lab.html W1D-Four-Color.3mf W1D-Print.zip W1D-Virtual-Watch.html)
           sha256sum "${files[@]}" > "$RUNNER_TEMP/expected"
           cmp SHA256SUMS.txt "$RUNNER_TEMP/expected"
           if gh release view "$tag" >/dev/null 2>&1; then
@@ -95,7 +92,7 @@ jobs:
           else
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
               --title "W1 D2 · ${GITHUB_SHA:0:10}" \
-              --notes "Engineering preview. Use W1D-Print.zip for a solid four-color wrist model. W1D-Electrical.zip contains an unrouted PCB template and draft schematic. Do not fabricate electronics or flash firmware." \
+              --notes "Engineering preview. Use W1D-Print.zip for a solid four-color wrist model. W1D-Enclosure.zip contains the inert bench fit kit. W1D-Electrical.zip contains a partial PCB layout and draft schematic. Do not fabricate electronics or flash firmware." \
               "${files[@]}" SHA256SUMS.txt
           fi
           echo 'current=true' >> "$GITHUB_OUTPUT"

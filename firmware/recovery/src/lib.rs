@@ -5,6 +5,7 @@
 #![deny(missing_docs)]
 
 mod flash;
+pub mod gatt;
 mod image;
 #[cfg(any(test, feature = "sim"))]
 mod sim;
@@ -294,7 +295,7 @@ pub fn begin<'f, F: Flash>(f: &'f mut F, header: &[u8]) -> Result<Upload<'f, F>,
     let remaining = image::authenticate(header, &journal.owner, slot, journal.floor)?;
     journal.floor = image::word(header, 76);
     let start = slot.start();
-    clear(f, start, start + SLOT_SIZE)?;
+    clear(f, start, start + PAGE)?;
     write(f, start, header)?;
     Ok(Upload {
         flash: f,
@@ -309,7 +310,12 @@ pub fn begin<'f, F: Flash>(f: &'f mut F, header: &[u8]) -> Result<Upload<'f, F>,
 
 impl<F: Flash> Upload<'_, F> {
     fn flush(&mut self) -> Result<(), Error> {
-        if let Err(e) = write(self.flash, self.addr, &self.pending) {
+        let result = if self.addr % PAGE == 0 {
+            clear(self.flash, self.addr, self.addr + PAGE)
+        } else {
+            Ok(())
+        };
+        if let Err(e) = result.and_then(|_| write(self.flash, self.addr, &self.pending)) {
             self.failed = true;
             return Err(e);
         }

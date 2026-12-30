@@ -1,16 +1,39 @@
 # w1-nrf
 
-Laboratory nRF52840 adapter for [w1-bsp](../bsp/README.md) on [D2](../../studies/W1D/README.md). This library is unbuilt hardware work. There is no deployable binary. The Renode app uses a separate capture backend. Never flash this experiment.
+Laboratory nRF52840 adapter for [w1-bsp](../bsp/README.md) on [D2](../../studies/W1D/README.md). The [standalone image](src/bin/bringup.rs) starts at address zero and owns the entire board. The Renode app uses a separate capture backend. **Hardware is unbuilt. Do not flash either image.**
 
 ## Check from the firmware workspace
 
 ```sh
 cargo test --locked -p w1-nrf
+bash nrf/build.sh
+python3 nrf/emulate.py
 cargo build --locked --release --lib -p w1-nrf --target thumbv7em-none-eabihf
 cargo doc --locked --no-deps -p w1-nrf --target thumbv7em-none-eabihf
 ```
 
+The cross-build requires the Thumb target and GNU Arm binutils. It checks the initial stack pointer, reset and fault vectors, and initial interrupt mask instruction. The linker requires zero-initialized globals. [emulate.py](emulate.py) uses Python with `unicorn==2.1.4` to execute that same Thumb code. It starts with different RAM patterns, captures actual LCD bytes and supplies synthetic register responses for clocks, DMA, the accelerometer, keys and wakeups. It checks inversion routing and a 7,680-tick idle interval in minute mode. The test advances the clock explicitly at each WFI. It cannot establish real interrupt timing, oscillator accuracy, current, or the LCD waveform.
+
 Host tests run the same register setup and transfer logic against a [register model](src/probe.rs). They check signal polarities, wire bytes, the configured path through 128 simulated ticks, timeout handling and an unacknowledged DMA stop. They do not simulate analog signals, memory ordering on silicon, graphics timing or power.
+
+## Standalone watch
+
+The [bench loop](src/bench.rs) starts at midnight. It keeps time only while running. A restart clears the setting.
+
+| Key | Function |
+| --- | --- |
+| Upper | Add one hour |
+| Center | Cycle through seconds, minutes and the diagnostic pattern |
+| Lower | Add one minute and reset seconds without changing the hour |
+
+Hold the upper or lower key for 750 ms to repeat at 8 steps per second. In diagnostic mode those keys only change their indicators. Check the full perimeter, checkerboard and one-pixel horizontal and vertical stripes. Six marks below the test pattern show, from left to right, reset routing, high-frequency crystal startup, accelerometer check, and the three debounced keys. Black means a check passed or a key is down. A black square in the upper-left corner of the time display signals at least one failed check.
+
+- Startup holds the auxiliary outputs and switched rails off. It reads both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html), requests the [32 MHz crystal](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html), checks the source and releases it. There are no UICR or flash writes. Physical reset still depends on provisioning P0.18. A successful readback cannot prove switch continuity.
+- The LIS3DH check uses [TWIM0](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/twim.html) to verify identity and configuration at 0x19, then requests power-down. D2 straps SA0 high. An interrupted or failed check may leave the sensor running.
+- RTC2 ticks at 128 Hz. The CPU wakes on compare 0 or a GPIO PORT event. Key SENSE is armed for the opposite level. A pending press or release schedules a debounce check about 31 ms later. RTC2 continues to drive inversion throughout. Time comes from wrapping counter differences, so extra wakeups do not advance the clock incorrectly. The bench loop must sample more often than once per 24-bit wrap, about 36 hours.
+- The reset handler masks exception delivery using PRIMASK. Enabled interrupts can wake WFI, and the loop acknowledges them synchronously. This arrangement is exclusive to the bench image. A radio stack needs its own interrupt ownership and scheduling. The test does not integrate recovery, provisioning, BLE, persistent time or application isolation.
+
+Before hardware qualification, scope every clock and display signal, verify wake on key press and release across RTC wrap, and test the stop and fault paths. Check the auxiliary pads, sensor supply, battery measurement, IR, sound, RGB, flashlight, NFC and microphone individually. Those checks and a complete pin continuity test remain open under [#14](https://github.com/bddap-bot/w1/issues/14).
 
 ## Cold-start contract
 
@@ -19,6 +42,7 @@ Only trusted board startup code on the exact target may call the unsafe claim fu
 | Owner | Reservations | Operation |
 | --- | --- | --- |
 | `Controls::claim()` | KEY1–3, FLASH, RGB_R/G/B | External key pull-ups, active-high flashlight and active-low RGB. Pass `pressed()` directly to the BSP's debouncer. |
+| `MotionBus::claim()` | MOTION_SDA, MOTION_SCL and TWIM0 including its shared peripheral ID | 100 kHz. A transfer accepts up to 16 bytes in each direction. STOP timeout reserves the static DMA buffers until reset. |
 | `Lcd::claim()` | LFCLK startup, five LCD pins, SPIM2 and its shared peripheral ID | Require stable power with the panel inputs low. Use a 32.768 kHz crystal. Configure mode 0 at 1 MHz, MSB first, MISO disconnected. |
 | `Display::start(&mut lcd)` | RTC2, PPI channel 0 and its fork, GPIOTE channels 0 and 1 | Clear the panel, then start a hardware inversion signal. The display handle borrows the adapter. |
 

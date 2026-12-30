@@ -18,11 +18,12 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const HELP: &str = "W1 D2 image tools
   w1 owner
   w1 sign <a|b> <version> <app.bin> <image.w1>
+  w1 transfer <nonce-hex> <a|b> <version> <app.bin>
   w1 info <image.w1>
   w1 verify <public-key-hex> <a|b> <exclusive-floor> <image.w1>
   w1 demo <app-a.bin> <app-b.bin>
 
-Pipe a w1d: credential to owner or sign on stdin. Use 64 lowercase hex digits.
+Pipe a w1d: credential to owner, transfer or sign on stdin. Use 64 lowercase hex digits.
 Link A at 0x40200, B at 0x90200. Versions start at 1. The initial floor is 0.
 Demo runs entirely in memory with a public test key.";
 
@@ -41,14 +42,14 @@ fn number(label: &str) -> Result<u32> {
     Ok(label.parse()?)
 }
 
-fn key(hex: &[u8]) -> Result<[u8; 32]> {
-    let mut bytes = [0; 32];
-    if hex.len() != 64
+fn key<const N: usize>(hex: &[u8]) -> Result<[u8; N]> {
+    let mut bytes = [0; N];
+    if hex.len() != 2 * N
         || !hex
             .iter()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
     {
-        return Err("expected exactly 64 lowercase hexadecimal digits".into());
+        return Err(format!("expected exactly {} lowercase hexadecimal digits", 2 * N).into());
     }
     for (out, pair) in bytes.iter_mut().zip(hex.chunks_exact(2)) {
         *out = u8::from_str_radix(std::str::from_utf8(pair)?, 16)?;
@@ -62,8 +63,11 @@ fn credential() -> Result<[u8; 32]> {
         return Err("pipe the credential on stdin to avoid terminal echo".into());
     }
     let mut data = Vec::with_capacity(70);
-    input.lock().take(70).read_to_end(&mut data)?;
-    let line = data.strip_suffix(b"\n").unwrap_or(&data);
+    input.lock().take(71).read_to_end(&mut data)?;
+    let line = data
+        .strip_suffix(b"\r\n")
+        .or_else(|| data.strip_suffix(b"\n"))
+        .unwrap_or(&data);
     let secret = key(line
         .strip_prefix(b"w1d:")
         .ok_or("expected a w1d: credential on stdin")?)?;
@@ -161,6 +165,26 @@ fn run(args: &[&str]) -> Result<()> {
                 "Signed slot {target:?} v{version} ({} payload bytes)",
                 input.len()
             );
+        }
+        ["transfer", nonce, target, version, app] => {
+            if io::stdout().is_terminal() {
+                return Err("pipe binary output to a transport".into());
+            }
+            let nonce = key::<16>(nonce.as_bytes())?;
+            if nonce == [0; 16] || nonce == [255; 16] {
+                return Err("invalid challenge".into());
+            }
+            let secret = credential()?;
+            let image = package(
+                &secret,
+                slot(target)?,
+                number(version)?,
+                &read(app, MAX_PAYLOAD)?,
+            )?;
+            let proof = w1_recovery::gatt::authorize(&secret, &nonce, image[..HEADER].try_into()?);
+            let mut output = io::stdout().lock();
+            output.write_all(&proof)?;
+            output.write_all(&image)?;
         }
         ["info", path] => {
             let info = inspect(&read(path, HEADER + MAX_PAYLOAD)?)?;

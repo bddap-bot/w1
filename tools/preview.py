@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist/W1D'
 DEST = ROOT / 'dist/preview'
 MEDIA = ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Print.zip', 'W1D-Virtual-Watch.html']
-CAD = ['D2.step', 'D2-board.step', 'D2-gauge.stl', 'D2-back.stl', 'D2-tab.stl', 'D2.json', 'rail.txt']
+CAD = ['D2.step', 'D2-board.step', 'D2.json', 'rail.txt']
 
 
 def package():
@@ -29,19 +29,24 @@ def package():
     DEST.mkdir(exist_ok=True)
     for name in MEDIA:
         copyfile(OUT / name, DEST / name)
+    kit = DEST / 'W1D-Enclosure.zip'
+    copyfile(OUT / 'D2-enclosure.zip', kit)
+    with ZipFile(kit) as z:
+        if z.testzip() or not any(name.lower().endswith('.stl') for name in z.namelist()):
+            raise ValueError('Missing or damaged fit kit')
     cad = DEST / 'W1D-D2-Fit.zip'
     with ZipFile(cad, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
         for name in CAD:
             z.write(OUT / name, name)
         for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
             z.write(ROOT / name, name)
-        for name in ['README.md', 'assembly.md', 'display.md', 'power.md', 'review.md']:
+        for name in ['README.md', 'assembly.md', 'display.md', 'enclosure.md', 'power.md', 'review.md']:
             z.write(ROOT / 'studies/W1D' / name, 'notes/' + name)
         z.writestr('READ-ME.txt', f"""W1 D2 · unbuilt fit study · {' × '.join(map(str, dims))} mm
 https://github.com/bddap-bot/w1/tree/{rev}/studies/W1D
 
 D2.step includes the shell. D2-board.step is the bench assembly.
-See notes/README.md for the empty gauge, back and flexible tabs.
+See notes/enclosure.md and W1D-Enclosure.zip for the split case and inert test assembly.
 For the solid four-color dummy use the separate W1D-Print.zip.
 D2.json records nominal fit. Power calculations in rail.txt are estimates.
 Do not fabricate, fit a live cell or flash firmware from this study.
@@ -51,18 +56,18 @@ Do not fabricate, fit a live cell or flash firmware from this study.
             raise ValueError('Damaged CAD archive')
     electrical = DEST / 'W1D-Electrical.zip'
     with ZipFile(electrical, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
-        for name in ['W1D.kicad_pro', 'W1D.kicad_pcb', 'W1D.kicad_sch', 'W1D.kicad_sym', 'sym-lib-table', 'design.json', 'checks.json']:
+        for name in ['W1D.kicad_pro', 'W1D.kicad_pcb', 'W1D.kicad_sch', 'W1D.kicad_sym', 'sym-lib-table', 'design.json', 'checks.json', 'layout.json', 'BOM-review.csv', 'placement-audit.csv']:
             z.write(OUT / 'electrical' / name, name)
-        for name in ['README.md', 'board.md', 'pins.csv']:
+        for name in ['README.md', 'board.md', 'bom.md', 'pins.csv']:
             z.write(ROOT / 'studies/W1D/electrical' / name, name)
         for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
             z.write(ROOT / name, name)
-        z.writestr('SOURCE.txt', f'Unrouted mechanical template and draft schematic. No fabrication.\nhttps://github.com/bddap-bot/w1/tree/{rev}/studies/W1D/electrical\n')
+        z.writestr('SOURCE.txt', f'Partial layout and draft schematic. No fabrication.\nhttps://github.com/bddap-bot/w1/tree/{rev}/studies/W1D/electrical\n')
     with ZipFile(electrical) as z:
         if z.testzip():
             raise ValueError('Damaged schematic archive')
     with (DEST / 'SHA256SUMS.txt').open('w') as sums:
-        for name in sorted([*MEDIA, cad.name, electrical.name]):
+        for name in sorted([*MEDIA, cad.name, electrical.name, kit.name]):
             print(sha256((DEST / name).read_bytes()).hexdigest(), name, sep='  ', file=sums)
 
 

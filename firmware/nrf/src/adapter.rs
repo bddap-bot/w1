@@ -7,34 +7,34 @@ use w1_bsp::{
     pins::*,
 };
 
-const LFCLK: u32 = 0x4000_0000;
-const GPIOTE: u32 = 0x4000_6000;
+pub(super) const CLOCK: u32 = 0x4000_0000;
+pub(super) const GPIOTE: u32 = 0x4000_6000;
 const PPI: u32 = 0x4001_f000;
 const SPIM: u32 = 0x4002_3000;
-const RTC: u32 = 0x4002_4000;
+pub(super) const RTC: u32 = 0x4002_4000;
 const TICK: u32 = RTC + 0x100;
 const END: u32 = SPIM + 0x118;
 const STOPPED: u32 = SPIM + 0x104;
 const ENABLE: u32 = SPIM + 0x500;
-const MAX_POLLS: u32 = 64_000;
+pub(super) const MAX_POLLS: u32 = 64_000;
 pub(super) const MAX_WRITE: usize = 18;
 
 fn port(pin: Pin) -> u32 {
     0x5000_0000 + 0x300 * u32::from(pin.port)
 }
-fn config(pin: Pin) -> u32 {
+pub(super) fn config(pin: Pin) -> u32 {
     port(pin) + 0x700 + 4 * u32::from(pin.index)
 }
 fn set(io: &mut Io, pin: Pin, high: bool) {
     io.write(port(pin) + if high { 0x508 } else { 0x50c }, pin.mask());
 }
-fn output(io: &mut Io, pin: Pin, high: bool) {
+pub(super) fn output(io: &mut Io, pin: Pin, high: bool) {
     set(io, pin, high);
     let drive = if pin == LCD_DISP { 3 << 8 } else { 0 };
     io.write(config(pin), drive | 3);
 }
 
-fn event(io: &Io, register: u32, polls: u32) -> bool {
+pub(super) fn event(io: &Io, register: u32, polls: u32) -> bool {
     (0..polls).any(|_| io.read(register) & 1 != 0)
 }
 
@@ -78,18 +78,18 @@ impl Lcd {
         for pin in [LCD_SCS, LCD_SI, LCD_SCLK, LCD_VCOM, LCD_DISP] {
             output(&mut io, pin, false);
         }
-        if io.read(LFCLK + 0x418) & (1 << 16) == 0 {
-            if io.read(LFCLK + 0x414) & 1 != 0 {
+        if io.read(CLOCK + 0x418) & (1 << 16) == 0 {
+            if io.read(CLOCK + 0x414) & 1 != 0 {
                 return Err(Error::Clock);
             }
-            io.write(LFCLK + 0x104, 0);
-            io.write(LFCLK + 0x518, 1);
-            io.write(LFCLK + 0x008, 1);
-            if !event(&io, LFCLK + 0x104, 32_000_000) {
+            io.write(CLOCK + 0x104, 0);
+            io.write(CLOCK + 0x518, 1);
+            io.write(CLOCK + 0x008, 1);
+            if !event(&io, CLOCK + 0x104, 32_000_000) {
                 return Err(Error::Clock);
             }
         }
-        if io.read(LFCLK + 0x418) & 0x10003 != 0x10001 {
+        if io.read(CLOCK + 0x418) & 0x10003 != 0x10001 {
             return Err(Error::Clock);
         }
         io.write(SPIM + 0x508, LCD_SCLK.psel());

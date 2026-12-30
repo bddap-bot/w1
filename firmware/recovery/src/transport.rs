@@ -1,5 +1,4 @@
-//! One ordered byte stream per authorized connection. The caller supplies
-//! access control, rate limits, timeouts, flow control and replay protection.
+//! One local byte stream. Remote clients must go through [crate::gatt].
 //! Feed the signed header and then the exact payload, with no packet framing.
 
 use crate::{begin, Error, Flash, Upload, HEADER};
@@ -34,8 +33,16 @@ impl<'f, F: Flash> Session<'f, F> {
     /// Accept one sequential write, including a fragment spanning the end of
     /// the signed header. Any error permanently closes this stream for writing.
     pub fn write(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.write_if(bytes, |_, _| Ok(()))
+    }
+
+    pub(crate) fn write_if(
+        &mut self,
+        bytes: &[u8],
+        authorize: impl FnOnce(&F, &[u8; HEADER]) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         let state = core::mem::replace(&mut self.state, State::Failed(Error::Flash));
-        match self.append(state, bytes) {
+        match self.append(state, bytes, authorize) {
             Ok(state) => {
                 self.state = state;
                 Ok(())
@@ -47,7 +54,12 @@ impl<'f, F: Flash> Session<'f, F> {
         }
     }
 
-    fn append(&mut self, state: State<'f, F>, mut bytes: &[u8]) -> Result<State<'f, F>, Error> {
+    fn append(
+        &mut self,
+        state: State<'f, F>,
+        mut bytes: &[u8],
+        authorize: impl FnOnce(&F, &[u8; HEADER]) -> Result<(), Error>,
+    ) -> Result<State<'f, F>, Error> {
         let mut upload = match state {
             State::Failed(e) => return Err(e),
             State::Payload(upload) => upload,
@@ -59,6 +71,7 @@ impl<'f, F: Flash> Session<'f, F> {
                     return Ok(State::Header(flash));
                 }
                 bytes = &bytes[n..];
+                authorize(flash, &self.header)?;
                 let upload = begin(flash, &self.header)?;
                 self.total = HEADER + upload.remaining;
                 upload

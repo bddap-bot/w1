@@ -2,7 +2,7 @@
 
 **D2 Direct** is the current design. The [assembly study](assembly.md) puts the solar strip, light sensor, RGB LED and microphone inlet on the display face. The flashlight and infrared pair face the 12 o’clock edge. The rear carries a soldered NFC coil. All functions should remain available with the enclosure removed.
 
-**Unbuilt.** The feature set is provisionally frozen. D2 has a [draft schematic and shared pin map](electrical/README.md), [emulated loader and Rust BSP](../../firmware/) and nominal fit and power calculations. It has no routed board, deployable firmware or verified cell. Rev C remains the last routed reference. Read the [independent review](review.md) before reusing any part of it. In particular, the coin cell cannot meet the simultaneous-load requirement.
+**Unbuilt.** The feature set is provisionally frozen. D2 has a [draft schematic and shared pin map](electrical/README.md), [emulated loader and Rust BSP](../../firmware/) and nominal fit and power calculations. The [partial PCB](electrical/board.md) is under development. The firmware and cell have no hardware qualification. Read the [independent review](review.md) before reusing any part of it.
 
 ## Front layout
 
@@ -11,21 +11,21 @@ Keep the body close to the combined size of the display module and solar panel. 
 | Part | Nominal dimensions |
 | --- | --- |
 | Cased watch, including controls, without cable or band | **46.7 × 32.2 × 12.8 mm** |
-| Bare assembly with USB-C receptacle, button stems and nominal pack | 45.22 × 29.40 × 9.35 mm |
+| Bare assembly with USB-C receptacle, button stems and nominal pack | 45.22 × 29.54 × 9.35 mm |
 | PCB | 43.9 × 29.4 mm |
 | [Sharp LCD](display.md) | 30.30 × 26.60 mm glass with 128 × 128 pixels in a 23.04 mm square |
 | Solar strip | 8 × 23 mm |
 
-D2 uses a **2.8 mm border** along the outside of the glass and a matching 2.8 mm channel for the front sensors, RGB indicator and flex. The 8 × 23 mm solar panel shares the lower edge of the 30.30 × 26.60 mm glass. A nonconductive W1 mark occupies the 3.6 mm above the panel. This keeps the solar lands clear of the Bluetooth antenna strip. Centering the shorter panel vertically would put its upper land inside that strip. The visible pixels are offset within the module.
+D2 uses a **2.8 mm border** along the outside of the glass and a matching 2.8 mm channel for the front sensors, RGB indicator and flex. The 8 × 23 mm solar panel shares the upper edge of the 30.30 × 26.60 mm glass. A nonconductive W1 mark occupies the 3.6 mm below the panel. This keeps the solar lands clear of the Bluetooth antenna strip. Centering the shorter panel vertically would put its lower land inside that strip. The visible pixels are offset within the module.
 
 The panel clears the slot by 0.92 mm and leaves 1.4 mm to the PCB edge. The active display covers 35.3% of the watch face. Begin with two-sided assembly on four layers. Confirm the layer count and assembly cost after routing.
 
 ## What the model checks
 
-[fit.py](fit.py) checks every pair of solid reservations, including removable strap and inserted plug, with bounding boxes and exact solid intersections for potential conflicts. It measures the margins and checks the active rectangle, nominal 0.35 mm control stroke, sensor and sound paths, USB insertion, a 0.75 mm growth allowance behind the pouch and a rear 3.8 mm antenna strip. It exports STEP assemblies, printable size gauges, machine-readable reports and the meshes for the offline viewer. Colored markings and screen art are illustrative and excluded from interference checks.
+[fit.py](fit.py) checks every pair of solid reservations, including removable strap and inserted plug, with bounding boxes and exact solid intersections for potential conflicts. It measures the margins and checks the active rectangle, nominal 0.35 mm control stroke, sensor and sound paths, USB insertion, a 0.75 mm growth allowance behind the pouch and a 3.8 mm antenna strip along the bottom edge. It exports STEP assemblies, printable size gauges, machine-readable reports and the meshes for the offline viewer. Colored markings and screen art are illustrative and excluded from interference checks.
 
 - The glass clears the frame by 1.81 mm in the nominal model. Measure corner relief, shimming, retention, edge load and print errors before fitting glass.
-- The solar lands clear the Bluetooth antenna strip by 0.60 mm. The edge device lands also clear the strip. Only the plastic IR lens extends into it from the rear optics. The LCD sits in front of the radio. Check every copper layer against the module guide and test through the complete case on a wrist.
+- The solar lands clear the Bluetooth antenna strip by 0.60 mm. The Bluetooth antenna faces six o’clock. The [optical paths](https://bddap-bot.github.io/w1/fit/#optics) point out of the opposite edge. The plastic transmitter lens projects 0.14 mm beyond the board. The LCD sits in front of the radio. Check every copper layer against the module guide and test through the complete case on a wrist.
 - The 0.11 mm flex has a 0.90 mm straight lead and a 0.60 mm center radius. The connector slot and control bodies are approximations. Verify the 0.05 mm button cap gap, latch access, polarities, cable boots, optical cones, microphone loss and pressure equalization. Test insulating barriers and compliant glass retention before assembly.
 - The rear placement blocks reserve space for major functions. Space for power passives is tight. The sounder, vented pressure sensor, thermistor connector and local capacitance need parts and layout. Validate NFC coupling and the optical stack. Neither the case nor USB-C opening has a water or sweat rating.
 
@@ -39,7 +39,7 @@ Reserve a guarded hardware reset on the left and three finger controls on the ri
 
 ## Reproduce and print
 
-For a **solid four-color model** use the [print guide](print.md). To generate the entire D2 preview run `make preview`. The separate empty gauge below is for checking the back and tabs.
+For a **solid four-color model** use the [print guide](print.md). To generate the entire D2 preview run `make preview`. For the split case and captive controls use the [bench fit kit](enclosure.md).
 
 From a source checkout with the [build dependencies](../../RELEASING.md), run the following in the project root.
 
@@ -54,4 +54,4 @@ Open `dist/W1D/W1D-Fit-Lab.html` locally in a WebGL 2 browser. Hover over a part
 
 `D2.step` contains the cased assembly and `D2-board.step` contains the uncased solids. These represent space reservations. The nominal size of a group spans all its pieces. Keep generated files out of version control.
 
-Print an empty dummy at 100% in mm. Put `D2-gauge.stl` screen side down and bridge the shallow recesses or use removable support. The gauge marks the glass outline, active area, microphone opening, solar strip and three top windows. Print one `D2-back.stl` and two copies of `D2-tab.stl`. Use flexible filament for the tabs. Place the tab ends in the 2 mm deep pockets and tape the 1.1 mm back in place for a desk fit test. Measure thickness and reach. The back has no latch and the strap retention has no load rating. Keep live cells out of the gauge.
+The bench kit uses a nominal 12.8 mm stack. A 0.4 mm cover shim increases it to 13.2 mm when necessary. Check the fit with inert parts only.

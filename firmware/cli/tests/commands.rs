@@ -56,7 +56,7 @@ fn cli_roundtrip_and_failures() {
         &FIXTURE[..67],
         &FIXTURE.to_uppercase(),
         &format!("{FIXTURE}\n\n"),
-        &format!("{FIXTURE}\r\n"),
+        &format!("{FIXTURE}\r\nx"),
         &format!("{FIXTURE}x"),
         &format!("w1d:{}", "00".repeat(32)),
         &format!("w1d:{}", "zz".repeat(32)),
@@ -65,6 +65,7 @@ fn cli_roundtrip_and_failures() {
     }
     let public = dir.run(&["owner"], FIXTURE, true);
     assert_eq!(public.trim(), PUBLIC);
+    assert_eq!(dir.run(&["owner"], &format!("{FIXTURE}\r\n"), true), public);
     let sign = ["sign", "a", "1", "a.bin", "a.w1"];
     dir.run(&sign, &format!("{FIXTURE}\n"), true);
     let path = dir.0.join("a.w1");

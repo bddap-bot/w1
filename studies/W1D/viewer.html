@@ -67,6 +67,15 @@
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
     select { width: 100%; font-size: 16px; border: 1px solid #4a6063; padding: 9px 10px; background: #223235; text-overflow: ellipsis }
     #description { color: var(--soft); margin: 0; font-size: 14px; text-wrap: pretty }
+    #show-optics { display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:12px; border:1px solid #57736a; padding-inline:12px }
+    #show-optics::after { content:'+'; font-size:18px }
+    #show-optics[aria-pressed=true]::after { content:'−' }
+    #paths { padding:8px 0 0; font-size:13px }
+    #paths p { margin:6px 0 0; color:var(--soft) }
+    #legend { list-style:none; padding:0; margin:0; font-variant-numeric:tabular-nums }
+    #legend li { display:flex; align-items:center; gap:7px; line-height:1.85 }
+    #legend li::before { content:''; width:10px; height:10px; background:var(--swatch); border-radius:50% }
+    #legend span { margin-left:auto; color:var(--soft) }
     .section { display: block; margin-bottom: 10px; color: var(--accent) }
     dl { display: grid; grid-template-columns: repeat(3,1fr); margin: 22px 0 0; gap: 6px }
     dt { color: var(--soft) }
@@ -144,6 +153,11 @@
     </div>
     <aside>
       <p id="description"></p>
+      <button id="show-optics" aria-pressed="false" aria-controls="paths">Optics &amp; antenna</button>
+      <div id="paths" hidden>
+        <ul id="legend"></ul>
+        <p>Distances from the PCB edge. Cones show nominal clearance from each centre, extended for visibility. Brightness and range need hardware tests.</p>
+      </div>
       <div id="locate">
         <label class="section" for="component">Locate a part</label>
         <select id="component"><option value="">Whole assembly</option></select>

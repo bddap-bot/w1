@@ -419,3 +419,143 @@ fn ambiguous_commit_words_neither_launch_nor_erase() {
         assert_eq!(boot(&mut f, false), Ok(Action::Recover));
     }
 }
+
+fn wire(challenge: [u8; 16], version: u32) -> Vec<u8> {
+    let bytes = package(&KEY, Slot::A, version, 387);
+    let signature = gatt::authorize(&KEY, &challenge, bytes[..HEADER].try_into().unwrap());
+    [signature.as_slice(), &bytes].concat()
+}
+
+fn send(
+    rx: &mut gatt::Receiver<'_, SimFlash>,
+    bytes: &[u8],
+    size: usize,
+) -> Result<(), gatt::Reject> {
+    for (i, data) in bytes.chunks(size).enumerate() {
+        rx.write(
+            &[&((i * size) as u32).to_le_bytes()[..], data].concat(),
+            10_000 + i as u64,
+            true,
+        )?;
+        assert_eq!(
+            image::word(&rx.status(), 8) as usize,
+            (i * size) + data.len()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn gatt_split_challenge_signature_header_and_final_word() {
+    for size in [1, 16, 63, 64, 197, 240] {
+        let mut f = blank();
+        let mut gate = gatt::Gate::default();
+        let mut rx = gate.open(&mut f, [7; 16], 0).unwrap();
+        assert_eq!(&rx.status()[..4], b"W1\x01a");
+        let data = wire(rx.challenge(), 1);
+        send(&mut rx, &data, size).unwrap();
+        let finish = (data.len() as u32).to_le_bytes();
+        rx.write(&finish, 20_000, true).unwrap();
+        assert_eq!(rx.status()[12], 1);
+        assert_eq!(rx.write(&finish, 20_000, true), Err(gatt::Reject::Closed));
+        assert_boot(&mut f, Slot::A, 1, true);
+    }
+}
+
+#[test]
+fn gatt_replay_and_spliced_manifest_do_not_erase() {
+    let mut f = blank();
+    // Detect even an erase of the unconfirmed destination.
+    f.program_word(Slot::A.start(), 0x12345678).unwrap();
+    let original = f.clone();
+    let mut gate = gatt::Gate::default();
+    let mut bytes = wire([8; 16], 1);
+    for (i, nonce) in [7, 8].into_iter().enumerate() {
+        if i == 1 {
+            bytes[64..].copy_from_slice(&wire([8; 16], 2)[64..]);
+        }
+        let mut rx = gate.open(&mut f, [nonce; 16], 10_000 * i as u64).unwrap();
+        assert_eq!(
+            send(&mut rx, &bytes, 16),
+            Err(gatt::Reject::Recovery(Error::Signature))
+        );
+        assert_eq!(rx.status()[12], 2);
+        assert_eq!(rx.write(&[0; 5], 20_000, true), Err(gatt::Reject::Closed));
+        assert_eq!(f.bytes(), original.bytes());
+    }
+}
+
+#[test]
+fn gatt_requires_fresh_gate_correct_offsets_and_qualified_supply() {
+    use gatt::Reject::*;
+    let mut gate = gatt::Gate::default();
+    let mut f = blank();
+    assert!(matches!(gate.open(&mut f, [0; 16], 0), Err(Entropy)));
+    assert!(matches!(gate.open(&mut f, [255; 16], 0), Err(Entropy)));
+    for (i, (packet, elapsed, qualified, expected)) in [
+        (vec![0; 3], 1, true, Frame),
+        (vec![0; 245], 2, true, Frame),
+        (vec![1, 0, 0, 0, 0], 0, true, Frame),
+        (vec![0; 5], 1, false, Power),
+        (vec![0; 5], 30_000, true, Closed),
+        (vec![0; 4], 1, true, Recovery(Error::Length)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let nonce = [i as u8 + 1; 16];
+        let t = i as u64 * 40_000;
+        let mut rx = gate.open(&mut f, nonce, t).unwrap();
+        assert_eq!(rx.write(&packet, t + elapsed, qualified), Err(expected));
+        assert!(matches!(gate.open(&mut f, [42; 16], t + 1), Err(Cooldown)));
+        assert!(matches!(gate.open(&mut f, nonce, t + 30_001), Err(Entropy)));
+    }
+}
+
+#[test]
+fn gatt_never_commits_on_disconnect_or_low_power() {
+    for disconnect in [true, false] {
+        let mut f = blank();
+        let mut gate = gatt::Gate::default();
+        let data = wire([5; 16], 1);
+        {
+            let mut rx = gate.open(&mut f, [5; 16], 0).unwrap();
+            send(&mut rx, &data, 16).unwrap();
+            if !disconnect {
+                assert_eq!(
+                    rx.write(&(data.len() as u32).to_le_bytes(), 20_000, false),
+                    Err(gatt::Reject::Power)
+                );
+            }
+        }
+        assert_eq!(boot(&mut f, false), Ok(Action::Recover));
+        assert_eq!(version_floor(&f), Ok(0));
+    }
+}
+
+#[test]
+fn erase_only_pages_reached_even_across_a_partial_word() {
+    for extra in [0, 1, 2, 3, 4, 5] {
+        let mut f = stable();
+        let base = Slot::B.start();
+        f.0[base..base + SLOT_SIZE].fill(0x44);
+        let data = package(&KEY, Slot::B, 2, PAGE - HEADER + extra);
+        {
+            let mut upload = begin(&mut f, &data[..HEADER]).unwrap();
+            assert_eq!(upload.flash.0[base + PAGE], 0x44);
+            upload.write(&data[HEADER..PAGE]).unwrap();
+            assert_eq!(upload.flash.0[base + PAGE], 0x44);
+            upload.write(&data[PAGE..]).unwrap();
+            upload.finish().unwrap();
+        }
+        let next = if extra == 0 { PAGE } else { PAGE * 2 };
+        assert!(f.0[base + PAGE + extra..base + next]
+            .iter()
+            .all(|b| *b == 0xff));
+        assert!(f.0[base + next..base + SLOT_SIZE]
+            .iter()
+            .all(|b| *b == 0x44));
+        assert_boot(&mut f, Slot::B, 2, true);
+        assert_boot(&mut f, Slot::A, 1, false);
+    }
+}
