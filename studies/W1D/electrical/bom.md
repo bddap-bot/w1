@@ -93,7 +93,7 @@ The design IDs include package families. The following candidates clarify ambigu
 
 | Position | Candidate and checks |
 | --- | --- |
-| U1 | [Raytac revision L p. 22](https://www.raytac.com/document-detail/285/#page=22) lists MD-240A3-007 for the tray-packed MDBT50Q-1MV2 with chip antenna. Check maximum 10.70 × 15.70 × 2.25 mm against the nominal 10.5 × 15.5 × 2.10 mm reservation, edge alignment, antenna clearance and insulation. |
+| U1 | [Raytac revision L p. 22](https://www.raytac.com/document-detail/285/#page=22) lists MD-240A3-007 for the tray-packed MDBT50Q-1MV2 with chip antenna. [Raytac K p. 7](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=7) gives a maximum 10.70 × 15.70 × 2.25 mm. The [case](../enclosure.md) adds 0.10 mm for solder. Verify edge alignment, antenna clearance and insulation. |
 | L1 | [Abracon AANI-CH-0029-T](https://abracon.com/datasheets/AANI-CH-0029.pdf) reel. Check the mounted resonance and the two-reflow limit. |
 | SW1–SW4 | [Panasonic EVQP7J01P](https://industrial.panasonic.com/cdbs/www-data/pdf/ATK0000/ATK0000C378.pdf#page=2) straight terminals without bosses. Verify plunger reach over package and case tolerances. |
 | PV1 | [ANYSOLAR tube listing](https://www.digikey.com/en/products/detail/anysolar-ltd/KXOB25-05X3F-TB/9990459) for KXOB25-05X3F-TB. Preserve the [separate attachment process](../assembly.md#solar-assembly) and verify positive end at twelve before joining. |

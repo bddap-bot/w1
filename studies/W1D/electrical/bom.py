@@ -43,7 +43,7 @@ def verify_usb(ref, name, side, footprint):
         # GCT USB4135 A2 p.1, viewed through the display toward B.Cu.
         # Local KiCad Y is inverted. Reference all toe depths to the lip.
         assert side == 'rear' and name == 'W1D:USB4135_GF_A'
-        assert fields(footprint, 'at') == [['80.200000','100.500000']]
+        assert fields(footprint, 'at') == [['80.150000','100.500000']]
         expected = {
             'B12': (6.485, 2.75,1.20,.80), 'A12': (6.485,-2.75,1.20,.80),
             'B9':  (6.485, 1.52,1.20,.76), 'A9':  (6.485,-1.52,1.20,.76),

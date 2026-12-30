@@ -172,6 +172,12 @@ def model():
     # same 0.65 wall as the button lips and preserve the outer silhouette.
     relief = block(width-1.30, height-1.30, -4.25, .35, bx, by, 1.95)
     shell = shell.cut(relief.intersect(block(8, 13, -4.35, .40, right-3, 12.25)))
+    # Recess only the radio span. Two stops on the straight board
+    # edge take registration loads instead of the overhanging module.
+    rx = left+13.4
+    shell = shell.cut(relief.intersect(block(13.1, 4, -4.35, .40, rx, south)))
+    for x in (-19.55, 21.55):
+        shell = shell.fuse(block(2.0, .60, -1.85, .30, mid+x, base-.50))
     # A rear-facing piezo opens into the space below the board. Leave
     # that air path open to the side even when the back is installed.
     shell = shell.cut(block(4, 3.0, -5.45, -3.45, right, 13.95, .55, 'X'))
@@ -287,7 +293,7 @@ def model():
     def sleeve(length, w, h, x, radius, z=zc):
         return block(length, w, z-h/2, z+h/2, x, usb_y, radius, 'X')
 
-    lip = left+.1
+    lip = left+.05
     sock = sleeve(6.9, 8.94, 3.25, lip+3.45, 1.36, -.8-3.25/2)
     bore = sleeve(6.7, 8.34, 2.56, lip+3.05, 1.25)
     add('USB-C shell', 'port', STEEL, sock.cut(bore), -2)
@@ -302,10 +308,12 @@ def model():
         .cut(sleeve(7, 7.8, 2.0, seat+3.325, .95)), -2)
     tests['USB boot to wall mm'] = round(left-seat,3)
     assert tests['USB boot to wall mm'] >= 1.70
-    rx = left+13.4
-    add('Raytac module', 'radio', IRON, block(10.5, 15.5, -2.9, -.8, rx, base+7.75, .25), -4)
-    add('BLE antenna zone', 'radio', '#d7c8a0', block(10.5, 3.8, -2.91, -2.9, rx, base+1.9), -4, True)
-    add('Module shield', 'radio', STEEL, block(9.7, 10.5, -2.91, -2.9, rx, base+9.5, .45), -4, True)
+    # Raytac K p.7. Keep the pad datum and the PCB exclusion fixed.
+    # Grow the maximum body symmetrically and allow .10 solder lift.
+    radio = block(10.70, 15.70, -3.15, -.8, rx, base+7.75)
+    add('Raytac module', 'radio', IRON, radio, -4)
+    add('BLE antenna zone', 'radio', '#d7c8a0', block(10.5, 3.8, -3.16, -3.15, rx, base+1.9), -4, True)
+    add('Module shield', 'radio', STEEL, block(9.7, 10.5, -3.16, -3.15, rx, base+9.5, .45), -4, True)
     for label, x, y, w, h in [('Harvester', -8.85, 6.06, 5, 5), ('Solar coil', -4.84, 6.14, 1.8, 2.2),
                                ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8),
                                ('Decoupling', 16.95, -8.40, 5.3, 3.8),
@@ -496,6 +504,11 @@ def model():
     solar_edge = min(b.ymin for s, b, group in solids.values() if group == 'solar')
     tests['solar to RF band in plan mm'] = round(solar_edge-base-3.8, 3)
     assert solar_edge > 3.8+base
+    assert abs(pcb.distance(solids['Frame'][0])-.20) < 1e-6
+    for name, limit in [('Frame', .65), ('Insulation', .20), ('Bonded supports', .195)]:
+        gap = radio.distance(solids[name][0])
+        assert gap >= limit-1e-6, (name,gap)
+        tests['U1 maximum body to '+name+' mm'] = round(gap, 4)
     tests['nominal gaps mm'] = {a+' to '+b: round(solids[a][0].distance(solids[b][0]), 3)
                                 for a,b in [('LCD module', 'Frame'), ('Folded tail', 'Board'),
                                             ('SolarBIT', 'Clear cover'), ('Insulation', 'Sounder allowance'),

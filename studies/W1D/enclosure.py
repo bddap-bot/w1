@@ -36,6 +36,15 @@ def margins(shapes):
                   rear_depth=.20, pack_stack=.15, back_flex=.10) > 0
     assert budget('sounder to frame', shapes['Sounder allowance'].distance(shapes['Frame']),
                   print_xy=.20, board_float=.40, placement=.10) > .05
+    # Measure board travel toward six o'clock against the printed stops.
+    board = shapes['Board']
+    frame = shapes['Frame']
+    travel = .20
+    assert board.translate((0,-travel,0)).distance(frame) < 1e-6
+    assert board.translate((0,-travel-.01,0)).intersect(frame).Volume() > 1e-5
+    radio = shapes['Raytac module']
+    assert budget('radio to frame', radio.distance(frame), board_float=travel,
+                  print_differential=.20, board_edge=.10, placement=.10) >= .05
     gap = cover-box('SolarBIT').zmax
     budget('solar to cover', gap, **stack, cell=.30, solder=.05)
     assert budget('solar with shim', gap+SHIM, **stack, cell=.30, solder=.05, shim=.05) > .10
@@ -179,6 +188,7 @@ def kit(out, solids, mid, block, bundle, pcb_radius):
         piezo = shapes['Sounder allowance'].BoundingBox()
         blank = pcb.fuse(pack_block, box(piezo.xmin, piezo.xmax, piezo.ymin, piezo.ymax,
                                          piezo.zmin, -.8))
+        blank = blank.fuse(shapes['Raytac module'])
         u = shapes['USB-C shell'].BoundingBox()
         blank = blank.fuse(box(u.xmin, u.xmax, u.ymin, u.ymax, u.zmin, u.zmax))
         for name in keys:

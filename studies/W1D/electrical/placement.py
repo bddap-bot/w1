@@ -188,27 +188,29 @@ def lands(design, xy):
             (x,y),radius=.125)
 
     lines = []
-    put('U1','MDBT50Q_1MV2',(10.5,15.5),raytac())
+    put('U1','MDBT50Q_1MV2',(10.7,15.7),raytac())
     put('J1','FH34SRJ_10',(3.8,7),
         [(-1.15, -.5*4.5+.5*i, .8,.3) for i in range(10)]
         + [(1.35, s*3.25,.8,.4) for s in (-1,1)])
     # GCT USB4135 A2, p.1. Flip the rear mounting pattern into LCD view.
     # The six lands end 0.13 inward of the adjacent 1.35 mm shell toes.
-    assert positions['J2']['center_mm'] == [-19.8,-.50]
+    assert positions['J2']['center_mm'] == [-19.85,-.50]
     put('J2','USB4135_GF_A',(6.9,8.94),
         [(3.035,sign*y,1.2,w) for y,w in ((2.75,.8),(1.52,.76),(.50,.7)) for sign in (-1,1)] +
         [(x,sign*5.125,w,1.8) for x,w in ((-.60,1.5),(2.98,1.35)) for sign in (-1,1)],
         names=('B12','A12','B9','A9','A5','B5','SH1','SH2','SH3','SH4'))
     # TI DPY0002A, pin 1 IO. Rear, adjacent to the signal toes.
-    # Offset the CC2 clamp another .02 from the VBUS track.
-    for i,x,y,sign in [(1,-15.68,-2.50,-1), (2,-15.68,-1.20,1), (3,-15.70,.10,-1)]:
+    # Leave .17 to the maximum U1 outline and .145 from each
+    # suppressor body to J2 copper, with the shell shifted outward.
+    for i,y,sign in [(1,-2.50,-1), (2,-1.20,1), (3,.10,-1)]:
+        x = -15.77
         put(f'TVS{i}','DPY0002A',(.6,1),
             [(0,-sign*.35,.5,.3),(0,sign*.35,.5,.3)], (x,y),
             radius=1/6, mask=.07, rotation=180 if sign<0 else 0)
     # Compact ERJ2R lands beside J2. Gap 0.50, total span 1.40.
     put('R10','R_0402_CC',(1.05,.55),[(s*.475,0,.45,.46) for s in (1,-1)],
         (-18.76,-5.415),radius=.25,rotation=180)
-    passive('R11',-18.73,4.80,'L')
+    passive('R11',-18.78,4.80,'L')
     # JST SUH p.1, top entry. Signal tails toward the flex slot, two
     # unconnected solder tabs toward three o'clock. Pin 1 toward six.
     put('J3','BM03B_SURS_TF',(2.2,4.6),

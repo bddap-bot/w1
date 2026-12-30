@@ -15,6 +15,13 @@ from schematic import uid
 def inputs(pads, parts):
     small = {(p.ref, p.pin): p for p in pads if p.package == 'C1005'}
     for pad in pads:
+        # Coarse USB targets sit inside the lands, up to 90 µm toward U1.
+        # detail_escapes keeps RESET clear of the outboard shield row.
+        shift = {'J2':.05, 'TVS1':.09, 'TVS2':.09, 'TVS3':.07,
+                 'R11':.05, 'R16':.08}.get(pad.ref)
+        if shift:
+            assert shift + .075 <= pad.w/2
+            pad = replace(pad, x=round(pad.x+shift,6))
         if pad.ref=='C13':
             # Coarse targets in the USB corridor. detail_escapes moves
             # the neighbouring through-via clear of the full VIN5 land.
@@ -129,6 +136,10 @@ def detail_escapes(paths, pads, parts):
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
+        'RESET B -178 60 -177 59': ['RESET B -178 60 -178 36'],
+        'RESET B -177 59 -177 44': [],
+        'RESET B -177 44 -178 43': [],
+        'RESET B -178 43 -178 36': [],
         'V3 V 23 -50': ['V3 V 24 -50'],
         'V3 B 23 -50 18 -55': ['V3 B 24 -50 19 -55','V3 B 19 -55 18 -55'],
         'SWDCLK F 32 -93 32 -52': ['SWDCLK F 32 -93 32 -51'],

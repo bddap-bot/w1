@@ -11,7 +11,7 @@ Use the supplied orientations. Start at 0.10 mm layers with a fine nozzle, or pr
 | STL prefix | Quantity | Purpose |
 | --- | ---: | --- |
 | 01, 02, 03, 04 | 1 each | Tray, bezel, front window blank and back |
-| 05-board-rest | 1 | Rigid board, USB nose, sounder block, keys at rest and enlarged pack block |
+| 05-board-rest | 1 | Rigid board, USB nose, radio, sounder block, keys at rest and enlarged pack block |
 | 05-board-pressed | 1 | Alternative to the rest board, stems retracted 0.20 |
 | 06-key | 3 | Right controls. Start with 0.15 clearance. Try 0.05 separately |
 | 07-reset | 1 | Smaller recessed left control. Same two clearances |
@@ -31,7 +31,9 @@ Keep the two key lengths in separate trays. The 0.15 version is 0.10 shorter on 
 
 ## What the model checks
 
-The nominal body measures 48.70 × 34.20 × 12.80 including the window and back. Adding the shim raises thickness to 13.20 and would require revisiting the microphone gasket. The inert board includes a 0.75 growth allowance and a rear sounder block at maximum body size with 0.10 for solder. Check that the block clears the recessed wall and the three adjacent key caps slide independently. The three key centers are 5.80 apart and the ears have 0.25 nominal separation along the edge. The gauge rounds the estimated maximum glass stack up to 1.50 and the solar stack up to 2.30.
+The nominal body measures 48.70 × 34.20 × 12.80 including the window and back. Adding the shim raises thickness to 13.20 and would require revisiting the microphone gasket. Two stops near the bottom corners leave 0.20 to the PCB edge. Slide the board against both stops and check the radio clears the recessed 0.65 wall. Check that assembly variations cannot transfer side loads to the antenna. The clearance estimate assumes a centered module and a precision routed board. Allow for skew, corner radii and actual placement scatter before relying on it.
+
+The inert board includes a 0.75 growth allowance and a rear sounder block at maximum body size with 0.10 for solder. Check that the block clears the recessed wall and the three adjacent key caps slide independently. The three key centers are 5.80 apart and the ears have 0.25 nominal separation along the edge. The gauge rounds the estimated maximum glass stack up to 1.50 and the solar stack up to 2.30.
 
 `checks.json` records vertical insertion sweeps, hard stops, strap and lid clearance and example tolerance budgets. The budgets add selected errors in the same adverse direction. They are hypotheses for testing. The print, adhesive, stack and deflection values are unmeasured. Positive residuals do not establish a process capability.
 
@@ -41,6 +43,7 @@ The nominal body measures 48.70 × 34.20 × 12.80 including the window and back.
 | Pouch to back | 1.25 | 0.05 including growth |
 | Pouch to strap pocket wall | 0.975 | 0.225 |
 | Sounder to frame | 0.796 | 0.096 after 0.20 print error, 0.40 board float and 0.10 placement error |
+| Maximum radio to frame | 0.65 | 0.05 after 0.20 board travel, 0.20 differential print error, 0.10 outline and 0.10 placement |
 | Solar to window | 0.50 | **−0.23, possible interference** |
 | Solar to window, 0.40 shim | 0.90 | 0.12 |
 
