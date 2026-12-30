@@ -9,6 +9,7 @@ from shutil import copyfile, copytree
 from subprocess import run
 from tempfile import TemporaryDirectory
 
+import antenna
 from harvester import PVSW_BOUNDS, vias
 from library import write_library
 from markings import markings, TARGETS
@@ -418,6 +419,10 @@ def verify(nets):
         assert saved.count('(via ') == layout['vias']
         check_planes(saved)
         check_compass_loop(saved)
+        # Inspect the actual plots independently of the keepout declarations.
+        # The temporary IPC export never enters a release or the source tree.
+        cli('export', 'ipc2581', '--version', 'C', '--units', 'mm', '-o', 'copper.xml')
+        antenna.verify(directory/'copper.xml', COPPER, layout)
         landing = {}
         for fp in saved.split('(footprint "')[1:]:
             ref = re.search(r'\(property "Reference" "([^"]+)"',fp)[1]

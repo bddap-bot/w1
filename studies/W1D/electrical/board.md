@@ -32,6 +32,17 @@ The trial router uses a 0.10 mm grid with 0.15 mm tracks, 0.50 mm vias and 0.25 
 
 The six-layer stack is a cost tradeoff. A four-layer trial left 17 V3 groups disconnected after zone fill. Reserving space for power removes that particular routing bottleneck. A four-layer redesign could still work. Require an assembly quote and a verified 0.80 mm stack before release. No blind, buried or laser vias are assumed.
 
+## Antenna clearance
+
+[Raytac §2.3, pp. 13–14](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=13) shows a full-width 3.80 mm strip free of ground on each layer. D2 reserves the strip against all copper. In addition to checking KiCad's keepout definitions, [antenna.py](antenna.py) reads a temporary IPC-2581 export of the board after zone refill. It measures the minimum distance from the straight six-o’clock edge to the copper across the **entire width**, including both corners. It accounts for pad rotation, track width, via annuli and filled plane outlines. The export is discarded after the check.
+
+| Layer | Nearest nominal copper from edge | Margin to 3.80 mm |
+| --- | --- | --- |
+| F.Cu and In1 through In4 | 3.85 mm | 0.05 mm |
+| B.Cu | 3.80 mm at U1 lands 1 and 55 | 0.00 mm |
+
+The last row leaves **no allowance for edge, placement or copper tolerance**. Check module registration, the matching clearance, ground stitching and nearby metal in an independent RF review. Measure range and packet loss on a wrist with the final display, pouch, enclosure and strap. Nominal CAD clearance cannot establish either range or production yield.
+
 ## Fabrication checks
 
 [JLCPCB’s six-layer options](https://jlcpcb.com/6-layer-pcb/) include 0.80 mm. The [fabrication table](https://jlcpcb.com/capabilities/pcb-capabilities) lists ±0.10 thickness below 1.00 and ±0.20 ordinary routed outline tolerance, or ±0.10 for precision routing. These alone can exceed the support margin at BZ1. A standard 0.25 drill in a 0.50 via stays outside the small-diameter surcharge combinations in the drilling table. Confirm copper, finish, via fill, stack and two-sided assembly together before budgeting.
