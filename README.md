@@ -32,7 +32,7 @@ The download links below point to the [v0.1.0 Rev C preview](https://github.com/
 | Design experiments | [Smaller boards, two-layer routing and power](studies/README.md) |
 | Viewer and mockup | [Build sources](tools/) |
 
-The 48 × 45 mm Rev C board puts all 54 soldered parts on the wrist side and leaves the display side visible. It has three user buttons, reset, an accelerometer, magnetometer, pressure and light sensors, a microphone, piezo, RGB LED, NFC antenna connector, six GPIO pads and SWD contacts. The NFC antenna harness, battery protection and display flex still need physical verification.
+The 38.6 × 37.6 mm Rev C board puts all 55 soldered parts on the wrist side and leaves the display side visible. It has three user buttons, reset, an accelerometer, magnetometer, pressure and light sensors, a microphone, piezo, RGB LED, NFC antenna contacts, six GPIO pads and SWD contacts. The NFC antenna contacts, battery protection and display flex still need physical verification.
 
 ## Run a first test
 

@@ -12,11 +12,6 @@
       "why": "standalone fit and supply study with its own offline viewer"
     },
     {
-      "paths": ["W1C/src/route.cpp"],
-      "tests": ["nix-shell --run 'g++ -std=c++17 -fsyntax-only W1C/src/route.cpp'"],
-      "why": "the experimental router is separate from the reviewed route.out input"
-    },
-    {
       "paths": ["W1C/firmware/**", "W1C/src/cuts.py", "W1C/src/power.py"],
       "tests": ["nix-shell --run 'make tests'"],
       "why": "nothing else reads the firmware or the two models"

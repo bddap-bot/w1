@@ -3,7 +3,7 @@
 # reviewed routing. This overwrites any edits to the generated KiCad files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for input in pcb/W1.kicad_pro pcb/route.out; do
+for input in pcb/W1.kicad_pro pcb/route.out src/layout.json; do
   [[ -s "$input" ]] || { echo "Missing input $input" >&2; exit 1; }
 done
 mkdir -p checks

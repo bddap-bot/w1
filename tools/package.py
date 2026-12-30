@@ -55,6 +55,8 @@ def main():
     for name in ["W1.kicad_pro", "W1.kicad_sch", "W1.kicad_sym", "W1.kicad_pcb",
                  "sym-lib-table", "fp-lib-table", "BOM.csv", "Pads.csv", "Placement.csv"]:
         hardware[f"W1C/pcb/{name}"] = BOARD / "pcb" / name
+    for path in (BOARD / "pcb/W1.pretty").iterdir():
+        hardware[f"W1C/pcb/W1.pretty/{path.name}"] = path
     for name in ["drc.txt", "erc.txt", "parity.txt", "audit.txt", "cuts.txt", "fit.txt",
                  "link.txt", "renode.txt", "qr.txt", "demo.png", "summary.txt", "supply.csv", "tuning.csv"]:
         checks[f"W1C/checks/{name}"] = BOARD / "checks" / name

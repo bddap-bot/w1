@@ -4,13 +4,13 @@
 
 ## Rev C KiCad studies
 
-Current builds use only the 48 × 45 mm four-layer W1C board. Run `make boards` from the repository root to generate it and run electrical checks. See the [build guide](../RELEASING.md).
+Current builds use only the 38.6 × 37.6 mm four-layer W1C board. [Its notes](../W1C/README.md#size) compare it with the 48 × 45 mm one below. Run `make boards` from the repository root to generate it and run electrical checks. See the [build guide](../RELEASING.md).
 
 The table preserves the results of three earlier layout experiments alongside the baseline. The [archived sources](https://github.com/bddap-bot/w1/tree/0174abadbd187dd34cfebf0ee0bbe8240a0a1adf/studies) include their routing inputs and generators. The [v0.1.0 preview](https://github.com/bddap-bot/w1/releases/tag/v0.1.0) contains the four projects, check reports and original viewer.
 
 | Project | mm | Layers | Vias | Total explicit track mm | Clock ground-fill overlap, LCD / mic |
 |---|---|---|---|---|---|
-| W1C | 48 × 45 | 4 | 161 | 1379 | 94% / 91% |
+| W1C before the smaller layout | 48 × 45 | 4 | 161 | 1379 | 94% / 91% |
 | W1C-2L | 48 × 45 | 2 | 168 | 1723 | 53% / 31% |
 | W1C-Compact-4L | 44 × 42 | 4 | 154 | 985 | 92% / 80% |
 | W1C-Compact-2L | 44 × 42 | 2 | 152 | 1345 | 41% / 47% |

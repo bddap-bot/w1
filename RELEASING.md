@@ -1,6 +1,6 @@
 # Building and publishing W1
 
-Use a fresh checkout without spaces in the path. The generators overwrite local KiCad files and exports. Keep design changes in the Python and C++ sources, project settings and reviewed routing. The saved `W1C/pcb/route.out` includes hand corrections. Running the experimental router is optional.
+Use a fresh checkout without spaces in the path. The generators overwrite local KiCad files and exports. Keep design changes in the Python sources, project settings and the reviewed routing in `W1C/pcb/route.out`.
 
 ## Build
 

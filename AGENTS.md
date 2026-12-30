@@ -8,8 +8,8 @@ why the code cannot show.
 ## Sources and outputs
 
 Edit the generators in `src/`, `W1.kicad_pro` and `pcb/route.out`. Everything else under `pcb/`, `checks/`, `mechanical/`,
-`fab/` and `dist/` is generated and ignored; never commit it. `route.out` holds hand corrections: do not overwrite it with
-the output of `route.cpp`.
+`fab/` and `dist/` is generated and ignored; never commit it. `route.out` is the reviewed routing: edit it, do not
+regenerate it.
 
 Build the one routed board from `W1C/src/`. The other Rev C layouts are historical comparisons in
 [studies/README.md](studies/README.md). Rev D is a separate fit and power study in `studies/W1D/`.
