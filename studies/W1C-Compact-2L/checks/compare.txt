@@ -1,0 +1,31 @@
+Matched original 67 references including 54 soldered parts, model, footprint, side and pin assignments. Placement changed.
+
+ 4 layers, GND zone fill areas alone, in square mm: {'F.Cu': 1428.73, 'B.Cu': 1654.91, 'In1.Cu': 1911.2}
+Vias 161 , explicit signal trace length excluding GND, mm 1323.68
+Via land to modeled pad edge min mm 0.1389
+Mic port edge to trace/via land min mm 0.3251
+RF footprint keepout to modeled copper min mm 0.05
+Projected centerline overlap with opposite ground zone fill (2L) or In1 zone (4L). Excludes ground pads/tracks and all field effects.
+Net  Length_mm  Covered_percent
+SCLK 26.56 93.7
+SI 26.18 93.6
+BCLK 18.11 90.7
+WS 21.87 92.1
+SD 19.02 88.9
+NFC1 11.37 85.2
+NFC2 14.03 79.0
+
+ 2 layers, GND zone fill areas alone, in square mm: {'F.Cu': 773.43, 'B.Cu': 1187.25}
+Vias 152 , explicit signal trace length excluding GND, mm 1081.8
+Via land to modeled pad edge min mm 0.14
+Mic port edge to trace/via land min mm 0.2508
+RF footprint keepout to modeled copper min mm 0.025
+Projected centerline overlap with opposite ground zone fill (2L) or In1 zone (4L). Excludes ground pads/tracks and all field effects.
+Net  Length_mm  Covered_percent
+SCLK 24.44 41.2
+SI 24.11 7.2
+BCLK 21.7 47.4
+WS 6.39 20.1
+SD 7.64 29.3
+NFC1 9.6 32.3
+NFC2 12.16 26.3

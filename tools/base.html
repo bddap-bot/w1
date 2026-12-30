@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>W1 · Watch lab</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #101719;
+        color: #eef5f3;
+        font:
+          14px/1.45 system-ui,
+          Arial,
+          sans-serif;
+        --lime: #c4ee90;
+        --soft: #9eb3b4;
+        --rule: #344144;
+        --panel: #172124;
+      }
+      main {
+        height: 100svh;
+        min-height: 575px;
+        max-width: 2100px;
+        margin: auto;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        grid-template-columns: 1fr 302px;
+        overflow: hidden;
+      }
+      header {
+        grid-column: 1/-1;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 16px 25px;
+        border-bottom: 1px solid var(--rule);
+        z-index: 2;
+      }
+      #logo {
+        font: bold italic 26px/1 Arial;
+        letter-spacing: -2px;
+        padding-right: 17px;
+        border-right: 1px solid #536669;
+        color: var(--lime);
+      }
+      #name {
+        letter-spacing: -0.4px;
+        font-size: 17px;
+        font-weight: 560;
+      }
+      .label,
+      small,
+      dt {
+        font:
+          11px/1.3 ui-monospace,
+          monospace;
+        letter-spacing: 1.35px;
+        text-transform: uppercase;
+        color: var(--soft);
+      }
+      #status {
+        margin-left: auto;
+        letter-spacing: 1px;
+        color: var(--lime);
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      #status:before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      #scene {
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+        isolation: isolate;
+        background: radial-gradient(ellipse at 50% 43%, #435353 0%, #283638 47%, #151f22 93%);
+      }
+      #scene:before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(#b7d4d922 1px, transparent 0.9px);
+        background-size: 23px 23px;
+        mask-image: radial-gradient(#0000 35%, #000);
+        z-index: -2;
+      }
+      #shade {
+        position: absolute;
+        left: 21%;
+        top: 76%;
+        width: 58%;
+        height: 14%;
+        background: radial-gradient(ellipse, #0006, transparent 69%);
+        z-index: -1;
+        filter: blur(11px);
+        pointer-events: none;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        display: block;
+        cursor: grab;
+        touch-action: none;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      #bar,
+      #tools,
+      .select {
+        display: flex;
+        gap: 3px;
+        padding: 4px;
+        border: 1px solid var(--rule);
+        border-radius: 11px;
+        background: #0f181bdd;
+        align-items: stretch;
+      }
+      #bar {
+        position: absolute;
+        z-index: 2;
+        top: 19px;
+        left: 50%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+      }
+      button {
+        font: 500 13px/1.3 system-ui;
+        color: #c2d2d3;
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+        border-radius: 7px;
+        padding: 9px 12px;
+        transition:
+          background 0.14s,
+          color 0.14s;
+      }
+      button:hover {
+        background: #334449;
+        color: white;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--lime);
+      }
+      button[aria-pressed='true'],
+      .bright {
+        background: var(--lime);
+        color: #14291e;
+        font-weight: 600;
+      }
+      .bright:hover {
+        background: #e1ffc0;
+        color: #14291e;
+      }
+      #tools {
+        position: absolute;
+        bottom: 19px;
+        right: 20px;
+        z-index: 2;
+      }
+      #tools button {
+        font-size: 12px;
+        padding: 7px 10px;
+      }
+      #tools button:nth-child(n + 4) {
+        font-size: 16px;
+        line-height: 1;
+      }
+      #tools i {
+        border-left: 1px solid var(--rule);
+        margin: 4px;
+      }
+      #tip {
+        position: absolute;
+        bottom: 28px;
+        left: 21px;
+        color: #b1c3c2;
+        font-size: 12px;
+        pointer-events: none;
+      }
+      aside {
+        border-left: 1px solid var(--rule);
+        background: var(--panel);
+        overflow: auto;
+        padding: 24px 21px;
+        scrollbar-width: thin;
+      }
+      h2 {
+        font-size: 22px;
+        line-height: 1.2;
+        margin: 9px 0 12px;
+        letter-spacing: -0.75px;
+        font-weight: 550;
+      }
+      p {
+        font-size: 13px;
+        color: #b6c7c8;
+        margin: 10px 0 12px;
+        line-height: 1.56;
+      }
+      label,
+      .label {
+        display: block;
+        margin-bottom: 11px;
+      }
+      section {
+        border-top: 1px solid var(--rule);
+        margin-top: 20px;
+        padding-top: 19px;
+      }
+      dl {
+        margin: 14px 0 0;
+      }
+      dl div {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 5px 0;
+        gap: 5px;
+      }
+      dt {
+        text-transform: none;
+        font: 13px system-ui;
+        letter-spacing: 0;
+      }
+      dd {
+        margin: 0;
+        font:
+          12px ui-monospace,
+          monospace;
+        color: #ddedee;
+      }
+      .select button {
+        flex: 1;
+        padding: 8px 5px;
+        font-size: 12px;
+      }
+      .select {
+        margin-bottom: 9px;
+      }
+      .muted {
+        color: #99adae;
+        font-size: 12px;
+        margin: 8px 0 0;
+      }
+      #layers button {
+        width: 100%;
+        display: flex;
+        gap: 11px;
+        align-items: center;
+        font-size: 13px;
+        padding: 7px 0;
+        background: none;
+        color: #dce7e7;
+        font-weight: 450;
+        text-align: left;
+      }
+      #layers button:hover {
+        color: var(--lime);
+      }
+      #layers button:after {
+        content: '';
+        margin-left: auto;
+        width: 24px;
+        height: 13px;
+        background:
+          radial-gradient(circle at 18px 50%, var(--lime) 4px, transparent 4.5px), #40594b;
+        border-radius: 10px;
+      }
+      #layers button[aria-pressed='false'] {
+        color: #879a9d;
+      }
+      #layers button[aria-pressed='false']:after {
+        background: radial-gradient(circle at 6px 50%, #adbcbc 4px, transparent 4.5px), #344346;
+      }
+      .sw {
+        width: 13px;
+        height: 13px;
+        border: 1px solid #fff3;
+        border-radius: 4px;
+        display: inline-block;
+        flex: none;
+      }
+      #spacing {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+      }
+      output {
+        font-family: monospace;
+        color: var(--lime);
+      }
+      input {
+        width: 100%;
+        accent-color: var(--lime);
+        margin: 5px 0;
+        cursor: pointer;
+      }
+      #spacer {
+        margin-top: 14px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #wait {
+        position: absolute;
+        top: 48%;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #ccc;
+        z-index: 3;
+      }
+      #timer {
+        display: flex;
+        gap: 6px;
+      }
+      #timer button {
+        flex: 1;
+        border: 1px solid var(--rule);
+      }
+      #colors div {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin: 11px 0;
+        font-size: 13px;
+      }
+      #colors .sw {
+        width: 21px;
+        height: 21px;
+      }
+      #layerTitle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      #all,
+      #inside {
+        font-size: 12px;
+        padding: 0 0 6px;
+        color: var(--lime);
+      }
+      @media (max-width: 940px) {
+        #tip {
+          display: none;
+        }
+        main {
+          grid-template-columns: 1fr 270px;
+        }
+        aside {
+          padding: 19px 15px;
+        }
+      }
+      @media (max-width: 740px) {
+        main {
+          display: block;
+          height: auto;
+          min-height: 0;
+          overflow: visible;
+        }
+        header {
+          height: 50px;
+          padding: 10px 14px;
+          gap: 12px;
+        }
+        #logo {
+          font-size: 23px;
+          padding-right: 12px;
+        }
+        #name {
+          font-size: 15px;
+        }
+        #status {
+          font-size: 9px;
+        }
+        #scene {
+          height: 54svh;
+          min-height: 310px;
+          max-height: 700px;
+          position: sticky;
+          top: 0;
+          z-index: 2;
+        }
+        #bar {
+          top: 10px;
+        }
+        #bar button {
+          font-size: 12px;
+          padding: 8px 9px;
+        }
+        #tools {
+          bottom: 9px;
+          right: 50%;
+          transform: translateX(50%);
+        }
+        aside {
+          border-top: 1px solid var(--rule);
+          border-left: 0;
+          padding: 17px 21px 30px;
+        }
+        h2 {
+          font-size: 19px;
+          margin-bottom: 8px;
+        }
+        dl {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 5px 16px;
+          margin: 0;
+        }
+        dl div {
+          gap: 6px;
+        }
+        section {
+          padding-top: 14px;
+          margin-top: 12px;
+        }
+        .select button {
+          padding: 10px 4px;
+        }
+        #intro {
+          margin: 6px 0 10px;
+        }
+        #scene canvas {
+          touch-action: none;
+        }
+      }
+      @media (max-height: 495px) and (orientation: landscape) {
+        main {
+          min-height: 0;
+          height: 100svh;
+          display: grid;
+          grid-template-columns: 1fr 245px;
+        }
+        #scene {
+          min-height: 0;
+          height: 100%;
+        }
+        header {
+          height: 39px;
+          padding: 6px 16px;
+        }
+        #bar {
+          top: 4px;
+        }
+        #tools {
+          bottom: 4px;
+        }
+        #tip {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span id="logo">W1</span><span id="name">Watch lab</span
+        ><small id="status">Rev C &nbsp; / &nbsp; Prototype</small>
+      </header>
+      <div id="scene">
+        <div id="shade"></div>
+        <nav id="bar" aria-label="Model view">
+          <button data-mode="0">Watch</button><button data-mode="1">Exploded</button
+          ><button data-mode="2">PCB</button><button data-mode="3">4-color print</button>
+        </nav>
+        <div id="wait">Loading assembly…</div>
+        <div id="tip">Drag to orbit &nbsp; · &nbsp; Scroll to zoom</div>
+        <div id="tools">
+          <button id="iso">Home</button><button id="front">Face</button
+          ><button id="back">Back</button><i></i><button id="less" aria-label="Zoom out">−</button
+          ><button id="more" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+      <aside>
+        <small id="num">01 &nbsp; / &nbsp; Assembly</small>
+        <h2 id="heading"></h2>
+        <p id="intro"></p>
+        <dl id="stats"></dl>
+        <div id="assembly">
+          <div id="spacer" hidden>
+            <div id="spacing"><small>Separation</small><output id="pct"></output></div>
+            <input type="range" id="spread" aria-label="Separation" min="0" max="100" value="94" />
+          </div>
+          <section>
+            <div class="label">Virtual display</div>
+            <div class="select">
+              <button data-screen="0">Clock</button><button data-screen="1">Stopwatch</button
+              ><button data-screen="2">QR</button>
+            </div>
+            <div id="timer" hidden>
+              <button id="run" class="bright">Start</button><button id="zero">Reset</button>
+            </div>
+            <p id="help" class="muted"></p>
+          </section>
+          <section>
+            <div id="layerTitle">
+              <small>Show parts</small><button id="inside">Inside</button
+              ><button id="all">Show all</button>
+            </div>
+            <div id="layers"></div>
+          </section>
+          <p class="muted">
+            CAD geometry with simplified packages. Fasteners and artwork are illustrative. Strap,
+            adhesives and NFC wiring omitted.
+          </p>
+        </div>
+        <div id="pcb" hidden>
+          <section>
+            <div class="label">Board outline</div>
+            <div class="select">
+              <button data-size="0">48 × 45</button><button data-size="1">44 × 42</button>
+            </div>
+            <div class="label" style="margin-top: 18px">Copper layers</div>
+            <div class="select">
+              <button data-count="0">Four</button><button data-count="1">Two</button>
+            </div>
+          </section>
+          <section>
+            <div class="label">Routing notes</div>
+            <p id="notes"></p>
+            <p class="muted">
+              Select Back for the component pads. These are KiCad outer layers with simulated mask
+              colors. All layouts await electrical review.
+            </p>
+          </section>
+        </div>
+        <div id="print" hidden>
+          <section>
+            <div class="label">Filament slots</div>
+            <div id="colors"></div>
+          </section>
+          <section>
+            <div class="label">Print face up</div>
+            <p>
+              One object with four aligned parts. Use 0.20 mm layers and a 0.4 mm nozzle. Keep all
+              part offsets.
+            </p>
+            <p class="muted">
+              The model has a solid back, simplified lugs and wider traces for printing. The actual
+              board has solder mask over the copper.
+            </p>
+          </section>
+        </div>
+      </aside>
+    </main>
+    <script>
+      __SCRIPT__
+    </script>
+  </body>
+</html>

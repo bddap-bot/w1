@@ -1,0 +1,13 @@
+signed 2 2 0x57414354 PASS
+bad_image 3 3 0x0 PASS
+old 3 3 0x0 PASS
+wrong_target 3 3 0x0 PASS
+invalid_sp 3 3 0x0 PASS
+invalid_pc 3 3 0x0 PASS
+recovery 1 1 0x0 PASS
+pending_wipe 4 4 0x0 PASS
+confirmed_wipe 5 5 0x0 PASS
+unenrolled 6 6 0x0 PASS
+trial_failed 7 7 0x0 PASS
+blank 3 3 0x0 PASS
+bad_signature 3 3 0x0 PASS

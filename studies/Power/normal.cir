@@ -1,0 +1,2884 @@
+Rev C rail margin sweep, illustrative loads
+.options numdgt=8
+V0 a0 0 2.85
+Resr0 a0 b0 10
+Rpol0 b0 c0 2.5
+Cpol0 b0 c0 0.016
+Rpath0 c0 d0 0.2
+Cbulk0 d0 0 15u
+.meas tran lo0 MIN v(d0)
+I0 d0 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V1 a1 0 2.85
+Resr1 a1 b1 10
+Rpol1 b1 c1 2.5
+Cpol1 b1 c1 0.016
+Rpath1 c1 d1 0.2
+Cbulk1 d1 0 15u
+.meas tran lo1 MIN v(d1)
+I1 d1 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V2 a2 0 2.85
+Resr2 a2 b2 10
+Rpol2 b2 c2 2.5
+Cpol2 b2 c2 0.016
+Rpath2 c2 d2 0.2
+Cbulk2 d2 0 15u
+.meas tran lo2 MIN v(d2)
+I2 d2 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V3 a3 0 2.85
+Resr3 a3 b3 10
+Rpol3 b3 c3 2.5
+Cpol3 b3 c3 0.016
+Rpath3 c3 d3 0.2
+Cbulk3 d3 0 15u
+.meas tran lo3 MIN v(d3)
+I3 d3 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V4 a4 0 2.85
+Resr4 a4 b4 10
+Rpol4 b4 c4 2.5
+Cpol4 b4 c4 0.016
+Rpath4 c4 d4 0.2
+Cbulk4 d4 0 15u
+.meas tran lo4 MIN v(d4)
+I4 d4 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V5 a5 0 2.85
+Resr5 a5 b5 10
+Rpol5 b5 c5 2.5
+Cpol5 b5 c5 0.016
+Rpath5 c5 d5 0.2
+Cbulk5 d5 0 15u
+.meas tran lo5 MIN v(d5)
+I5 d5 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V6 a6 0 2.85
+Resr6 a6 b6 10
+Rpol6 b6 c6 2.5
+Cpol6 b6 c6 0.016
+Rpath6 c6 d6 0.2
+Cbulk6 d6 0 15u
+.meas tran lo6 MIN v(d6)
+I6 d6 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V7 a7 0 2.85
+Resr7 a7 b7 10
+Rpol7 b7 c7 2.5
+Cpol7 b7 c7 0.016
+Rpath7 c7 d7 0.2
+Cbulk7 d7 0 15u
+.meas tran lo7 MIN v(d7)
+I7 d7 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V8 a8 0 2.85
+Resr8 a8 b8 10
+Rpol8 b8 c8 2.5
+Cpol8 b8 c8 0.016
+Rpath8 c8 d8 0.2
+Cbulk8 d8 0 15u
+.meas tran lo8 MIN v(d8)
+I8 d8 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V9 a9 0 2.85
+Resr9 a9 b9 10
+Rpol9 b9 c9 2.5
+Cpol9 b9 c9 0.016
+Rpath9 c9 d9 0.2
+Cbulk9 d9 0 15u
+.meas tran lo9 MIN v(d9)
+I9 d9 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V10 a10 0 2.85
+Resr10 a10 b10 10
+Rpol10 b10 c10 2.5
+Cpol10 b10 c10 0.016
+Rpath10 c10 d10 0.2
+Cbulk10 d10 0 35u
+.meas tran lo10 MIN v(d10)
+I10 d10 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V11 a11 0 2.85
+Resr11 a11 b11 10
+Rpol11 b11 c11 2.5
+Cpol11 b11 c11 0.016
+Rpath11 c11 d11 0.2
+Cbulk11 d11 0 35u
+.meas tran lo11 MIN v(d11)
+I11 d11 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V12 a12 0 2.85
+Resr12 a12 b12 10
+Rpol12 b12 c12 2.5
+Cpol12 b12 c12 0.016
+Rpath12 c12 d12 0.2
+Cbulk12 d12 0 35u
+.meas tran lo12 MIN v(d12)
+I12 d12 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V13 a13 0 2.85
+Resr13 a13 b13 10
+Rpol13 b13 c13 2.5
+Cpol13 b13 c13 0.016
+Rpath13 c13 d13 0.2
+Cbulk13 d13 0 35u
+.meas tran lo13 MIN v(d13)
+I13 d13 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V14 a14 0 2.85
+Resr14 a14 b14 10
+Rpol14 b14 c14 2.5
+Cpol14 b14 c14 0.016
+Rpath14 c14 d14 0.2
+Cbulk14 d14 0 35u
+.meas tran lo14 MIN v(d14)
+I14 d14 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V15 a15 0 2.85
+Resr15 a15 b15 10
+Rpol15 b15 c15 2.5
+Cpol15 b15 c15 0.016
+Rpath15 c15 d15 0.2
+Cbulk15 d15 0 35u
+.meas tran lo15 MIN v(d15)
+I15 d15 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V16 a16 0 2.85
+Resr16 a16 b16 10
+Rpol16 b16 c16 2.5
+Cpol16 b16 c16 0.016
+Rpath16 c16 d16 0.2
+Cbulk16 d16 0 35u
+.meas tran lo16 MIN v(d16)
+I16 d16 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V17 a17 0 2.85
+Resr17 a17 b17 10
+Rpol17 b17 c17 2.5
+Cpol17 b17 c17 0.016
+Rpath17 c17 d17 0.2
+Cbulk17 d17 0 35u
+.meas tran lo17 MIN v(d17)
+I17 d17 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V18 a18 0 2.85
+Resr18 a18 b18 10
+Rpol18 b18 c18 2.5
+Cpol18 b18 c18 0.016
+Rpath18 c18 d18 0.2
+Cbulk18 d18 0 35u
+.meas tran lo18 MIN v(d18)
+I18 d18 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V19 a19 0 2.85
+Resr19 a19 b19 10
+Rpol19 b19 c19 2.5
+Cpol19 b19 c19 0.016
+Rpath19 c19 d19 0.2
+Cbulk19 d19 0 35u
+.meas tran lo19 MIN v(d19)
+I19 d19 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V20 a20 0 2.85
+Resr20 a20 b20 10
+Rpol20 b20 c20 2.5
+Cpol20 b20 c20 0.016
+Rpath20 c20 d20 0.2
+Cbulk20 d20 0 60u
+.meas tran lo20 MIN v(d20)
+I20 d20 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V21 a21 0 2.85
+Resr21 a21 b21 10
+Rpol21 b21 c21 2.5
+Cpol21 b21 c21 0.016
+Rpath21 c21 d21 0.2
+Cbulk21 d21 0 60u
+.meas tran lo21 MIN v(d21)
+I21 d21 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V22 a22 0 2.85
+Resr22 a22 b22 10
+Rpol22 b22 c22 2.5
+Cpol22 b22 c22 0.016
+Rpath22 c22 d22 0.2
+Cbulk22 d22 0 60u
+.meas tran lo22 MIN v(d22)
+I22 d22 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V23 a23 0 2.85
+Resr23 a23 b23 10
+Rpol23 b23 c23 2.5
+Cpol23 b23 c23 0.016
+Rpath23 c23 d23 0.2
+Cbulk23 d23 0 60u
+.meas tran lo23 MIN v(d23)
+I23 d23 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V24 a24 0 2.85
+Resr24 a24 b24 10
+Rpol24 b24 c24 2.5
+Cpol24 b24 c24 0.016
+Rpath24 c24 d24 0.2
+Cbulk24 d24 0 60u
+.meas tran lo24 MIN v(d24)
+I24 d24 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V25 a25 0 2.85
+Resr25 a25 b25 10
+Rpol25 b25 c25 2.5
+Cpol25 b25 c25 0.016
+Rpath25 c25 d25 0.2
+Cbulk25 d25 0 60u
+.meas tran lo25 MIN v(d25)
+I25 d25 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V26 a26 0 2.85
+Resr26 a26 b26 10
+Rpol26 b26 c26 2.5
+Cpol26 b26 c26 0.016
+Rpath26 c26 d26 0.2
+Cbulk26 d26 0 60u
+.meas tran lo26 MIN v(d26)
+I26 d26 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V27 a27 0 2.85
+Resr27 a27 b27 10
+Rpol27 b27 c27 2.5
+Cpol27 b27 c27 0.016
+Rpath27 c27 d27 0.2
+Cbulk27 d27 0 60u
+.meas tran lo27 MIN v(d27)
+I27 d27 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V28 a28 0 2.85
+Resr28 a28 b28 10
+Rpol28 b28 c28 2.5
+Cpol28 b28 c28 0.016
+Rpath28 c28 d28 0.2
+Cbulk28 d28 0 60u
+.meas tran lo28 MIN v(d28)
+I28 d28 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V29 a29 0 2.85
+Resr29 a29 b29 10
+Rpol29 b29 c29 2.5
+Cpol29 b29 c29 0.016
+Rpath29 c29 d29 0.2
+Cbulk29 d29 0 60u
+.meas tran lo29 MIN v(d29)
+I29 d29 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V30 a30 0 2.85
+Resr30 a30 b30 25
+Rpol30 b30 c30 6.25
+Cpol30 b30 c30 0.0064
+Rpath30 c30 d30 0.2
+Cbulk30 d30 0 15u
+.meas tran lo30 MIN v(d30)
+I30 d30 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V31 a31 0 2.85
+Resr31 a31 b31 25
+Rpol31 b31 c31 6.25
+Cpol31 b31 c31 0.0064
+Rpath31 c31 d31 0.2
+Cbulk31 d31 0 15u
+.meas tran lo31 MIN v(d31)
+I31 d31 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V32 a32 0 2.85
+Resr32 a32 b32 25
+Rpol32 b32 c32 6.25
+Cpol32 b32 c32 0.0064
+Rpath32 c32 d32 0.2
+Cbulk32 d32 0 15u
+.meas tran lo32 MIN v(d32)
+I32 d32 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V33 a33 0 2.85
+Resr33 a33 b33 25
+Rpol33 b33 c33 6.25
+Cpol33 b33 c33 0.0064
+Rpath33 c33 d33 0.2
+Cbulk33 d33 0 15u
+.meas tran lo33 MIN v(d33)
+I33 d33 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V34 a34 0 2.85
+Resr34 a34 b34 25
+Rpol34 b34 c34 6.25
+Cpol34 b34 c34 0.0064
+Rpath34 c34 d34 0.2
+Cbulk34 d34 0 15u
+.meas tran lo34 MIN v(d34)
+I34 d34 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V35 a35 0 2.85
+Resr35 a35 b35 25
+Rpol35 b35 c35 6.25
+Cpol35 b35 c35 0.0064
+Rpath35 c35 d35 0.2
+Cbulk35 d35 0 15u
+.meas tran lo35 MIN v(d35)
+I35 d35 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V36 a36 0 2.85
+Resr36 a36 b36 25
+Rpol36 b36 c36 6.25
+Cpol36 b36 c36 0.0064
+Rpath36 c36 d36 0.2
+Cbulk36 d36 0 15u
+.meas tran lo36 MIN v(d36)
+I36 d36 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V37 a37 0 2.85
+Resr37 a37 b37 25
+Rpol37 b37 c37 6.25
+Cpol37 b37 c37 0.0064
+Rpath37 c37 d37 0.2
+Cbulk37 d37 0 15u
+.meas tran lo37 MIN v(d37)
+I37 d37 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V38 a38 0 2.85
+Resr38 a38 b38 25
+Rpol38 b38 c38 6.25
+Cpol38 b38 c38 0.0064
+Rpath38 c38 d38 0.2
+Cbulk38 d38 0 15u
+.meas tran lo38 MIN v(d38)
+I38 d38 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V39 a39 0 2.85
+Resr39 a39 b39 25
+Rpol39 b39 c39 6.25
+Cpol39 b39 c39 0.0064
+Rpath39 c39 d39 0.2
+Cbulk39 d39 0 15u
+.meas tran lo39 MIN v(d39)
+I39 d39 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V40 a40 0 2.85
+Resr40 a40 b40 25
+Rpol40 b40 c40 6.25
+Cpol40 b40 c40 0.0064
+Rpath40 c40 d40 0.2
+Cbulk40 d40 0 35u
+.meas tran lo40 MIN v(d40)
+I40 d40 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V41 a41 0 2.85
+Resr41 a41 b41 25
+Rpol41 b41 c41 6.25
+Cpol41 b41 c41 0.0064
+Rpath41 c41 d41 0.2
+Cbulk41 d41 0 35u
+.meas tran lo41 MIN v(d41)
+I41 d41 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V42 a42 0 2.85
+Resr42 a42 b42 25
+Rpol42 b42 c42 6.25
+Cpol42 b42 c42 0.0064
+Rpath42 c42 d42 0.2
+Cbulk42 d42 0 35u
+.meas tran lo42 MIN v(d42)
+I42 d42 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V43 a43 0 2.85
+Resr43 a43 b43 25
+Rpol43 b43 c43 6.25
+Cpol43 b43 c43 0.0064
+Rpath43 c43 d43 0.2
+Cbulk43 d43 0 35u
+.meas tran lo43 MIN v(d43)
+I43 d43 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V44 a44 0 2.85
+Resr44 a44 b44 25
+Rpol44 b44 c44 6.25
+Cpol44 b44 c44 0.0064
+Rpath44 c44 d44 0.2
+Cbulk44 d44 0 35u
+.meas tran lo44 MIN v(d44)
+I44 d44 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V45 a45 0 2.85
+Resr45 a45 b45 25
+Rpol45 b45 c45 6.25
+Cpol45 b45 c45 0.0064
+Rpath45 c45 d45 0.2
+Cbulk45 d45 0 35u
+.meas tran lo45 MIN v(d45)
+I45 d45 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V46 a46 0 2.85
+Resr46 a46 b46 25
+Rpol46 b46 c46 6.25
+Cpol46 b46 c46 0.0064
+Rpath46 c46 d46 0.2
+Cbulk46 d46 0 35u
+.meas tran lo46 MIN v(d46)
+I46 d46 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V47 a47 0 2.85
+Resr47 a47 b47 25
+Rpol47 b47 c47 6.25
+Cpol47 b47 c47 0.0064
+Rpath47 c47 d47 0.2
+Cbulk47 d47 0 35u
+.meas tran lo47 MIN v(d47)
+I47 d47 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V48 a48 0 2.85
+Resr48 a48 b48 25
+Rpol48 b48 c48 6.25
+Cpol48 b48 c48 0.0064
+Rpath48 c48 d48 0.2
+Cbulk48 d48 0 35u
+.meas tran lo48 MIN v(d48)
+I48 d48 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V49 a49 0 2.85
+Resr49 a49 b49 25
+Rpol49 b49 c49 6.25
+Cpol49 b49 c49 0.0064
+Rpath49 c49 d49 0.2
+Cbulk49 d49 0 35u
+.meas tran lo49 MIN v(d49)
+I49 d49 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V50 a50 0 2.85
+Resr50 a50 b50 25
+Rpol50 b50 c50 6.25
+Cpol50 b50 c50 0.0064
+Rpath50 c50 d50 0.2
+Cbulk50 d50 0 60u
+.meas tran lo50 MIN v(d50)
+I50 d50 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V51 a51 0 2.85
+Resr51 a51 b51 25
+Rpol51 b51 c51 6.25
+Cpol51 b51 c51 0.0064
+Rpath51 c51 d51 0.2
+Cbulk51 d51 0 60u
+.meas tran lo51 MIN v(d51)
+I51 d51 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V52 a52 0 2.85
+Resr52 a52 b52 25
+Rpol52 b52 c52 6.25
+Cpol52 b52 c52 0.0064
+Rpath52 c52 d52 0.2
+Cbulk52 d52 0 60u
+.meas tran lo52 MIN v(d52)
+I52 d52 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V53 a53 0 2.85
+Resr53 a53 b53 25
+Rpol53 b53 c53 6.25
+Cpol53 b53 c53 0.0064
+Rpath53 c53 d53 0.2
+Cbulk53 d53 0 60u
+.meas tran lo53 MIN v(d53)
+I53 d53 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V54 a54 0 2.85
+Resr54 a54 b54 25
+Rpol54 b54 c54 6.25
+Cpol54 b54 c54 0.0064
+Rpath54 c54 d54 0.2
+Cbulk54 d54 0 60u
+.meas tran lo54 MIN v(d54)
+I54 d54 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V55 a55 0 2.85
+Resr55 a55 b55 25
+Rpol55 b55 c55 6.25
+Cpol55 b55 c55 0.0064
+Rpath55 c55 d55 0.2
+Cbulk55 d55 0 60u
+.meas tran lo55 MIN v(d55)
+I55 d55 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V56 a56 0 2.85
+Resr56 a56 b56 25
+Rpol56 b56 c56 6.25
+Cpol56 b56 c56 0.0064
+Rpath56 c56 d56 0.2
+Cbulk56 d56 0 60u
+.meas tran lo56 MIN v(d56)
+I56 d56 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V57 a57 0 2.85
+Resr57 a57 b57 25
+Rpol57 b57 c57 6.25
+Cpol57 b57 c57 0.0064
+Rpath57 c57 d57 0.2
+Cbulk57 d57 0 60u
+.meas tran lo57 MIN v(d57)
+I57 d57 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V58 a58 0 2.85
+Resr58 a58 b58 25
+Rpol58 b58 c58 6.25
+Cpol58 b58 c58 0.0064
+Rpath58 c58 d58 0.2
+Cbulk58 d58 0 60u
+.meas tran lo58 MIN v(d58)
+I58 d58 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V59 a59 0 2.85
+Resr59 a59 b59 25
+Rpol59 b59 c59 6.25
+Cpol59 b59 c59 0.0064
+Rpath59 c59 d59 0.2
+Cbulk59 d59 0 60u
+.meas tran lo59 MIN v(d59)
+I59 d59 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V60 a60 0 2.85
+Resr60 a60 b60 50
+Rpol60 b60 c60 12.5
+Cpol60 b60 c60 0.0032
+Rpath60 c60 d60 0.2
+Cbulk60 d60 0 15u
+.meas tran lo60 MIN v(d60)
+I60 d60 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V61 a61 0 2.85
+Resr61 a61 b61 50
+Rpol61 b61 c61 12.5
+Cpol61 b61 c61 0.0032
+Rpath61 c61 d61 0.2
+Cbulk61 d61 0 15u
+.meas tran lo61 MIN v(d61)
+I61 d61 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V62 a62 0 2.85
+Resr62 a62 b62 50
+Rpol62 b62 c62 12.5
+Cpol62 b62 c62 0.0032
+Rpath62 c62 d62 0.2
+Cbulk62 d62 0 15u
+.meas tran lo62 MIN v(d62)
+I62 d62 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V63 a63 0 2.85
+Resr63 a63 b63 50
+Rpol63 b63 c63 12.5
+Cpol63 b63 c63 0.0032
+Rpath63 c63 d63 0.2
+Cbulk63 d63 0 15u
+.meas tran lo63 MIN v(d63)
+I63 d63 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V64 a64 0 2.85
+Resr64 a64 b64 50
+Rpol64 b64 c64 12.5
+Cpol64 b64 c64 0.0032
+Rpath64 c64 d64 0.2
+Cbulk64 d64 0 15u
+.meas tran lo64 MIN v(d64)
+I64 d64 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V65 a65 0 2.85
+Resr65 a65 b65 50
+Rpol65 b65 c65 12.5
+Cpol65 b65 c65 0.0032
+Rpath65 c65 d65 0.2
+Cbulk65 d65 0 15u
+.meas tran lo65 MIN v(d65)
+I65 d65 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V66 a66 0 2.85
+Resr66 a66 b66 50
+Rpol66 b66 c66 12.5
+Cpol66 b66 c66 0.0032
+Rpath66 c66 d66 0.2
+Cbulk66 d66 0 15u
+.meas tran lo66 MIN v(d66)
+I66 d66 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V67 a67 0 2.85
+Resr67 a67 b67 50
+Rpol67 b67 c67 12.5
+Cpol67 b67 c67 0.0032
+Rpath67 c67 d67 0.2
+Cbulk67 d67 0 15u
+.meas tran lo67 MIN v(d67)
+I67 d67 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V68 a68 0 2.85
+Resr68 a68 b68 50
+Rpol68 b68 c68 12.5
+Cpol68 b68 c68 0.0032
+Rpath68 c68 d68 0.2
+Cbulk68 d68 0 15u
+.meas tran lo68 MIN v(d68)
+I68 d68 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V69 a69 0 2.85
+Resr69 a69 b69 50
+Rpol69 b69 c69 12.5
+Cpol69 b69 c69 0.0032
+Rpath69 c69 d69 0.2
+Cbulk69 d69 0 15u
+.meas tran lo69 MIN v(d69)
+I69 d69 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V70 a70 0 2.85
+Resr70 a70 b70 50
+Rpol70 b70 c70 12.5
+Cpol70 b70 c70 0.0032
+Rpath70 c70 d70 0.2
+Cbulk70 d70 0 35u
+.meas tran lo70 MIN v(d70)
+I70 d70 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V71 a71 0 2.85
+Resr71 a71 b71 50
+Rpol71 b71 c71 12.5
+Cpol71 b71 c71 0.0032
+Rpath71 c71 d71 0.2
+Cbulk71 d71 0 35u
+.meas tran lo71 MIN v(d71)
+I71 d71 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V72 a72 0 2.85
+Resr72 a72 b72 50
+Rpol72 b72 c72 12.5
+Cpol72 b72 c72 0.0032
+Rpath72 c72 d72 0.2
+Cbulk72 d72 0 35u
+.meas tran lo72 MIN v(d72)
+I72 d72 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V73 a73 0 2.85
+Resr73 a73 b73 50
+Rpol73 b73 c73 12.5
+Cpol73 b73 c73 0.0032
+Rpath73 c73 d73 0.2
+Cbulk73 d73 0 35u
+.meas tran lo73 MIN v(d73)
+I73 d73 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V74 a74 0 2.85
+Resr74 a74 b74 50
+Rpol74 b74 c74 12.5
+Cpol74 b74 c74 0.0032
+Rpath74 c74 d74 0.2
+Cbulk74 d74 0 35u
+.meas tran lo74 MIN v(d74)
+I74 d74 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V75 a75 0 2.85
+Resr75 a75 b75 50
+Rpol75 b75 c75 12.5
+Cpol75 b75 c75 0.0032
+Rpath75 c75 d75 0.2
+Cbulk75 d75 0 35u
+.meas tran lo75 MIN v(d75)
+I75 d75 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V76 a76 0 2.85
+Resr76 a76 b76 50
+Rpol76 b76 c76 12.5
+Cpol76 b76 c76 0.0032
+Rpath76 c76 d76 0.2
+Cbulk76 d76 0 35u
+.meas tran lo76 MIN v(d76)
+I76 d76 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V77 a77 0 2.85
+Resr77 a77 b77 50
+Rpol77 b77 c77 12.5
+Cpol77 b77 c77 0.0032
+Rpath77 c77 d77 0.2
+Cbulk77 d77 0 35u
+.meas tran lo77 MIN v(d77)
+I77 d77 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V78 a78 0 2.85
+Resr78 a78 b78 50
+Rpol78 b78 c78 12.5
+Cpol78 b78 c78 0.0032
+Rpath78 c78 d78 0.2
+Cbulk78 d78 0 35u
+.meas tran lo78 MIN v(d78)
+I78 d78 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V79 a79 0 2.85
+Resr79 a79 b79 50
+Rpol79 b79 c79 12.5
+Cpol79 b79 c79 0.0032
+Rpath79 c79 d79 0.2
+Cbulk79 d79 0 35u
+.meas tran lo79 MIN v(d79)
+I79 d79 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V80 a80 0 2.85
+Resr80 a80 b80 50
+Rpol80 b80 c80 12.5
+Cpol80 b80 c80 0.0032
+Rpath80 c80 d80 0.2
+Cbulk80 d80 0 60u
+.meas tran lo80 MIN v(d80)
+I80 d80 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V81 a81 0 2.85
+Resr81 a81 b81 50
+Rpol81 b81 c81 12.5
+Cpol81 b81 c81 0.0032
+Rpath81 c81 d81 0.2
+Cbulk81 d81 0 60u
+.meas tran lo81 MIN v(d81)
+I81 d81 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V82 a82 0 2.85
+Resr82 a82 b82 50
+Rpol82 b82 c82 12.5
+Cpol82 b82 c82 0.0032
+Rpath82 c82 d82 0.2
+Cbulk82 d82 0 60u
+.meas tran lo82 MIN v(d82)
+I82 d82 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V83 a83 0 2.85
+Resr83 a83 b83 50
+Rpol83 b83 c83 12.5
+Cpol83 b83 c83 0.0032
+Rpath83 c83 d83 0.2
+Cbulk83 d83 0 60u
+.meas tran lo83 MIN v(d83)
+I83 d83 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V84 a84 0 2.85
+Resr84 a84 b84 50
+Rpol84 b84 c84 12.5
+Cpol84 b84 c84 0.0032
+Rpath84 c84 d84 0.2
+Cbulk84 d84 0 60u
+.meas tran lo84 MIN v(d84)
+I84 d84 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V85 a85 0 2.85
+Resr85 a85 b85 50
+Rpol85 b85 c85 12.5
+Cpol85 b85 c85 0.0032
+Rpath85 c85 d85 0.2
+Cbulk85 d85 0 60u
+.meas tran lo85 MIN v(d85)
+I85 d85 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V86 a86 0 2.85
+Resr86 a86 b86 50
+Rpol86 b86 c86 12.5
+Cpol86 b86 c86 0.0032
+Rpath86 c86 d86 0.2
+Cbulk86 d86 0 60u
+.meas tran lo86 MIN v(d86)
+I86 d86 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V87 a87 0 2.85
+Resr87 a87 b87 50
+Rpol87 b87 c87 12.5
+Cpol87 b87 c87 0.0032
+Rpath87 c87 d87 0.2
+Cbulk87 d87 0 60u
+.meas tran lo87 MIN v(d87)
+I87 d87 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V88 a88 0 2.85
+Resr88 a88 b88 50
+Rpol88 b88 c88 12.5
+Cpol88 b88 c88 0.0032
+Rpath88 c88 d88 0.2
+Cbulk88 d88 0 60u
+.meas tran lo88 MIN v(d88)
+I88 d88 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V89 a89 0 2.85
+Resr89 a89 b89 50
+Rpol89 b89 c89 12.5
+Cpol89 b89 c89 0.0032
+Rpath89 c89 d89 0.2
+Cbulk89 d89 0 60u
+.meas tran lo89 MIN v(d89)
+I89 d89 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V90 a90 0 2.85
+Resr90 a90 b90 80
+Rpol90 b90 c90 20.0
+Cpol90 b90 c90 0.002
+Rpath90 c90 d90 0.2
+Cbulk90 d90 0 15u
+.meas tran lo90 MIN v(d90)
+I90 d90 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V91 a91 0 2.85
+Resr91 a91 b91 80
+Rpol91 b91 c91 20.0
+Cpol91 b91 c91 0.002
+Rpath91 c91 d91 0.2
+Cbulk91 d91 0 15u
+.meas tran lo91 MIN v(d91)
+I91 d91 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V92 a92 0 2.85
+Resr92 a92 b92 80
+Rpol92 b92 c92 20.0
+Cpol92 b92 c92 0.002
+Rpath92 c92 d92 0.2
+Cbulk92 d92 0 15u
+.meas tran lo92 MIN v(d92)
+I92 d92 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V93 a93 0 2.85
+Resr93 a93 b93 80
+Rpol93 b93 c93 20.0
+Cpol93 b93 c93 0.002
+Rpath93 c93 d93 0.2
+Cbulk93 d93 0 15u
+.meas tran lo93 MIN v(d93)
+I93 d93 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V94 a94 0 2.85
+Resr94 a94 b94 80
+Rpol94 b94 c94 20.0
+Cpol94 b94 c94 0.002
+Rpath94 c94 d94 0.2
+Cbulk94 d94 0 15u
+.meas tran lo94 MIN v(d94)
+I94 d94 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V95 a95 0 2.85
+Resr95 a95 b95 80
+Rpol95 b95 c95 20.0
+Cpol95 b95 c95 0.002
+Rpath95 c95 d95 0.2
+Cbulk95 d95 0 15u
+.meas tran lo95 MIN v(d95)
+I95 d95 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V96 a96 0 2.85
+Resr96 a96 b96 80
+Rpol96 b96 c96 20.0
+Cpol96 b96 c96 0.002
+Rpath96 c96 d96 0.2
+Cbulk96 d96 0 15u
+.meas tran lo96 MIN v(d96)
+I96 d96 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V97 a97 0 2.85
+Resr97 a97 b97 80
+Rpol97 b97 c97 20.0
+Cpol97 b97 c97 0.002
+Rpath97 c97 d97 0.2
+Cbulk97 d97 0 15u
+.meas tran lo97 MIN v(d97)
+I97 d97 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V98 a98 0 2.85
+Resr98 a98 b98 80
+Rpol98 b98 c98 20.0
+Cpol98 b98 c98 0.002
+Rpath98 c98 d98 0.2
+Cbulk98 d98 0 15u
+.meas tran lo98 MIN v(d98)
+I98 d98 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V99 a99 0 2.85
+Resr99 a99 b99 80
+Rpol99 b99 c99 20.0
+Cpol99 b99 c99 0.002
+Rpath99 c99 d99 0.2
+Cbulk99 d99 0 15u
+.meas tran lo99 MIN v(d99)
+I99 d99 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V100 a100 0 2.85
+Resr100 a100 b100 80
+Rpol100 b100 c100 20.0
+Cpol100 b100 c100 0.002
+Rpath100 c100 d100 0.2
+Cbulk100 d100 0 35u
+.meas tran lo100 MIN v(d100)
+I100 d100 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V101 a101 0 2.85
+Resr101 a101 b101 80
+Rpol101 b101 c101 20.0
+Cpol101 b101 c101 0.002
+Rpath101 c101 d101 0.2
+Cbulk101 d101 0 35u
+.meas tran lo101 MIN v(d101)
+I101 d101 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V102 a102 0 2.85
+Resr102 a102 b102 80
+Rpol102 b102 c102 20.0
+Cpol102 b102 c102 0.002
+Rpath102 c102 d102 0.2
+Cbulk102 d102 0 35u
+.meas tran lo102 MIN v(d102)
+I102 d102 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V103 a103 0 2.85
+Resr103 a103 b103 80
+Rpol103 b103 c103 20.0
+Cpol103 b103 c103 0.002
+Rpath103 c103 d103 0.2
+Cbulk103 d103 0 35u
+.meas tran lo103 MIN v(d103)
+I103 d103 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V104 a104 0 2.85
+Resr104 a104 b104 80
+Rpol104 b104 c104 20.0
+Cpol104 b104 c104 0.002
+Rpath104 c104 d104 0.2
+Cbulk104 d104 0 35u
+.meas tran lo104 MIN v(d104)
+I104 d104 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V105 a105 0 2.85
+Resr105 a105 b105 80
+Rpol105 b105 c105 20.0
+Cpol105 b105 c105 0.002
+Rpath105 c105 d105 0.2
+Cbulk105 d105 0 35u
+.meas tran lo105 MIN v(d105)
+I105 d105 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V106 a106 0 2.85
+Resr106 a106 b106 80
+Rpol106 b106 c106 20.0
+Cpol106 b106 c106 0.002
+Rpath106 c106 d106 0.2
+Cbulk106 d106 0 35u
+.meas tran lo106 MIN v(d106)
+I106 d106 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V107 a107 0 2.85
+Resr107 a107 b107 80
+Rpol107 b107 c107 20.0
+Cpol107 b107 c107 0.002
+Rpath107 c107 d107 0.2
+Cbulk107 d107 0 35u
+.meas tran lo107 MIN v(d107)
+I107 d107 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V108 a108 0 2.85
+Resr108 a108 b108 80
+Rpol108 b108 c108 20.0
+Cpol108 b108 c108 0.002
+Rpath108 c108 d108 0.2
+Cbulk108 d108 0 35u
+.meas tran lo108 MIN v(d108)
+I108 d108 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V109 a109 0 2.85
+Resr109 a109 b109 80
+Rpol109 b109 c109 20.0
+Cpol109 b109 c109 0.002
+Rpath109 c109 d109 0.2
+Cbulk109 d109 0 35u
+.meas tran lo109 MIN v(d109)
+I109 d109 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V110 a110 0 2.85
+Resr110 a110 b110 80
+Rpol110 b110 c110 20.0
+Cpol110 b110 c110 0.002
+Rpath110 c110 d110 0.2
+Cbulk110 d110 0 60u
+.meas tran lo110 MIN v(d110)
+I110 d110 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V111 a111 0 2.85
+Resr111 a111 b111 80
+Rpol111 b111 c111 20.0
+Cpol111 b111 c111 0.002
+Rpath111 c111 d111 0.2
+Cbulk111 d111 0 60u
+.meas tran lo111 MIN v(d111)
+I111 d111 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V112 a112 0 2.85
+Resr112 a112 b112 80
+Rpol112 b112 c112 20.0
+Cpol112 b112 c112 0.002
+Rpath112 c112 d112 0.2
+Cbulk112 d112 0 60u
+.meas tran lo112 MIN v(d112)
+I112 d112 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V113 a113 0 2.85
+Resr113 a113 b113 80
+Rpol113 b113 c113 20.0
+Cpol113 b113 c113 0.002
+Rpath113 c113 d113 0.2
+Cbulk113 d113 0 60u
+.meas tran lo113 MIN v(d113)
+I113 d113 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V114 a114 0 2.85
+Resr114 a114 b114 80
+Rpol114 b114 c114 20.0
+Cpol114 b114 c114 0.002
+Rpath114 c114 d114 0.2
+Cbulk114 d114 0 60u
+.meas tran lo114 MIN v(d114)
+I114 d114 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V115 a115 0 2.85
+Resr115 a115 b115 80
+Rpol115 b115 c115 20.0
+Cpol115 b115 c115 0.002
+Rpath115 c115 d115 0.2
+Cbulk115 d115 0 60u
+.meas tran lo115 MIN v(d115)
+I115 d115 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V116 a116 0 2.85
+Resr116 a116 b116 80
+Rpol116 b116 c116 20.0
+Cpol116 b116 c116 0.002
+Rpath116 c116 d116 0.2
+Cbulk116 d116 0 60u
+.meas tran lo116 MIN v(d116)
+I116 d116 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V117 a117 0 2.85
+Resr117 a117 b117 80
+Rpol117 b117 c117 20.0
+Cpol117 b117 c117 0.002
+Rpath117 c117 d117 0.2
+Cbulk117 d117 0 60u
+.meas tran lo117 MIN v(d117)
+I117 d117 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V118 a118 0 2.85
+Resr118 a118 b118 80
+Rpol118 b118 c118 20.0
+Cpol118 b118 c118 0.002
+Rpath118 c118 d118 0.2
+Cbulk118 d118 0 60u
+.meas tran lo118 MIN v(d118)
+I118 d118 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V119 a119 0 2.85
+Resr119 a119 b119 80
+Rpol119 b119 c119 20.0
+Cpol119 b119 c119 0.002
+Rpath119 c119 d119 0.2
+Cbulk119 d119 0 60u
+.meas tran lo119 MIN v(d119)
+I119 d119 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V120 a120 0 3
+Resr120 a120 b120 10
+Rpol120 b120 c120 2.5
+Cpol120 b120 c120 0.016
+Rpath120 c120 d120 0.2
+Cbulk120 d120 0 15u
+.meas tran lo120 MIN v(d120)
+I120 d120 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V121 a121 0 3
+Resr121 a121 b121 10
+Rpol121 b121 c121 2.5
+Cpol121 b121 c121 0.016
+Rpath121 c121 d121 0.2
+Cbulk121 d121 0 15u
+.meas tran lo121 MIN v(d121)
+I121 d121 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V122 a122 0 3
+Resr122 a122 b122 10
+Rpol122 b122 c122 2.5
+Cpol122 b122 c122 0.016
+Rpath122 c122 d122 0.2
+Cbulk122 d122 0 15u
+.meas tran lo122 MIN v(d122)
+I122 d122 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V123 a123 0 3
+Resr123 a123 b123 10
+Rpol123 b123 c123 2.5
+Cpol123 b123 c123 0.016
+Rpath123 c123 d123 0.2
+Cbulk123 d123 0 15u
+.meas tran lo123 MIN v(d123)
+I123 d123 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V124 a124 0 3
+Resr124 a124 b124 10
+Rpol124 b124 c124 2.5
+Cpol124 b124 c124 0.016
+Rpath124 c124 d124 0.2
+Cbulk124 d124 0 15u
+.meas tran lo124 MIN v(d124)
+I124 d124 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V125 a125 0 3
+Resr125 a125 b125 10
+Rpol125 b125 c125 2.5
+Cpol125 b125 c125 0.016
+Rpath125 c125 d125 0.2
+Cbulk125 d125 0 15u
+.meas tran lo125 MIN v(d125)
+I125 d125 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V126 a126 0 3
+Resr126 a126 b126 10
+Rpol126 b126 c126 2.5
+Cpol126 b126 c126 0.016
+Rpath126 c126 d126 0.2
+Cbulk126 d126 0 15u
+.meas tran lo126 MIN v(d126)
+I126 d126 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V127 a127 0 3
+Resr127 a127 b127 10
+Rpol127 b127 c127 2.5
+Cpol127 b127 c127 0.016
+Rpath127 c127 d127 0.2
+Cbulk127 d127 0 15u
+.meas tran lo127 MIN v(d127)
+I127 d127 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V128 a128 0 3
+Resr128 a128 b128 10
+Rpol128 b128 c128 2.5
+Cpol128 b128 c128 0.016
+Rpath128 c128 d128 0.2
+Cbulk128 d128 0 15u
+.meas tran lo128 MIN v(d128)
+I128 d128 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V129 a129 0 3
+Resr129 a129 b129 10
+Rpol129 b129 c129 2.5
+Cpol129 b129 c129 0.016
+Rpath129 c129 d129 0.2
+Cbulk129 d129 0 15u
+.meas tran lo129 MIN v(d129)
+I129 d129 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V130 a130 0 3
+Resr130 a130 b130 10
+Rpol130 b130 c130 2.5
+Cpol130 b130 c130 0.016
+Rpath130 c130 d130 0.2
+Cbulk130 d130 0 35u
+.meas tran lo130 MIN v(d130)
+I130 d130 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V131 a131 0 3
+Resr131 a131 b131 10
+Rpol131 b131 c131 2.5
+Cpol131 b131 c131 0.016
+Rpath131 c131 d131 0.2
+Cbulk131 d131 0 35u
+.meas tran lo131 MIN v(d131)
+I131 d131 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V132 a132 0 3
+Resr132 a132 b132 10
+Rpol132 b132 c132 2.5
+Cpol132 b132 c132 0.016
+Rpath132 c132 d132 0.2
+Cbulk132 d132 0 35u
+.meas tran lo132 MIN v(d132)
+I132 d132 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V133 a133 0 3
+Resr133 a133 b133 10
+Rpol133 b133 c133 2.5
+Cpol133 b133 c133 0.016
+Rpath133 c133 d133 0.2
+Cbulk133 d133 0 35u
+.meas tran lo133 MIN v(d133)
+I133 d133 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V134 a134 0 3
+Resr134 a134 b134 10
+Rpol134 b134 c134 2.5
+Cpol134 b134 c134 0.016
+Rpath134 c134 d134 0.2
+Cbulk134 d134 0 35u
+.meas tran lo134 MIN v(d134)
+I134 d134 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V135 a135 0 3
+Resr135 a135 b135 10
+Rpol135 b135 c135 2.5
+Cpol135 b135 c135 0.016
+Rpath135 c135 d135 0.2
+Cbulk135 d135 0 35u
+.meas tran lo135 MIN v(d135)
+I135 d135 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V136 a136 0 3
+Resr136 a136 b136 10
+Rpol136 b136 c136 2.5
+Cpol136 b136 c136 0.016
+Rpath136 c136 d136 0.2
+Cbulk136 d136 0 35u
+.meas tran lo136 MIN v(d136)
+I136 d136 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V137 a137 0 3
+Resr137 a137 b137 10
+Rpol137 b137 c137 2.5
+Cpol137 b137 c137 0.016
+Rpath137 c137 d137 0.2
+Cbulk137 d137 0 35u
+.meas tran lo137 MIN v(d137)
+I137 d137 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V138 a138 0 3
+Resr138 a138 b138 10
+Rpol138 b138 c138 2.5
+Cpol138 b138 c138 0.016
+Rpath138 c138 d138 0.2
+Cbulk138 d138 0 35u
+.meas tran lo138 MIN v(d138)
+I138 d138 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V139 a139 0 3
+Resr139 a139 b139 10
+Rpol139 b139 c139 2.5
+Cpol139 b139 c139 0.016
+Rpath139 c139 d139 0.2
+Cbulk139 d139 0 35u
+.meas tran lo139 MIN v(d139)
+I139 d139 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V140 a140 0 3
+Resr140 a140 b140 10
+Rpol140 b140 c140 2.5
+Cpol140 b140 c140 0.016
+Rpath140 c140 d140 0.2
+Cbulk140 d140 0 60u
+.meas tran lo140 MIN v(d140)
+I140 d140 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V141 a141 0 3
+Resr141 a141 b141 10
+Rpol141 b141 c141 2.5
+Cpol141 b141 c141 0.016
+Rpath141 c141 d141 0.2
+Cbulk141 d141 0 60u
+.meas tran lo141 MIN v(d141)
+I141 d141 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V142 a142 0 3
+Resr142 a142 b142 10
+Rpol142 b142 c142 2.5
+Cpol142 b142 c142 0.016
+Rpath142 c142 d142 0.2
+Cbulk142 d142 0 60u
+.meas tran lo142 MIN v(d142)
+I142 d142 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V143 a143 0 3
+Resr143 a143 b143 10
+Rpol143 b143 c143 2.5
+Cpol143 b143 c143 0.016
+Rpath143 c143 d143 0.2
+Cbulk143 d143 0 60u
+.meas tran lo143 MIN v(d143)
+I143 d143 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V144 a144 0 3
+Resr144 a144 b144 10
+Rpol144 b144 c144 2.5
+Cpol144 b144 c144 0.016
+Rpath144 c144 d144 0.2
+Cbulk144 d144 0 60u
+.meas tran lo144 MIN v(d144)
+I144 d144 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V145 a145 0 3
+Resr145 a145 b145 10
+Rpol145 b145 c145 2.5
+Cpol145 b145 c145 0.016
+Rpath145 c145 d145 0.2
+Cbulk145 d145 0 60u
+.meas tran lo145 MIN v(d145)
+I145 d145 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V146 a146 0 3
+Resr146 a146 b146 10
+Rpol146 b146 c146 2.5
+Cpol146 b146 c146 0.016
+Rpath146 c146 d146 0.2
+Cbulk146 d146 0 60u
+.meas tran lo146 MIN v(d146)
+I146 d146 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V147 a147 0 3
+Resr147 a147 b147 10
+Rpol147 b147 c147 2.5
+Cpol147 b147 c147 0.016
+Rpath147 c147 d147 0.2
+Cbulk147 d147 0 60u
+.meas tran lo147 MIN v(d147)
+I147 d147 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V148 a148 0 3
+Resr148 a148 b148 10
+Rpol148 b148 c148 2.5
+Cpol148 b148 c148 0.016
+Rpath148 c148 d148 0.2
+Cbulk148 d148 0 60u
+.meas tran lo148 MIN v(d148)
+I148 d148 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V149 a149 0 3
+Resr149 a149 b149 10
+Rpol149 b149 c149 2.5
+Cpol149 b149 c149 0.016
+Rpath149 c149 d149 0.2
+Cbulk149 d149 0 60u
+.meas tran lo149 MIN v(d149)
+I149 d149 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V150 a150 0 3
+Resr150 a150 b150 25
+Rpol150 b150 c150 6.25
+Cpol150 b150 c150 0.0064
+Rpath150 c150 d150 0.2
+Cbulk150 d150 0 15u
+.meas tran lo150 MIN v(d150)
+I150 d150 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V151 a151 0 3
+Resr151 a151 b151 25
+Rpol151 b151 c151 6.25
+Cpol151 b151 c151 0.0064
+Rpath151 c151 d151 0.2
+Cbulk151 d151 0 15u
+.meas tran lo151 MIN v(d151)
+I151 d151 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V152 a152 0 3
+Resr152 a152 b152 25
+Rpol152 b152 c152 6.25
+Cpol152 b152 c152 0.0064
+Rpath152 c152 d152 0.2
+Cbulk152 d152 0 15u
+.meas tran lo152 MIN v(d152)
+I152 d152 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V153 a153 0 3
+Resr153 a153 b153 25
+Rpol153 b153 c153 6.25
+Cpol153 b153 c153 0.0064
+Rpath153 c153 d153 0.2
+Cbulk153 d153 0 15u
+.meas tran lo153 MIN v(d153)
+I153 d153 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V154 a154 0 3
+Resr154 a154 b154 25
+Rpol154 b154 c154 6.25
+Cpol154 b154 c154 0.0064
+Rpath154 c154 d154 0.2
+Cbulk154 d154 0 15u
+.meas tran lo154 MIN v(d154)
+I154 d154 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V155 a155 0 3
+Resr155 a155 b155 25
+Rpol155 b155 c155 6.25
+Cpol155 b155 c155 0.0064
+Rpath155 c155 d155 0.2
+Cbulk155 d155 0 15u
+.meas tran lo155 MIN v(d155)
+I155 d155 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V156 a156 0 3
+Resr156 a156 b156 25
+Rpol156 b156 c156 6.25
+Cpol156 b156 c156 0.0064
+Rpath156 c156 d156 0.2
+Cbulk156 d156 0 15u
+.meas tran lo156 MIN v(d156)
+I156 d156 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V157 a157 0 3
+Resr157 a157 b157 25
+Rpol157 b157 c157 6.25
+Cpol157 b157 c157 0.0064
+Rpath157 c157 d157 0.2
+Cbulk157 d157 0 15u
+.meas tran lo157 MIN v(d157)
+I157 d157 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V158 a158 0 3
+Resr158 a158 b158 25
+Rpol158 b158 c158 6.25
+Cpol158 b158 c158 0.0064
+Rpath158 c158 d158 0.2
+Cbulk158 d158 0 15u
+.meas tran lo158 MIN v(d158)
+I158 d158 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V159 a159 0 3
+Resr159 a159 b159 25
+Rpol159 b159 c159 6.25
+Cpol159 b159 c159 0.0064
+Rpath159 c159 d159 0.2
+Cbulk159 d159 0 15u
+.meas tran lo159 MIN v(d159)
+I159 d159 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V160 a160 0 3
+Resr160 a160 b160 25
+Rpol160 b160 c160 6.25
+Cpol160 b160 c160 0.0064
+Rpath160 c160 d160 0.2
+Cbulk160 d160 0 35u
+.meas tran lo160 MIN v(d160)
+I160 d160 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V161 a161 0 3
+Resr161 a161 b161 25
+Rpol161 b161 c161 6.25
+Cpol161 b161 c161 0.0064
+Rpath161 c161 d161 0.2
+Cbulk161 d161 0 35u
+.meas tran lo161 MIN v(d161)
+I161 d161 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V162 a162 0 3
+Resr162 a162 b162 25
+Rpol162 b162 c162 6.25
+Cpol162 b162 c162 0.0064
+Rpath162 c162 d162 0.2
+Cbulk162 d162 0 35u
+.meas tran lo162 MIN v(d162)
+I162 d162 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V163 a163 0 3
+Resr163 a163 b163 25
+Rpol163 b163 c163 6.25
+Cpol163 b163 c163 0.0064
+Rpath163 c163 d163 0.2
+Cbulk163 d163 0 35u
+.meas tran lo163 MIN v(d163)
+I163 d163 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V164 a164 0 3
+Resr164 a164 b164 25
+Rpol164 b164 c164 6.25
+Cpol164 b164 c164 0.0064
+Rpath164 c164 d164 0.2
+Cbulk164 d164 0 35u
+.meas tran lo164 MIN v(d164)
+I164 d164 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V165 a165 0 3
+Resr165 a165 b165 25
+Rpol165 b165 c165 6.25
+Cpol165 b165 c165 0.0064
+Rpath165 c165 d165 0.2
+Cbulk165 d165 0 35u
+.meas tran lo165 MIN v(d165)
+I165 d165 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V166 a166 0 3
+Resr166 a166 b166 25
+Rpol166 b166 c166 6.25
+Cpol166 b166 c166 0.0064
+Rpath166 c166 d166 0.2
+Cbulk166 d166 0 35u
+.meas tran lo166 MIN v(d166)
+I166 d166 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V167 a167 0 3
+Resr167 a167 b167 25
+Rpol167 b167 c167 6.25
+Cpol167 b167 c167 0.0064
+Rpath167 c167 d167 0.2
+Cbulk167 d167 0 35u
+.meas tran lo167 MIN v(d167)
+I167 d167 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V168 a168 0 3
+Resr168 a168 b168 25
+Rpol168 b168 c168 6.25
+Cpol168 b168 c168 0.0064
+Rpath168 c168 d168 0.2
+Cbulk168 d168 0 35u
+.meas tran lo168 MIN v(d168)
+I168 d168 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V169 a169 0 3
+Resr169 a169 b169 25
+Rpol169 b169 c169 6.25
+Cpol169 b169 c169 0.0064
+Rpath169 c169 d169 0.2
+Cbulk169 d169 0 35u
+.meas tran lo169 MIN v(d169)
+I169 d169 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V170 a170 0 3
+Resr170 a170 b170 25
+Rpol170 b170 c170 6.25
+Cpol170 b170 c170 0.0064
+Rpath170 c170 d170 0.2
+Cbulk170 d170 0 60u
+.meas tran lo170 MIN v(d170)
+I170 d170 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V171 a171 0 3
+Resr171 a171 b171 25
+Rpol171 b171 c171 6.25
+Cpol171 b171 c171 0.0064
+Rpath171 c171 d171 0.2
+Cbulk171 d171 0 60u
+.meas tran lo171 MIN v(d171)
+I171 d171 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V172 a172 0 3
+Resr172 a172 b172 25
+Rpol172 b172 c172 6.25
+Cpol172 b172 c172 0.0064
+Rpath172 c172 d172 0.2
+Cbulk172 d172 0 60u
+.meas tran lo172 MIN v(d172)
+I172 d172 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V173 a173 0 3
+Resr173 a173 b173 25
+Rpol173 b173 c173 6.25
+Cpol173 b173 c173 0.0064
+Rpath173 c173 d173 0.2
+Cbulk173 d173 0 60u
+.meas tran lo173 MIN v(d173)
+I173 d173 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V174 a174 0 3
+Resr174 a174 b174 25
+Rpol174 b174 c174 6.25
+Cpol174 b174 c174 0.0064
+Rpath174 c174 d174 0.2
+Cbulk174 d174 0 60u
+.meas tran lo174 MIN v(d174)
+I174 d174 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V175 a175 0 3
+Resr175 a175 b175 25
+Rpol175 b175 c175 6.25
+Cpol175 b175 c175 0.0064
+Rpath175 c175 d175 0.2
+Cbulk175 d175 0 60u
+.meas tran lo175 MIN v(d175)
+I175 d175 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V176 a176 0 3
+Resr176 a176 b176 25
+Rpol176 b176 c176 6.25
+Cpol176 b176 c176 0.0064
+Rpath176 c176 d176 0.2
+Cbulk176 d176 0 60u
+.meas tran lo176 MIN v(d176)
+I176 d176 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V177 a177 0 3
+Resr177 a177 b177 25
+Rpol177 b177 c177 6.25
+Cpol177 b177 c177 0.0064
+Rpath177 c177 d177 0.2
+Cbulk177 d177 0 60u
+.meas tran lo177 MIN v(d177)
+I177 d177 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V178 a178 0 3
+Resr178 a178 b178 25
+Rpol178 b178 c178 6.25
+Cpol178 b178 c178 0.0064
+Rpath178 c178 d178 0.2
+Cbulk178 d178 0 60u
+.meas tran lo178 MIN v(d178)
+I178 d178 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V179 a179 0 3
+Resr179 a179 b179 25
+Rpol179 b179 c179 6.25
+Cpol179 b179 c179 0.0064
+Rpath179 c179 d179 0.2
+Cbulk179 d179 0 60u
+.meas tran lo179 MIN v(d179)
+I179 d179 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V180 a180 0 3
+Resr180 a180 b180 50
+Rpol180 b180 c180 12.5
+Cpol180 b180 c180 0.0032
+Rpath180 c180 d180 0.2
+Cbulk180 d180 0 15u
+.meas tran lo180 MIN v(d180)
+I180 d180 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V181 a181 0 3
+Resr181 a181 b181 50
+Rpol181 b181 c181 12.5
+Cpol181 b181 c181 0.0032
+Rpath181 c181 d181 0.2
+Cbulk181 d181 0 15u
+.meas tran lo181 MIN v(d181)
+I181 d181 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V182 a182 0 3
+Resr182 a182 b182 50
+Rpol182 b182 c182 12.5
+Cpol182 b182 c182 0.0032
+Rpath182 c182 d182 0.2
+Cbulk182 d182 0 15u
+.meas tran lo182 MIN v(d182)
+I182 d182 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V183 a183 0 3
+Resr183 a183 b183 50
+Rpol183 b183 c183 12.5
+Cpol183 b183 c183 0.0032
+Rpath183 c183 d183 0.2
+Cbulk183 d183 0 15u
+.meas tran lo183 MIN v(d183)
+I183 d183 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V184 a184 0 3
+Resr184 a184 b184 50
+Rpol184 b184 c184 12.5
+Cpol184 b184 c184 0.0032
+Rpath184 c184 d184 0.2
+Cbulk184 d184 0 15u
+.meas tran lo184 MIN v(d184)
+I184 d184 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V185 a185 0 3
+Resr185 a185 b185 50
+Rpol185 b185 c185 12.5
+Cpol185 b185 c185 0.0032
+Rpath185 c185 d185 0.2
+Cbulk185 d185 0 15u
+.meas tran lo185 MIN v(d185)
+I185 d185 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V186 a186 0 3
+Resr186 a186 b186 50
+Rpol186 b186 c186 12.5
+Cpol186 b186 c186 0.0032
+Rpath186 c186 d186 0.2
+Cbulk186 d186 0 15u
+.meas tran lo186 MIN v(d186)
+I186 d186 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V187 a187 0 3
+Resr187 a187 b187 50
+Rpol187 b187 c187 12.5
+Cpol187 b187 c187 0.0032
+Rpath187 c187 d187 0.2
+Cbulk187 d187 0 15u
+.meas tran lo187 MIN v(d187)
+I187 d187 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V188 a188 0 3
+Resr188 a188 b188 50
+Rpol188 b188 c188 12.5
+Cpol188 b188 c188 0.0032
+Rpath188 c188 d188 0.2
+Cbulk188 d188 0 15u
+.meas tran lo188 MIN v(d188)
+I188 d188 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V189 a189 0 3
+Resr189 a189 b189 50
+Rpol189 b189 c189 12.5
+Cpol189 b189 c189 0.0032
+Rpath189 c189 d189 0.2
+Cbulk189 d189 0 15u
+.meas tran lo189 MIN v(d189)
+I189 d189 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V190 a190 0 3
+Resr190 a190 b190 50
+Rpol190 b190 c190 12.5
+Cpol190 b190 c190 0.0032
+Rpath190 c190 d190 0.2
+Cbulk190 d190 0 35u
+.meas tran lo190 MIN v(d190)
+I190 d190 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V191 a191 0 3
+Resr191 a191 b191 50
+Rpol191 b191 c191 12.5
+Cpol191 b191 c191 0.0032
+Rpath191 c191 d191 0.2
+Cbulk191 d191 0 35u
+.meas tran lo191 MIN v(d191)
+I191 d191 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V192 a192 0 3
+Resr192 a192 b192 50
+Rpol192 b192 c192 12.5
+Cpol192 b192 c192 0.0032
+Rpath192 c192 d192 0.2
+Cbulk192 d192 0 35u
+.meas tran lo192 MIN v(d192)
+I192 d192 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V193 a193 0 3
+Resr193 a193 b193 50
+Rpol193 b193 c193 12.5
+Cpol193 b193 c193 0.0032
+Rpath193 c193 d193 0.2
+Cbulk193 d193 0 35u
+.meas tran lo193 MIN v(d193)
+I193 d193 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V194 a194 0 3
+Resr194 a194 b194 50
+Rpol194 b194 c194 12.5
+Cpol194 b194 c194 0.0032
+Rpath194 c194 d194 0.2
+Cbulk194 d194 0 35u
+.meas tran lo194 MIN v(d194)
+I194 d194 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V195 a195 0 3
+Resr195 a195 b195 50
+Rpol195 b195 c195 12.5
+Cpol195 b195 c195 0.0032
+Rpath195 c195 d195 0.2
+Cbulk195 d195 0 35u
+.meas tran lo195 MIN v(d195)
+I195 d195 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V196 a196 0 3
+Resr196 a196 b196 50
+Rpol196 b196 c196 12.5
+Cpol196 b196 c196 0.0032
+Rpath196 c196 d196 0.2
+Cbulk196 d196 0 35u
+.meas tran lo196 MIN v(d196)
+I196 d196 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V197 a197 0 3
+Resr197 a197 b197 50
+Rpol197 b197 c197 12.5
+Cpol197 b197 c197 0.0032
+Rpath197 c197 d197 0.2
+Cbulk197 d197 0 35u
+.meas tran lo197 MIN v(d197)
+I197 d197 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V198 a198 0 3
+Resr198 a198 b198 50
+Rpol198 b198 c198 12.5
+Cpol198 b198 c198 0.0032
+Rpath198 c198 d198 0.2
+Cbulk198 d198 0 35u
+.meas tran lo198 MIN v(d198)
+I198 d198 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V199 a199 0 3
+Resr199 a199 b199 50
+Rpol199 b199 c199 12.5
+Cpol199 b199 c199 0.0032
+Rpath199 c199 d199 0.2
+Cbulk199 d199 0 35u
+.meas tran lo199 MIN v(d199)
+I199 d199 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V200 a200 0 3
+Resr200 a200 b200 50
+Rpol200 b200 c200 12.5
+Cpol200 b200 c200 0.0032
+Rpath200 c200 d200 0.2
+Cbulk200 d200 0 60u
+.meas tran lo200 MIN v(d200)
+I200 d200 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V201 a201 0 3
+Resr201 a201 b201 50
+Rpol201 b201 c201 12.5
+Cpol201 b201 c201 0.0032
+Rpath201 c201 d201 0.2
+Cbulk201 d201 0 60u
+.meas tran lo201 MIN v(d201)
+I201 d201 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V202 a202 0 3
+Resr202 a202 b202 50
+Rpol202 b202 c202 12.5
+Cpol202 b202 c202 0.0032
+Rpath202 c202 d202 0.2
+Cbulk202 d202 0 60u
+.meas tran lo202 MIN v(d202)
+I202 d202 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V203 a203 0 3
+Resr203 a203 b203 50
+Rpol203 b203 c203 12.5
+Cpol203 b203 c203 0.0032
+Rpath203 c203 d203 0.2
+Cbulk203 d203 0 60u
+.meas tran lo203 MIN v(d203)
+I203 d203 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V204 a204 0 3
+Resr204 a204 b204 50
+Rpol204 b204 c204 12.5
+Cpol204 b204 c204 0.0032
+Rpath204 c204 d204 0.2
+Cbulk204 d204 0 60u
+.meas tran lo204 MIN v(d204)
+I204 d204 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V205 a205 0 3
+Resr205 a205 b205 50
+Rpol205 b205 c205 12.5
+Cpol205 b205 c205 0.0032
+Rpath205 c205 d205 0.2
+Cbulk205 d205 0 60u
+.meas tran lo205 MIN v(d205)
+I205 d205 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V206 a206 0 3
+Resr206 a206 b206 50
+Rpol206 b206 c206 12.5
+Cpol206 b206 c206 0.0032
+Rpath206 c206 d206 0.2
+Cbulk206 d206 0 60u
+.meas tran lo206 MIN v(d206)
+I206 d206 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V207 a207 0 3
+Resr207 a207 b207 50
+Rpol207 b207 c207 12.5
+Cpol207 b207 c207 0.0032
+Rpath207 c207 d207 0.2
+Cbulk207 d207 0 60u
+.meas tran lo207 MIN v(d207)
+I207 d207 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V208 a208 0 3
+Resr208 a208 b208 50
+Rpol208 b208 c208 12.5
+Cpol208 b208 c208 0.0032
+Rpath208 c208 d208 0.2
+Cbulk208 d208 0 60u
+.meas tran lo208 MIN v(d208)
+I208 d208 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V209 a209 0 3
+Resr209 a209 b209 50
+Rpol209 b209 c209 12.5
+Cpol209 b209 c209 0.0032
+Rpath209 c209 d209 0.2
+Cbulk209 d209 0 60u
+.meas tran lo209 MIN v(d209)
+I209 d209 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V210 a210 0 3
+Resr210 a210 b210 80
+Rpol210 b210 c210 20.0
+Cpol210 b210 c210 0.002
+Rpath210 c210 d210 0.2
+Cbulk210 d210 0 15u
+.meas tran lo210 MIN v(d210)
+I210 d210 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V211 a211 0 3
+Resr211 a211 b211 80
+Rpol211 b211 c211 20.0
+Cpol211 b211 c211 0.002
+Rpath211 c211 d211 0.2
+Cbulk211 d211 0 15u
+.meas tran lo211 MIN v(d211)
+I211 d211 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V212 a212 0 3
+Resr212 a212 b212 80
+Rpol212 b212 c212 20.0
+Cpol212 b212 c212 0.002
+Rpath212 c212 d212 0.2
+Cbulk212 d212 0 15u
+.meas tran lo212 MIN v(d212)
+I212 d212 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V213 a213 0 3
+Resr213 a213 b213 80
+Rpol213 b213 c213 20.0
+Cpol213 b213 c213 0.002
+Rpath213 c213 d213 0.2
+Cbulk213 d213 0 15u
+.meas tran lo213 MIN v(d213)
+I213 d213 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V214 a214 0 3
+Resr214 a214 b214 80
+Rpol214 b214 c214 20.0
+Cpol214 b214 c214 0.002
+Rpath214 c214 d214 0.2
+Cbulk214 d214 0 15u
+.meas tran lo214 MIN v(d214)
+I214 d214 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V215 a215 0 3
+Resr215 a215 b215 80
+Rpol215 b215 c215 20.0
+Cpol215 b215 c215 0.002
+Rpath215 c215 d215 0.2
+Cbulk215 d215 0 15u
+.meas tran lo215 MIN v(d215)
+I215 d215 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V216 a216 0 3
+Resr216 a216 b216 80
+Rpol216 b216 c216 20.0
+Cpol216 b216 c216 0.002
+Rpath216 c216 d216 0.2
+Cbulk216 d216 0 15u
+.meas tran lo216 MIN v(d216)
+I216 d216 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V217 a217 0 3
+Resr217 a217 b217 80
+Rpol217 b217 c217 20.0
+Cpol217 b217 c217 0.002
+Rpath217 c217 d217 0.2
+Cbulk217 d217 0 15u
+.meas tran lo217 MIN v(d217)
+I217 d217 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V218 a218 0 3
+Resr218 a218 b218 80
+Rpol218 b218 c218 20.0
+Cpol218 b218 c218 0.002
+Rpath218 c218 d218 0.2
+Cbulk218 d218 0 15u
+.meas tran lo218 MIN v(d218)
+I218 d218 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V219 a219 0 3
+Resr219 a219 b219 80
+Rpol219 b219 c219 20.0
+Cpol219 b219 c219 0.002
+Rpath219 c219 d219 0.2
+Cbulk219 d219 0 15u
+.meas tran lo219 MIN v(d219)
+I219 d219 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V220 a220 0 3
+Resr220 a220 b220 80
+Rpol220 b220 c220 20.0
+Cpol220 b220 c220 0.002
+Rpath220 c220 d220 0.2
+Cbulk220 d220 0 35u
+.meas tran lo220 MIN v(d220)
+I220 d220 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V221 a221 0 3
+Resr221 a221 b221 80
+Rpol221 b221 c221 20.0
+Cpol221 b221 c221 0.002
+Rpath221 c221 d221 0.2
+Cbulk221 d221 0 35u
+.meas tran lo221 MIN v(d221)
+I221 d221 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V222 a222 0 3
+Resr222 a222 b222 80
+Rpol222 b222 c222 20.0
+Cpol222 b222 c222 0.002
+Rpath222 c222 d222 0.2
+Cbulk222 d222 0 35u
+.meas tran lo222 MIN v(d222)
+I222 d222 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V223 a223 0 3
+Resr223 a223 b223 80
+Rpol223 b223 c223 20.0
+Cpol223 b223 c223 0.002
+Rpath223 c223 d223 0.2
+Cbulk223 d223 0 35u
+.meas tran lo223 MIN v(d223)
+I223 d223 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V224 a224 0 3
+Resr224 a224 b224 80
+Rpol224 b224 c224 20.0
+Cpol224 b224 c224 0.002
+Rpath224 c224 d224 0.2
+Cbulk224 d224 0 35u
+.meas tran lo224 MIN v(d224)
+I224 d224 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V225 a225 0 3
+Resr225 a225 b225 80
+Rpol225 b225 c225 20.0
+Cpol225 b225 c225 0.002
+Rpath225 c225 d225 0.2
+Cbulk225 d225 0 35u
+.meas tran lo225 MIN v(d225)
+I225 d225 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V226 a226 0 3
+Resr226 a226 b226 80
+Rpol226 b226 c226 20.0
+Cpol226 b226 c226 0.002
+Rpath226 c226 d226 0.2
+Cbulk226 d226 0 35u
+.meas tran lo226 MIN v(d226)
+I226 d226 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V227 a227 0 3
+Resr227 a227 b227 80
+Rpol227 b227 c227 20.0
+Cpol227 b227 c227 0.002
+Rpath227 c227 d227 0.2
+Cbulk227 d227 0 35u
+.meas tran lo227 MIN v(d227)
+I227 d227 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V228 a228 0 3
+Resr228 a228 b228 80
+Rpol228 b228 c228 20.0
+Cpol228 b228 c228 0.002
+Rpath228 c228 d228 0.2
+Cbulk228 d228 0 35u
+.meas tran lo228 MIN v(d228)
+I228 d228 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V229 a229 0 3
+Resr229 a229 b229 80
+Rpol229 b229 c229 20.0
+Cpol229 b229 c229 0.002
+Rpath229 c229 d229 0.2
+Cbulk229 d229 0 35u
+.meas tran lo229 MIN v(d229)
+I229 d229 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V230 a230 0 3
+Resr230 a230 b230 80
+Rpol230 b230 c230 20.0
+Cpol230 b230 c230 0.002
+Rpath230 c230 d230 0.2
+Cbulk230 d230 0 60u
+.meas tran lo230 MIN v(d230)
+I230 d230 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V231 a231 0 3
+Resr231 a231 b231 80
+Rpol231 b231 c231 20.0
+Cpol231 b231 c231 0.002
+Rpath231 c231 d231 0.2
+Cbulk231 d231 0 60u
+.meas tran lo231 MIN v(d231)
+I231 d231 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V232 a232 0 3
+Resr232 a232 b232 80
+Rpol232 b232 c232 20.0
+Cpol232 b232 c232 0.002
+Rpath232 c232 d232 0.2
+Cbulk232 d232 0 60u
+.meas tran lo232 MIN v(d232)
+I232 d232 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V233 a233 0 3
+Resr233 a233 b233 80
+Rpol233 b233 c233 20.0
+Cpol233 b233 c233 0.002
+Rpath233 c233 d233 0.2
+Cbulk233 d233 0 60u
+.meas tran lo233 MIN v(d233)
+I233 d233 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V234 a234 0 3
+Resr234 a234 b234 80
+Rpol234 b234 c234 20.0
+Cpol234 b234 c234 0.002
+Rpath234 c234 d234 0.2
+Cbulk234 d234 0 60u
+.meas tran lo234 MIN v(d234)
+I234 d234 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V235 a235 0 3
+Resr235 a235 b235 80
+Rpol235 b235 c235 20.0
+Cpol235 b235 c235 0.002
+Rpath235 c235 d235 0.2
+Cbulk235 d235 0 60u
+.meas tran lo235 MIN v(d235)
+I235 d235 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V236 a236 0 3
+Resr236 a236 b236 80
+Rpol236 b236 c236 20.0
+Cpol236 b236 c236 0.002
+Rpath236 c236 d236 0.2
+Cbulk236 d236 0 60u
+.meas tran lo236 MIN v(d236)
+I236 d236 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V237 a237 0 3
+Resr237 a237 b237 80
+Rpol237 b237 c237 20.0
+Cpol237 b237 c237 0.002
+Rpath237 c237 d237 0.2
+Cbulk237 d237 0 60u
+.meas tran lo237 MIN v(d237)
+I237 d237 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V238 a238 0 3
+Resr238 a238 b238 80
+Rpol238 b238 c238 20.0
+Cpol238 b238 c238 0.002
+Rpath238 c238 d238 0.2
+Cbulk238 d238 0 60u
+.meas tran lo238 MIN v(d238)
+I238 d238 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V239 a239 0 3
+Resr239 a239 b239 80
+Rpol239 b239 c239 20.0
+Cpol239 b239 c239 0.002
+Rpath239 c239 d239 0.2
+Cbulk239 d239 0 60u
+.meas tran lo239 MIN v(d239)
+I239 d239 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V240 a240 0 3.15
+Resr240 a240 b240 10
+Rpol240 b240 c240 2.5
+Cpol240 b240 c240 0.016
+Rpath240 c240 d240 0.2
+Cbulk240 d240 0 15u
+.meas tran lo240 MIN v(d240)
+I240 d240 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V241 a241 0 3.15
+Resr241 a241 b241 10
+Rpol241 b241 c241 2.5
+Cpol241 b241 c241 0.016
+Rpath241 c241 d241 0.2
+Cbulk241 d241 0 15u
+.meas tran lo241 MIN v(d241)
+I241 d241 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V242 a242 0 3.15
+Resr242 a242 b242 10
+Rpol242 b242 c242 2.5
+Cpol242 b242 c242 0.016
+Rpath242 c242 d242 0.2
+Cbulk242 d242 0 15u
+.meas tran lo242 MIN v(d242)
+I242 d242 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V243 a243 0 3.15
+Resr243 a243 b243 10
+Rpol243 b243 c243 2.5
+Cpol243 b243 c243 0.016
+Rpath243 c243 d243 0.2
+Cbulk243 d243 0 15u
+.meas tran lo243 MIN v(d243)
+I243 d243 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V244 a244 0 3.15
+Resr244 a244 b244 10
+Rpol244 b244 c244 2.5
+Cpol244 b244 c244 0.016
+Rpath244 c244 d244 0.2
+Cbulk244 d244 0 15u
+.meas tran lo244 MIN v(d244)
+I244 d244 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V245 a245 0 3.15
+Resr245 a245 b245 10
+Rpol245 b245 c245 2.5
+Cpol245 b245 c245 0.016
+Rpath245 c245 d245 0.2
+Cbulk245 d245 0 15u
+.meas tran lo245 MIN v(d245)
+I245 d245 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V246 a246 0 3.15
+Resr246 a246 b246 10
+Rpol246 b246 c246 2.5
+Cpol246 b246 c246 0.016
+Rpath246 c246 d246 0.2
+Cbulk246 d246 0 15u
+.meas tran lo246 MIN v(d246)
+I246 d246 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V247 a247 0 3.15
+Resr247 a247 b247 10
+Rpol247 b247 c247 2.5
+Cpol247 b247 c247 0.016
+Rpath247 c247 d247 0.2
+Cbulk247 d247 0 15u
+.meas tran lo247 MIN v(d247)
+I247 d247 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V248 a248 0 3.15
+Resr248 a248 b248 10
+Rpol248 b248 c248 2.5
+Cpol248 b248 c248 0.016
+Rpath248 c248 d248 0.2
+Cbulk248 d248 0 15u
+.meas tran lo248 MIN v(d248)
+I248 d248 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V249 a249 0 3.15
+Resr249 a249 b249 10
+Rpol249 b249 c249 2.5
+Cpol249 b249 c249 0.016
+Rpath249 c249 d249 0.2
+Cbulk249 d249 0 15u
+.meas tran lo249 MIN v(d249)
+I249 d249 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V250 a250 0 3.15
+Resr250 a250 b250 10
+Rpol250 b250 c250 2.5
+Cpol250 b250 c250 0.016
+Rpath250 c250 d250 0.2
+Cbulk250 d250 0 35u
+.meas tran lo250 MIN v(d250)
+I250 d250 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V251 a251 0 3.15
+Resr251 a251 b251 10
+Rpol251 b251 c251 2.5
+Cpol251 b251 c251 0.016
+Rpath251 c251 d251 0.2
+Cbulk251 d251 0 35u
+.meas tran lo251 MIN v(d251)
+I251 d251 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V252 a252 0 3.15
+Resr252 a252 b252 10
+Rpol252 b252 c252 2.5
+Cpol252 b252 c252 0.016
+Rpath252 c252 d252 0.2
+Cbulk252 d252 0 35u
+.meas tran lo252 MIN v(d252)
+I252 d252 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V253 a253 0 3.15
+Resr253 a253 b253 10
+Rpol253 b253 c253 2.5
+Cpol253 b253 c253 0.016
+Rpath253 c253 d253 0.2
+Cbulk253 d253 0 35u
+.meas tran lo253 MIN v(d253)
+I253 d253 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V254 a254 0 3.15
+Resr254 a254 b254 10
+Rpol254 b254 c254 2.5
+Cpol254 b254 c254 0.016
+Rpath254 c254 d254 0.2
+Cbulk254 d254 0 35u
+.meas tran lo254 MIN v(d254)
+I254 d254 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V255 a255 0 3.15
+Resr255 a255 b255 10
+Rpol255 b255 c255 2.5
+Cpol255 b255 c255 0.016
+Rpath255 c255 d255 0.2
+Cbulk255 d255 0 35u
+.meas tran lo255 MIN v(d255)
+I255 d255 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V256 a256 0 3.15
+Resr256 a256 b256 10
+Rpol256 b256 c256 2.5
+Cpol256 b256 c256 0.016
+Rpath256 c256 d256 0.2
+Cbulk256 d256 0 35u
+.meas tran lo256 MIN v(d256)
+I256 d256 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V257 a257 0 3.15
+Resr257 a257 b257 10
+Rpol257 b257 c257 2.5
+Cpol257 b257 c257 0.016
+Rpath257 c257 d257 0.2
+Cbulk257 d257 0 35u
+.meas tran lo257 MIN v(d257)
+I257 d257 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V258 a258 0 3.15
+Resr258 a258 b258 10
+Rpol258 b258 c258 2.5
+Cpol258 b258 c258 0.016
+Rpath258 c258 d258 0.2
+Cbulk258 d258 0 35u
+.meas tran lo258 MIN v(d258)
+I258 d258 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V259 a259 0 3.15
+Resr259 a259 b259 10
+Rpol259 b259 c259 2.5
+Cpol259 b259 c259 0.016
+Rpath259 c259 d259 0.2
+Cbulk259 d259 0 35u
+.meas tran lo259 MIN v(d259)
+I259 d259 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V260 a260 0 3.15
+Resr260 a260 b260 10
+Rpol260 b260 c260 2.5
+Cpol260 b260 c260 0.016
+Rpath260 c260 d260 0.2
+Cbulk260 d260 0 60u
+.meas tran lo260 MIN v(d260)
+I260 d260 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V261 a261 0 3.15
+Resr261 a261 b261 10
+Rpol261 b261 c261 2.5
+Cpol261 b261 c261 0.016
+Rpath261 c261 d261 0.2
+Cbulk261 d261 0 60u
+.meas tran lo261 MIN v(d261)
+I261 d261 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V262 a262 0 3.15
+Resr262 a262 b262 10
+Rpol262 b262 c262 2.5
+Cpol262 b262 c262 0.016
+Rpath262 c262 d262 0.2
+Cbulk262 d262 0 60u
+.meas tran lo262 MIN v(d262)
+I262 d262 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V263 a263 0 3.15
+Resr263 a263 b263 10
+Rpol263 b263 c263 2.5
+Cpol263 b263 c263 0.016
+Rpath263 c263 d263 0.2
+Cbulk263 d263 0 60u
+.meas tran lo263 MIN v(d263)
+I263 d263 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V264 a264 0 3.15
+Resr264 a264 b264 10
+Rpol264 b264 c264 2.5
+Cpol264 b264 c264 0.016
+Rpath264 c264 d264 0.2
+Cbulk264 d264 0 60u
+.meas tran lo264 MIN v(d264)
+I264 d264 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V265 a265 0 3.15
+Resr265 a265 b265 10
+Rpol265 b265 c265 2.5
+Cpol265 b265 c265 0.016
+Rpath265 c265 d265 0.2
+Cbulk265 d265 0 60u
+.meas tran lo265 MIN v(d265)
+I265 d265 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V266 a266 0 3.15
+Resr266 a266 b266 10
+Rpol266 b266 c266 2.5
+Cpol266 b266 c266 0.016
+Rpath266 c266 d266 0.2
+Cbulk266 d266 0 60u
+.meas tran lo266 MIN v(d266)
+I266 d266 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V267 a267 0 3.15
+Resr267 a267 b267 10
+Rpol267 b267 c267 2.5
+Cpol267 b267 c267 0.016
+Rpath267 c267 d267 0.2
+Cbulk267 d267 0 60u
+.meas tran lo267 MIN v(d267)
+I267 d267 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V268 a268 0 3.15
+Resr268 a268 b268 10
+Rpol268 b268 c268 2.5
+Cpol268 b268 c268 0.016
+Rpath268 c268 d268 0.2
+Cbulk268 d268 0 60u
+.meas tran lo268 MIN v(d268)
+I268 d268 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V269 a269 0 3.15
+Resr269 a269 b269 10
+Rpol269 b269 c269 2.5
+Cpol269 b269 c269 0.016
+Rpath269 c269 d269 0.2
+Cbulk269 d269 0 60u
+.meas tran lo269 MIN v(d269)
+I269 d269 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V270 a270 0 3.15
+Resr270 a270 b270 25
+Rpol270 b270 c270 6.25
+Cpol270 b270 c270 0.0064
+Rpath270 c270 d270 0.2
+Cbulk270 d270 0 15u
+.meas tran lo270 MIN v(d270)
+I270 d270 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V271 a271 0 3.15
+Resr271 a271 b271 25
+Rpol271 b271 c271 6.25
+Cpol271 b271 c271 0.0064
+Rpath271 c271 d271 0.2
+Cbulk271 d271 0 15u
+.meas tran lo271 MIN v(d271)
+I271 d271 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V272 a272 0 3.15
+Resr272 a272 b272 25
+Rpol272 b272 c272 6.25
+Cpol272 b272 c272 0.0064
+Rpath272 c272 d272 0.2
+Cbulk272 d272 0 15u
+.meas tran lo272 MIN v(d272)
+I272 d272 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V273 a273 0 3.15
+Resr273 a273 b273 25
+Rpol273 b273 c273 6.25
+Cpol273 b273 c273 0.0064
+Rpath273 c273 d273 0.2
+Cbulk273 d273 0 15u
+.meas tran lo273 MIN v(d273)
+I273 d273 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V274 a274 0 3.15
+Resr274 a274 b274 25
+Rpol274 b274 c274 6.25
+Cpol274 b274 c274 0.0064
+Rpath274 c274 d274 0.2
+Cbulk274 d274 0 15u
+.meas tran lo274 MIN v(d274)
+I274 d274 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V275 a275 0 3.15
+Resr275 a275 b275 25
+Rpol275 b275 c275 6.25
+Cpol275 b275 c275 0.0064
+Rpath275 c275 d275 0.2
+Cbulk275 d275 0 15u
+.meas tran lo275 MIN v(d275)
+I275 d275 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V276 a276 0 3.15
+Resr276 a276 b276 25
+Rpol276 b276 c276 6.25
+Cpol276 b276 c276 0.0064
+Rpath276 c276 d276 0.2
+Cbulk276 d276 0 15u
+.meas tran lo276 MIN v(d276)
+I276 d276 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V277 a277 0 3.15
+Resr277 a277 b277 25
+Rpol277 b277 c277 6.25
+Cpol277 b277 c277 0.0064
+Rpath277 c277 d277 0.2
+Cbulk277 d277 0 15u
+.meas tran lo277 MIN v(d277)
+I277 d277 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V278 a278 0 3.15
+Resr278 a278 b278 25
+Rpol278 b278 c278 6.25
+Cpol278 b278 c278 0.0064
+Rpath278 c278 d278 0.2
+Cbulk278 d278 0 15u
+.meas tran lo278 MIN v(d278)
+I278 d278 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V279 a279 0 3.15
+Resr279 a279 b279 25
+Rpol279 b279 c279 6.25
+Cpol279 b279 c279 0.0064
+Rpath279 c279 d279 0.2
+Cbulk279 d279 0 15u
+.meas tran lo279 MIN v(d279)
+I279 d279 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V280 a280 0 3.15
+Resr280 a280 b280 25
+Rpol280 b280 c280 6.25
+Cpol280 b280 c280 0.0064
+Rpath280 c280 d280 0.2
+Cbulk280 d280 0 35u
+.meas tran lo280 MIN v(d280)
+I280 d280 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V281 a281 0 3.15
+Resr281 a281 b281 25
+Rpol281 b281 c281 6.25
+Cpol281 b281 c281 0.0064
+Rpath281 c281 d281 0.2
+Cbulk281 d281 0 35u
+.meas tran lo281 MIN v(d281)
+I281 d281 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V282 a282 0 3.15
+Resr282 a282 b282 25
+Rpol282 b282 c282 6.25
+Cpol282 b282 c282 0.0064
+Rpath282 c282 d282 0.2
+Cbulk282 d282 0 35u
+.meas tran lo282 MIN v(d282)
+I282 d282 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V283 a283 0 3.15
+Resr283 a283 b283 25
+Rpol283 b283 c283 6.25
+Cpol283 b283 c283 0.0064
+Rpath283 c283 d283 0.2
+Cbulk283 d283 0 35u
+.meas tran lo283 MIN v(d283)
+I283 d283 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V284 a284 0 3.15
+Resr284 a284 b284 25
+Rpol284 b284 c284 6.25
+Cpol284 b284 c284 0.0064
+Rpath284 c284 d284 0.2
+Cbulk284 d284 0 35u
+.meas tran lo284 MIN v(d284)
+I284 d284 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V285 a285 0 3.15
+Resr285 a285 b285 25
+Rpol285 b285 c285 6.25
+Cpol285 b285 c285 0.0064
+Rpath285 c285 d285 0.2
+Cbulk285 d285 0 35u
+.meas tran lo285 MIN v(d285)
+I285 d285 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V286 a286 0 3.15
+Resr286 a286 b286 25
+Rpol286 b286 c286 6.25
+Cpol286 b286 c286 0.0064
+Rpath286 c286 d286 0.2
+Cbulk286 d286 0 35u
+.meas tran lo286 MIN v(d286)
+I286 d286 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V287 a287 0 3.15
+Resr287 a287 b287 25
+Rpol287 b287 c287 6.25
+Cpol287 b287 c287 0.0064
+Rpath287 c287 d287 0.2
+Cbulk287 d287 0 35u
+.meas tran lo287 MIN v(d287)
+I287 d287 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V288 a288 0 3.15
+Resr288 a288 b288 25
+Rpol288 b288 c288 6.25
+Cpol288 b288 c288 0.0064
+Rpath288 c288 d288 0.2
+Cbulk288 d288 0 35u
+.meas tran lo288 MIN v(d288)
+I288 d288 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V289 a289 0 3.15
+Resr289 a289 b289 25
+Rpol289 b289 c289 6.25
+Cpol289 b289 c289 0.0064
+Rpath289 c289 d289 0.2
+Cbulk289 d289 0 35u
+.meas tran lo289 MIN v(d289)
+I289 d289 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V290 a290 0 3.15
+Resr290 a290 b290 25
+Rpol290 b290 c290 6.25
+Cpol290 b290 c290 0.0064
+Rpath290 c290 d290 0.2
+Cbulk290 d290 0 60u
+.meas tran lo290 MIN v(d290)
+I290 d290 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V291 a291 0 3.15
+Resr291 a291 b291 25
+Rpol291 b291 c291 6.25
+Cpol291 b291 c291 0.0064
+Rpath291 c291 d291 0.2
+Cbulk291 d291 0 60u
+.meas tran lo291 MIN v(d291)
+I291 d291 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V292 a292 0 3.15
+Resr292 a292 b292 25
+Rpol292 b292 c292 6.25
+Cpol292 b292 c292 0.0064
+Rpath292 c292 d292 0.2
+Cbulk292 d292 0 60u
+.meas tran lo292 MIN v(d292)
+I292 d292 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V293 a293 0 3.15
+Resr293 a293 b293 25
+Rpol293 b293 c293 6.25
+Cpol293 b293 c293 0.0064
+Rpath293 c293 d293 0.2
+Cbulk293 d293 0 60u
+.meas tran lo293 MIN v(d293)
+I293 d293 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V294 a294 0 3.15
+Resr294 a294 b294 25
+Rpol294 b294 c294 6.25
+Cpol294 b294 c294 0.0064
+Rpath294 c294 d294 0.2
+Cbulk294 d294 0 60u
+.meas tran lo294 MIN v(d294)
+I294 d294 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V295 a295 0 3.15
+Resr295 a295 b295 25
+Rpol295 b295 c295 6.25
+Cpol295 b295 c295 0.0064
+Rpath295 c295 d295 0.2
+Cbulk295 d295 0 60u
+.meas tran lo295 MIN v(d295)
+I295 d295 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V296 a296 0 3.15
+Resr296 a296 b296 25
+Rpol296 b296 c296 6.25
+Cpol296 b296 c296 0.0064
+Rpath296 c296 d296 0.2
+Cbulk296 d296 0 60u
+.meas tran lo296 MIN v(d296)
+I296 d296 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V297 a297 0 3.15
+Resr297 a297 b297 25
+Rpol297 b297 c297 6.25
+Cpol297 b297 c297 0.0064
+Rpath297 c297 d297 0.2
+Cbulk297 d297 0 60u
+.meas tran lo297 MIN v(d297)
+I297 d297 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V298 a298 0 3.15
+Resr298 a298 b298 25
+Rpol298 b298 c298 6.25
+Cpol298 b298 c298 0.0064
+Rpath298 c298 d298 0.2
+Cbulk298 d298 0 60u
+.meas tran lo298 MIN v(d298)
+I298 d298 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V299 a299 0 3.15
+Resr299 a299 b299 25
+Rpol299 b299 c299 6.25
+Cpol299 b299 c299 0.0064
+Rpath299 c299 d299 0.2
+Cbulk299 d299 0 60u
+.meas tran lo299 MIN v(d299)
+I299 d299 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V300 a300 0 3.15
+Resr300 a300 b300 50
+Rpol300 b300 c300 12.5
+Cpol300 b300 c300 0.0032
+Rpath300 c300 d300 0.2
+Cbulk300 d300 0 15u
+.meas tran lo300 MIN v(d300)
+I300 d300 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V301 a301 0 3.15
+Resr301 a301 b301 50
+Rpol301 b301 c301 12.5
+Cpol301 b301 c301 0.0032
+Rpath301 c301 d301 0.2
+Cbulk301 d301 0 15u
+.meas tran lo301 MIN v(d301)
+I301 d301 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V302 a302 0 3.15
+Resr302 a302 b302 50
+Rpol302 b302 c302 12.5
+Cpol302 b302 c302 0.0032
+Rpath302 c302 d302 0.2
+Cbulk302 d302 0 15u
+.meas tran lo302 MIN v(d302)
+I302 d302 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V303 a303 0 3.15
+Resr303 a303 b303 50
+Rpol303 b303 c303 12.5
+Cpol303 b303 c303 0.0032
+Rpath303 c303 d303 0.2
+Cbulk303 d303 0 15u
+.meas tran lo303 MIN v(d303)
+I303 d303 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V304 a304 0 3.15
+Resr304 a304 b304 50
+Rpol304 b304 c304 12.5
+Cpol304 b304 c304 0.0032
+Rpath304 c304 d304 0.2
+Cbulk304 d304 0 15u
+.meas tran lo304 MIN v(d304)
+I304 d304 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V305 a305 0 3.15
+Resr305 a305 b305 50
+Rpol305 b305 c305 12.5
+Cpol305 b305 c305 0.0032
+Rpath305 c305 d305 0.2
+Cbulk305 d305 0 15u
+.meas tran lo305 MIN v(d305)
+I305 d305 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V306 a306 0 3.15
+Resr306 a306 b306 50
+Rpol306 b306 c306 12.5
+Cpol306 b306 c306 0.0032
+Rpath306 c306 d306 0.2
+Cbulk306 d306 0 15u
+.meas tran lo306 MIN v(d306)
+I306 d306 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V307 a307 0 3.15
+Resr307 a307 b307 50
+Rpol307 b307 c307 12.5
+Cpol307 b307 c307 0.0032
+Rpath307 c307 d307 0.2
+Cbulk307 d307 0 15u
+.meas tran lo307 MIN v(d307)
+I307 d307 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V308 a308 0 3.15
+Resr308 a308 b308 50
+Rpol308 b308 c308 12.5
+Cpol308 b308 c308 0.0032
+Rpath308 c308 d308 0.2
+Cbulk308 d308 0 15u
+.meas tran lo308 MIN v(d308)
+I308 d308 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V309 a309 0 3.15
+Resr309 a309 b309 50
+Rpol309 b309 c309 12.5
+Cpol309 b309 c309 0.0032
+Rpath309 c309 d309 0.2
+Cbulk309 d309 0 15u
+.meas tran lo309 MIN v(d309)
+I309 d309 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V310 a310 0 3.15
+Resr310 a310 b310 50
+Rpol310 b310 c310 12.5
+Cpol310 b310 c310 0.0032
+Rpath310 c310 d310 0.2
+Cbulk310 d310 0 35u
+.meas tran lo310 MIN v(d310)
+I310 d310 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V311 a311 0 3.15
+Resr311 a311 b311 50
+Rpol311 b311 c311 12.5
+Cpol311 b311 c311 0.0032
+Rpath311 c311 d311 0.2
+Cbulk311 d311 0 35u
+.meas tran lo311 MIN v(d311)
+I311 d311 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V312 a312 0 3.15
+Resr312 a312 b312 50
+Rpol312 b312 c312 12.5
+Cpol312 b312 c312 0.0032
+Rpath312 c312 d312 0.2
+Cbulk312 d312 0 35u
+.meas tran lo312 MIN v(d312)
+I312 d312 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V313 a313 0 3.15
+Resr313 a313 b313 50
+Rpol313 b313 c313 12.5
+Cpol313 b313 c313 0.0032
+Rpath313 c313 d313 0.2
+Cbulk313 d313 0 35u
+.meas tran lo313 MIN v(d313)
+I313 d313 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V314 a314 0 3.15
+Resr314 a314 b314 50
+Rpol314 b314 c314 12.5
+Cpol314 b314 c314 0.0032
+Rpath314 c314 d314 0.2
+Cbulk314 d314 0 35u
+.meas tran lo314 MIN v(d314)
+I314 d314 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V315 a315 0 3.15
+Resr315 a315 b315 50
+Rpol315 b315 c315 12.5
+Cpol315 b315 c315 0.0032
+Rpath315 c315 d315 0.2
+Cbulk315 d315 0 35u
+.meas tran lo315 MIN v(d315)
+I315 d315 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V316 a316 0 3.15
+Resr316 a316 b316 50
+Rpol316 b316 c316 12.5
+Cpol316 b316 c316 0.0032
+Rpath316 c316 d316 0.2
+Cbulk316 d316 0 35u
+.meas tran lo316 MIN v(d316)
+I316 d316 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V317 a317 0 3.15
+Resr317 a317 b317 50
+Rpol317 b317 c317 12.5
+Cpol317 b317 c317 0.0032
+Rpath317 c317 d317 0.2
+Cbulk317 d317 0 35u
+.meas tran lo317 MIN v(d317)
+I317 d317 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V318 a318 0 3.15
+Resr318 a318 b318 50
+Rpol318 b318 c318 12.5
+Cpol318 b318 c318 0.0032
+Rpath318 c318 d318 0.2
+Cbulk318 d318 0 35u
+.meas tran lo318 MIN v(d318)
+I318 d318 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V319 a319 0 3.15
+Resr319 a319 b319 50
+Rpol319 b319 c319 12.5
+Cpol319 b319 c319 0.0032
+Rpath319 c319 d319 0.2
+Cbulk319 d319 0 35u
+.meas tran lo319 MIN v(d319)
+I319 d319 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V320 a320 0 3.15
+Resr320 a320 b320 50
+Rpol320 b320 c320 12.5
+Cpol320 b320 c320 0.0032
+Rpath320 c320 d320 0.2
+Cbulk320 d320 0 60u
+.meas tran lo320 MIN v(d320)
+I320 d320 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V321 a321 0 3.15
+Resr321 a321 b321 50
+Rpol321 b321 c321 12.5
+Cpol321 b321 c321 0.0032
+Rpath321 c321 d321 0.2
+Cbulk321 d321 0 60u
+.meas tran lo321 MIN v(d321)
+I321 d321 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V322 a322 0 3.15
+Resr322 a322 b322 50
+Rpol322 b322 c322 12.5
+Cpol322 b322 c322 0.0032
+Rpath322 c322 d322 0.2
+Cbulk322 d322 0 60u
+.meas tran lo322 MIN v(d322)
+I322 d322 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V323 a323 0 3.15
+Resr323 a323 b323 50
+Rpol323 b323 c323 12.5
+Cpol323 b323 c323 0.0032
+Rpath323 c323 d323 0.2
+Cbulk323 d323 0 60u
+.meas tran lo323 MIN v(d323)
+I323 d323 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V324 a324 0 3.15
+Resr324 a324 b324 50
+Rpol324 b324 c324 12.5
+Cpol324 b324 c324 0.0032
+Rpath324 c324 d324 0.2
+Cbulk324 d324 0 60u
+.meas tran lo324 MIN v(d324)
+I324 d324 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V325 a325 0 3.15
+Resr325 a325 b325 50
+Rpol325 b325 c325 12.5
+Cpol325 b325 c325 0.0032
+Rpath325 c325 d325 0.2
+Cbulk325 d325 0 60u
+.meas tran lo325 MIN v(d325)
+I325 d325 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V326 a326 0 3.15
+Resr326 a326 b326 50
+Rpol326 b326 c326 12.5
+Cpol326 b326 c326 0.0032
+Rpath326 c326 d326 0.2
+Cbulk326 d326 0 60u
+.meas tran lo326 MIN v(d326)
+I326 d326 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V327 a327 0 3.15
+Resr327 a327 b327 50
+Rpol327 b327 c327 12.5
+Cpol327 b327 c327 0.0032
+Rpath327 c327 d327 0.2
+Cbulk327 d327 0 60u
+.meas tran lo327 MIN v(d327)
+I327 d327 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V328 a328 0 3.15
+Resr328 a328 b328 50
+Rpol328 b328 c328 12.5
+Cpol328 b328 c328 0.0032
+Rpath328 c328 d328 0.2
+Cbulk328 d328 0 60u
+.meas tran lo328 MIN v(d328)
+I328 d328 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V329 a329 0 3.15
+Resr329 a329 b329 50
+Rpol329 b329 c329 12.5
+Cpol329 b329 c329 0.0032
+Rpath329 c329 d329 0.2
+Cbulk329 d329 0 60u
+.meas tran lo329 MIN v(d329)
+I329 d329 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V330 a330 0 3.15
+Resr330 a330 b330 80
+Rpol330 b330 c330 20.0
+Cpol330 b330 c330 0.002
+Rpath330 c330 d330 0.2
+Cbulk330 d330 0 15u
+.meas tran lo330 MIN v(d330)
+I330 d330 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V331 a331 0 3.15
+Resr331 a331 b331 80
+Rpol331 b331 c331 20.0
+Cpol331 b331 c331 0.002
+Rpath331 c331 d331 0.2
+Cbulk331 d331 0 15u
+.meas tran lo331 MIN v(d331)
+I331 d331 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V332 a332 0 3.15
+Resr332 a332 b332 80
+Rpol332 b332 c332 20.0
+Cpol332 b332 c332 0.002
+Rpath332 c332 d332 0.2
+Cbulk332 d332 0 15u
+.meas tran lo332 MIN v(d332)
+I332 d332 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V333 a333 0 3.15
+Resr333 a333 b333 80
+Rpol333 b333 c333 20.0
+Cpol333 b333 c333 0.002
+Rpath333 c333 d333 0.2
+Cbulk333 d333 0 15u
+.meas tran lo333 MIN v(d333)
+I333 d333 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V334 a334 0 3.15
+Resr334 a334 b334 80
+Rpol334 b334 c334 20.0
+Cpol334 b334 c334 0.002
+Rpath334 c334 d334 0.2
+Cbulk334 d334 0 15u
+.meas tran lo334 MIN v(d334)
+I334 d334 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V335 a335 0 3.15
+Resr335 a335 b335 80
+Rpol335 b335 c335 20.0
+Cpol335 b335 c335 0.002
+Rpath335 c335 d335 0.2
+Cbulk335 d335 0 15u
+.meas tran lo335 MIN v(d335)
+I335 d335 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V336 a336 0 3.15
+Resr336 a336 b336 80
+Rpol336 b336 c336 20.0
+Cpol336 b336 c336 0.002
+Rpath336 c336 d336 0.2
+Cbulk336 d336 0 15u
+.meas tran lo336 MIN v(d336)
+I336 d336 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V337 a337 0 3.15
+Resr337 a337 b337 80
+Rpol337 b337 c337 20.0
+Cpol337 b337 c337 0.002
+Rpath337 c337 d337 0.2
+Cbulk337 d337 0 15u
+.meas tran lo337 MIN v(d337)
+I337 d337 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V338 a338 0 3.15
+Resr338 a338 b338 80
+Rpol338 b338 c338 20.0
+Cpol338 b338 c338 0.002
+Rpath338 c338 d338 0.2
+Cbulk338 d338 0 15u
+.meas tran lo338 MIN v(d338)
+I338 d338 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V339 a339 0 3.15
+Resr339 a339 b339 80
+Rpol339 b339 c339 20.0
+Cpol339 b339 c339 0.002
+Rpath339 c339 d339 0.2
+Cbulk339 d339 0 15u
+.meas tran lo339 MIN v(d339)
+I339 d339 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V340 a340 0 3.15
+Resr340 a340 b340 80
+Rpol340 b340 c340 20.0
+Cpol340 b340 c340 0.002
+Rpath340 c340 d340 0.2
+Cbulk340 d340 0 35u
+.meas tran lo340 MIN v(d340)
+I340 d340 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V341 a341 0 3.15
+Resr341 a341 b341 80
+Rpol341 b341 c341 20.0
+Cpol341 b341 c341 0.002
+Rpath341 c341 d341 0.2
+Cbulk341 d341 0 35u
+.meas tran lo341 MIN v(d341)
+I341 d341 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V342 a342 0 3.15
+Resr342 a342 b342 80
+Rpol342 b342 c342 20.0
+Cpol342 b342 c342 0.002
+Rpath342 c342 d342 0.2
+Cbulk342 d342 0 35u
+.meas tran lo342 MIN v(d342)
+I342 d342 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V343 a343 0 3.15
+Resr343 a343 b343 80
+Rpol343 b343 c343 20.0
+Cpol343 b343 c343 0.002
+Rpath343 c343 d343 0.2
+Cbulk343 d343 0 35u
+.meas tran lo343 MIN v(d343)
+I343 d343 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V344 a344 0 3.15
+Resr344 a344 b344 80
+Rpol344 b344 c344 20.0
+Cpol344 b344 c344 0.002
+Rpath344 c344 d344 0.2
+Cbulk344 d344 0 35u
+.meas tran lo344 MIN v(d344)
+I344 d344 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V345 a345 0 3.15
+Resr345 a345 b345 80
+Rpol345 b345 c345 20.0
+Cpol345 b345 c345 0.002
+Rpath345 c345 d345 0.2
+Cbulk345 d345 0 35u
+.meas tran lo345 MIN v(d345)
+I345 d345 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V346 a346 0 3.15
+Resr346 a346 b346 80
+Rpol346 b346 c346 20.0
+Cpol346 b346 c346 0.002
+Rpath346 c346 d346 0.2
+Cbulk346 d346 0 35u
+.meas tran lo346 MIN v(d346)
+I346 d346 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V347 a347 0 3.15
+Resr347 a347 b347 80
+Rpol347 b347 c347 20.0
+Cpol347 b347 c347 0.002
+Rpath347 c347 d347 0.2
+Cbulk347 d347 0 35u
+.meas tran lo347 MIN v(d347)
+I347 d347 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V348 a348 0 3.15
+Resr348 a348 b348 80
+Rpol348 b348 c348 20.0
+Cpol348 b348 c348 0.002
+Rpath348 c348 d348 0.2
+Cbulk348 d348 0 35u
+.meas tran lo348 MIN v(d348)
+I348 d348 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V349 a349 0 3.15
+Resr349 a349 b349 80
+Rpol349 b349 c349 20.0
+Cpol349 b349 c349 0.002
+Rpath349 c349 d349 0.2
+Cbulk349 d349 0 35u
+.meas tran lo349 MIN v(d349)
+I349 d349 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+V350 a350 0 3.15
+Resr350 a350 b350 80
+Rpol350 b350 c350 20.0
+Cpol350 b350 c350 0.002
+Rpath350 c350 d350 0.2
+Cbulk350 d350 0 60u
+.meas tran lo350 MIN v(d350)
+I350 d350 0 PULSE(20u 0.02m 2m 2u 2u 1m 1m)
+V351 a351 0 3.15
+Resr351 a351 b351 80
+Rpol351 b351 c351 20.0
+Cpol351 b351 c351 0.002
+Rpath351 c351 d351 0.2
+Cbulk351 d351 0 60u
+.meas tran lo351 MIN v(d351)
+I351 d351 0 PULSE(20u 4m 2m 2u 2u 5m 1000m)
+V352 a352 0 3.15
+Resr352 a352 b352 80
+Rpol352 b352 c352 20.0
+Cpol352 b352 c352 0.002
+Rpath352 c352 d352 0.2
+Cbulk352 d352 0 60u
+.meas tran lo352 MIN v(d352)
+I352 d352 0 PULSE(20u 3.5m 2m 2u 2u 490m 500m)
+V353 a353 0 3.15
+Resr353 a353 b353 80
+Rpol353 b353 c353 20.0
+Cpol353 b353 c353 0.002
+Rpath353 c353 d353 0.2
+Cbulk353 d353 0 60u
+.meas tran lo353 MIN v(d353)
+I353 d353 0 PULSE(20u 6.4m 2m 2u 2u 2m 1000m)
+V354 a354 0 3.15
+Resr354 a354 b354 80
+Rpol354 b354 c354 20.0
+Cpol354 b354 c354 0.002
+Rpath354 c354 d354 0.2
+Cbulk354 d354 0 60u
+.meas tran lo354 MIN v(d354)
+I354 d354 0 PULSE(20u 6.26m 2m 2u 2u 490m 500m)
+V355 a355 0 3.15
+Resr355 a355 b355 80
+Rpol355 b355 c355 20.0
+Cpol355 b355 c355 0.002
+Rpath355 c355 d355 0.2
+Cbulk355 d355 0 60u
+.meas tran lo355 MIN v(d355)
+I355 d355 0 PULSE(20u 16.4m 2m 2u 2u 2m 1000m)
+V356 a356 0 3.15
+Resr356 a356 b356 80
+Rpol356 b356 c356 20.0
+Cpol356 b356 c356 0.002
+Rpath356 c356 d356 0.2
+Cbulk356 d356 0 60u
+.meas tran lo356 MIN v(d356)
+I356 d356 0 PULSE(20u 1m 2m 2u 2u 490m 500m)
+V357 a357 0 3.15
+Resr357 a357 b357 80
+Rpol357 b357 c357 20.0
+Cpol357 b357 c357 0.002
+Rpath357 c357 d357 0.2
+Cbulk357 d357 0 60u
+.meas tran lo357 MIN v(d357)
+I357 d357 0 PULSE(20u 5.5m 2m 2u 2u 490m 500m)
+V358 a358 0 3.15
+Resr358 a358 b358 80
+Rpol358 b358 c358 20.0
+Cpol358 b358 c358 0.002
+Rpath358 c358 d358 0.2
+Cbulk358 d358 0 60u
+.meas tran lo358 MIN v(d358)
+I358 d358 0 PULSE(20u 10m 2m 2u 2u 10m 25m)
+V359 a359 0 3.15
+Resr359 a359 b359 80
+Rpol359 b359 c359 20.0
+Cpol359 b359 c359 0.002
+Rpath359 c359 d359 0.2
+Cbulk359 d359 0 60u
+.meas tran lo359 MIN v(d359)
+I359 d359 0 PULSE(20u 10m 2m 2u 2u 6m 12m)
+.tran 20u 250m
+.end

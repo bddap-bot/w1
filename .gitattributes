@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.csv -text
+*.3mf binary
+*.jpg binary
+*.stl binary
+*.png binary
+*.pdf binary
+*.step -text

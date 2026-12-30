@@ -1,0 +1,8 @@
+0 1 True
+0 3 True
+90 1 True
+90 3 True
+180 1 True
+180 3 True
+270 1 True
+270 3 True

@@ -1,0 +1,13 @@
+{
+  "name": "w1-viewer",
+  "private": true,
+  "version": "0.1.0",
+  "license": "(MIT OR Apache-2.0)",
+  "dependencies": {
+    "fflate": "0.8.4",
+    "three": "0.178.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

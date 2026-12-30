@@ -1,0 +1,3892 @@
+Rev C rail margin sweep, illustrative loads
+.options numdgt=8
+V0 a0 0 2.85
+Resr0 a0 b0 10
+Rpol0 b0 c0 2.5
+Cpol0 b0 c0 0.016
+Rpath0 c0 d0 0.2
+Cbulk0 d0 0 15u
+.meas tran lo0 MIN v(d0)
+I0 d0 0 20u
+Vgate0 g0 0 PWL(0 0 1m 0 1.002m 1)
+Bsw0 d0 s0 I=V(g0)*min(10.961538461538462m,max(0,(V(d0)-V(s0))/0.15))
+Cs0 s0 0 5u
+Rleak0 s0 0 10meg
+V1 a1 0 2.85
+Resr1 a1 b1 10
+Rpol1 b1 c1 2.5
+Cpol1 b1 c1 0.016
+Rpath1 c1 d1 0.2
+Cbulk1 d1 0 15u
+.meas tran lo1 MIN v(d1)
+I1 d1 0 20u
+Vgate1 g1 0 PWL(0 0 1m 0 1.002m 1)
+Bsw1 d1 s1 I=V(g1)*min(3.5625m,max(0,(V(d1)-V(s1))/0.15))
+Cs1 s1 0 5u
+Rleak1 s1 0 10meg
+V2 a2 0 2.85
+Resr2 a2 b2 10
+Rpol2 b2 c2 2.5
+Cpol2 b2 c2 0.016
+Rpath2 c2 d2 0.2
+Cbulk2 d2 0 15u
+.meas tran lo2 MIN v(d2)
+I2 d2 0 20u
+Vgate2 g2 0 PWL(0 0 1m 0 1.002m 1)
+Bsw2 d2 s2 I=V(g2)*min(1.78125m,max(0,(V(d2)-V(s2))/0.15))
+Cs2 s2 0 5u
+Rleak2 s2 0 10meg
+V3 a3 0 2.85
+Resr3 a3 b3 10
+Rpol3 b3 c3 2.5
+Cpol3 b3 c3 0.016
+Rpath3 c3 d3 0.2
+Cbulk3 d3 0 15u
+.meas tran lo3 MIN v(d3)
+I3 d3 0 20u
+Vgate3 g3 0 PWL(0 0 1m 0 1.002m 1)
+Bsw3 d3 s3 I=V(g3)*min(17.53846153846154m,max(0,(V(d3)-V(s3))/0.15))
+Cs3 s3 0 8u
+Rleak3 s3 0 10meg
+V4 a4 0 2.85
+Resr4 a4 b4 10
+Rpol4 b4 c4 2.5
+Cpol4 b4 c4 0.016
+Rpath4 c4 d4 0.2
+Cbulk4 d4 0 15u
+.meas tran lo4 MIN v(d4)
+I4 d4 0 20u
+Vgate4 g4 0 PWL(0 0 1m 0 1.002m 1)
+Bsw4 d4 s4 I=V(g4)*min(5.7m,max(0,(V(d4)-V(s4))/0.15))
+Cs4 s4 0 8u
+Rleak4 s4 0 10meg
+V5 a5 0 2.85
+Resr5 a5 b5 10
+Rpol5 b5 c5 2.5
+Cpol5 b5 c5 0.016
+Rpath5 c5 d5 0.2
+Cbulk5 d5 0 15u
+.meas tran lo5 MIN v(d5)
+I5 d5 0 20u
+Vgate5 g5 0 PWL(0 0 1m 0 1.002m 1)
+Bsw5 d5 s5 I=V(g5)*min(2.85m,max(0,(V(d5)-V(s5))/0.15))
+Cs5 s5 0 8u
+Rleak5 s5 0 10meg
+V6 a6 0 2.85
+Resr6 a6 b6 10
+Rpol6 b6 c6 2.5
+Cpol6 b6 c6 0.016
+Rpath6 c6 d6 0.2
+Cbulk6 d6 0 15u
+.meas tran lo6 MIN v(d6)
+I6 d6 0 20u
+Vgate6 g6 0 PWL(0 0 1m 0 1.002m 1)
+Bsw6 d6 s6 I=V(g6)*min(25.21153846153846m,max(0,(V(d6)-V(s6))/0.15))
+Cs6 s6 0 11.5u
+Rleak6 s6 0 10meg
+V7 a7 0 2.85
+Resr7 a7 b7 10
+Rpol7 b7 c7 2.5
+Cpol7 b7 c7 0.016
+Rpath7 c7 d7 0.2
+Cbulk7 d7 0 15u
+.meas tran lo7 MIN v(d7)
+I7 d7 0 20u
+Vgate7 g7 0 PWL(0 0 1m 0 1.002m 1)
+Bsw7 d7 s7 I=V(g7)*min(8.19375m,max(0,(V(d7)-V(s7))/0.15))
+Cs7 s7 0 11.5u
+Rleak7 s7 0 10meg
+V8 a8 0 2.85
+Resr8 a8 b8 10
+Rpol8 b8 c8 2.5
+Cpol8 b8 c8 0.016
+Rpath8 c8 d8 0.2
+Cbulk8 d8 0 15u
+.meas tran lo8 MIN v(d8)
+I8 d8 0 20u
+Vgate8 g8 0 PWL(0 0 1m 0 1.002m 1)
+Bsw8 d8 s8 I=V(g8)*min(4.096875m,max(0,(V(d8)-V(s8))/0.15))
+Cs8 s8 0 11.5u
+Rleak8 s8 0 10meg
+V9 a9 0 2.85
+Resr9 a9 b9 10
+Rpol9 b9 c9 2.5
+Cpol9 b9 c9 0.016
+Rpath9 c9 d9 0.2
+Cbulk9 d9 0 35u
+.meas tran lo9 MIN v(d9)
+I9 d9 0 20u
+Vgate9 g9 0 PWL(0 0 1m 0 1.002m 1)
+Bsw9 d9 s9 I=V(g9)*min(10.961538461538462m,max(0,(V(d9)-V(s9))/0.15))
+Cs9 s9 0 5u
+Rleak9 s9 0 10meg
+V10 a10 0 2.85
+Resr10 a10 b10 10
+Rpol10 b10 c10 2.5
+Cpol10 b10 c10 0.016
+Rpath10 c10 d10 0.2
+Cbulk10 d10 0 35u
+.meas tran lo10 MIN v(d10)
+I10 d10 0 20u
+Vgate10 g10 0 PWL(0 0 1m 0 1.002m 1)
+Bsw10 d10 s10 I=V(g10)*min(3.5625m,max(0,(V(d10)-V(s10))/0.15))
+Cs10 s10 0 5u
+Rleak10 s10 0 10meg
+V11 a11 0 2.85
+Resr11 a11 b11 10
+Rpol11 b11 c11 2.5
+Cpol11 b11 c11 0.016
+Rpath11 c11 d11 0.2
+Cbulk11 d11 0 35u
+.meas tran lo11 MIN v(d11)
+I11 d11 0 20u
+Vgate11 g11 0 PWL(0 0 1m 0 1.002m 1)
+Bsw11 d11 s11 I=V(g11)*min(1.78125m,max(0,(V(d11)-V(s11))/0.15))
+Cs11 s11 0 5u
+Rleak11 s11 0 10meg
+V12 a12 0 2.85
+Resr12 a12 b12 10
+Rpol12 b12 c12 2.5
+Cpol12 b12 c12 0.016
+Rpath12 c12 d12 0.2
+Cbulk12 d12 0 35u
+.meas tran lo12 MIN v(d12)
+I12 d12 0 20u
+Vgate12 g12 0 PWL(0 0 1m 0 1.002m 1)
+Bsw12 d12 s12 I=V(g12)*min(17.53846153846154m,max(0,(V(d12)-V(s12))/0.15))
+Cs12 s12 0 8u
+Rleak12 s12 0 10meg
+V13 a13 0 2.85
+Resr13 a13 b13 10
+Rpol13 b13 c13 2.5
+Cpol13 b13 c13 0.016
+Rpath13 c13 d13 0.2
+Cbulk13 d13 0 35u
+.meas tran lo13 MIN v(d13)
+I13 d13 0 20u
+Vgate13 g13 0 PWL(0 0 1m 0 1.002m 1)
+Bsw13 d13 s13 I=V(g13)*min(5.7m,max(0,(V(d13)-V(s13))/0.15))
+Cs13 s13 0 8u
+Rleak13 s13 0 10meg
+V14 a14 0 2.85
+Resr14 a14 b14 10
+Rpol14 b14 c14 2.5
+Cpol14 b14 c14 0.016
+Rpath14 c14 d14 0.2
+Cbulk14 d14 0 35u
+.meas tran lo14 MIN v(d14)
+I14 d14 0 20u
+Vgate14 g14 0 PWL(0 0 1m 0 1.002m 1)
+Bsw14 d14 s14 I=V(g14)*min(2.85m,max(0,(V(d14)-V(s14))/0.15))
+Cs14 s14 0 8u
+Rleak14 s14 0 10meg
+V15 a15 0 2.85
+Resr15 a15 b15 10
+Rpol15 b15 c15 2.5
+Cpol15 b15 c15 0.016
+Rpath15 c15 d15 0.2
+Cbulk15 d15 0 35u
+.meas tran lo15 MIN v(d15)
+I15 d15 0 20u
+Vgate15 g15 0 PWL(0 0 1m 0 1.002m 1)
+Bsw15 d15 s15 I=V(g15)*min(25.21153846153846m,max(0,(V(d15)-V(s15))/0.15))
+Cs15 s15 0 11.5u
+Rleak15 s15 0 10meg
+V16 a16 0 2.85
+Resr16 a16 b16 10
+Rpol16 b16 c16 2.5
+Cpol16 b16 c16 0.016
+Rpath16 c16 d16 0.2
+Cbulk16 d16 0 35u
+.meas tran lo16 MIN v(d16)
+I16 d16 0 20u
+Vgate16 g16 0 PWL(0 0 1m 0 1.002m 1)
+Bsw16 d16 s16 I=V(g16)*min(8.19375m,max(0,(V(d16)-V(s16))/0.15))
+Cs16 s16 0 11.5u
+Rleak16 s16 0 10meg
+V17 a17 0 2.85
+Resr17 a17 b17 10
+Rpol17 b17 c17 2.5
+Cpol17 b17 c17 0.016
+Rpath17 c17 d17 0.2
+Cbulk17 d17 0 35u
+.meas tran lo17 MIN v(d17)
+I17 d17 0 20u
+Vgate17 g17 0 PWL(0 0 1m 0 1.002m 1)
+Bsw17 d17 s17 I=V(g17)*min(4.096875m,max(0,(V(d17)-V(s17))/0.15))
+Cs17 s17 0 11.5u
+Rleak17 s17 0 10meg
+V18 a18 0 2.85
+Resr18 a18 b18 10
+Rpol18 b18 c18 2.5
+Cpol18 b18 c18 0.016
+Rpath18 c18 d18 0.2
+Cbulk18 d18 0 60u
+.meas tran lo18 MIN v(d18)
+I18 d18 0 20u
+Vgate18 g18 0 PWL(0 0 1m 0 1.002m 1)
+Bsw18 d18 s18 I=V(g18)*min(10.961538461538462m,max(0,(V(d18)-V(s18))/0.15))
+Cs18 s18 0 5u
+Rleak18 s18 0 10meg
+V19 a19 0 2.85
+Resr19 a19 b19 10
+Rpol19 b19 c19 2.5
+Cpol19 b19 c19 0.016
+Rpath19 c19 d19 0.2
+Cbulk19 d19 0 60u
+.meas tran lo19 MIN v(d19)
+I19 d19 0 20u
+Vgate19 g19 0 PWL(0 0 1m 0 1.002m 1)
+Bsw19 d19 s19 I=V(g19)*min(3.5625m,max(0,(V(d19)-V(s19))/0.15))
+Cs19 s19 0 5u
+Rleak19 s19 0 10meg
+V20 a20 0 2.85
+Resr20 a20 b20 10
+Rpol20 b20 c20 2.5
+Cpol20 b20 c20 0.016
+Rpath20 c20 d20 0.2
+Cbulk20 d20 0 60u
+.meas tran lo20 MIN v(d20)
+I20 d20 0 20u
+Vgate20 g20 0 PWL(0 0 1m 0 1.002m 1)
+Bsw20 d20 s20 I=V(g20)*min(1.78125m,max(0,(V(d20)-V(s20))/0.15))
+Cs20 s20 0 5u
+Rleak20 s20 0 10meg
+V21 a21 0 2.85
+Resr21 a21 b21 10
+Rpol21 b21 c21 2.5
+Cpol21 b21 c21 0.016
+Rpath21 c21 d21 0.2
+Cbulk21 d21 0 60u
+.meas tran lo21 MIN v(d21)
+I21 d21 0 20u
+Vgate21 g21 0 PWL(0 0 1m 0 1.002m 1)
+Bsw21 d21 s21 I=V(g21)*min(17.53846153846154m,max(0,(V(d21)-V(s21))/0.15))
+Cs21 s21 0 8u
+Rleak21 s21 0 10meg
+V22 a22 0 2.85
+Resr22 a22 b22 10
+Rpol22 b22 c22 2.5
+Cpol22 b22 c22 0.016
+Rpath22 c22 d22 0.2
+Cbulk22 d22 0 60u
+.meas tran lo22 MIN v(d22)
+I22 d22 0 20u
+Vgate22 g22 0 PWL(0 0 1m 0 1.002m 1)
+Bsw22 d22 s22 I=V(g22)*min(5.7m,max(0,(V(d22)-V(s22))/0.15))
+Cs22 s22 0 8u
+Rleak22 s22 0 10meg
+V23 a23 0 2.85
+Resr23 a23 b23 10
+Rpol23 b23 c23 2.5
+Cpol23 b23 c23 0.016
+Rpath23 c23 d23 0.2
+Cbulk23 d23 0 60u
+.meas tran lo23 MIN v(d23)
+I23 d23 0 20u
+Vgate23 g23 0 PWL(0 0 1m 0 1.002m 1)
+Bsw23 d23 s23 I=V(g23)*min(2.85m,max(0,(V(d23)-V(s23))/0.15))
+Cs23 s23 0 8u
+Rleak23 s23 0 10meg
+V24 a24 0 2.85
+Resr24 a24 b24 10
+Rpol24 b24 c24 2.5
+Cpol24 b24 c24 0.016
+Rpath24 c24 d24 0.2
+Cbulk24 d24 0 60u
+.meas tran lo24 MIN v(d24)
+I24 d24 0 20u
+Vgate24 g24 0 PWL(0 0 1m 0 1.002m 1)
+Bsw24 d24 s24 I=V(g24)*min(25.21153846153846m,max(0,(V(d24)-V(s24))/0.15))
+Cs24 s24 0 11.5u
+Rleak24 s24 0 10meg
+V25 a25 0 2.85
+Resr25 a25 b25 10
+Rpol25 b25 c25 2.5
+Cpol25 b25 c25 0.016
+Rpath25 c25 d25 0.2
+Cbulk25 d25 0 60u
+.meas tran lo25 MIN v(d25)
+I25 d25 0 20u
+Vgate25 g25 0 PWL(0 0 1m 0 1.002m 1)
+Bsw25 d25 s25 I=V(g25)*min(8.19375m,max(0,(V(d25)-V(s25))/0.15))
+Cs25 s25 0 11.5u
+Rleak25 s25 0 10meg
+V26 a26 0 2.85
+Resr26 a26 b26 10
+Rpol26 b26 c26 2.5
+Cpol26 b26 c26 0.016
+Rpath26 c26 d26 0.2
+Cbulk26 d26 0 60u
+.meas tran lo26 MIN v(d26)
+I26 d26 0 20u
+Vgate26 g26 0 PWL(0 0 1m 0 1.002m 1)
+Bsw26 d26 s26 I=V(g26)*min(4.096875m,max(0,(V(d26)-V(s26))/0.15))
+Cs26 s26 0 11.5u
+Rleak26 s26 0 10meg
+V27 a27 0 2.85
+Resr27 a27 b27 25
+Rpol27 b27 c27 6.25
+Cpol27 b27 c27 0.0064
+Rpath27 c27 d27 0.2
+Cbulk27 d27 0 15u
+.meas tran lo27 MIN v(d27)
+I27 d27 0 20u
+Vgate27 g27 0 PWL(0 0 1m 0 1.002m 1)
+Bsw27 d27 s27 I=V(g27)*min(10.961538461538462m,max(0,(V(d27)-V(s27))/0.15))
+Cs27 s27 0 5u
+Rleak27 s27 0 10meg
+V28 a28 0 2.85
+Resr28 a28 b28 25
+Rpol28 b28 c28 6.25
+Cpol28 b28 c28 0.0064
+Rpath28 c28 d28 0.2
+Cbulk28 d28 0 15u
+.meas tran lo28 MIN v(d28)
+I28 d28 0 20u
+Vgate28 g28 0 PWL(0 0 1m 0 1.002m 1)
+Bsw28 d28 s28 I=V(g28)*min(3.5625m,max(0,(V(d28)-V(s28))/0.15))
+Cs28 s28 0 5u
+Rleak28 s28 0 10meg
+V29 a29 0 2.85
+Resr29 a29 b29 25
+Rpol29 b29 c29 6.25
+Cpol29 b29 c29 0.0064
+Rpath29 c29 d29 0.2
+Cbulk29 d29 0 15u
+.meas tran lo29 MIN v(d29)
+I29 d29 0 20u
+Vgate29 g29 0 PWL(0 0 1m 0 1.002m 1)
+Bsw29 d29 s29 I=V(g29)*min(1.78125m,max(0,(V(d29)-V(s29))/0.15))
+Cs29 s29 0 5u
+Rleak29 s29 0 10meg
+V30 a30 0 2.85
+Resr30 a30 b30 25
+Rpol30 b30 c30 6.25
+Cpol30 b30 c30 0.0064
+Rpath30 c30 d30 0.2
+Cbulk30 d30 0 15u
+.meas tran lo30 MIN v(d30)
+I30 d30 0 20u
+Vgate30 g30 0 PWL(0 0 1m 0 1.002m 1)
+Bsw30 d30 s30 I=V(g30)*min(17.53846153846154m,max(0,(V(d30)-V(s30))/0.15))
+Cs30 s30 0 8u
+Rleak30 s30 0 10meg
+V31 a31 0 2.85
+Resr31 a31 b31 25
+Rpol31 b31 c31 6.25
+Cpol31 b31 c31 0.0064
+Rpath31 c31 d31 0.2
+Cbulk31 d31 0 15u
+.meas tran lo31 MIN v(d31)
+I31 d31 0 20u
+Vgate31 g31 0 PWL(0 0 1m 0 1.002m 1)
+Bsw31 d31 s31 I=V(g31)*min(5.7m,max(0,(V(d31)-V(s31))/0.15))
+Cs31 s31 0 8u
+Rleak31 s31 0 10meg
+V32 a32 0 2.85
+Resr32 a32 b32 25
+Rpol32 b32 c32 6.25
+Cpol32 b32 c32 0.0064
+Rpath32 c32 d32 0.2
+Cbulk32 d32 0 15u
+.meas tran lo32 MIN v(d32)
+I32 d32 0 20u
+Vgate32 g32 0 PWL(0 0 1m 0 1.002m 1)
+Bsw32 d32 s32 I=V(g32)*min(2.85m,max(0,(V(d32)-V(s32))/0.15))
+Cs32 s32 0 8u
+Rleak32 s32 0 10meg
+V33 a33 0 2.85
+Resr33 a33 b33 25
+Rpol33 b33 c33 6.25
+Cpol33 b33 c33 0.0064
+Rpath33 c33 d33 0.2
+Cbulk33 d33 0 15u
+.meas tran lo33 MIN v(d33)
+I33 d33 0 20u
+Vgate33 g33 0 PWL(0 0 1m 0 1.002m 1)
+Bsw33 d33 s33 I=V(g33)*min(25.21153846153846m,max(0,(V(d33)-V(s33))/0.15))
+Cs33 s33 0 11.5u
+Rleak33 s33 0 10meg
+V34 a34 0 2.85
+Resr34 a34 b34 25
+Rpol34 b34 c34 6.25
+Cpol34 b34 c34 0.0064
+Rpath34 c34 d34 0.2
+Cbulk34 d34 0 15u
+.meas tran lo34 MIN v(d34)
+I34 d34 0 20u
+Vgate34 g34 0 PWL(0 0 1m 0 1.002m 1)
+Bsw34 d34 s34 I=V(g34)*min(8.19375m,max(0,(V(d34)-V(s34))/0.15))
+Cs34 s34 0 11.5u
+Rleak34 s34 0 10meg
+V35 a35 0 2.85
+Resr35 a35 b35 25
+Rpol35 b35 c35 6.25
+Cpol35 b35 c35 0.0064
+Rpath35 c35 d35 0.2
+Cbulk35 d35 0 15u
+.meas tran lo35 MIN v(d35)
+I35 d35 0 20u
+Vgate35 g35 0 PWL(0 0 1m 0 1.002m 1)
+Bsw35 d35 s35 I=V(g35)*min(4.096875m,max(0,(V(d35)-V(s35))/0.15))
+Cs35 s35 0 11.5u
+Rleak35 s35 0 10meg
+V36 a36 0 2.85
+Resr36 a36 b36 25
+Rpol36 b36 c36 6.25
+Cpol36 b36 c36 0.0064
+Rpath36 c36 d36 0.2
+Cbulk36 d36 0 35u
+.meas tran lo36 MIN v(d36)
+I36 d36 0 20u
+Vgate36 g36 0 PWL(0 0 1m 0 1.002m 1)
+Bsw36 d36 s36 I=V(g36)*min(10.961538461538462m,max(0,(V(d36)-V(s36))/0.15))
+Cs36 s36 0 5u
+Rleak36 s36 0 10meg
+V37 a37 0 2.85
+Resr37 a37 b37 25
+Rpol37 b37 c37 6.25
+Cpol37 b37 c37 0.0064
+Rpath37 c37 d37 0.2
+Cbulk37 d37 0 35u
+.meas tran lo37 MIN v(d37)
+I37 d37 0 20u
+Vgate37 g37 0 PWL(0 0 1m 0 1.002m 1)
+Bsw37 d37 s37 I=V(g37)*min(3.5625m,max(0,(V(d37)-V(s37))/0.15))
+Cs37 s37 0 5u
+Rleak37 s37 0 10meg
+V38 a38 0 2.85
+Resr38 a38 b38 25
+Rpol38 b38 c38 6.25
+Cpol38 b38 c38 0.0064
+Rpath38 c38 d38 0.2
+Cbulk38 d38 0 35u
+.meas tran lo38 MIN v(d38)
+I38 d38 0 20u
+Vgate38 g38 0 PWL(0 0 1m 0 1.002m 1)
+Bsw38 d38 s38 I=V(g38)*min(1.78125m,max(0,(V(d38)-V(s38))/0.15))
+Cs38 s38 0 5u
+Rleak38 s38 0 10meg
+V39 a39 0 2.85
+Resr39 a39 b39 25
+Rpol39 b39 c39 6.25
+Cpol39 b39 c39 0.0064
+Rpath39 c39 d39 0.2
+Cbulk39 d39 0 35u
+.meas tran lo39 MIN v(d39)
+I39 d39 0 20u
+Vgate39 g39 0 PWL(0 0 1m 0 1.002m 1)
+Bsw39 d39 s39 I=V(g39)*min(17.53846153846154m,max(0,(V(d39)-V(s39))/0.15))
+Cs39 s39 0 8u
+Rleak39 s39 0 10meg
+V40 a40 0 2.85
+Resr40 a40 b40 25
+Rpol40 b40 c40 6.25
+Cpol40 b40 c40 0.0064
+Rpath40 c40 d40 0.2
+Cbulk40 d40 0 35u
+.meas tran lo40 MIN v(d40)
+I40 d40 0 20u
+Vgate40 g40 0 PWL(0 0 1m 0 1.002m 1)
+Bsw40 d40 s40 I=V(g40)*min(5.7m,max(0,(V(d40)-V(s40))/0.15))
+Cs40 s40 0 8u
+Rleak40 s40 0 10meg
+V41 a41 0 2.85
+Resr41 a41 b41 25
+Rpol41 b41 c41 6.25
+Cpol41 b41 c41 0.0064
+Rpath41 c41 d41 0.2
+Cbulk41 d41 0 35u
+.meas tran lo41 MIN v(d41)
+I41 d41 0 20u
+Vgate41 g41 0 PWL(0 0 1m 0 1.002m 1)
+Bsw41 d41 s41 I=V(g41)*min(2.85m,max(0,(V(d41)-V(s41))/0.15))
+Cs41 s41 0 8u
+Rleak41 s41 0 10meg
+V42 a42 0 2.85
+Resr42 a42 b42 25
+Rpol42 b42 c42 6.25
+Cpol42 b42 c42 0.0064
+Rpath42 c42 d42 0.2
+Cbulk42 d42 0 35u
+.meas tran lo42 MIN v(d42)
+I42 d42 0 20u
+Vgate42 g42 0 PWL(0 0 1m 0 1.002m 1)
+Bsw42 d42 s42 I=V(g42)*min(25.21153846153846m,max(0,(V(d42)-V(s42))/0.15))
+Cs42 s42 0 11.5u
+Rleak42 s42 0 10meg
+V43 a43 0 2.85
+Resr43 a43 b43 25
+Rpol43 b43 c43 6.25
+Cpol43 b43 c43 0.0064
+Rpath43 c43 d43 0.2
+Cbulk43 d43 0 35u
+.meas tran lo43 MIN v(d43)
+I43 d43 0 20u
+Vgate43 g43 0 PWL(0 0 1m 0 1.002m 1)
+Bsw43 d43 s43 I=V(g43)*min(8.19375m,max(0,(V(d43)-V(s43))/0.15))
+Cs43 s43 0 11.5u
+Rleak43 s43 0 10meg
+V44 a44 0 2.85
+Resr44 a44 b44 25
+Rpol44 b44 c44 6.25
+Cpol44 b44 c44 0.0064
+Rpath44 c44 d44 0.2
+Cbulk44 d44 0 35u
+.meas tran lo44 MIN v(d44)
+I44 d44 0 20u
+Vgate44 g44 0 PWL(0 0 1m 0 1.002m 1)
+Bsw44 d44 s44 I=V(g44)*min(4.096875m,max(0,(V(d44)-V(s44))/0.15))
+Cs44 s44 0 11.5u
+Rleak44 s44 0 10meg
+V45 a45 0 2.85
+Resr45 a45 b45 25
+Rpol45 b45 c45 6.25
+Cpol45 b45 c45 0.0064
+Rpath45 c45 d45 0.2
+Cbulk45 d45 0 60u
+.meas tran lo45 MIN v(d45)
+I45 d45 0 20u
+Vgate45 g45 0 PWL(0 0 1m 0 1.002m 1)
+Bsw45 d45 s45 I=V(g45)*min(10.961538461538462m,max(0,(V(d45)-V(s45))/0.15))
+Cs45 s45 0 5u
+Rleak45 s45 0 10meg
+V46 a46 0 2.85
+Resr46 a46 b46 25
+Rpol46 b46 c46 6.25
+Cpol46 b46 c46 0.0064
+Rpath46 c46 d46 0.2
+Cbulk46 d46 0 60u
+.meas tran lo46 MIN v(d46)
+I46 d46 0 20u
+Vgate46 g46 0 PWL(0 0 1m 0 1.002m 1)
+Bsw46 d46 s46 I=V(g46)*min(3.5625m,max(0,(V(d46)-V(s46))/0.15))
+Cs46 s46 0 5u
+Rleak46 s46 0 10meg
+V47 a47 0 2.85
+Resr47 a47 b47 25
+Rpol47 b47 c47 6.25
+Cpol47 b47 c47 0.0064
+Rpath47 c47 d47 0.2
+Cbulk47 d47 0 60u
+.meas tran lo47 MIN v(d47)
+I47 d47 0 20u
+Vgate47 g47 0 PWL(0 0 1m 0 1.002m 1)
+Bsw47 d47 s47 I=V(g47)*min(1.78125m,max(0,(V(d47)-V(s47))/0.15))
+Cs47 s47 0 5u
+Rleak47 s47 0 10meg
+V48 a48 0 2.85
+Resr48 a48 b48 25
+Rpol48 b48 c48 6.25
+Cpol48 b48 c48 0.0064
+Rpath48 c48 d48 0.2
+Cbulk48 d48 0 60u
+.meas tran lo48 MIN v(d48)
+I48 d48 0 20u
+Vgate48 g48 0 PWL(0 0 1m 0 1.002m 1)
+Bsw48 d48 s48 I=V(g48)*min(17.53846153846154m,max(0,(V(d48)-V(s48))/0.15))
+Cs48 s48 0 8u
+Rleak48 s48 0 10meg
+V49 a49 0 2.85
+Resr49 a49 b49 25
+Rpol49 b49 c49 6.25
+Cpol49 b49 c49 0.0064
+Rpath49 c49 d49 0.2
+Cbulk49 d49 0 60u
+.meas tran lo49 MIN v(d49)
+I49 d49 0 20u
+Vgate49 g49 0 PWL(0 0 1m 0 1.002m 1)
+Bsw49 d49 s49 I=V(g49)*min(5.7m,max(0,(V(d49)-V(s49))/0.15))
+Cs49 s49 0 8u
+Rleak49 s49 0 10meg
+V50 a50 0 2.85
+Resr50 a50 b50 25
+Rpol50 b50 c50 6.25
+Cpol50 b50 c50 0.0064
+Rpath50 c50 d50 0.2
+Cbulk50 d50 0 60u
+.meas tran lo50 MIN v(d50)
+I50 d50 0 20u
+Vgate50 g50 0 PWL(0 0 1m 0 1.002m 1)
+Bsw50 d50 s50 I=V(g50)*min(2.85m,max(0,(V(d50)-V(s50))/0.15))
+Cs50 s50 0 8u
+Rleak50 s50 0 10meg
+V51 a51 0 2.85
+Resr51 a51 b51 25
+Rpol51 b51 c51 6.25
+Cpol51 b51 c51 0.0064
+Rpath51 c51 d51 0.2
+Cbulk51 d51 0 60u
+.meas tran lo51 MIN v(d51)
+I51 d51 0 20u
+Vgate51 g51 0 PWL(0 0 1m 0 1.002m 1)
+Bsw51 d51 s51 I=V(g51)*min(25.21153846153846m,max(0,(V(d51)-V(s51))/0.15))
+Cs51 s51 0 11.5u
+Rleak51 s51 0 10meg
+V52 a52 0 2.85
+Resr52 a52 b52 25
+Rpol52 b52 c52 6.25
+Cpol52 b52 c52 0.0064
+Rpath52 c52 d52 0.2
+Cbulk52 d52 0 60u
+.meas tran lo52 MIN v(d52)
+I52 d52 0 20u
+Vgate52 g52 0 PWL(0 0 1m 0 1.002m 1)
+Bsw52 d52 s52 I=V(g52)*min(8.19375m,max(0,(V(d52)-V(s52))/0.15))
+Cs52 s52 0 11.5u
+Rleak52 s52 0 10meg
+V53 a53 0 2.85
+Resr53 a53 b53 25
+Rpol53 b53 c53 6.25
+Cpol53 b53 c53 0.0064
+Rpath53 c53 d53 0.2
+Cbulk53 d53 0 60u
+.meas tran lo53 MIN v(d53)
+I53 d53 0 20u
+Vgate53 g53 0 PWL(0 0 1m 0 1.002m 1)
+Bsw53 d53 s53 I=V(g53)*min(4.096875m,max(0,(V(d53)-V(s53))/0.15))
+Cs53 s53 0 11.5u
+Rleak53 s53 0 10meg
+V54 a54 0 2.85
+Resr54 a54 b54 50
+Rpol54 b54 c54 12.5
+Cpol54 b54 c54 0.0032
+Rpath54 c54 d54 0.2
+Cbulk54 d54 0 15u
+.meas tran lo54 MIN v(d54)
+I54 d54 0 20u
+Vgate54 g54 0 PWL(0 0 1m 0 1.002m 1)
+Bsw54 d54 s54 I=V(g54)*min(10.961538461538462m,max(0,(V(d54)-V(s54))/0.15))
+Cs54 s54 0 5u
+Rleak54 s54 0 10meg
+V55 a55 0 2.85
+Resr55 a55 b55 50
+Rpol55 b55 c55 12.5
+Cpol55 b55 c55 0.0032
+Rpath55 c55 d55 0.2
+Cbulk55 d55 0 15u
+.meas tran lo55 MIN v(d55)
+I55 d55 0 20u
+Vgate55 g55 0 PWL(0 0 1m 0 1.002m 1)
+Bsw55 d55 s55 I=V(g55)*min(3.5625m,max(0,(V(d55)-V(s55))/0.15))
+Cs55 s55 0 5u
+Rleak55 s55 0 10meg
+V56 a56 0 2.85
+Resr56 a56 b56 50
+Rpol56 b56 c56 12.5
+Cpol56 b56 c56 0.0032
+Rpath56 c56 d56 0.2
+Cbulk56 d56 0 15u
+.meas tran lo56 MIN v(d56)
+I56 d56 0 20u
+Vgate56 g56 0 PWL(0 0 1m 0 1.002m 1)
+Bsw56 d56 s56 I=V(g56)*min(1.78125m,max(0,(V(d56)-V(s56))/0.15))
+Cs56 s56 0 5u
+Rleak56 s56 0 10meg
+V57 a57 0 2.85
+Resr57 a57 b57 50
+Rpol57 b57 c57 12.5
+Cpol57 b57 c57 0.0032
+Rpath57 c57 d57 0.2
+Cbulk57 d57 0 15u
+.meas tran lo57 MIN v(d57)
+I57 d57 0 20u
+Vgate57 g57 0 PWL(0 0 1m 0 1.002m 1)
+Bsw57 d57 s57 I=V(g57)*min(17.53846153846154m,max(0,(V(d57)-V(s57))/0.15))
+Cs57 s57 0 8u
+Rleak57 s57 0 10meg
+V58 a58 0 2.85
+Resr58 a58 b58 50
+Rpol58 b58 c58 12.5
+Cpol58 b58 c58 0.0032
+Rpath58 c58 d58 0.2
+Cbulk58 d58 0 15u
+.meas tran lo58 MIN v(d58)
+I58 d58 0 20u
+Vgate58 g58 0 PWL(0 0 1m 0 1.002m 1)
+Bsw58 d58 s58 I=V(g58)*min(5.7m,max(0,(V(d58)-V(s58))/0.15))
+Cs58 s58 0 8u
+Rleak58 s58 0 10meg
+V59 a59 0 2.85
+Resr59 a59 b59 50
+Rpol59 b59 c59 12.5
+Cpol59 b59 c59 0.0032
+Rpath59 c59 d59 0.2
+Cbulk59 d59 0 15u
+.meas tran lo59 MIN v(d59)
+I59 d59 0 20u
+Vgate59 g59 0 PWL(0 0 1m 0 1.002m 1)
+Bsw59 d59 s59 I=V(g59)*min(2.85m,max(0,(V(d59)-V(s59))/0.15))
+Cs59 s59 0 8u
+Rleak59 s59 0 10meg
+V60 a60 0 2.85
+Resr60 a60 b60 50
+Rpol60 b60 c60 12.5
+Cpol60 b60 c60 0.0032
+Rpath60 c60 d60 0.2
+Cbulk60 d60 0 15u
+.meas tran lo60 MIN v(d60)
+I60 d60 0 20u
+Vgate60 g60 0 PWL(0 0 1m 0 1.002m 1)
+Bsw60 d60 s60 I=V(g60)*min(25.21153846153846m,max(0,(V(d60)-V(s60))/0.15))
+Cs60 s60 0 11.5u
+Rleak60 s60 0 10meg
+V61 a61 0 2.85
+Resr61 a61 b61 50
+Rpol61 b61 c61 12.5
+Cpol61 b61 c61 0.0032
+Rpath61 c61 d61 0.2
+Cbulk61 d61 0 15u
+.meas tran lo61 MIN v(d61)
+I61 d61 0 20u
+Vgate61 g61 0 PWL(0 0 1m 0 1.002m 1)
+Bsw61 d61 s61 I=V(g61)*min(8.19375m,max(0,(V(d61)-V(s61))/0.15))
+Cs61 s61 0 11.5u
+Rleak61 s61 0 10meg
+V62 a62 0 2.85
+Resr62 a62 b62 50
+Rpol62 b62 c62 12.5
+Cpol62 b62 c62 0.0032
+Rpath62 c62 d62 0.2
+Cbulk62 d62 0 15u
+.meas tran lo62 MIN v(d62)
+I62 d62 0 20u
+Vgate62 g62 0 PWL(0 0 1m 0 1.002m 1)
+Bsw62 d62 s62 I=V(g62)*min(4.096875m,max(0,(V(d62)-V(s62))/0.15))
+Cs62 s62 0 11.5u
+Rleak62 s62 0 10meg
+V63 a63 0 2.85
+Resr63 a63 b63 50
+Rpol63 b63 c63 12.5
+Cpol63 b63 c63 0.0032
+Rpath63 c63 d63 0.2
+Cbulk63 d63 0 35u
+.meas tran lo63 MIN v(d63)
+I63 d63 0 20u
+Vgate63 g63 0 PWL(0 0 1m 0 1.002m 1)
+Bsw63 d63 s63 I=V(g63)*min(10.961538461538462m,max(0,(V(d63)-V(s63))/0.15))
+Cs63 s63 0 5u
+Rleak63 s63 0 10meg
+V64 a64 0 2.85
+Resr64 a64 b64 50
+Rpol64 b64 c64 12.5
+Cpol64 b64 c64 0.0032
+Rpath64 c64 d64 0.2
+Cbulk64 d64 0 35u
+.meas tran lo64 MIN v(d64)
+I64 d64 0 20u
+Vgate64 g64 0 PWL(0 0 1m 0 1.002m 1)
+Bsw64 d64 s64 I=V(g64)*min(3.5625m,max(0,(V(d64)-V(s64))/0.15))
+Cs64 s64 0 5u
+Rleak64 s64 0 10meg
+V65 a65 0 2.85
+Resr65 a65 b65 50
+Rpol65 b65 c65 12.5
+Cpol65 b65 c65 0.0032
+Rpath65 c65 d65 0.2
+Cbulk65 d65 0 35u
+.meas tran lo65 MIN v(d65)
+I65 d65 0 20u
+Vgate65 g65 0 PWL(0 0 1m 0 1.002m 1)
+Bsw65 d65 s65 I=V(g65)*min(1.78125m,max(0,(V(d65)-V(s65))/0.15))
+Cs65 s65 0 5u
+Rleak65 s65 0 10meg
+V66 a66 0 2.85
+Resr66 a66 b66 50
+Rpol66 b66 c66 12.5
+Cpol66 b66 c66 0.0032
+Rpath66 c66 d66 0.2
+Cbulk66 d66 0 35u
+.meas tran lo66 MIN v(d66)
+I66 d66 0 20u
+Vgate66 g66 0 PWL(0 0 1m 0 1.002m 1)
+Bsw66 d66 s66 I=V(g66)*min(17.53846153846154m,max(0,(V(d66)-V(s66))/0.15))
+Cs66 s66 0 8u
+Rleak66 s66 0 10meg
+V67 a67 0 2.85
+Resr67 a67 b67 50
+Rpol67 b67 c67 12.5
+Cpol67 b67 c67 0.0032
+Rpath67 c67 d67 0.2
+Cbulk67 d67 0 35u
+.meas tran lo67 MIN v(d67)
+I67 d67 0 20u
+Vgate67 g67 0 PWL(0 0 1m 0 1.002m 1)
+Bsw67 d67 s67 I=V(g67)*min(5.7m,max(0,(V(d67)-V(s67))/0.15))
+Cs67 s67 0 8u
+Rleak67 s67 0 10meg
+V68 a68 0 2.85
+Resr68 a68 b68 50
+Rpol68 b68 c68 12.5
+Cpol68 b68 c68 0.0032
+Rpath68 c68 d68 0.2
+Cbulk68 d68 0 35u
+.meas tran lo68 MIN v(d68)
+I68 d68 0 20u
+Vgate68 g68 0 PWL(0 0 1m 0 1.002m 1)
+Bsw68 d68 s68 I=V(g68)*min(2.85m,max(0,(V(d68)-V(s68))/0.15))
+Cs68 s68 0 8u
+Rleak68 s68 0 10meg
+V69 a69 0 2.85
+Resr69 a69 b69 50
+Rpol69 b69 c69 12.5
+Cpol69 b69 c69 0.0032
+Rpath69 c69 d69 0.2
+Cbulk69 d69 0 35u
+.meas tran lo69 MIN v(d69)
+I69 d69 0 20u
+Vgate69 g69 0 PWL(0 0 1m 0 1.002m 1)
+Bsw69 d69 s69 I=V(g69)*min(25.21153846153846m,max(0,(V(d69)-V(s69))/0.15))
+Cs69 s69 0 11.5u
+Rleak69 s69 0 10meg
+V70 a70 0 2.85
+Resr70 a70 b70 50
+Rpol70 b70 c70 12.5
+Cpol70 b70 c70 0.0032
+Rpath70 c70 d70 0.2
+Cbulk70 d70 0 35u
+.meas tran lo70 MIN v(d70)
+I70 d70 0 20u
+Vgate70 g70 0 PWL(0 0 1m 0 1.002m 1)
+Bsw70 d70 s70 I=V(g70)*min(8.19375m,max(0,(V(d70)-V(s70))/0.15))
+Cs70 s70 0 11.5u
+Rleak70 s70 0 10meg
+V71 a71 0 2.85
+Resr71 a71 b71 50
+Rpol71 b71 c71 12.5
+Cpol71 b71 c71 0.0032
+Rpath71 c71 d71 0.2
+Cbulk71 d71 0 35u
+.meas tran lo71 MIN v(d71)
+I71 d71 0 20u
+Vgate71 g71 0 PWL(0 0 1m 0 1.002m 1)
+Bsw71 d71 s71 I=V(g71)*min(4.096875m,max(0,(V(d71)-V(s71))/0.15))
+Cs71 s71 0 11.5u
+Rleak71 s71 0 10meg
+V72 a72 0 2.85
+Resr72 a72 b72 50
+Rpol72 b72 c72 12.5
+Cpol72 b72 c72 0.0032
+Rpath72 c72 d72 0.2
+Cbulk72 d72 0 60u
+.meas tran lo72 MIN v(d72)
+I72 d72 0 20u
+Vgate72 g72 0 PWL(0 0 1m 0 1.002m 1)
+Bsw72 d72 s72 I=V(g72)*min(10.961538461538462m,max(0,(V(d72)-V(s72))/0.15))
+Cs72 s72 0 5u
+Rleak72 s72 0 10meg
+V73 a73 0 2.85
+Resr73 a73 b73 50
+Rpol73 b73 c73 12.5
+Cpol73 b73 c73 0.0032
+Rpath73 c73 d73 0.2
+Cbulk73 d73 0 60u
+.meas tran lo73 MIN v(d73)
+I73 d73 0 20u
+Vgate73 g73 0 PWL(0 0 1m 0 1.002m 1)
+Bsw73 d73 s73 I=V(g73)*min(3.5625m,max(0,(V(d73)-V(s73))/0.15))
+Cs73 s73 0 5u
+Rleak73 s73 0 10meg
+V74 a74 0 2.85
+Resr74 a74 b74 50
+Rpol74 b74 c74 12.5
+Cpol74 b74 c74 0.0032
+Rpath74 c74 d74 0.2
+Cbulk74 d74 0 60u
+.meas tran lo74 MIN v(d74)
+I74 d74 0 20u
+Vgate74 g74 0 PWL(0 0 1m 0 1.002m 1)
+Bsw74 d74 s74 I=V(g74)*min(1.78125m,max(0,(V(d74)-V(s74))/0.15))
+Cs74 s74 0 5u
+Rleak74 s74 0 10meg
+V75 a75 0 2.85
+Resr75 a75 b75 50
+Rpol75 b75 c75 12.5
+Cpol75 b75 c75 0.0032
+Rpath75 c75 d75 0.2
+Cbulk75 d75 0 60u
+.meas tran lo75 MIN v(d75)
+I75 d75 0 20u
+Vgate75 g75 0 PWL(0 0 1m 0 1.002m 1)
+Bsw75 d75 s75 I=V(g75)*min(17.53846153846154m,max(0,(V(d75)-V(s75))/0.15))
+Cs75 s75 0 8u
+Rleak75 s75 0 10meg
+V76 a76 0 2.85
+Resr76 a76 b76 50
+Rpol76 b76 c76 12.5
+Cpol76 b76 c76 0.0032
+Rpath76 c76 d76 0.2
+Cbulk76 d76 0 60u
+.meas tran lo76 MIN v(d76)
+I76 d76 0 20u
+Vgate76 g76 0 PWL(0 0 1m 0 1.002m 1)
+Bsw76 d76 s76 I=V(g76)*min(5.7m,max(0,(V(d76)-V(s76))/0.15))
+Cs76 s76 0 8u
+Rleak76 s76 0 10meg
+V77 a77 0 2.85
+Resr77 a77 b77 50
+Rpol77 b77 c77 12.5
+Cpol77 b77 c77 0.0032
+Rpath77 c77 d77 0.2
+Cbulk77 d77 0 60u
+.meas tran lo77 MIN v(d77)
+I77 d77 0 20u
+Vgate77 g77 0 PWL(0 0 1m 0 1.002m 1)
+Bsw77 d77 s77 I=V(g77)*min(2.85m,max(0,(V(d77)-V(s77))/0.15))
+Cs77 s77 0 8u
+Rleak77 s77 0 10meg
+V78 a78 0 2.85
+Resr78 a78 b78 50
+Rpol78 b78 c78 12.5
+Cpol78 b78 c78 0.0032
+Rpath78 c78 d78 0.2
+Cbulk78 d78 0 60u
+.meas tran lo78 MIN v(d78)
+I78 d78 0 20u
+Vgate78 g78 0 PWL(0 0 1m 0 1.002m 1)
+Bsw78 d78 s78 I=V(g78)*min(25.21153846153846m,max(0,(V(d78)-V(s78))/0.15))
+Cs78 s78 0 11.5u
+Rleak78 s78 0 10meg
+V79 a79 0 2.85
+Resr79 a79 b79 50
+Rpol79 b79 c79 12.5
+Cpol79 b79 c79 0.0032
+Rpath79 c79 d79 0.2
+Cbulk79 d79 0 60u
+.meas tran lo79 MIN v(d79)
+I79 d79 0 20u
+Vgate79 g79 0 PWL(0 0 1m 0 1.002m 1)
+Bsw79 d79 s79 I=V(g79)*min(8.19375m,max(0,(V(d79)-V(s79))/0.15))
+Cs79 s79 0 11.5u
+Rleak79 s79 0 10meg
+V80 a80 0 2.85
+Resr80 a80 b80 50
+Rpol80 b80 c80 12.5
+Cpol80 b80 c80 0.0032
+Rpath80 c80 d80 0.2
+Cbulk80 d80 0 60u
+.meas tran lo80 MIN v(d80)
+I80 d80 0 20u
+Vgate80 g80 0 PWL(0 0 1m 0 1.002m 1)
+Bsw80 d80 s80 I=V(g80)*min(4.096875m,max(0,(V(d80)-V(s80))/0.15))
+Cs80 s80 0 11.5u
+Rleak80 s80 0 10meg
+V81 a81 0 2.85
+Resr81 a81 b81 80
+Rpol81 b81 c81 20.0
+Cpol81 b81 c81 0.002
+Rpath81 c81 d81 0.2
+Cbulk81 d81 0 15u
+.meas tran lo81 MIN v(d81)
+I81 d81 0 20u
+Vgate81 g81 0 PWL(0 0 1m 0 1.002m 1)
+Bsw81 d81 s81 I=V(g81)*min(10.961538461538462m,max(0,(V(d81)-V(s81))/0.15))
+Cs81 s81 0 5u
+Rleak81 s81 0 10meg
+V82 a82 0 2.85
+Resr82 a82 b82 80
+Rpol82 b82 c82 20.0
+Cpol82 b82 c82 0.002
+Rpath82 c82 d82 0.2
+Cbulk82 d82 0 15u
+.meas tran lo82 MIN v(d82)
+I82 d82 0 20u
+Vgate82 g82 0 PWL(0 0 1m 0 1.002m 1)
+Bsw82 d82 s82 I=V(g82)*min(3.5625m,max(0,(V(d82)-V(s82))/0.15))
+Cs82 s82 0 5u
+Rleak82 s82 0 10meg
+V83 a83 0 2.85
+Resr83 a83 b83 80
+Rpol83 b83 c83 20.0
+Cpol83 b83 c83 0.002
+Rpath83 c83 d83 0.2
+Cbulk83 d83 0 15u
+.meas tran lo83 MIN v(d83)
+I83 d83 0 20u
+Vgate83 g83 0 PWL(0 0 1m 0 1.002m 1)
+Bsw83 d83 s83 I=V(g83)*min(1.78125m,max(0,(V(d83)-V(s83))/0.15))
+Cs83 s83 0 5u
+Rleak83 s83 0 10meg
+V84 a84 0 2.85
+Resr84 a84 b84 80
+Rpol84 b84 c84 20.0
+Cpol84 b84 c84 0.002
+Rpath84 c84 d84 0.2
+Cbulk84 d84 0 15u
+.meas tran lo84 MIN v(d84)
+I84 d84 0 20u
+Vgate84 g84 0 PWL(0 0 1m 0 1.002m 1)
+Bsw84 d84 s84 I=V(g84)*min(17.53846153846154m,max(0,(V(d84)-V(s84))/0.15))
+Cs84 s84 0 8u
+Rleak84 s84 0 10meg
+V85 a85 0 2.85
+Resr85 a85 b85 80
+Rpol85 b85 c85 20.0
+Cpol85 b85 c85 0.002
+Rpath85 c85 d85 0.2
+Cbulk85 d85 0 15u
+.meas tran lo85 MIN v(d85)
+I85 d85 0 20u
+Vgate85 g85 0 PWL(0 0 1m 0 1.002m 1)
+Bsw85 d85 s85 I=V(g85)*min(5.7m,max(0,(V(d85)-V(s85))/0.15))
+Cs85 s85 0 8u
+Rleak85 s85 0 10meg
+V86 a86 0 2.85
+Resr86 a86 b86 80
+Rpol86 b86 c86 20.0
+Cpol86 b86 c86 0.002
+Rpath86 c86 d86 0.2
+Cbulk86 d86 0 15u
+.meas tran lo86 MIN v(d86)
+I86 d86 0 20u
+Vgate86 g86 0 PWL(0 0 1m 0 1.002m 1)
+Bsw86 d86 s86 I=V(g86)*min(2.85m,max(0,(V(d86)-V(s86))/0.15))
+Cs86 s86 0 8u
+Rleak86 s86 0 10meg
+V87 a87 0 2.85
+Resr87 a87 b87 80
+Rpol87 b87 c87 20.0
+Cpol87 b87 c87 0.002
+Rpath87 c87 d87 0.2
+Cbulk87 d87 0 15u
+.meas tran lo87 MIN v(d87)
+I87 d87 0 20u
+Vgate87 g87 0 PWL(0 0 1m 0 1.002m 1)
+Bsw87 d87 s87 I=V(g87)*min(25.21153846153846m,max(0,(V(d87)-V(s87))/0.15))
+Cs87 s87 0 11.5u
+Rleak87 s87 0 10meg
+V88 a88 0 2.85
+Resr88 a88 b88 80
+Rpol88 b88 c88 20.0
+Cpol88 b88 c88 0.002
+Rpath88 c88 d88 0.2
+Cbulk88 d88 0 15u
+.meas tran lo88 MIN v(d88)
+I88 d88 0 20u
+Vgate88 g88 0 PWL(0 0 1m 0 1.002m 1)
+Bsw88 d88 s88 I=V(g88)*min(8.19375m,max(0,(V(d88)-V(s88))/0.15))
+Cs88 s88 0 11.5u
+Rleak88 s88 0 10meg
+V89 a89 0 2.85
+Resr89 a89 b89 80
+Rpol89 b89 c89 20.0
+Cpol89 b89 c89 0.002
+Rpath89 c89 d89 0.2
+Cbulk89 d89 0 15u
+.meas tran lo89 MIN v(d89)
+I89 d89 0 20u
+Vgate89 g89 0 PWL(0 0 1m 0 1.002m 1)
+Bsw89 d89 s89 I=V(g89)*min(4.096875m,max(0,(V(d89)-V(s89))/0.15))
+Cs89 s89 0 11.5u
+Rleak89 s89 0 10meg
+V90 a90 0 2.85
+Resr90 a90 b90 80
+Rpol90 b90 c90 20.0
+Cpol90 b90 c90 0.002
+Rpath90 c90 d90 0.2
+Cbulk90 d90 0 35u
+.meas tran lo90 MIN v(d90)
+I90 d90 0 20u
+Vgate90 g90 0 PWL(0 0 1m 0 1.002m 1)
+Bsw90 d90 s90 I=V(g90)*min(10.961538461538462m,max(0,(V(d90)-V(s90))/0.15))
+Cs90 s90 0 5u
+Rleak90 s90 0 10meg
+V91 a91 0 2.85
+Resr91 a91 b91 80
+Rpol91 b91 c91 20.0
+Cpol91 b91 c91 0.002
+Rpath91 c91 d91 0.2
+Cbulk91 d91 0 35u
+.meas tran lo91 MIN v(d91)
+I91 d91 0 20u
+Vgate91 g91 0 PWL(0 0 1m 0 1.002m 1)
+Bsw91 d91 s91 I=V(g91)*min(3.5625m,max(0,(V(d91)-V(s91))/0.15))
+Cs91 s91 0 5u
+Rleak91 s91 0 10meg
+V92 a92 0 2.85
+Resr92 a92 b92 80
+Rpol92 b92 c92 20.0
+Cpol92 b92 c92 0.002
+Rpath92 c92 d92 0.2
+Cbulk92 d92 0 35u
+.meas tran lo92 MIN v(d92)
+I92 d92 0 20u
+Vgate92 g92 0 PWL(0 0 1m 0 1.002m 1)
+Bsw92 d92 s92 I=V(g92)*min(1.78125m,max(0,(V(d92)-V(s92))/0.15))
+Cs92 s92 0 5u
+Rleak92 s92 0 10meg
+V93 a93 0 2.85
+Resr93 a93 b93 80
+Rpol93 b93 c93 20.0
+Cpol93 b93 c93 0.002
+Rpath93 c93 d93 0.2
+Cbulk93 d93 0 35u
+.meas tran lo93 MIN v(d93)
+I93 d93 0 20u
+Vgate93 g93 0 PWL(0 0 1m 0 1.002m 1)
+Bsw93 d93 s93 I=V(g93)*min(17.53846153846154m,max(0,(V(d93)-V(s93))/0.15))
+Cs93 s93 0 8u
+Rleak93 s93 0 10meg
+V94 a94 0 2.85
+Resr94 a94 b94 80
+Rpol94 b94 c94 20.0
+Cpol94 b94 c94 0.002
+Rpath94 c94 d94 0.2
+Cbulk94 d94 0 35u
+.meas tran lo94 MIN v(d94)
+I94 d94 0 20u
+Vgate94 g94 0 PWL(0 0 1m 0 1.002m 1)
+Bsw94 d94 s94 I=V(g94)*min(5.7m,max(0,(V(d94)-V(s94))/0.15))
+Cs94 s94 0 8u
+Rleak94 s94 0 10meg
+V95 a95 0 2.85
+Resr95 a95 b95 80
+Rpol95 b95 c95 20.0
+Cpol95 b95 c95 0.002
+Rpath95 c95 d95 0.2
+Cbulk95 d95 0 35u
+.meas tran lo95 MIN v(d95)
+I95 d95 0 20u
+Vgate95 g95 0 PWL(0 0 1m 0 1.002m 1)
+Bsw95 d95 s95 I=V(g95)*min(2.85m,max(0,(V(d95)-V(s95))/0.15))
+Cs95 s95 0 8u
+Rleak95 s95 0 10meg
+V96 a96 0 2.85
+Resr96 a96 b96 80
+Rpol96 b96 c96 20.0
+Cpol96 b96 c96 0.002
+Rpath96 c96 d96 0.2
+Cbulk96 d96 0 35u
+.meas tran lo96 MIN v(d96)
+I96 d96 0 20u
+Vgate96 g96 0 PWL(0 0 1m 0 1.002m 1)
+Bsw96 d96 s96 I=V(g96)*min(25.21153846153846m,max(0,(V(d96)-V(s96))/0.15))
+Cs96 s96 0 11.5u
+Rleak96 s96 0 10meg
+V97 a97 0 2.85
+Resr97 a97 b97 80
+Rpol97 b97 c97 20.0
+Cpol97 b97 c97 0.002
+Rpath97 c97 d97 0.2
+Cbulk97 d97 0 35u
+.meas tran lo97 MIN v(d97)
+I97 d97 0 20u
+Vgate97 g97 0 PWL(0 0 1m 0 1.002m 1)
+Bsw97 d97 s97 I=V(g97)*min(8.19375m,max(0,(V(d97)-V(s97))/0.15))
+Cs97 s97 0 11.5u
+Rleak97 s97 0 10meg
+V98 a98 0 2.85
+Resr98 a98 b98 80
+Rpol98 b98 c98 20.0
+Cpol98 b98 c98 0.002
+Rpath98 c98 d98 0.2
+Cbulk98 d98 0 35u
+.meas tran lo98 MIN v(d98)
+I98 d98 0 20u
+Vgate98 g98 0 PWL(0 0 1m 0 1.002m 1)
+Bsw98 d98 s98 I=V(g98)*min(4.096875m,max(0,(V(d98)-V(s98))/0.15))
+Cs98 s98 0 11.5u
+Rleak98 s98 0 10meg
+V99 a99 0 2.85
+Resr99 a99 b99 80
+Rpol99 b99 c99 20.0
+Cpol99 b99 c99 0.002
+Rpath99 c99 d99 0.2
+Cbulk99 d99 0 60u
+.meas tran lo99 MIN v(d99)
+I99 d99 0 20u
+Vgate99 g99 0 PWL(0 0 1m 0 1.002m 1)
+Bsw99 d99 s99 I=V(g99)*min(10.961538461538462m,max(0,(V(d99)-V(s99))/0.15))
+Cs99 s99 0 5u
+Rleak99 s99 0 10meg
+V100 a100 0 2.85
+Resr100 a100 b100 80
+Rpol100 b100 c100 20.0
+Cpol100 b100 c100 0.002
+Rpath100 c100 d100 0.2
+Cbulk100 d100 0 60u
+.meas tran lo100 MIN v(d100)
+I100 d100 0 20u
+Vgate100 g100 0 PWL(0 0 1m 0 1.002m 1)
+Bsw100 d100 s100 I=V(g100)*min(3.5625m,max(0,(V(d100)-V(s100))/0.15))
+Cs100 s100 0 5u
+Rleak100 s100 0 10meg
+V101 a101 0 2.85
+Resr101 a101 b101 80
+Rpol101 b101 c101 20.0
+Cpol101 b101 c101 0.002
+Rpath101 c101 d101 0.2
+Cbulk101 d101 0 60u
+.meas tran lo101 MIN v(d101)
+I101 d101 0 20u
+Vgate101 g101 0 PWL(0 0 1m 0 1.002m 1)
+Bsw101 d101 s101 I=V(g101)*min(1.78125m,max(0,(V(d101)-V(s101))/0.15))
+Cs101 s101 0 5u
+Rleak101 s101 0 10meg
+V102 a102 0 2.85
+Resr102 a102 b102 80
+Rpol102 b102 c102 20.0
+Cpol102 b102 c102 0.002
+Rpath102 c102 d102 0.2
+Cbulk102 d102 0 60u
+.meas tran lo102 MIN v(d102)
+I102 d102 0 20u
+Vgate102 g102 0 PWL(0 0 1m 0 1.002m 1)
+Bsw102 d102 s102 I=V(g102)*min(17.53846153846154m,max(0,(V(d102)-V(s102))/0.15))
+Cs102 s102 0 8u
+Rleak102 s102 0 10meg
+V103 a103 0 2.85
+Resr103 a103 b103 80
+Rpol103 b103 c103 20.0
+Cpol103 b103 c103 0.002
+Rpath103 c103 d103 0.2
+Cbulk103 d103 0 60u
+.meas tran lo103 MIN v(d103)
+I103 d103 0 20u
+Vgate103 g103 0 PWL(0 0 1m 0 1.002m 1)
+Bsw103 d103 s103 I=V(g103)*min(5.7m,max(0,(V(d103)-V(s103))/0.15))
+Cs103 s103 0 8u
+Rleak103 s103 0 10meg
+V104 a104 0 2.85
+Resr104 a104 b104 80
+Rpol104 b104 c104 20.0
+Cpol104 b104 c104 0.002
+Rpath104 c104 d104 0.2
+Cbulk104 d104 0 60u
+.meas tran lo104 MIN v(d104)
+I104 d104 0 20u
+Vgate104 g104 0 PWL(0 0 1m 0 1.002m 1)
+Bsw104 d104 s104 I=V(g104)*min(2.85m,max(0,(V(d104)-V(s104))/0.15))
+Cs104 s104 0 8u
+Rleak104 s104 0 10meg
+V105 a105 0 2.85
+Resr105 a105 b105 80
+Rpol105 b105 c105 20.0
+Cpol105 b105 c105 0.002
+Rpath105 c105 d105 0.2
+Cbulk105 d105 0 60u
+.meas tran lo105 MIN v(d105)
+I105 d105 0 20u
+Vgate105 g105 0 PWL(0 0 1m 0 1.002m 1)
+Bsw105 d105 s105 I=V(g105)*min(25.21153846153846m,max(0,(V(d105)-V(s105))/0.15))
+Cs105 s105 0 11.5u
+Rleak105 s105 0 10meg
+V106 a106 0 2.85
+Resr106 a106 b106 80
+Rpol106 b106 c106 20.0
+Cpol106 b106 c106 0.002
+Rpath106 c106 d106 0.2
+Cbulk106 d106 0 60u
+.meas tran lo106 MIN v(d106)
+I106 d106 0 20u
+Vgate106 g106 0 PWL(0 0 1m 0 1.002m 1)
+Bsw106 d106 s106 I=V(g106)*min(8.19375m,max(0,(V(d106)-V(s106))/0.15))
+Cs106 s106 0 11.5u
+Rleak106 s106 0 10meg
+V107 a107 0 2.85
+Resr107 a107 b107 80
+Rpol107 b107 c107 20.0
+Cpol107 b107 c107 0.002
+Rpath107 c107 d107 0.2
+Cbulk107 d107 0 60u
+.meas tran lo107 MIN v(d107)
+I107 d107 0 20u
+Vgate107 g107 0 PWL(0 0 1m 0 1.002m 1)
+Bsw107 d107 s107 I=V(g107)*min(4.096875m,max(0,(V(d107)-V(s107))/0.15))
+Cs107 s107 0 11.5u
+Rleak107 s107 0 10meg
+V108 a108 0 3
+Resr108 a108 b108 10
+Rpol108 b108 c108 2.5
+Cpol108 b108 c108 0.016
+Rpath108 c108 d108 0.2
+Cbulk108 d108 0 15u
+.meas tran lo108 MIN v(d108)
+I108 d108 0 20u
+Vgate108 g108 0 PWL(0 0 1m 0 1.002m 1)
+Bsw108 d108 s108 I=V(g108)*min(11.538461538461538m,max(0,(V(d108)-V(s108))/0.15))
+Cs108 s108 0 5u
+Rleak108 s108 0 10meg
+V109 a109 0 3
+Resr109 a109 b109 10
+Rpol109 b109 c109 2.5
+Cpol109 b109 c109 0.016
+Rpath109 c109 d109 0.2
+Cbulk109 d109 0 15u
+.meas tran lo109 MIN v(d109)
+I109 d109 0 20u
+Vgate109 g109 0 PWL(0 0 1m 0 1.002m 1)
+Bsw109 d109 s109 I=V(g109)*min(3.75m,max(0,(V(d109)-V(s109))/0.15))
+Cs109 s109 0 5u
+Rleak109 s109 0 10meg
+V110 a110 0 3
+Resr110 a110 b110 10
+Rpol110 b110 c110 2.5
+Cpol110 b110 c110 0.016
+Rpath110 c110 d110 0.2
+Cbulk110 d110 0 15u
+.meas tran lo110 MIN v(d110)
+I110 d110 0 20u
+Vgate110 g110 0 PWL(0 0 1m 0 1.002m 1)
+Bsw110 d110 s110 I=V(g110)*min(1.875m,max(0,(V(d110)-V(s110))/0.15))
+Cs110 s110 0 5u
+Rleak110 s110 0 10meg
+V111 a111 0 3
+Resr111 a111 b111 10
+Rpol111 b111 c111 2.5
+Cpol111 b111 c111 0.016
+Rpath111 c111 d111 0.2
+Cbulk111 d111 0 15u
+.meas tran lo111 MIN v(d111)
+I111 d111 0 20u
+Vgate111 g111 0 PWL(0 0 1m 0 1.002m 1)
+Bsw111 d111 s111 I=V(g111)*min(18.46153846153846m,max(0,(V(d111)-V(s111))/0.15))
+Cs111 s111 0 8u
+Rleak111 s111 0 10meg
+V112 a112 0 3
+Resr112 a112 b112 10
+Rpol112 b112 c112 2.5
+Cpol112 b112 c112 0.016
+Rpath112 c112 d112 0.2
+Cbulk112 d112 0 15u
+.meas tran lo112 MIN v(d112)
+I112 d112 0 20u
+Vgate112 g112 0 PWL(0 0 1m 0 1.002m 1)
+Bsw112 d112 s112 I=V(g112)*min(6.0m,max(0,(V(d112)-V(s112))/0.15))
+Cs112 s112 0 8u
+Rleak112 s112 0 10meg
+V113 a113 0 3
+Resr113 a113 b113 10
+Rpol113 b113 c113 2.5
+Cpol113 b113 c113 0.016
+Rpath113 c113 d113 0.2
+Cbulk113 d113 0 15u
+.meas tran lo113 MIN v(d113)
+I113 d113 0 20u
+Vgate113 g113 0 PWL(0 0 1m 0 1.002m 1)
+Bsw113 d113 s113 I=V(g113)*min(3.0m,max(0,(V(d113)-V(s113))/0.15))
+Cs113 s113 0 8u
+Rleak113 s113 0 10meg
+V114 a114 0 3
+Resr114 a114 b114 10
+Rpol114 b114 c114 2.5
+Cpol114 b114 c114 0.016
+Rpath114 c114 d114 0.2
+Cbulk114 d114 0 15u
+.meas tran lo114 MIN v(d114)
+I114 d114 0 20u
+Vgate114 g114 0 PWL(0 0 1m 0 1.002m 1)
+Bsw114 d114 s114 I=V(g114)*min(26.538461538461537m,max(0,(V(d114)-V(s114))/0.15))
+Cs114 s114 0 11.5u
+Rleak114 s114 0 10meg
+V115 a115 0 3
+Resr115 a115 b115 10
+Rpol115 b115 c115 2.5
+Cpol115 b115 c115 0.016
+Rpath115 c115 d115 0.2
+Cbulk115 d115 0 15u
+.meas tran lo115 MIN v(d115)
+I115 d115 0 20u
+Vgate115 g115 0 PWL(0 0 1m 0 1.002m 1)
+Bsw115 d115 s115 I=V(g115)*min(8.625m,max(0,(V(d115)-V(s115))/0.15))
+Cs115 s115 0 11.5u
+Rleak115 s115 0 10meg
+V116 a116 0 3
+Resr116 a116 b116 10
+Rpol116 b116 c116 2.5
+Cpol116 b116 c116 0.016
+Rpath116 c116 d116 0.2
+Cbulk116 d116 0 15u
+.meas tran lo116 MIN v(d116)
+I116 d116 0 20u
+Vgate116 g116 0 PWL(0 0 1m 0 1.002m 1)
+Bsw116 d116 s116 I=V(g116)*min(4.3125m,max(0,(V(d116)-V(s116))/0.15))
+Cs116 s116 0 11.5u
+Rleak116 s116 0 10meg
+V117 a117 0 3
+Resr117 a117 b117 10
+Rpol117 b117 c117 2.5
+Cpol117 b117 c117 0.016
+Rpath117 c117 d117 0.2
+Cbulk117 d117 0 35u
+.meas tran lo117 MIN v(d117)
+I117 d117 0 20u
+Vgate117 g117 0 PWL(0 0 1m 0 1.002m 1)
+Bsw117 d117 s117 I=V(g117)*min(11.538461538461538m,max(0,(V(d117)-V(s117))/0.15))
+Cs117 s117 0 5u
+Rleak117 s117 0 10meg
+V118 a118 0 3
+Resr118 a118 b118 10
+Rpol118 b118 c118 2.5
+Cpol118 b118 c118 0.016
+Rpath118 c118 d118 0.2
+Cbulk118 d118 0 35u
+.meas tran lo118 MIN v(d118)
+I118 d118 0 20u
+Vgate118 g118 0 PWL(0 0 1m 0 1.002m 1)
+Bsw118 d118 s118 I=V(g118)*min(3.75m,max(0,(V(d118)-V(s118))/0.15))
+Cs118 s118 0 5u
+Rleak118 s118 0 10meg
+V119 a119 0 3
+Resr119 a119 b119 10
+Rpol119 b119 c119 2.5
+Cpol119 b119 c119 0.016
+Rpath119 c119 d119 0.2
+Cbulk119 d119 0 35u
+.meas tran lo119 MIN v(d119)
+I119 d119 0 20u
+Vgate119 g119 0 PWL(0 0 1m 0 1.002m 1)
+Bsw119 d119 s119 I=V(g119)*min(1.875m,max(0,(V(d119)-V(s119))/0.15))
+Cs119 s119 0 5u
+Rleak119 s119 0 10meg
+V120 a120 0 3
+Resr120 a120 b120 10
+Rpol120 b120 c120 2.5
+Cpol120 b120 c120 0.016
+Rpath120 c120 d120 0.2
+Cbulk120 d120 0 35u
+.meas tran lo120 MIN v(d120)
+I120 d120 0 20u
+Vgate120 g120 0 PWL(0 0 1m 0 1.002m 1)
+Bsw120 d120 s120 I=V(g120)*min(18.46153846153846m,max(0,(V(d120)-V(s120))/0.15))
+Cs120 s120 0 8u
+Rleak120 s120 0 10meg
+V121 a121 0 3
+Resr121 a121 b121 10
+Rpol121 b121 c121 2.5
+Cpol121 b121 c121 0.016
+Rpath121 c121 d121 0.2
+Cbulk121 d121 0 35u
+.meas tran lo121 MIN v(d121)
+I121 d121 0 20u
+Vgate121 g121 0 PWL(0 0 1m 0 1.002m 1)
+Bsw121 d121 s121 I=V(g121)*min(6.0m,max(0,(V(d121)-V(s121))/0.15))
+Cs121 s121 0 8u
+Rleak121 s121 0 10meg
+V122 a122 0 3
+Resr122 a122 b122 10
+Rpol122 b122 c122 2.5
+Cpol122 b122 c122 0.016
+Rpath122 c122 d122 0.2
+Cbulk122 d122 0 35u
+.meas tran lo122 MIN v(d122)
+I122 d122 0 20u
+Vgate122 g122 0 PWL(0 0 1m 0 1.002m 1)
+Bsw122 d122 s122 I=V(g122)*min(3.0m,max(0,(V(d122)-V(s122))/0.15))
+Cs122 s122 0 8u
+Rleak122 s122 0 10meg
+V123 a123 0 3
+Resr123 a123 b123 10
+Rpol123 b123 c123 2.5
+Cpol123 b123 c123 0.016
+Rpath123 c123 d123 0.2
+Cbulk123 d123 0 35u
+.meas tran lo123 MIN v(d123)
+I123 d123 0 20u
+Vgate123 g123 0 PWL(0 0 1m 0 1.002m 1)
+Bsw123 d123 s123 I=V(g123)*min(26.538461538461537m,max(0,(V(d123)-V(s123))/0.15))
+Cs123 s123 0 11.5u
+Rleak123 s123 0 10meg
+V124 a124 0 3
+Resr124 a124 b124 10
+Rpol124 b124 c124 2.5
+Cpol124 b124 c124 0.016
+Rpath124 c124 d124 0.2
+Cbulk124 d124 0 35u
+.meas tran lo124 MIN v(d124)
+I124 d124 0 20u
+Vgate124 g124 0 PWL(0 0 1m 0 1.002m 1)
+Bsw124 d124 s124 I=V(g124)*min(8.625m,max(0,(V(d124)-V(s124))/0.15))
+Cs124 s124 0 11.5u
+Rleak124 s124 0 10meg
+V125 a125 0 3
+Resr125 a125 b125 10
+Rpol125 b125 c125 2.5
+Cpol125 b125 c125 0.016
+Rpath125 c125 d125 0.2
+Cbulk125 d125 0 35u
+.meas tran lo125 MIN v(d125)
+I125 d125 0 20u
+Vgate125 g125 0 PWL(0 0 1m 0 1.002m 1)
+Bsw125 d125 s125 I=V(g125)*min(4.3125m,max(0,(V(d125)-V(s125))/0.15))
+Cs125 s125 0 11.5u
+Rleak125 s125 0 10meg
+V126 a126 0 3
+Resr126 a126 b126 10
+Rpol126 b126 c126 2.5
+Cpol126 b126 c126 0.016
+Rpath126 c126 d126 0.2
+Cbulk126 d126 0 60u
+.meas tran lo126 MIN v(d126)
+I126 d126 0 20u
+Vgate126 g126 0 PWL(0 0 1m 0 1.002m 1)
+Bsw126 d126 s126 I=V(g126)*min(11.538461538461538m,max(0,(V(d126)-V(s126))/0.15))
+Cs126 s126 0 5u
+Rleak126 s126 0 10meg
+V127 a127 0 3
+Resr127 a127 b127 10
+Rpol127 b127 c127 2.5
+Cpol127 b127 c127 0.016
+Rpath127 c127 d127 0.2
+Cbulk127 d127 0 60u
+.meas tran lo127 MIN v(d127)
+I127 d127 0 20u
+Vgate127 g127 0 PWL(0 0 1m 0 1.002m 1)
+Bsw127 d127 s127 I=V(g127)*min(3.75m,max(0,(V(d127)-V(s127))/0.15))
+Cs127 s127 0 5u
+Rleak127 s127 0 10meg
+V128 a128 0 3
+Resr128 a128 b128 10
+Rpol128 b128 c128 2.5
+Cpol128 b128 c128 0.016
+Rpath128 c128 d128 0.2
+Cbulk128 d128 0 60u
+.meas tran lo128 MIN v(d128)
+I128 d128 0 20u
+Vgate128 g128 0 PWL(0 0 1m 0 1.002m 1)
+Bsw128 d128 s128 I=V(g128)*min(1.875m,max(0,(V(d128)-V(s128))/0.15))
+Cs128 s128 0 5u
+Rleak128 s128 0 10meg
+V129 a129 0 3
+Resr129 a129 b129 10
+Rpol129 b129 c129 2.5
+Cpol129 b129 c129 0.016
+Rpath129 c129 d129 0.2
+Cbulk129 d129 0 60u
+.meas tran lo129 MIN v(d129)
+I129 d129 0 20u
+Vgate129 g129 0 PWL(0 0 1m 0 1.002m 1)
+Bsw129 d129 s129 I=V(g129)*min(18.46153846153846m,max(0,(V(d129)-V(s129))/0.15))
+Cs129 s129 0 8u
+Rleak129 s129 0 10meg
+V130 a130 0 3
+Resr130 a130 b130 10
+Rpol130 b130 c130 2.5
+Cpol130 b130 c130 0.016
+Rpath130 c130 d130 0.2
+Cbulk130 d130 0 60u
+.meas tran lo130 MIN v(d130)
+I130 d130 0 20u
+Vgate130 g130 0 PWL(0 0 1m 0 1.002m 1)
+Bsw130 d130 s130 I=V(g130)*min(6.0m,max(0,(V(d130)-V(s130))/0.15))
+Cs130 s130 0 8u
+Rleak130 s130 0 10meg
+V131 a131 0 3
+Resr131 a131 b131 10
+Rpol131 b131 c131 2.5
+Cpol131 b131 c131 0.016
+Rpath131 c131 d131 0.2
+Cbulk131 d131 0 60u
+.meas tran lo131 MIN v(d131)
+I131 d131 0 20u
+Vgate131 g131 0 PWL(0 0 1m 0 1.002m 1)
+Bsw131 d131 s131 I=V(g131)*min(3.0m,max(0,(V(d131)-V(s131))/0.15))
+Cs131 s131 0 8u
+Rleak131 s131 0 10meg
+V132 a132 0 3
+Resr132 a132 b132 10
+Rpol132 b132 c132 2.5
+Cpol132 b132 c132 0.016
+Rpath132 c132 d132 0.2
+Cbulk132 d132 0 60u
+.meas tran lo132 MIN v(d132)
+I132 d132 0 20u
+Vgate132 g132 0 PWL(0 0 1m 0 1.002m 1)
+Bsw132 d132 s132 I=V(g132)*min(26.538461538461537m,max(0,(V(d132)-V(s132))/0.15))
+Cs132 s132 0 11.5u
+Rleak132 s132 0 10meg
+V133 a133 0 3
+Resr133 a133 b133 10
+Rpol133 b133 c133 2.5
+Cpol133 b133 c133 0.016
+Rpath133 c133 d133 0.2
+Cbulk133 d133 0 60u
+.meas tran lo133 MIN v(d133)
+I133 d133 0 20u
+Vgate133 g133 0 PWL(0 0 1m 0 1.002m 1)
+Bsw133 d133 s133 I=V(g133)*min(8.625m,max(0,(V(d133)-V(s133))/0.15))
+Cs133 s133 0 11.5u
+Rleak133 s133 0 10meg
+V134 a134 0 3
+Resr134 a134 b134 10
+Rpol134 b134 c134 2.5
+Cpol134 b134 c134 0.016
+Rpath134 c134 d134 0.2
+Cbulk134 d134 0 60u
+.meas tran lo134 MIN v(d134)
+I134 d134 0 20u
+Vgate134 g134 0 PWL(0 0 1m 0 1.002m 1)
+Bsw134 d134 s134 I=V(g134)*min(4.3125m,max(0,(V(d134)-V(s134))/0.15))
+Cs134 s134 0 11.5u
+Rleak134 s134 0 10meg
+V135 a135 0 3
+Resr135 a135 b135 25
+Rpol135 b135 c135 6.25
+Cpol135 b135 c135 0.0064
+Rpath135 c135 d135 0.2
+Cbulk135 d135 0 15u
+.meas tran lo135 MIN v(d135)
+I135 d135 0 20u
+Vgate135 g135 0 PWL(0 0 1m 0 1.002m 1)
+Bsw135 d135 s135 I=V(g135)*min(11.538461538461538m,max(0,(V(d135)-V(s135))/0.15))
+Cs135 s135 0 5u
+Rleak135 s135 0 10meg
+V136 a136 0 3
+Resr136 a136 b136 25
+Rpol136 b136 c136 6.25
+Cpol136 b136 c136 0.0064
+Rpath136 c136 d136 0.2
+Cbulk136 d136 0 15u
+.meas tran lo136 MIN v(d136)
+I136 d136 0 20u
+Vgate136 g136 0 PWL(0 0 1m 0 1.002m 1)
+Bsw136 d136 s136 I=V(g136)*min(3.75m,max(0,(V(d136)-V(s136))/0.15))
+Cs136 s136 0 5u
+Rleak136 s136 0 10meg
+V137 a137 0 3
+Resr137 a137 b137 25
+Rpol137 b137 c137 6.25
+Cpol137 b137 c137 0.0064
+Rpath137 c137 d137 0.2
+Cbulk137 d137 0 15u
+.meas tran lo137 MIN v(d137)
+I137 d137 0 20u
+Vgate137 g137 0 PWL(0 0 1m 0 1.002m 1)
+Bsw137 d137 s137 I=V(g137)*min(1.875m,max(0,(V(d137)-V(s137))/0.15))
+Cs137 s137 0 5u
+Rleak137 s137 0 10meg
+V138 a138 0 3
+Resr138 a138 b138 25
+Rpol138 b138 c138 6.25
+Cpol138 b138 c138 0.0064
+Rpath138 c138 d138 0.2
+Cbulk138 d138 0 15u
+.meas tran lo138 MIN v(d138)
+I138 d138 0 20u
+Vgate138 g138 0 PWL(0 0 1m 0 1.002m 1)
+Bsw138 d138 s138 I=V(g138)*min(18.46153846153846m,max(0,(V(d138)-V(s138))/0.15))
+Cs138 s138 0 8u
+Rleak138 s138 0 10meg
+V139 a139 0 3
+Resr139 a139 b139 25
+Rpol139 b139 c139 6.25
+Cpol139 b139 c139 0.0064
+Rpath139 c139 d139 0.2
+Cbulk139 d139 0 15u
+.meas tran lo139 MIN v(d139)
+I139 d139 0 20u
+Vgate139 g139 0 PWL(0 0 1m 0 1.002m 1)
+Bsw139 d139 s139 I=V(g139)*min(6.0m,max(0,(V(d139)-V(s139))/0.15))
+Cs139 s139 0 8u
+Rleak139 s139 0 10meg
+V140 a140 0 3
+Resr140 a140 b140 25
+Rpol140 b140 c140 6.25
+Cpol140 b140 c140 0.0064
+Rpath140 c140 d140 0.2
+Cbulk140 d140 0 15u
+.meas tran lo140 MIN v(d140)
+I140 d140 0 20u
+Vgate140 g140 0 PWL(0 0 1m 0 1.002m 1)
+Bsw140 d140 s140 I=V(g140)*min(3.0m,max(0,(V(d140)-V(s140))/0.15))
+Cs140 s140 0 8u
+Rleak140 s140 0 10meg
+V141 a141 0 3
+Resr141 a141 b141 25
+Rpol141 b141 c141 6.25
+Cpol141 b141 c141 0.0064
+Rpath141 c141 d141 0.2
+Cbulk141 d141 0 15u
+.meas tran lo141 MIN v(d141)
+I141 d141 0 20u
+Vgate141 g141 0 PWL(0 0 1m 0 1.002m 1)
+Bsw141 d141 s141 I=V(g141)*min(26.538461538461537m,max(0,(V(d141)-V(s141))/0.15))
+Cs141 s141 0 11.5u
+Rleak141 s141 0 10meg
+V142 a142 0 3
+Resr142 a142 b142 25
+Rpol142 b142 c142 6.25
+Cpol142 b142 c142 0.0064
+Rpath142 c142 d142 0.2
+Cbulk142 d142 0 15u
+.meas tran lo142 MIN v(d142)
+I142 d142 0 20u
+Vgate142 g142 0 PWL(0 0 1m 0 1.002m 1)
+Bsw142 d142 s142 I=V(g142)*min(8.625m,max(0,(V(d142)-V(s142))/0.15))
+Cs142 s142 0 11.5u
+Rleak142 s142 0 10meg
+V143 a143 0 3
+Resr143 a143 b143 25
+Rpol143 b143 c143 6.25
+Cpol143 b143 c143 0.0064
+Rpath143 c143 d143 0.2
+Cbulk143 d143 0 15u
+.meas tran lo143 MIN v(d143)
+I143 d143 0 20u
+Vgate143 g143 0 PWL(0 0 1m 0 1.002m 1)
+Bsw143 d143 s143 I=V(g143)*min(4.3125m,max(0,(V(d143)-V(s143))/0.15))
+Cs143 s143 0 11.5u
+Rleak143 s143 0 10meg
+V144 a144 0 3
+Resr144 a144 b144 25
+Rpol144 b144 c144 6.25
+Cpol144 b144 c144 0.0064
+Rpath144 c144 d144 0.2
+Cbulk144 d144 0 35u
+.meas tran lo144 MIN v(d144)
+I144 d144 0 20u
+Vgate144 g144 0 PWL(0 0 1m 0 1.002m 1)
+Bsw144 d144 s144 I=V(g144)*min(11.538461538461538m,max(0,(V(d144)-V(s144))/0.15))
+Cs144 s144 0 5u
+Rleak144 s144 0 10meg
+V145 a145 0 3
+Resr145 a145 b145 25
+Rpol145 b145 c145 6.25
+Cpol145 b145 c145 0.0064
+Rpath145 c145 d145 0.2
+Cbulk145 d145 0 35u
+.meas tran lo145 MIN v(d145)
+I145 d145 0 20u
+Vgate145 g145 0 PWL(0 0 1m 0 1.002m 1)
+Bsw145 d145 s145 I=V(g145)*min(3.75m,max(0,(V(d145)-V(s145))/0.15))
+Cs145 s145 0 5u
+Rleak145 s145 0 10meg
+V146 a146 0 3
+Resr146 a146 b146 25
+Rpol146 b146 c146 6.25
+Cpol146 b146 c146 0.0064
+Rpath146 c146 d146 0.2
+Cbulk146 d146 0 35u
+.meas tran lo146 MIN v(d146)
+I146 d146 0 20u
+Vgate146 g146 0 PWL(0 0 1m 0 1.002m 1)
+Bsw146 d146 s146 I=V(g146)*min(1.875m,max(0,(V(d146)-V(s146))/0.15))
+Cs146 s146 0 5u
+Rleak146 s146 0 10meg
+V147 a147 0 3
+Resr147 a147 b147 25
+Rpol147 b147 c147 6.25
+Cpol147 b147 c147 0.0064
+Rpath147 c147 d147 0.2
+Cbulk147 d147 0 35u
+.meas tran lo147 MIN v(d147)
+I147 d147 0 20u
+Vgate147 g147 0 PWL(0 0 1m 0 1.002m 1)
+Bsw147 d147 s147 I=V(g147)*min(18.46153846153846m,max(0,(V(d147)-V(s147))/0.15))
+Cs147 s147 0 8u
+Rleak147 s147 0 10meg
+V148 a148 0 3
+Resr148 a148 b148 25
+Rpol148 b148 c148 6.25
+Cpol148 b148 c148 0.0064
+Rpath148 c148 d148 0.2
+Cbulk148 d148 0 35u
+.meas tran lo148 MIN v(d148)
+I148 d148 0 20u
+Vgate148 g148 0 PWL(0 0 1m 0 1.002m 1)
+Bsw148 d148 s148 I=V(g148)*min(6.0m,max(0,(V(d148)-V(s148))/0.15))
+Cs148 s148 0 8u
+Rleak148 s148 0 10meg
+V149 a149 0 3
+Resr149 a149 b149 25
+Rpol149 b149 c149 6.25
+Cpol149 b149 c149 0.0064
+Rpath149 c149 d149 0.2
+Cbulk149 d149 0 35u
+.meas tran lo149 MIN v(d149)
+I149 d149 0 20u
+Vgate149 g149 0 PWL(0 0 1m 0 1.002m 1)
+Bsw149 d149 s149 I=V(g149)*min(3.0m,max(0,(V(d149)-V(s149))/0.15))
+Cs149 s149 0 8u
+Rleak149 s149 0 10meg
+V150 a150 0 3
+Resr150 a150 b150 25
+Rpol150 b150 c150 6.25
+Cpol150 b150 c150 0.0064
+Rpath150 c150 d150 0.2
+Cbulk150 d150 0 35u
+.meas tran lo150 MIN v(d150)
+I150 d150 0 20u
+Vgate150 g150 0 PWL(0 0 1m 0 1.002m 1)
+Bsw150 d150 s150 I=V(g150)*min(26.538461538461537m,max(0,(V(d150)-V(s150))/0.15))
+Cs150 s150 0 11.5u
+Rleak150 s150 0 10meg
+V151 a151 0 3
+Resr151 a151 b151 25
+Rpol151 b151 c151 6.25
+Cpol151 b151 c151 0.0064
+Rpath151 c151 d151 0.2
+Cbulk151 d151 0 35u
+.meas tran lo151 MIN v(d151)
+I151 d151 0 20u
+Vgate151 g151 0 PWL(0 0 1m 0 1.002m 1)
+Bsw151 d151 s151 I=V(g151)*min(8.625m,max(0,(V(d151)-V(s151))/0.15))
+Cs151 s151 0 11.5u
+Rleak151 s151 0 10meg
+V152 a152 0 3
+Resr152 a152 b152 25
+Rpol152 b152 c152 6.25
+Cpol152 b152 c152 0.0064
+Rpath152 c152 d152 0.2
+Cbulk152 d152 0 35u
+.meas tran lo152 MIN v(d152)
+I152 d152 0 20u
+Vgate152 g152 0 PWL(0 0 1m 0 1.002m 1)
+Bsw152 d152 s152 I=V(g152)*min(4.3125m,max(0,(V(d152)-V(s152))/0.15))
+Cs152 s152 0 11.5u
+Rleak152 s152 0 10meg
+V153 a153 0 3
+Resr153 a153 b153 25
+Rpol153 b153 c153 6.25
+Cpol153 b153 c153 0.0064
+Rpath153 c153 d153 0.2
+Cbulk153 d153 0 60u
+.meas tran lo153 MIN v(d153)
+I153 d153 0 20u
+Vgate153 g153 0 PWL(0 0 1m 0 1.002m 1)
+Bsw153 d153 s153 I=V(g153)*min(11.538461538461538m,max(0,(V(d153)-V(s153))/0.15))
+Cs153 s153 0 5u
+Rleak153 s153 0 10meg
+V154 a154 0 3
+Resr154 a154 b154 25
+Rpol154 b154 c154 6.25
+Cpol154 b154 c154 0.0064
+Rpath154 c154 d154 0.2
+Cbulk154 d154 0 60u
+.meas tran lo154 MIN v(d154)
+I154 d154 0 20u
+Vgate154 g154 0 PWL(0 0 1m 0 1.002m 1)
+Bsw154 d154 s154 I=V(g154)*min(3.75m,max(0,(V(d154)-V(s154))/0.15))
+Cs154 s154 0 5u
+Rleak154 s154 0 10meg
+V155 a155 0 3
+Resr155 a155 b155 25
+Rpol155 b155 c155 6.25
+Cpol155 b155 c155 0.0064
+Rpath155 c155 d155 0.2
+Cbulk155 d155 0 60u
+.meas tran lo155 MIN v(d155)
+I155 d155 0 20u
+Vgate155 g155 0 PWL(0 0 1m 0 1.002m 1)
+Bsw155 d155 s155 I=V(g155)*min(1.875m,max(0,(V(d155)-V(s155))/0.15))
+Cs155 s155 0 5u
+Rleak155 s155 0 10meg
+V156 a156 0 3
+Resr156 a156 b156 25
+Rpol156 b156 c156 6.25
+Cpol156 b156 c156 0.0064
+Rpath156 c156 d156 0.2
+Cbulk156 d156 0 60u
+.meas tran lo156 MIN v(d156)
+I156 d156 0 20u
+Vgate156 g156 0 PWL(0 0 1m 0 1.002m 1)
+Bsw156 d156 s156 I=V(g156)*min(18.46153846153846m,max(0,(V(d156)-V(s156))/0.15))
+Cs156 s156 0 8u
+Rleak156 s156 0 10meg
+V157 a157 0 3
+Resr157 a157 b157 25
+Rpol157 b157 c157 6.25
+Cpol157 b157 c157 0.0064
+Rpath157 c157 d157 0.2
+Cbulk157 d157 0 60u
+.meas tran lo157 MIN v(d157)
+I157 d157 0 20u
+Vgate157 g157 0 PWL(0 0 1m 0 1.002m 1)
+Bsw157 d157 s157 I=V(g157)*min(6.0m,max(0,(V(d157)-V(s157))/0.15))
+Cs157 s157 0 8u
+Rleak157 s157 0 10meg
+V158 a158 0 3
+Resr158 a158 b158 25
+Rpol158 b158 c158 6.25
+Cpol158 b158 c158 0.0064
+Rpath158 c158 d158 0.2
+Cbulk158 d158 0 60u
+.meas tran lo158 MIN v(d158)
+I158 d158 0 20u
+Vgate158 g158 0 PWL(0 0 1m 0 1.002m 1)
+Bsw158 d158 s158 I=V(g158)*min(3.0m,max(0,(V(d158)-V(s158))/0.15))
+Cs158 s158 0 8u
+Rleak158 s158 0 10meg
+V159 a159 0 3
+Resr159 a159 b159 25
+Rpol159 b159 c159 6.25
+Cpol159 b159 c159 0.0064
+Rpath159 c159 d159 0.2
+Cbulk159 d159 0 60u
+.meas tran lo159 MIN v(d159)
+I159 d159 0 20u
+Vgate159 g159 0 PWL(0 0 1m 0 1.002m 1)
+Bsw159 d159 s159 I=V(g159)*min(26.538461538461537m,max(0,(V(d159)-V(s159))/0.15))
+Cs159 s159 0 11.5u
+Rleak159 s159 0 10meg
+V160 a160 0 3
+Resr160 a160 b160 25
+Rpol160 b160 c160 6.25
+Cpol160 b160 c160 0.0064
+Rpath160 c160 d160 0.2
+Cbulk160 d160 0 60u
+.meas tran lo160 MIN v(d160)
+I160 d160 0 20u
+Vgate160 g160 0 PWL(0 0 1m 0 1.002m 1)
+Bsw160 d160 s160 I=V(g160)*min(8.625m,max(0,(V(d160)-V(s160))/0.15))
+Cs160 s160 0 11.5u
+Rleak160 s160 0 10meg
+V161 a161 0 3
+Resr161 a161 b161 25
+Rpol161 b161 c161 6.25
+Cpol161 b161 c161 0.0064
+Rpath161 c161 d161 0.2
+Cbulk161 d161 0 60u
+.meas tran lo161 MIN v(d161)
+I161 d161 0 20u
+Vgate161 g161 0 PWL(0 0 1m 0 1.002m 1)
+Bsw161 d161 s161 I=V(g161)*min(4.3125m,max(0,(V(d161)-V(s161))/0.15))
+Cs161 s161 0 11.5u
+Rleak161 s161 0 10meg
+V162 a162 0 3
+Resr162 a162 b162 50
+Rpol162 b162 c162 12.5
+Cpol162 b162 c162 0.0032
+Rpath162 c162 d162 0.2
+Cbulk162 d162 0 15u
+.meas tran lo162 MIN v(d162)
+I162 d162 0 20u
+Vgate162 g162 0 PWL(0 0 1m 0 1.002m 1)
+Bsw162 d162 s162 I=V(g162)*min(11.538461538461538m,max(0,(V(d162)-V(s162))/0.15))
+Cs162 s162 0 5u
+Rleak162 s162 0 10meg
+V163 a163 0 3
+Resr163 a163 b163 50
+Rpol163 b163 c163 12.5
+Cpol163 b163 c163 0.0032
+Rpath163 c163 d163 0.2
+Cbulk163 d163 0 15u
+.meas tran lo163 MIN v(d163)
+I163 d163 0 20u
+Vgate163 g163 0 PWL(0 0 1m 0 1.002m 1)
+Bsw163 d163 s163 I=V(g163)*min(3.75m,max(0,(V(d163)-V(s163))/0.15))
+Cs163 s163 0 5u
+Rleak163 s163 0 10meg
+V164 a164 0 3
+Resr164 a164 b164 50
+Rpol164 b164 c164 12.5
+Cpol164 b164 c164 0.0032
+Rpath164 c164 d164 0.2
+Cbulk164 d164 0 15u
+.meas tran lo164 MIN v(d164)
+I164 d164 0 20u
+Vgate164 g164 0 PWL(0 0 1m 0 1.002m 1)
+Bsw164 d164 s164 I=V(g164)*min(1.875m,max(0,(V(d164)-V(s164))/0.15))
+Cs164 s164 0 5u
+Rleak164 s164 0 10meg
+V165 a165 0 3
+Resr165 a165 b165 50
+Rpol165 b165 c165 12.5
+Cpol165 b165 c165 0.0032
+Rpath165 c165 d165 0.2
+Cbulk165 d165 0 15u
+.meas tran lo165 MIN v(d165)
+I165 d165 0 20u
+Vgate165 g165 0 PWL(0 0 1m 0 1.002m 1)
+Bsw165 d165 s165 I=V(g165)*min(18.46153846153846m,max(0,(V(d165)-V(s165))/0.15))
+Cs165 s165 0 8u
+Rleak165 s165 0 10meg
+V166 a166 0 3
+Resr166 a166 b166 50
+Rpol166 b166 c166 12.5
+Cpol166 b166 c166 0.0032
+Rpath166 c166 d166 0.2
+Cbulk166 d166 0 15u
+.meas tran lo166 MIN v(d166)
+I166 d166 0 20u
+Vgate166 g166 0 PWL(0 0 1m 0 1.002m 1)
+Bsw166 d166 s166 I=V(g166)*min(6.0m,max(0,(V(d166)-V(s166))/0.15))
+Cs166 s166 0 8u
+Rleak166 s166 0 10meg
+V167 a167 0 3
+Resr167 a167 b167 50
+Rpol167 b167 c167 12.5
+Cpol167 b167 c167 0.0032
+Rpath167 c167 d167 0.2
+Cbulk167 d167 0 15u
+.meas tran lo167 MIN v(d167)
+I167 d167 0 20u
+Vgate167 g167 0 PWL(0 0 1m 0 1.002m 1)
+Bsw167 d167 s167 I=V(g167)*min(3.0m,max(0,(V(d167)-V(s167))/0.15))
+Cs167 s167 0 8u
+Rleak167 s167 0 10meg
+V168 a168 0 3
+Resr168 a168 b168 50
+Rpol168 b168 c168 12.5
+Cpol168 b168 c168 0.0032
+Rpath168 c168 d168 0.2
+Cbulk168 d168 0 15u
+.meas tran lo168 MIN v(d168)
+I168 d168 0 20u
+Vgate168 g168 0 PWL(0 0 1m 0 1.002m 1)
+Bsw168 d168 s168 I=V(g168)*min(26.538461538461537m,max(0,(V(d168)-V(s168))/0.15))
+Cs168 s168 0 11.5u
+Rleak168 s168 0 10meg
+V169 a169 0 3
+Resr169 a169 b169 50
+Rpol169 b169 c169 12.5
+Cpol169 b169 c169 0.0032
+Rpath169 c169 d169 0.2
+Cbulk169 d169 0 15u
+.meas tran lo169 MIN v(d169)
+I169 d169 0 20u
+Vgate169 g169 0 PWL(0 0 1m 0 1.002m 1)
+Bsw169 d169 s169 I=V(g169)*min(8.625m,max(0,(V(d169)-V(s169))/0.15))
+Cs169 s169 0 11.5u
+Rleak169 s169 0 10meg
+V170 a170 0 3
+Resr170 a170 b170 50
+Rpol170 b170 c170 12.5
+Cpol170 b170 c170 0.0032
+Rpath170 c170 d170 0.2
+Cbulk170 d170 0 15u
+.meas tran lo170 MIN v(d170)
+I170 d170 0 20u
+Vgate170 g170 0 PWL(0 0 1m 0 1.002m 1)
+Bsw170 d170 s170 I=V(g170)*min(4.3125m,max(0,(V(d170)-V(s170))/0.15))
+Cs170 s170 0 11.5u
+Rleak170 s170 0 10meg
+V171 a171 0 3
+Resr171 a171 b171 50
+Rpol171 b171 c171 12.5
+Cpol171 b171 c171 0.0032
+Rpath171 c171 d171 0.2
+Cbulk171 d171 0 35u
+.meas tran lo171 MIN v(d171)
+I171 d171 0 20u
+Vgate171 g171 0 PWL(0 0 1m 0 1.002m 1)
+Bsw171 d171 s171 I=V(g171)*min(11.538461538461538m,max(0,(V(d171)-V(s171))/0.15))
+Cs171 s171 0 5u
+Rleak171 s171 0 10meg
+V172 a172 0 3
+Resr172 a172 b172 50
+Rpol172 b172 c172 12.5
+Cpol172 b172 c172 0.0032
+Rpath172 c172 d172 0.2
+Cbulk172 d172 0 35u
+.meas tran lo172 MIN v(d172)
+I172 d172 0 20u
+Vgate172 g172 0 PWL(0 0 1m 0 1.002m 1)
+Bsw172 d172 s172 I=V(g172)*min(3.75m,max(0,(V(d172)-V(s172))/0.15))
+Cs172 s172 0 5u
+Rleak172 s172 0 10meg
+V173 a173 0 3
+Resr173 a173 b173 50
+Rpol173 b173 c173 12.5
+Cpol173 b173 c173 0.0032
+Rpath173 c173 d173 0.2
+Cbulk173 d173 0 35u
+.meas tran lo173 MIN v(d173)
+I173 d173 0 20u
+Vgate173 g173 0 PWL(0 0 1m 0 1.002m 1)
+Bsw173 d173 s173 I=V(g173)*min(1.875m,max(0,(V(d173)-V(s173))/0.15))
+Cs173 s173 0 5u
+Rleak173 s173 0 10meg
+V174 a174 0 3
+Resr174 a174 b174 50
+Rpol174 b174 c174 12.5
+Cpol174 b174 c174 0.0032
+Rpath174 c174 d174 0.2
+Cbulk174 d174 0 35u
+.meas tran lo174 MIN v(d174)
+I174 d174 0 20u
+Vgate174 g174 0 PWL(0 0 1m 0 1.002m 1)
+Bsw174 d174 s174 I=V(g174)*min(18.46153846153846m,max(0,(V(d174)-V(s174))/0.15))
+Cs174 s174 0 8u
+Rleak174 s174 0 10meg
+V175 a175 0 3
+Resr175 a175 b175 50
+Rpol175 b175 c175 12.5
+Cpol175 b175 c175 0.0032
+Rpath175 c175 d175 0.2
+Cbulk175 d175 0 35u
+.meas tran lo175 MIN v(d175)
+I175 d175 0 20u
+Vgate175 g175 0 PWL(0 0 1m 0 1.002m 1)
+Bsw175 d175 s175 I=V(g175)*min(6.0m,max(0,(V(d175)-V(s175))/0.15))
+Cs175 s175 0 8u
+Rleak175 s175 0 10meg
+V176 a176 0 3
+Resr176 a176 b176 50
+Rpol176 b176 c176 12.5
+Cpol176 b176 c176 0.0032
+Rpath176 c176 d176 0.2
+Cbulk176 d176 0 35u
+.meas tran lo176 MIN v(d176)
+I176 d176 0 20u
+Vgate176 g176 0 PWL(0 0 1m 0 1.002m 1)
+Bsw176 d176 s176 I=V(g176)*min(3.0m,max(0,(V(d176)-V(s176))/0.15))
+Cs176 s176 0 8u
+Rleak176 s176 0 10meg
+V177 a177 0 3
+Resr177 a177 b177 50
+Rpol177 b177 c177 12.5
+Cpol177 b177 c177 0.0032
+Rpath177 c177 d177 0.2
+Cbulk177 d177 0 35u
+.meas tran lo177 MIN v(d177)
+I177 d177 0 20u
+Vgate177 g177 0 PWL(0 0 1m 0 1.002m 1)
+Bsw177 d177 s177 I=V(g177)*min(26.538461538461537m,max(0,(V(d177)-V(s177))/0.15))
+Cs177 s177 0 11.5u
+Rleak177 s177 0 10meg
+V178 a178 0 3
+Resr178 a178 b178 50
+Rpol178 b178 c178 12.5
+Cpol178 b178 c178 0.0032
+Rpath178 c178 d178 0.2
+Cbulk178 d178 0 35u
+.meas tran lo178 MIN v(d178)
+I178 d178 0 20u
+Vgate178 g178 0 PWL(0 0 1m 0 1.002m 1)
+Bsw178 d178 s178 I=V(g178)*min(8.625m,max(0,(V(d178)-V(s178))/0.15))
+Cs178 s178 0 11.5u
+Rleak178 s178 0 10meg
+V179 a179 0 3
+Resr179 a179 b179 50
+Rpol179 b179 c179 12.5
+Cpol179 b179 c179 0.0032
+Rpath179 c179 d179 0.2
+Cbulk179 d179 0 35u
+.meas tran lo179 MIN v(d179)
+I179 d179 0 20u
+Vgate179 g179 0 PWL(0 0 1m 0 1.002m 1)
+Bsw179 d179 s179 I=V(g179)*min(4.3125m,max(0,(V(d179)-V(s179))/0.15))
+Cs179 s179 0 11.5u
+Rleak179 s179 0 10meg
+V180 a180 0 3
+Resr180 a180 b180 50
+Rpol180 b180 c180 12.5
+Cpol180 b180 c180 0.0032
+Rpath180 c180 d180 0.2
+Cbulk180 d180 0 60u
+.meas tran lo180 MIN v(d180)
+I180 d180 0 20u
+Vgate180 g180 0 PWL(0 0 1m 0 1.002m 1)
+Bsw180 d180 s180 I=V(g180)*min(11.538461538461538m,max(0,(V(d180)-V(s180))/0.15))
+Cs180 s180 0 5u
+Rleak180 s180 0 10meg
+V181 a181 0 3
+Resr181 a181 b181 50
+Rpol181 b181 c181 12.5
+Cpol181 b181 c181 0.0032
+Rpath181 c181 d181 0.2
+Cbulk181 d181 0 60u
+.meas tran lo181 MIN v(d181)
+I181 d181 0 20u
+Vgate181 g181 0 PWL(0 0 1m 0 1.002m 1)
+Bsw181 d181 s181 I=V(g181)*min(3.75m,max(0,(V(d181)-V(s181))/0.15))
+Cs181 s181 0 5u
+Rleak181 s181 0 10meg
+V182 a182 0 3
+Resr182 a182 b182 50
+Rpol182 b182 c182 12.5
+Cpol182 b182 c182 0.0032
+Rpath182 c182 d182 0.2
+Cbulk182 d182 0 60u
+.meas tran lo182 MIN v(d182)
+I182 d182 0 20u
+Vgate182 g182 0 PWL(0 0 1m 0 1.002m 1)
+Bsw182 d182 s182 I=V(g182)*min(1.875m,max(0,(V(d182)-V(s182))/0.15))
+Cs182 s182 0 5u
+Rleak182 s182 0 10meg
+V183 a183 0 3
+Resr183 a183 b183 50
+Rpol183 b183 c183 12.5
+Cpol183 b183 c183 0.0032
+Rpath183 c183 d183 0.2
+Cbulk183 d183 0 60u
+.meas tran lo183 MIN v(d183)
+I183 d183 0 20u
+Vgate183 g183 0 PWL(0 0 1m 0 1.002m 1)
+Bsw183 d183 s183 I=V(g183)*min(18.46153846153846m,max(0,(V(d183)-V(s183))/0.15))
+Cs183 s183 0 8u
+Rleak183 s183 0 10meg
+V184 a184 0 3
+Resr184 a184 b184 50
+Rpol184 b184 c184 12.5
+Cpol184 b184 c184 0.0032
+Rpath184 c184 d184 0.2
+Cbulk184 d184 0 60u
+.meas tran lo184 MIN v(d184)
+I184 d184 0 20u
+Vgate184 g184 0 PWL(0 0 1m 0 1.002m 1)
+Bsw184 d184 s184 I=V(g184)*min(6.0m,max(0,(V(d184)-V(s184))/0.15))
+Cs184 s184 0 8u
+Rleak184 s184 0 10meg
+V185 a185 0 3
+Resr185 a185 b185 50
+Rpol185 b185 c185 12.5
+Cpol185 b185 c185 0.0032
+Rpath185 c185 d185 0.2
+Cbulk185 d185 0 60u
+.meas tran lo185 MIN v(d185)
+I185 d185 0 20u
+Vgate185 g185 0 PWL(0 0 1m 0 1.002m 1)
+Bsw185 d185 s185 I=V(g185)*min(3.0m,max(0,(V(d185)-V(s185))/0.15))
+Cs185 s185 0 8u
+Rleak185 s185 0 10meg
+V186 a186 0 3
+Resr186 a186 b186 50
+Rpol186 b186 c186 12.5
+Cpol186 b186 c186 0.0032
+Rpath186 c186 d186 0.2
+Cbulk186 d186 0 60u
+.meas tran lo186 MIN v(d186)
+I186 d186 0 20u
+Vgate186 g186 0 PWL(0 0 1m 0 1.002m 1)
+Bsw186 d186 s186 I=V(g186)*min(26.538461538461537m,max(0,(V(d186)-V(s186))/0.15))
+Cs186 s186 0 11.5u
+Rleak186 s186 0 10meg
+V187 a187 0 3
+Resr187 a187 b187 50
+Rpol187 b187 c187 12.5
+Cpol187 b187 c187 0.0032
+Rpath187 c187 d187 0.2
+Cbulk187 d187 0 60u
+.meas tran lo187 MIN v(d187)
+I187 d187 0 20u
+Vgate187 g187 0 PWL(0 0 1m 0 1.002m 1)
+Bsw187 d187 s187 I=V(g187)*min(8.625m,max(0,(V(d187)-V(s187))/0.15))
+Cs187 s187 0 11.5u
+Rleak187 s187 0 10meg
+V188 a188 0 3
+Resr188 a188 b188 50
+Rpol188 b188 c188 12.5
+Cpol188 b188 c188 0.0032
+Rpath188 c188 d188 0.2
+Cbulk188 d188 0 60u
+.meas tran lo188 MIN v(d188)
+I188 d188 0 20u
+Vgate188 g188 0 PWL(0 0 1m 0 1.002m 1)
+Bsw188 d188 s188 I=V(g188)*min(4.3125m,max(0,(V(d188)-V(s188))/0.15))
+Cs188 s188 0 11.5u
+Rleak188 s188 0 10meg
+V189 a189 0 3
+Resr189 a189 b189 80
+Rpol189 b189 c189 20.0
+Cpol189 b189 c189 0.002
+Rpath189 c189 d189 0.2
+Cbulk189 d189 0 15u
+.meas tran lo189 MIN v(d189)
+I189 d189 0 20u
+Vgate189 g189 0 PWL(0 0 1m 0 1.002m 1)
+Bsw189 d189 s189 I=V(g189)*min(11.538461538461538m,max(0,(V(d189)-V(s189))/0.15))
+Cs189 s189 0 5u
+Rleak189 s189 0 10meg
+V190 a190 0 3
+Resr190 a190 b190 80
+Rpol190 b190 c190 20.0
+Cpol190 b190 c190 0.002
+Rpath190 c190 d190 0.2
+Cbulk190 d190 0 15u
+.meas tran lo190 MIN v(d190)
+I190 d190 0 20u
+Vgate190 g190 0 PWL(0 0 1m 0 1.002m 1)
+Bsw190 d190 s190 I=V(g190)*min(3.75m,max(0,(V(d190)-V(s190))/0.15))
+Cs190 s190 0 5u
+Rleak190 s190 0 10meg
+V191 a191 0 3
+Resr191 a191 b191 80
+Rpol191 b191 c191 20.0
+Cpol191 b191 c191 0.002
+Rpath191 c191 d191 0.2
+Cbulk191 d191 0 15u
+.meas tran lo191 MIN v(d191)
+I191 d191 0 20u
+Vgate191 g191 0 PWL(0 0 1m 0 1.002m 1)
+Bsw191 d191 s191 I=V(g191)*min(1.875m,max(0,(V(d191)-V(s191))/0.15))
+Cs191 s191 0 5u
+Rleak191 s191 0 10meg
+V192 a192 0 3
+Resr192 a192 b192 80
+Rpol192 b192 c192 20.0
+Cpol192 b192 c192 0.002
+Rpath192 c192 d192 0.2
+Cbulk192 d192 0 15u
+.meas tran lo192 MIN v(d192)
+I192 d192 0 20u
+Vgate192 g192 0 PWL(0 0 1m 0 1.002m 1)
+Bsw192 d192 s192 I=V(g192)*min(18.46153846153846m,max(0,(V(d192)-V(s192))/0.15))
+Cs192 s192 0 8u
+Rleak192 s192 0 10meg
+V193 a193 0 3
+Resr193 a193 b193 80
+Rpol193 b193 c193 20.0
+Cpol193 b193 c193 0.002
+Rpath193 c193 d193 0.2
+Cbulk193 d193 0 15u
+.meas tran lo193 MIN v(d193)
+I193 d193 0 20u
+Vgate193 g193 0 PWL(0 0 1m 0 1.002m 1)
+Bsw193 d193 s193 I=V(g193)*min(6.0m,max(0,(V(d193)-V(s193))/0.15))
+Cs193 s193 0 8u
+Rleak193 s193 0 10meg
+V194 a194 0 3
+Resr194 a194 b194 80
+Rpol194 b194 c194 20.0
+Cpol194 b194 c194 0.002
+Rpath194 c194 d194 0.2
+Cbulk194 d194 0 15u
+.meas tran lo194 MIN v(d194)
+I194 d194 0 20u
+Vgate194 g194 0 PWL(0 0 1m 0 1.002m 1)
+Bsw194 d194 s194 I=V(g194)*min(3.0m,max(0,(V(d194)-V(s194))/0.15))
+Cs194 s194 0 8u
+Rleak194 s194 0 10meg
+V195 a195 0 3
+Resr195 a195 b195 80
+Rpol195 b195 c195 20.0
+Cpol195 b195 c195 0.002
+Rpath195 c195 d195 0.2
+Cbulk195 d195 0 15u
+.meas tran lo195 MIN v(d195)
+I195 d195 0 20u
+Vgate195 g195 0 PWL(0 0 1m 0 1.002m 1)
+Bsw195 d195 s195 I=V(g195)*min(26.538461538461537m,max(0,(V(d195)-V(s195))/0.15))
+Cs195 s195 0 11.5u
+Rleak195 s195 0 10meg
+V196 a196 0 3
+Resr196 a196 b196 80
+Rpol196 b196 c196 20.0
+Cpol196 b196 c196 0.002
+Rpath196 c196 d196 0.2
+Cbulk196 d196 0 15u
+.meas tran lo196 MIN v(d196)
+I196 d196 0 20u
+Vgate196 g196 0 PWL(0 0 1m 0 1.002m 1)
+Bsw196 d196 s196 I=V(g196)*min(8.625m,max(0,(V(d196)-V(s196))/0.15))
+Cs196 s196 0 11.5u
+Rleak196 s196 0 10meg
+V197 a197 0 3
+Resr197 a197 b197 80
+Rpol197 b197 c197 20.0
+Cpol197 b197 c197 0.002
+Rpath197 c197 d197 0.2
+Cbulk197 d197 0 15u
+.meas tran lo197 MIN v(d197)
+I197 d197 0 20u
+Vgate197 g197 0 PWL(0 0 1m 0 1.002m 1)
+Bsw197 d197 s197 I=V(g197)*min(4.3125m,max(0,(V(d197)-V(s197))/0.15))
+Cs197 s197 0 11.5u
+Rleak197 s197 0 10meg
+V198 a198 0 3
+Resr198 a198 b198 80
+Rpol198 b198 c198 20.0
+Cpol198 b198 c198 0.002
+Rpath198 c198 d198 0.2
+Cbulk198 d198 0 35u
+.meas tran lo198 MIN v(d198)
+I198 d198 0 20u
+Vgate198 g198 0 PWL(0 0 1m 0 1.002m 1)
+Bsw198 d198 s198 I=V(g198)*min(11.538461538461538m,max(0,(V(d198)-V(s198))/0.15))
+Cs198 s198 0 5u
+Rleak198 s198 0 10meg
+V199 a199 0 3
+Resr199 a199 b199 80
+Rpol199 b199 c199 20.0
+Cpol199 b199 c199 0.002
+Rpath199 c199 d199 0.2
+Cbulk199 d199 0 35u
+.meas tran lo199 MIN v(d199)
+I199 d199 0 20u
+Vgate199 g199 0 PWL(0 0 1m 0 1.002m 1)
+Bsw199 d199 s199 I=V(g199)*min(3.75m,max(0,(V(d199)-V(s199))/0.15))
+Cs199 s199 0 5u
+Rleak199 s199 0 10meg
+V200 a200 0 3
+Resr200 a200 b200 80
+Rpol200 b200 c200 20.0
+Cpol200 b200 c200 0.002
+Rpath200 c200 d200 0.2
+Cbulk200 d200 0 35u
+.meas tran lo200 MIN v(d200)
+I200 d200 0 20u
+Vgate200 g200 0 PWL(0 0 1m 0 1.002m 1)
+Bsw200 d200 s200 I=V(g200)*min(1.875m,max(0,(V(d200)-V(s200))/0.15))
+Cs200 s200 0 5u
+Rleak200 s200 0 10meg
+V201 a201 0 3
+Resr201 a201 b201 80
+Rpol201 b201 c201 20.0
+Cpol201 b201 c201 0.002
+Rpath201 c201 d201 0.2
+Cbulk201 d201 0 35u
+.meas tran lo201 MIN v(d201)
+I201 d201 0 20u
+Vgate201 g201 0 PWL(0 0 1m 0 1.002m 1)
+Bsw201 d201 s201 I=V(g201)*min(18.46153846153846m,max(0,(V(d201)-V(s201))/0.15))
+Cs201 s201 0 8u
+Rleak201 s201 0 10meg
+V202 a202 0 3
+Resr202 a202 b202 80
+Rpol202 b202 c202 20.0
+Cpol202 b202 c202 0.002
+Rpath202 c202 d202 0.2
+Cbulk202 d202 0 35u
+.meas tran lo202 MIN v(d202)
+I202 d202 0 20u
+Vgate202 g202 0 PWL(0 0 1m 0 1.002m 1)
+Bsw202 d202 s202 I=V(g202)*min(6.0m,max(0,(V(d202)-V(s202))/0.15))
+Cs202 s202 0 8u
+Rleak202 s202 0 10meg
+V203 a203 0 3
+Resr203 a203 b203 80
+Rpol203 b203 c203 20.0
+Cpol203 b203 c203 0.002
+Rpath203 c203 d203 0.2
+Cbulk203 d203 0 35u
+.meas tran lo203 MIN v(d203)
+I203 d203 0 20u
+Vgate203 g203 0 PWL(0 0 1m 0 1.002m 1)
+Bsw203 d203 s203 I=V(g203)*min(3.0m,max(0,(V(d203)-V(s203))/0.15))
+Cs203 s203 0 8u
+Rleak203 s203 0 10meg
+V204 a204 0 3
+Resr204 a204 b204 80
+Rpol204 b204 c204 20.0
+Cpol204 b204 c204 0.002
+Rpath204 c204 d204 0.2
+Cbulk204 d204 0 35u
+.meas tran lo204 MIN v(d204)
+I204 d204 0 20u
+Vgate204 g204 0 PWL(0 0 1m 0 1.002m 1)
+Bsw204 d204 s204 I=V(g204)*min(26.538461538461537m,max(0,(V(d204)-V(s204))/0.15))
+Cs204 s204 0 11.5u
+Rleak204 s204 0 10meg
+V205 a205 0 3
+Resr205 a205 b205 80
+Rpol205 b205 c205 20.0
+Cpol205 b205 c205 0.002
+Rpath205 c205 d205 0.2
+Cbulk205 d205 0 35u
+.meas tran lo205 MIN v(d205)
+I205 d205 0 20u
+Vgate205 g205 0 PWL(0 0 1m 0 1.002m 1)
+Bsw205 d205 s205 I=V(g205)*min(8.625m,max(0,(V(d205)-V(s205))/0.15))
+Cs205 s205 0 11.5u
+Rleak205 s205 0 10meg
+V206 a206 0 3
+Resr206 a206 b206 80
+Rpol206 b206 c206 20.0
+Cpol206 b206 c206 0.002
+Rpath206 c206 d206 0.2
+Cbulk206 d206 0 35u
+.meas tran lo206 MIN v(d206)
+I206 d206 0 20u
+Vgate206 g206 0 PWL(0 0 1m 0 1.002m 1)
+Bsw206 d206 s206 I=V(g206)*min(4.3125m,max(0,(V(d206)-V(s206))/0.15))
+Cs206 s206 0 11.5u
+Rleak206 s206 0 10meg
+V207 a207 0 3
+Resr207 a207 b207 80
+Rpol207 b207 c207 20.0
+Cpol207 b207 c207 0.002
+Rpath207 c207 d207 0.2
+Cbulk207 d207 0 60u
+.meas tran lo207 MIN v(d207)
+I207 d207 0 20u
+Vgate207 g207 0 PWL(0 0 1m 0 1.002m 1)
+Bsw207 d207 s207 I=V(g207)*min(11.538461538461538m,max(0,(V(d207)-V(s207))/0.15))
+Cs207 s207 0 5u
+Rleak207 s207 0 10meg
+V208 a208 0 3
+Resr208 a208 b208 80
+Rpol208 b208 c208 20.0
+Cpol208 b208 c208 0.002
+Rpath208 c208 d208 0.2
+Cbulk208 d208 0 60u
+.meas tran lo208 MIN v(d208)
+I208 d208 0 20u
+Vgate208 g208 0 PWL(0 0 1m 0 1.002m 1)
+Bsw208 d208 s208 I=V(g208)*min(3.75m,max(0,(V(d208)-V(s208))/0.15))
+Cs208 s208 0 5u
+Rleak208 s208 0 10meg
+V209 a209 0 3
+Resr209 a209 b209 80
+Rpol209 b209 c209 20.0
+Cpol209 b209 c209 0.002
+Rpath209 c209 d209 0.2
+Cbulk209 d209 0 60u
+.meas tran lo209 MIN v(d209)
+I209 d209 0 20u
+Vgate209 g209 0 PWL(0 0 1m 0 1.002m 1)
+Bsw209 d209 s209 I=V(g209)*min(1.875m,max(0,(V(d209)-V(s209))/0.15))
+Cs209 s209 0 5u
+Rleak209 s209 0 10meg
+V210 a210 0 3
+Resr210 a210 b210 80
+Rpol210 b210 c210 20.0
+Cpol210 b210 c210 0.002
+Rpath210 c210 d210 0.2
+Cbulk210 d210 0 60u
+.meas tran lo210 MIN v(d210)
+I210 d210 0 20u
+Vgate210 g210 0 PWL(0 0 1m 0 1.002m 1)
+Bsw210 d210 s210 I=V(g210)*min(18.46153846153846m,max(0,(V(d210)-V(s210))/0.15))
+Cs210 s210 0 8u
+Rleak210 s210 0 10meg
+V211 a211 0 3
+Resr211 a211 b211 80
+Rpol211 b211 c211 20.0
+Cpol211 b211 c211 0.002
+Rpath211 c211 d211 0.2
+Cbulk211 d211 0 60u
+.meas tran lo211 MIN v(d211)
+I211 d211 0 20u
+Vgate211 g211 0 PWL(0 0 1m 0 1.002m 1)
+Bsw211 d211 s211 I=V(g211)*min(6.0m,max(0,(V(d211)-V(s211))/0.15))
+Cs211 s211 0 8u
+Rleak211 s211 0 10meg
+V212 a212 0 3
+Resr212 a212 b212 80
+Rpol212 b212 c212 20.0
+Cpol212 b212 c212 0.002
+Rpath212 c212 d212 0.2
+Cbulk212 d212 0 60u
+.meas tran lo212 MIN v(d212)
+I212 d212 0 20u
+Vgate212 g212 0 PWL(0 0 1m 0 1.002m 1)
+Bsw212 d212 s212 I=V(g212)*min(3.0m,max(0,(V(d212)-V(s212))/0.15))
+Cs212 s212 0 8u
+Rleak212 s212 0 10meg
+V213 a213 0 3
+Resr213 a213 b213 80
+Rpol213 b213 c213 20.0
+Cpol213 b213 c213 0.002
+Rpath213 c213 d213 0.2
+Cbulk213 d213 0 60u
+.meas tran lo213 MIN v(d213)
+I213 d213 0 20u
+Vgate213 g213 0 PWL(0 0 1m 0 1.002m 1)
+Bsw213 d213 s213 I=V(g213)*min(26.538461538461537m,max(0,(V(d213)-V(s213))/0.15))
+Cs213 s213 0 11.5u
+Rleak213 s213 0 10meg
+V214 a214 0 3
+Resr214 a214 b214 80
+Rpol214 b214 c214 20.0
+Cpol214 b214 c214 0.002
+Rpath214 c214 d214 0.2
+Cbulk214 d214 0 60u
+.meas tran lo214 MIN v(d214)
+I214 d214 0 20u
+Vgate214 g214 0 PWL(0 0 1m 0 1.002m 1)
+Bsw214 d214 s214 I=V(g214)*min(8.625m,max(0,(V(d214)-V(s214))/0.15))
+Cs214 s214 0 11.5u
+Rleak214 s214 0 10meg
+V215 a215 0 3
+Resr215 a215 b215 80
+Rpol215 b215 c215 20.0
+Cpol215 b215 c215 0.002
+Rpath215 c215 d215 0.2
+Cbulk215 d215 0 60u
+.meas tran lo215 MIN v(d215)
+I215 d215 0 20u
+Vgate215 g215 0 PWL(0 0 1m 0 1.002m 1)
+Bsw215 d215 s215 I=V(g215)*min(4.3125m,max(0,(V(d215)-V(s215))/0.15))
+Cs215 s215 0 11.5u
+Rleak215 s215 0 10meg
+V216 a216 0 3.15
+Resr216 a216 b216 10
+Rpol216 b216 c216 2.5
+Cpol216 b216 c216 0.016
+Rpath216 c216 d216 0.2
+Cbulk216 d216 0 15u
+.meas tran lo216 MIN v(d216)
+I216 d216 0 20u
+Vgate216 g216 0 PWL(0 0 1m 0 1.002m 1)
+Bsw216 d216 s216 I=V(g216)*min(12.115384615384615m,max(0,(V(d216)-V(s216))/0.15))
+Cs216 s216 0 5u
+Rleak216 s216 0 10meg
+V217 a217 0 3.15
+Resr217 a217 b217 10
+Rpol217 b217 c217 2.5
+Cpol217 b217 c217 0.016
+Rpath217 c217 d217 0.2
+Cbulk217 d217 0 15u
+.meas tran lo217 MIN v(d217)
+I217 d217 0 20u
+Vgate217 g217 0 PWL(0 0 1m 0 1.002m 1)
+Bsw217 d217 s217 I=V(g217)*min(3.9375m,max(0,(V(d217)-V(s217))/0.15))
+Cs217 s217 0 5u
+Rleak217 s217 0 10meg
+V218 a218 0 3.15
+Resr218 a218 b218 10
+Rpol218 b218 c218 2.5
+Cpol218 b218 c218 0.016
+Rpath218 c218 d218 0.2
+Cbulk218 d218 0 15u
+.meas tran lo218 MIN v(d218)
+I218 d218 0 20u
+Vgate218 g218 0 PWL(0 0 1m 0 1.002m 1)
+Bsw218 d218 s218 I=V(g218)*min(1.96875m,max(0,(V(d218)-V(s218))/0.15))
+Cs218 s218 0 5u
+Rleak218 s218 0 10meg
+V219 a219 0 3.15
+Resr219 a219 b219 10
+Rpol219 b219 c219 2.5
+Cpol219 b219 c219 0.016
+Rpath219 c219 d219 0.2
+Cbulk219 d219 0 15u
+.meas tran lo219 MIN v(d219)
+I219 d219 0 20u
+Vgate219 g219 0 PWL(0 0 1m 0 1.002m 1)
+Bsw219 d219 s219 I=V(g219)*min(19.384615384615383m,max(0,(V(d219)-V(s219))/0.15))
+Cs219 s219 0 8u
+Rleak219 s219 0 10meg
+V220 a220 0 3.15
+Resr220 a220 b220 10
+Rpol220 b220 c220 2.5
+Cpol220 b220 c220 0.016
+Rpath220 c220 d220 0.2
+Cbulk220 d220 0 15u
+.meas tran lo220 MIN v(d220)
+I220 d220 0 20u
+Vgate220 g220 0 PWL(0 0 1m 0 1.002m 1)
+Bsw220 d220 s220 I=V(g220)*min(6.3m,max(0,(V(d220)-V(s220))/0.15))
+Cs220 s220 0 8u
+Rleak220 s220 0 10meg
+V221 a221 0 3.15
+Resr221 a221 b221 10
+Rpol221 b221 c221 2.5
+Cpol221 b221 c221 0.016
+Rpath221 c221 d221 0.2
+Cbulk221 d221 0 15u
+.meas tran lo221 MIN v(d221)
+I221 d221 0 20u
+Vgate221 g221 0 PWL(0 0 1m 0 1.002m 1)
+Bsw221 d221 s221 I=V(g221)*min(3.15m,max(0,(V(d221)-V(s221))/0.15))
+Cs221 s221 0 8u
+Rleak221 s221 0 10meg
+V222 a222 0 3.15
+Resr222 a222 b222 10
+Rpol222 b222 c222 2.5
+Cpol222 b222 c222 0.016
+Rpath222 c222 d222 0.2
+Cbulk222 d222 0 15u
+.meas tran lo222 MIN v(d222)
+I222 d222 0 20u
+Vgate222 g222 0 PWL(0 0 1m 0 1.002m 1)
+Bsw222 d222 s222 I=V(g222)*min(27.865384615384617m,max(0,(V(d222)-V(s222))/0.15))
+Cs222 s222 0 11.5u
+Rleak222 s222 0 10meg
+V223 a223 0 3.15
+Resr223 a223 b223 10
+Rpol223 b223 c223 2.5
+Cpol223 b223 c223 0.016
+Rpath223 c223 d223 0.2
+Cbulk223 d223 0 15u
+.meas tran lo223 MIN v(d223)
+I223 d223 0 20u
+Vgate223 g223 0 PWL(0 0 1m 0 1.002m 1)
+Bsw223 d223 s223 I=V(g223)*min(9.05625m,max(0,(V(d223)-V(s223))/0.15))
+Cs223 s223 0 11.5u
+Rleak223 s223 0 10meg
+V224 a224 0 3.15
+Resr224 a224 b224 10
+Rpol224 b224 c224 2.5
+Cpol224 b224 c224 0.016
+Rpath224 c224 d224 0.2
+Cbulk224 d224 0 15u
+.meas tran lo224 MIN v(d224)
+I224 d224 0 20u
+Vgate224 g224 0 PWL(0 0 1m 0 1.002m 1)
+Bsw224 d224 s224 I=V(g224)*min(4.528125m,max(0,(V(d224)-V(s224))/0.15))
+Cs224 s224 0 11.5u
+Rleak224 s224 0 10meg
+V225 a225 0 3.15
+Resr225 a225 b225 10
+Rpol225 b225 c225 2.5
+Cpol225 b225 c225 0.016
+Rpath225 c225 d225 0.2
+Cbulk225 d225 0 35u
+.meas tran lo225 MIN v(d225)
+I225 d225 0 20u
+Vgate225 g225 0 PWL(0 0 1m 0 1.002m 1)
+Bsw225 d225 s225 I=V(g225)*min(12.115384615384615m,max(0,(V(d225)-V(s225))/0.15))
+Cs225 s225 0 5u
+Rleak225 s225 0 10meg
+V226 a226 0 3.15
+Resr226 a226 b226 10
+Rpol226 b226 c226 2.5
+Cpol226 b226 c226 0.016
+Rpath226 c226 d226 0.2
+Cbulk226 d226 0 35u
+.meas tran lo226 MIN v(d226)
+I226 d226 0 20u
+Vgate226 g226 0 PWL(0 0 1m 0 1.002m 1)
+Bsw226 d226 s226 I=V(g226)*min(3.9375m,max(0,(V(d226)-V(s226))/0.15))
+Cs226 s226 0 5u
+Rleak226 s226 0 10meg
+V227 a227 0 3.15
+Resr227 a227 b227 10
+Rpol227 b227 c227 2.5
+Cpol227 b227 c227 0.016
+Rpath227 c227 d227 0.2
+Cbulk227 d227 0 35u
+.meas tran lo227 MIN v(d227)
+I227 d227 0 20u
+Vgate227 g227 0 PWL(0 0 1m 0 1.002m 1)
+Bsw227 d227 s227 I=V(g227)*min(1.96875m,max(0,(V(d227)-V(s227))/0.15))
+Cs227 s227 0 5u
+Rleak227 s227 0 10meg
+V228 a228 0 3.15
+Resr228 a228 b228 10
+Rpol228 b228 c228 2.5
+Cpol228 b228 c228 0.016
+Rpath228 c228 d228 0.2
+Cbulk228 d228 0 35u
+.meas tran lo228 MIN v(d228)
+I228 d228 0 20u
+Vgate228 g228 0 PWL(0 0 1m 0 1.002m 1)
+Bsw228 d228 s228 I=V(g228)*min(19.384615384615383m,max(0,(V(d228)-V(s228))/0.15))
+Cs228 s228 0 8u
+Rleak228 s228 0 10meg
+V229 a229 0 3.15
+Resr229 a229 b229 10
+Rpol229 b229 c229 2.5
+Cpol229 b229 c229 0.016
+Rpath229 c229 d229 0.2
+Cbulk229 d229 0 35u
+.meas tran lo229 MIN v(d229)
+I229 d229 0 20u
+Vgate229 g229 0 PWL(0 0 1m 0 1.002m 1)
+Bsw229 d229 s229 I=V(g229)*min(6.3m,max(0,(V(d229)-V(s229))/0.15))
+Cs229 s229 0 8u
+Rleak229 s229 0 10meg
+V230 a230 0 3.15
+Resr230 a230 b230 10
+Rpol230 b230 c230 2.5
+Cpol230 b230 c230 0.016
+Rpath230 c230 d230 0.2
+Cbulk230 d230 0 35u
+.meas tran lo230 MIN v(d230)
+I230 d230 0 20u
+Vgate230 g230 0 PWL(0 0 1m 0 1.002m 1)
+Bsw230 d230 s230 I=V(g230)*min(3.15m,max(0,(V(d230)-V(s230))/0.15))
+Cs230 s230 0 8u
+Rleak230 s230 0 10meg
+V231 a231 0 3.15
+Resr231 a231 b231 10
+Rpol231 b231 c231 2.5
+Cpol231 b231 c231 0.016
+Rpath231 c231 d231 0.2
+Cbulk231 d231 0 35u
+.meas tran lo231 MIN v(d231)
+I231 d231 0 20u
+Vgate231 g231 0 PWL(0 0 1m 0 1.002m 1)
+Bsw231 d231 s231 I=V(g231)*min(27.865384615384617m,max(0,(V(d231)-V(s231))/0.15))
+Cs231 s231 0 11.5u
+Rleak231 s231 0 10meg
+V232 a232 0 3.15
+Resr232 a232 b232 10
+Rpol232 b232 c232 2.5
+Cpol232 b232 c232 0.016
+Rpath232 c232 d232 0.2
+Cbulk232 d232 0 35u
+.meas tran lo232 MIN v(d232)
+I232 d232 0 20u
+Vgate232 g232 0 PWL(0 0 1m 0 1.002m 1)
+Bsw232 d232 s232 I=V(g232)*min(9.05625m,max(0,(V(d232)-V(s232))/0.15))
+Cs232 s232 0 11.5u
+Rleak232 s232 0 10meg
+V233 a233 0 3.15
+Resr233 a233 b233 10
+Rpol233 b233 c233 2.5
+Cpol233 b233 c233 0.016
+Rpath233 c233 d233 0.2
+Cbulk233 d233 0 35u
+.meas tran lo233 MIN v(d233)
+I233 d233 0 20u
+Vgate233 g233 0 PWL(0 0 1m 0 1.002m 1)
+Bsw233 d233 s233 I=V(g233)*min(4.528125m,max(0,(V(d233)-V(s233))/0.15))
+Cs233 s233 0 11.5u
+Rleak233 s233 0 10meg
+V234 a234 0 3.15
+Resr234 a234 b234 10
+Rpol234 b234 c234 2.5
+Cpol234 b234 c234 0.016
+Rpath234 c234 d234 0.2
+Cbulk234 d234 0 60u
+.meas tran lo234 MIN v(d234)
+I234 d234 0 20u
+Vgate234 g234 0 PWL(0 0 1m 0 1.002m 1)
+Bsw234 d234 s234 I=V(g234)*min(12.115384615384615m,max(0,(V(d234)-V(s234))/0.15))
+Cs234 s234 0 5u
+Rleak234 s234 0 10meg
+V235 a235 0 3.15
+Resr235 a235 b235 10
+Rpol235 b235 c235 2.5
+Cpol235 b235 c235 0.016
+Rpath235 c235 d235 0.2
+Cbulk235 d235 0 60u
+.meas tran lo235 MIN v(d235)
+I235 d235 0 20u
+Vgate235 g235 0 PWL(0 0 1m 0 1.002m 1)
+Bsw235 d235 s235 I=V(g235)*min(3.9375m,max(0,(V(d235)-V(s235))/0.15))
+Cs235 s235 0 5u
+Rleak235 s235 0 10meg
+V236 a236 0 3.15
+Resr236 a236 b236 10
+Rpol236 b236 c236 2.5
+Cpol236 b236 c236 0.016
+Rpath236 c236 d236 0.2
+Cbulk236 d236 0 60u
+.meas tran lo236 MIN v(d236)
+I236 d236 0 20u
+Vgate236 g236 0 PWL(0 0 1m 0 1.002m 1)
+Bsw236 d236 s236 I=V(g236)*min(1.96875m,max(0,(V(d236)-V(s236))/0.15))
+Cs236 s236 0 5u
+Rleak236 s236 0 10meg
+V237 a237 0 3.15
+Resr237 a237 b237 10
+Rpol237 b237 c237 2.5
+Cpol237 b237 c237 0.016
+Rpath237 c237 d237 0.2
+Cbulk237 d237 0 60u
+.meas tran lo237 MIN v(d237)
+I237 d237 0 20u
+Vgate237 g237 0 PWL(0 0 1m 0 1.002m 1)
+Bsw237 d237 s237 I=V(g237)*min(19.384615384615383m,max(0,(V(d237)-V(s237))/0.15))
+Cs237 s237 0 8u
+Rleak237 s237 0 10meg
+V238 a238 0 3.15
+Resr238 a238 b238 10
+Rpol238 b238 c238 2.5
+Cpol238 b238 c238 0.016
+Rpath238 c238 d238 0.2
+Cbulk238 d238 0 60u
+.meas tran lo238 MIN v(d238)
+I238 d238 0 20u
+Vgate238 g238 0 PWL(0 0 1m 0 1.002m 1)
+Bsw238 d238 s238 I=V(g238)*min(6.3m,max(0,(V(d238)-V(s238))/0.15))
+Cs238 s238 0 8u
+Rleak238 s238 0 10meg
+V239 a239 0 3.15
+Resr239 a239 b239 10
+Rpol239 b239 c239 2.5
+Cpol239 b239 c239 0.016
+Rpath239 c239 d239 0.2
+Cbulk239 d239 0 60u
+.meas tran lo239 MIN v(d239)
+I239 d239 0 20u
+Vgate239 g239 0 PWL(0 0 1m 0 1.002m 1)
+Bsw239 d239 s239 I=V(g239)*min(3.15m,max(0,(V(d239)-V(s239))/0.15))
+Cs239 s239 0 8u
+Rleak239 s239 0 10meg
+V240 a240 0 3.15
+Resr240 a240 b240 10
+Rpol240 b240 c240 2.5
+Cpol240 b240 c240 0.016
+Rpath240 c240 d240 0.2
+Cbulk240 d240 0 60u
+.meas tran lo240 MIN v(d240)
+I240 d240 0 20u
+Vgate240 g240 0 PWL(0 0 1m 0 1.002m 1)
+Bsw240 d240 s240 I=V(g240)*min(27.865384615384617m,max(0,(V(d240)-V(s240))/0.15))
+Cs240 s240 0 11.5u
+Rleak240 s240 0 10meg
+V241 a241 0 3.15
+Resr241 a241 b241 10
+Rpol241 b241 c241 2.5
+Cpol241 b241 c241 0.016
+Rpath241 c241 d241 0.2
+Cbulk241 d241 0 60u
+.meas tran lo241 MIN v(d241)
+I241 d241 0 20u
+Vgate241 g241 0 PWL(0 0 1m 0 1.002m 1)
+Bsw241 d241 s241 I=V(g241)*min(9.05625m,max(0,(V(d241)-V(s241))/0.15))
+Cs241 s241 0 11.5u
+Rleak241 s241 0 10meg
+V242 a242 0 3.15
+Resr242 a242 b242 10
+Rpol242 b242 c242 2.5
+Cpol242 b242 c242 0.016
+Rpath242 c242 d242 0.2
+Cbulk242 d242 0 60u
+.meas tran lo242 MIN v(d242)
+I242 d242 0 20u
+Vgate242 g242 0 PWL(0 0 1m 0 1.002m 1)
+Bsw242 d242 s242 I=V(g242)*min(4.528125m,max(0,(V(d242)-V(s242))/0.15))
+Cs242 s242 0 11.5u
+Rleak242 s242 0 10meg
+V243 a243 0 3.15
+Resr243 a243 b243 25
+Rpol243 b243 c243 6.25
+Cpol243 b243 c243 0.0064
+Rpath243 c243 d243 0.2
+Cbulk243 d243 0 15u
+.meas tran lo243 MIN v(d243)
+I243 d243 0 20u
+Vgate243 g243 0 PWL(0 0 1m 0 1.002m 1)
+Bsw243 d243 s243 I=V(g243)*min(12.115384615384615m,max(0,(V(d243)-V(s243))/0.15))
+Cs243 s243 0 5u
+Rleak243 s243 0 10meg
+V244 a244 0 3.15
+Resr244 a244 b244 25
+Rpol244 b244 c244 6.25
+Cpol244 b244 c244 0.0064
+Rpath244 c244 d244 0.2
+Cbulk244 d244 0 15u
+.meas tran lo244 MIN v(d244)
+I244 d244 0 20u
+Vgate244 g244 0 PWL(0 0 1m 0 1.002m 1)
+Bsw244 d244 s244 I=V(g244)*min(3.9375m,max(0,(V(d244)-V(s244))/0.15))
+Cs244 s244 0 5u
+Rleak244 s244 0 10meg
+V245 a245 0 3.15
+Resr245 a245 b245 25
+Rpol245 b245 c245 6.25
+Cpol245 b245 c245 0.0064
+Rpath245 c245 d245 0.2
+Cbulk245 d245 0 15u
+.meas tran lo245 MIN v(d245)
+I245 d245 0 20u
+Vgate245 g245 0 PWL(0 0 1m 0 1.002m 1)
+Bsw245 d245 s245 I=V(g245)*min(1.96875m,max(0,(V(d245)-V(s245))/0.15))
+Cs245 s245 0 5u
+Rleak245 s245 0 10meg
+V246 a246 0 3.15
+Resr246 a246 b246 25
+Rpol246 b246 c246 6.25
+Cpol246 b246 c246 0.0064
+Rpath246 c246 d246 0.2
+Cbulk246 d246 0 15u
+.meas tran lo246 MIN v(d246)
+I246 d246 0 20u
+Vgate246 g246 0 PWL(0 0 1m 0 1.002m 1)
+Bsw246 d246 s246 I=V(g246)*min(19.384615384615383m,max(0,(V(d246)-V(s246))/0.15))
+Cs246 s246 0 8u
+Rleak246 s246 0 10meg
+V247 a247 0 3.15
+Resr247 a247 b247 25
+Rpol247 b247 c247 6.25
+Cpol247 b247 c247 0.0064
+Rpath247 c247 d247 0.2
+Cbulk247 d247 0 15u
+.meas tran lo247 MIN v(d247)
+I247 d247 0 20u
+Vgate247 g247 0 PWL(0 0 1m 0 1.002m 1)
+Bsw247 d247 s247 I=V(g247)*min(6.3m,max(0,(V(d247)-V(s247))/0.15))
+Cs247 s247 0 8u
+Rleak247 s247 0 10meg
+V248 a248 0 3.15
+Resr248 a248 b248 25
+Rpol248 b248 c248 6.25
+Cpol248 b248 c248 0.0064
+Rpath248 c248 d248 0.2
+Cbulk248 d248 0 15u
+.meas tran lo248 MIN v(d248)
+I248 d248 0 20u
+Vgate248 g248 0 PWL(0 0 1m 0 1.002m 1)
+Bsw248 d248 s248 I=V(g248)*min(3.15m,max(0,(V(d248)-V(s248))/0.15))
+Cs248 s248 0 8u
+Rleak248 s248 0 10meg
+V249 a249 0 3.15
+Resr249 a249 b249 25
+Rpol249 b249 c249 6.25
+Cpol249 b249 c249 0.0064
+Rpath249 c249 d249 0.2
+Cbulk249 d249 0 15u
+.meas tran lo249 MIN v(d249)
+I249 d249 0 20u
+Vgate249 g249 0 PWL(0 0 1m 0 1.002m 1)
+Bsw249 d249 s249 I=V(g249)*min(27.865384615384617m,max(0,(V(d249)-V(s249))/0.15))
+Cs249 s249 0 11.5u
+Rleak249 s249 0 10meg
+V250 a250 0 3.15
+Resr250 a250 b250 25
+Rpol250 b250 c250 6.25
+Cpol250 b250 c250 0.0064
+Rpath250 c250 d250 0.2
+Cbulk250 d250 0 15u
+.meas tran lo250 MIN v(d250)
+I250 d250 0 20u
+Vgate250 g250 0 PWL(0 0 1m 0 1.002m 1)
+Bsw250 d250 s250 I=V(g250)*min(9.05625m,max(0,(V(d250)-V(s250))/0.15))
+Cs250 s250 0 11.5u
+Rleak250 s250 0 10meg
+V251 a251 0 3.15
+Resr251 a251 b251 25
+Rpol251 b251 c251 6.25
+Cpol251 b251 c251 0.0064
+Rpath251 c251 d251 0.2
+Cbulk251 d251 0 15u
+.meas tran lo251 MIN v(d251)
+I251 d251 0 20u
+Vgate251 g251 0 PWL(0 0 1m 0 1.002m 1)
+Bsw251 d251 s251 I=V(g251)*min(4.528125m,max(0,(V(d251)-V(s251))/0.15))
+Cs251 s251 0 11.5u
+Rleak251 s251 0 10meg
+V252 a252 0 3.15
+Resr252 a252 b252 25
+Rpol252 b252 c252 6.25
+Cpol252 b252 c252 0.0064
+Rpath252 c252 d252 0.2
+Cbulk252 d252 0 35u
+.meas tran lo252 MIN v(d252)
+I252 d252 0 20u
+Vgate252 g252 0 PWL(0 0 1m 0 1.002m 1)
+Bsw252 d252 s252 I=V(g252)*min(12.115384615384615m,max(0,(V(d252)-V(s252))/0.15))
+Cs252 s252 0 5u
+Rleak252 s252 0 10meg
+V253 a253 0 3.15
+Resr253 a253 b253 25
+Rpol253 b253 c253 6.25
+Cpol253 b253 c253 0.0064
+Rpath253 c253 d253 0.2
+Cbulk253 d253 0 35u
+.meas tran lo253 MIN v(d253)
+I253 d253 0 20u
+Vgate253 g253 0 PWL(0 0 1m 0 1.002m 1)
+Bsw253 d253 s253 I=V(g253)*min(3.9375m,max(0,(V(d253)-V(s253))/0.15))
+Cs253 s253 0 5u
+Rleak253 s253 0 10meg
+V254 a254 0 3.15
+Resr254 a254 b254 25
+Rpol254 b254 c254 6.25
+Cpol254 b254 c254 0.0064
+Rpath254 c254 d254 0.2
+Cbulk254 d254 0 35u
+.meas tran lo254 MIN v(d254)
+I254 d254 0 20u
+Vgate254 g254 0 PWL(0 0 1m 0 1.002m 1)
+Bsw254 d254 s254 I=V(g254)*min(1.96875m,max(0,(V(d254)-V(s254))/0.15))
+Cs254 s254 0 5u
+Rleak254 s254 0 10meg
+V255 a255 0 3.15
+Resr255 a255 b255 25
+Rpol255 b255 c255 6.25
+Cpol255 b255 c255 0.0064
+Rpath255 c255 d255 0.2
+Cbulk255 d255 0 35u
+.meas tran lo255 MIN v(d255)
+I255 d255 0 20u
+Vgate255 g255 0 PWL(0 0 1m 0 1.002m 1)
+Bsw255 d255 s255 I=V(g255)*min(19.384615384615383m,max(0,(V(d255)-V(s255))/0.15))
+Cs255 s255 0 8u
+Rleak255 s255 0 10meg
+V256 a256 0 3.15
+Resr256 a256 b256 25
+Rpol256 b256 c256 6.25
+Cpol256 b256 c256 0.0064
+Rpath256 c256 d256 0.2
+Cbulk256 d256 0 35u
+.meas tran lo256 MIN v(d256)
+I256 d256 0 20u
+Vgate256 g256 0 PWL(0 0 1m 0 1.002m 1)
+Bsw256 d256 s256 I=V(g256)*min(6.3m,max(0,(V(d256)-V(s256))/0.15))
+Cs256 s256 0 8u
+Rleak256 s256 0 10meg
+V257 a257 0 3.15
+Resr257 a257 b257 25
+Rpol257 b257 c257 6.25
+Cpol257 b257 c257 0.0064
+Rpath257 c257 d257 0.2
+Cbulk257 d257 0 35u
+.meas tran lo257 MIN v(d257)
+I257 d257 0 20u
+Vgate257 g257 0 PWL(0 0 1m 0 1.002m 1)
+Bsw257 d257 s257 I=V(g257)*min(3.15m,max(0,(V(d257)-V(s257))/0.15))
+Cs257 s257 0 8u
+Rleak257 s257 0 10meg
+V258 a258 0 3.15
+Resr258 a258 b258 25
+Rpol258 b258 c258 6.25
+Cpol258 b258 c258 0.0064
+Rpath258 c258 d258 0.2
+Cbulk258 d258 0 35u
+.meas tran lo258 MIN v(d258)
+I258 d258 0 20u
+Vgate258 g258 0 PWL(0 0 1m 0 1.002m 1)
+Bsw258 d258 s258 I=V(g258)*min(27.865384615384617m,max(0,(V(d258)-V(s258))/0.15))
+Cs258 s258 0 11.5u
+Rleak258 s258 0 10meg
+V259 a259 0 3.15
+Resr259 a259 b259 25
+Rpol259 b259 c259 6.25
+Cpol259 b259 c259 0.0064
+Rpath259 c259 d259 0.2
+Cbulk259 d259 0 35u
+.meas tran lo259 MIN v(d259)
+I259 d259 0 20u
+Vgate259 g259 0 PWL(0 0 1m 0 1.002m 1)
+Bsw259 d259 s259 I=V(g259)*min(9.05625m,max(0,(V(d259)-V(s259))/0.15))
+Cs259 s259 0 11.5u
+Rleak259 s259 0 10meg
+V260 a260 0 3.15
+Resr260 a260 b260 25
+Rpol260 b260 c260 6.25
+Cpol260 b260 c260 0.0064
+Rpath260 c260 d260 0.2
+Cbulk260 d260 0 35u
+.meas tran lo260 MIN v(d260)
+I260 d260 0 20u
+Vgate260 g260 0 PWL(0 0 1m 0 1.002m 1)
+Bsw260 d260 s260 I=V(g260)*min(4.528125m,max(0,(V(d260)-V(s260))/0.15))
+Cs260 s260 0 11.5u
+Rleak260 s260 0 10meg
+V261 a261 0 3.15
+Resr261 a261 b261 25
+Rpol261 b261 c261 6.25
+Cpol261 b261 c261 0.0064
+Rpath261 c261 d261 0.2
+Cbulk261 d261 0 60u
+.meas tran lo261 MIN v(d261)
+I261 d261 0 20u
+Vgate261 g261 0 PWL(0 0 1m 0 1.002m 1)
+Bsw261 d261 s261 I=V(g261)*min(12.115384615384615m,max(0,(V(d261)-V(s261))/0.15))
+Cs261 s261 0 5u
+Rleak261 s261 0 10meg
+V262 a262 0 3.15
+Resr262 a262 b262 25
+Rpol262 b262 c262 6.25
+Cpol262 b262 c262 0.0064
+Rpath262 c262 d262 0.2
+Cbulk262 d262 0 60u
+.meas tran lo262 MIN v(d262)
+I262 d262 0 20u
+Vgate262 g262 0 PWL(0 0 1m 0 1.002m 1)
+Bsw262 d262 s262 I=V(g262)*min(3.9375m,max(0,(V(d262)-V(s262))/0.15))
+Cs262 s262 0 5u
+Rleak262 s262 0 10meg
+V263 a263 0 3.15
+Resr263 a263 b263 25
+Rpol263 b263 c263 6.25
+Cpol263 b263 c263 0.0064
+Rpath263 c263 d263 0.2
+Cbulk263 d263 0 60u
+.meas tran lo263 MIN v(d263)
+I263 d263 0 20u
+Vgate263 g263 0 PWL(0 0 1m 0 1.002m 1)
+Bsw263 d263 s263 I=V(g263)*min(1.96875m,max(0,(V(d263)-V(s263))/0.15))
+Cs263 s263 0 5u
+Rleak263 s263 0 10meg
+V264 a264 0 3.15
+Resr264 a264 b264 25
+Rpol264 b264 c264 6.25
+Cpol264 b264 c264 0.0064
+Rpath264 c264 d264 0.2
+Cbulk264 d264 0 60u
+.meas tran lo264 MIN v(d264)
+I264 d264 0 20u
+Vgate264 g264 0 PWL(0 0 1m 0 1.002m 1)
+Bsw264 d264 s264 I=V(g264)*min(19.384615384615383m,max(0,(V(d264)-V(s264))/0.15))
+Cs264 s264 0 8u
+Rleak264 s264 0 10meg
+V265 a265 0 3.15
+Resr265 a265 b265 25
+Rpol265 b265 c265 6.25
+Cpol265 b265 c265 0.0064
+Rpath265 c265 d265 0.2
+Cbulk265 d265 0 60u
+.meas tran lo265 MIN v(d265)
+I265 d265 0 20u
+Vgate265 g265 0 PWL(0 0 1m 0 1.002m 1)
+Bsw265 d265 s265 I=V(g265)*min(6.3m,max(0,(V(d265)-V(s265))/0.15))
+Cs265 s265 0 8u
+Rleak265 s265 0 10meg
+V266 a266 0 3.15
+Resr266 a266 b266 25
+Rpol266 b266 c266 6.25
+Cpol266 b266 c266 0.0064
+Rpath266 c266 d266 0.2
+Cbulk266 d266 0 60u
+.meas tran lo266 MIN v(d266)
+I266 d266 0 20u
+Vgate266 g266 0 PWL(0 0 1m 0 1.002m 1)
+Bsw266 d266 s266 I=V(g266)*min(3.15m,max(0,(V(d266)-V(s266))/0.15))
+Cs266 s266 0 8u
+Rleak266 s266 0 10meg
+V267 a267 0 3.15
+Resr267 a267 b267 25
+Rpol267 b267 c267 6.25
+Cpol267 b267 c267 0.0064
+Rpath267 c267 d267 0.2
+Cbulk267 d267 0 60u
+.meas tran lo267 MIN v(d267)
+I267 d267 0 20u
+Vgate267 g267 0 PWL(0 0 1m 0 1.002m 1)
+Bsw267 d267 s267 I=V(g267)*min(27.865384615384617m,max(0,(V(d267)-V(s267))/0.15))
+Cs267 s267 0 11.5u
+Rleak267 s267 0 10meg
+V268 a268 0 3.15
+Resr268 a268 b268 25
+Rpol268 b268 c268 6.25
+Cpol268 b268 c268 0.0064
+Rpath268 c268 d268 0.2
+Cbulk268 d268 0 60u
+.meas tran lo268 MIN v(d268)
+I268 d268 0 20u
+Vgate268 g268 0 PWL(0 0 1m 0 1.002m 1)
+Bsw268 d268 s268 I=V(g268)*min(9.05625m,max(0,(V(d268)-V(s268))/0.15))
+Cs268 s268 0 11.5u
+Rleak268 s268 0 10meg
+V269 a269 0 3.15
+Resr269 a269 b269 25
+Rpol269 b269 c269 6.25
+Cpol269 b269 c269 0.0064
+Rpath269 c269 d269 0.2
+Cbulk269 d269 0 60u
+.meas tran lo269 MIN v(d269)
+I269 d269 0 20u
+Vgate269 g269 0 PWL(0 0 1m 0 1.002m 1)
+Bsw269 d269 s269 I=V(g269)*min(4.528125m,max(0,(V(d269)-V(s269))/0.15))
+Cs269 s269 0 11.5u
+Rleak269 s269 0 10meg
+V270 a270 0 3.15
+Resr270 a270 b270 50
+Rpol270 b270 c270 12.5
+Cpol270 b270 c270 0.0032
+Rpath270 c270 d270 0.2
+Cbulk270 d270 0 15u
+.meas tran lo270 MIN v(d270)
+I270 d270 0 20u
+Vgate270 g270 0 PWL(0 0 1m 0 1.002m 1)
+Bsw270 d270 s270 I=V(g270)*min(12.115384615384615m,max(0,(V(d270)-V(s270))/0.15))
+Cs270 s270 0 5u
+Rleak270 s270 0 10meg
+V271 a271 0 3.15
+Resr271 a271 b271 50
+Rpol271 b271 c271 12.5
+Cpol271 b271 c271 0.0032
+Rpath271 c271 d271 0.2
+Cbulk271 d271 0 15u
+.meas tran lo271 MIN v(d271)
+I271 d271 0 20u
+Vgate271 g271 0 PWL(0 0 1m 0 1.002m 1)
+Bsw271 d271 s271 I=V(g271)*min(3.9375m,max(0,(V(d271)-V(s271))/0.15))
+Cs271 s271 0 5u
+Rleak271 s271 0 10meg
+V272 a272 0 3.15
+Resr272 a272 b272 50
+Rpol272 b272 c272 12.5
+Cpol272 b272 c272 0.0032
+Rpath272 c272 d272 0.2
+Cbulk272 d272 0 15u
+.meas tran lo272 MIN v(d272)
+I272 d272 0 20u
+Vgate272 g272 0 PWL(0 0 1m 0 1.002m 1)
+Bsw272 d272 s272 I=V(g272)*min(1.96875m,max(0,(V(d272)-V(s272))/0.15))
+Cs272 s272 0 5u
+Rleak272 s272 0 10meg
+V273 a273 0 3.15
+Resr273 a273 b273 50
+Rpol273 b273 c273 12.5
+Cpol273 b273 c273 0.0032
+Rpath273 c273 d273 0.2
+Cbulk273 d273 0 15u
+.meas tran lo273 MIN v(d273)
+I273 d273 0 20u
+Vgate273 g273 0 PWL(0 0 1m 0 1.002m 1)
+Bsw273 d273 s273 I=V(g273)*min(19.384615384615383m,max(0,(V(d273)-V(s273))/0.15))
+Cs273 s273 0 8u
+Rleak273 s273 0 10meg
+V274 a274 0 3.15
+Resr274 a274 b274 50
+Rpol274 b274 c274 12.5
+Cpol274 b274 c274 0.0032
+Rpath274 c274 d274 0.2
+Cbulk274 d274 0 15u
+.meas tran lo274 MIN v(d274)
+I274 d274 0 20u
+Vgate274 g274 0 PWL(0 0 1m 0 1.002m 1)
+Bsw274 d274 s274 I=V(g274)*min(6.3m,max(0,(V(d274)-V(s274))/0.15))
+Cs274 s274 0 8u
+Rleak274 s274 0 10meg
+V275 a275 0 3.15
+Resr275 a275 b275 50
+Rpol275 b275 c275 12.5
+Cpol275 b275 c275 0.0032
+Rpath275 c275 d275 0.2
+Cbulk275 d275 0 15u
+.meas tran lo275 MIN v(d275)
+I275 d275 0 20u
+Vgate275 g275 0 PWL(0 0 1m 0 1.002m 1)
+Bsw275 d275 s275 I=V(g275)*min(3.15m,max(0,(V(d275)-V(s275))/0.15))
+Cs275 s275 0 8u
+Rleak275 s275 0 10meg
+V276 a276 0 3.15
+Resr276 a276 b276 50
+Rpol276 b276 c276 12.5
+Cpol276 b276 c276 0.0032
+Rpath276 c276 d276 0.2
+Cbulk276 d276 0 15u
+.meas tran lo276 MIN v(d276)
+I276 d276 0 20u
+Vgate276 g276 0 PWL(0 0 1m 0 1.002m 1)
+Bsw276 d276 s276 I=V(g276)*min(27.865384615384617m,max(0,(V(d276)-V(s276))/0.15))
+Cs276 s276 0 11.5u
+Rleak276 s276 0 10meg
+V277 a277 0 3.15
+Resr277 a277 b277 50
+Rpol277 b277 c277 12.5
+Cpol277 b277 c277 0.0032
+Rpath277 c277 d277 0.2
+Cbulk277 d277 0 15u
+.meas tran lo277 MIN v(d277)
+I277 d277 0 20u
+Vgate277 g277 0 PWL(0 0 1m 0 1.002m 1)
+Bsw277 d277 s277 I=V(g277)*min(9.05625m,max(0,(V(d277)-V(s277))/0.15))
+Cs277 s277 0 11.5u
+Rleak277 s277 0 10meg
+V278 a278 0 3.15
+Resr278 a278 b278 50
+Rpol278 b278 c278 12.5
+Cpol278 b278 c278 0.0032
+Rpath278 c278 d278 0.2
+Cbulk278 d278 0 15u
+.meas tran lo278 MIN v(d278)
+I278 d278 0 20u
+Vgate278 g278 0 PWL(0 0 1m 0 1.002m 1)
+Bsw278 d278 s278 I=V(g278)*min(4.528125m,max(0,(V(d278)-V(s278))/0.15))
+Cs278 s278 0 11.5u
+Rleak278 s278 0 10meg
+V279 a279 0 3.15
+Resr279 a279 b279 50
+Rpol279 b279 c279 12.5
+Cpol279 b279 c279 0.0032
+Rpath279 c279 d279 0.2
+Cbulk279 d279 0 35u
+.meas tran lo279 MIN v(d279)
+I279 d279 0 20u
+Vgate279 g279 0 PWL(0 0 1m 0 1.002m 1)
+Bsw279 d279 s279 I=V(g279)*min(12.115384615384615m,max(0,(V(d279)-V(s279))/0.15))
+Cs279 s279 0 5u
+Rleak279 s279 0 10meg
+V280 a280 0 3.15
+Resr280 a280 b280 50
+Rpol280 b280 c280 12.5
+Cpol280 b280 c280 0.0032
+Rpath280 c280 d280 0.2
+Cbulk280 d280 0 35u
+.meas tran lo280 MIN v(d280)
+I280 d280 0 20u
+Vgate280 g280 0 PWL(0 0 1m 0 1.002m 1)
+Bsw280 d280 s280 I=V(g280)*min(3.9375m,max(0,(V(d280)-V(s280))/0.15))
+Cs280 s280 0 5u
+Rleak280 s280 0 10meg
+V281 a281 0 3.15
+Resr281 a281 b281 50
+Rpol281 b281 c281 12.5
+Cpol281 b281 c281 0.0032
+Rpath281 c281 d281 0.2
+Cbulk281 d281 0 35u
+.meas tran lo281 MIN v(d281)
+I281 d281 0 20u
+Vgate281 g281 0 PWL(0 0 1m 0 1.002m 1)
+Bsw281 d281 s281 I=V(g281)*min(1.96875m,max(0,(V(d281)-V(s281))/0.15))
+Cs281 s281 0 5u
+Rleak281 s281 0 10meg
+V282 a282 0 3.15
+Resr282 a282 b282 50
+Rpol282 b282 c282 12.5
+Cpol282 b282 c282 0.0032
+Rpath282 c282 d282 0.2
+Cbulk282 d282 0 35u
+.meas tran lo282 MIN v(d282)
+I282 d282 0 20u
+Vgate282 g282 0 PWL(0 0 1m 0 1.002m 1)
+Bsw282 d282 s282 I=V(g282)*min(19.384615384615383m,max(0,(V(d282)-V(s282))/0.15))
+Cs282 s282 0 8u
+Rleak282 s282 0 10meg
+V283 a283 0 3.15
+Resr283 a283 b283 50
+Rpol283 b283 c283 12.5
+Cpol283 b283 c283 0.0032
+Rpath283 c283 d283 0.2
+Cbulk283 d283 0 35u
+.meas tran lo283 MIN v(d283)
+I283 d283 0 20u
+Vgate283 g283 0 PWL(0 0 1m 0 1.002m 1)
+Bsw283 d283 s283 I=V(g283)*min(6.3m,max(0,(V(d283)-V(s283))/0.15))
+Cs283 s283 0 8u
+Rleak283 s283 0 10meg
+V284 a284 0 3.15
+Resr284 a284 b284 50
+Rpol284 b284 c284 12.5
+Cpol284 b284 c284 0.0032
+Rpath284 c284 d284 0.2
+Cbulk284 d284 0 35u
+.meas tran lo284 MIN v(d284)
+I284 d284 0 20u
+Vgate284 g284 0 PWL(0 0 1m 0 1.002m 1)
+Bsw284 d284 s284 I=V(g284)*min(3.15m,max(0,(V(d284)-V(s284))/0.15))
+Cs284 s284 0 8u
+Rleak284 s284 0 10meg
+V285 a285 0 3.15
+Resr285 a285 b285 50
+Rpol285 b285 c285 12.5
+Cpol285 b285 c285 0.0032
+Rpath285 c285 d285 0.2
+Cbulk285 d285 0 35u
+.meas tran lo285 MIN v(d285)
+I285 d285 0 20u
+Vgate285 g285 0 PWL(0 0 1m 0 1.002m 1)
+Bsw285 d285 s285 I=V(g285)*min(27.865384615384617m,max(0,(V(d285)-V(s285))/0.15))
+Cs285 s285 0 11.5u
+Rleak285 s285 0 10meg
+V286 a286 0 3.15
+Resr286 a286 b286 50
+Rpol286 b286 c286 12.5
+Cpol286 b286 c286 0.0032
+Rpath286 c286 d286 0.2
+Cbulk286 d286 0 35u
+.meas tran lo286 MIN v(d286)
+I286 d286 0 20u
+Vgate286 g286 0 PWL(0 0 1m 0 1.002m 1)
+Bsw286 d286 s286 I=V(g286)*min(9.05625m,max(0,(V(d286)-V(s286))/0.15))
+Cs286 s286 0 11.5u
+Rleak286 s286 0 10meg
+V287 a287 0 3.15
+Resr287 a287 b287 50
+Rpol287 b287 c287 12.5
+Cpol287 b287 c287 0.0032
+Rpath287 c287 d287 0.2
+Cbulk287 d287 0 35u
+.meas tran lo287 MIN v(d287)
+I287 d287 0 20u
+Vgate287 g287 0 PWL(0 0 1m 0 1.002m 1)
+Bsw287 d287 s287 I=V(g287)*min(4.528125m,max(0,(V(d287)-V(s287))/0.15))
+Cs287 s287 0 11.5u
+Rleak287 s287 0 10meg
+V288 a288 0 3.15
+Resr288 a288 b288 50
+Rpol288 b288 c288 12.5
+Cpol288 b288 c288 0.0032
+Rpath288 c288 d288 0.2
+Cbulk288 d288 0 60u
+.meas tran lo288 MIN v(d288)
+I288 d288 0 20u
+Vgate288 g288 0 PWL(0 0 1m 0 1.002m 1)
+Bsw288 d288 s288 I=V(g288)*min(12.115384615384615m,max(0,(V(d288)-V(s288))/0.15))
+Cs288 s288 0 5u
+Rleak288 s288 0 10meg
+V289 a289 0 3.15
+Resr289 a289 b289 50
+Rpol289 b289 c289 12.5
+Cpol289 b289 c289 0.0032
+Rpath289 c289 d289 0.2
+Cbulk289 d289 0 60u
+.meas tran lo289 MIN v(d289)
+I289 d289 0 20u
+Vgate289 g289 0 PWL(0 0 1m 0 1.002m 1)
+Bsw289 d289 s289 I=V(g289)*min(3.9375m,max(0,(V(d289)-V(s289))/0.15))
+Cs289 s289 0 5u
+Rleak289 s289 0 10meg
+V290 a290 0 3.15
+Resr290 a290 b290 50
+Rpol290 b290 c290 12.5
+Cpol290 b290 c290 0.0032
+Rpath290 c290 d290 0.2
+Cbulk290 d290 0 60u
+.meas tran lo290 MIN v(d290)
+I290 d290 0 20u
+Vgate290 g290 0 PWL(0 0 1m 0 1.002m 1)
+Bsw290 d290 s290 I=V(g290)*min(1.96875m,max(0,(V(d290)-V(s290))/0.15))
+Cs290 s290 0 5u
+Rleak290 s290 0 10meg
+V291 a291 0 3.15
+Resr291 a291 b291 50
+Rpol291 b291 c291 12.5
+Cpol291 b291 c291 0.0032
+Rpath291 c291 d291 0.2
+Cbulk291 d291 0 60u
+.meas tran lo291 MIN v(d291)
+I291 d291 0 20u
+Vgate291 g291 0 PWL(0 0 1m 0 1.002m 1)
+Bsw291 d291 s291 I=V(g291)*min(19.384615384615383m,max(0,(V(d291)-V(s291))/0.15))
+Cs291 s291 0 8u
+Rleak291 s291 0 10meg
+V292 a292 0 3.15
+Resr292 a292 b292 50
+Rpol292 b292 c292 12.5
+Cpol292 b292 c292 0.0032
+Rpath292 c292 d292 0.2
+Cbulk292 d292 0 60u
+.meas tran lo292 MIN v(d292)
+I292 d292 0 20u
+Vgate292 g292 0 PWL(0 0 1m 0 1.002m 1)
+Bsw292 d292 s292 I=V(g292)*min(6.3m,max(0,(V(d292)-V(s292))/0.15))
+Cs292 s292 0 8u
+Rleak292 s292 0 10meg
+V293 a293 0 3.15
+Resr293 a293 b293 50
+Rpol293 b293 c293 12.5
+Cpol293 b293 c293 0.0032
+Rpath293 c293 d293 0.2
+Cbulk293 d293 0 60u
+.meas tran lo293 MIN v(d293)
+I293 d293 0 20u
+Vgate293 g293 0 PWL(0 0 1m 0 1.002m 1)
+Bsw293 d293 s293 I=V(g293)*min(3.15m,max(0,(V(d293)-V(s293))/0.15))
+Cs293 s293 0 8u
+Rleak293 s293 0 10meg
+V294 a294 0 3.15
+Resr294 a294 b294 50
+Rpol294 b294 c294 12.5
+Cpol294 b294 c294 0.0032
+Rpath294 c294 d294 0.2
+Cbulk294 d294 0 60u
+.meas tran lo294 MIN v(d294)
+I294 d294 0 20u
+Vgate294 g294 0 PWL(0 0 1m 0 1.002m 1)
+Bsw294 d294 s294 I=V(g294)*min(27.865384615384617m,max(0,(V(d294)-V(s294))/0.15))
+Cs294 s294 0 11.5u
+Rleak294 s294 0 10meg
+V295 a295 0 3.15
+Resr295 a295 b295 50
+Rpol295 b295 c295 12.5
+Cpol295 b295 c295 0.0032
+Rpath295 c295 d295 0.2
+Cbulk295 d295 0 60u
+.meas tran lo295 MIN v(d295)
+I295 d295 0 20u
+Vgate295 g295 0 PWL(0 0 1m 0 1.002m 1)
+Bsw295 d295 s295 I=V(g295)*min(9.05625m,max(0,(V(d295)-V(s295))/0.15))
+Cs295 s295 0 11.5u
+Rleak295 s295 0 10meg
+V296 a296 0 3.15
+Resr296 a296 b296 50
+Rpol296 b296 c296 12.5
+Cpol296 b296 c296 0.0032
+Rpath296 c296 d296 0.2
+Cbulk296 d296 0 60u
+.meas tran lo296 MIN v(d296)
+I296 d296 0 20u
+Vgate296 g296 0 PWL(0 0 1m 0 1.002m 1)
+Bsw296 d296 s296 I=V(g296)*min(4.528125m,max(0,(V(d296)-V(s296))/0.15))
+Cs296 s296 0 11.5u
+Rleak296 s296 0 10meg
+V297 a297 0 3.15
+Resr297 a297 b297 80
+Rpol297 b297 c297 20.0
+Cpol297 b297 c297 0.002
+Rpath297 c297 d297 0.2
+Cbulk297 d297 0 15u
+.meas tran lo297 MIN v(d297)
+I297 d297 0 20u
+Vgate297 g297 0 PWL(0 0 1m 0 1.002m 1)
+Bsw297 d297 s297 I=V(g297)*min(12.115384615384615m,max(0,(V(d297)-V(s297))/0.15))
+Cs297 s297 0 5u
+Rleak297 s297 0 10meg
+V298 a298 0 3.15
+Resr298 a298 b298 80
+Rpol298 b298 c298 20.0
+Cpol298 b298 c298 0.002
+Rpath298 c298 d298 0.2
+Cbulk298 d298 0 15u
+.meas tran lo298 MIN v(d298)
+I298 d298 0 20u
+Vgate298 g298 0 PWL(0 0 1m 0 1.002m 1)
+Bsw298 d298 s298 I=V(g298)*min(3.9375m,max(0,(V(d298)-V(s298))/0.15))
+Cs298 s298 0 5u
+Rleak298 s298 0 10meg
+V299 a299 0 3.15
+Resr299 a299 b299 80
+Rpol299 b299 c299 20.0
+Cpol299 b299 c299 0.002
+Rpath299 c299 d299 0.2
+Cbulk299 d299 0 15u
+.meas tran lo299 MIN v(d299)
+I299 d299 0 20u
+Vgate299 g299 0 PWL(0 0 1m 0 1.002m 1)
+Bsw299 d299 s299 I=V(g299)*min(1.96875m,max(0,(V(d299)-V(s299))/0.15))
+Cs299 s299 0 5u
+Rleak299 s299 0 10meg
+V300 a300 0 3.15
+Resr300 a300 b300 80
+Rpol300 b300 c300 20.0
+Cpol300 b300 c300 0.002
+Rpath300 c300 d300 0.2
+Cbulk300 d300 0 15u
+.meas tran lo300 MIN v(d300)
+I300 d300 0 20u
+Vgate300 g300 0 PWL(0 0 1m 0 1.002m 1)
+Bsw300 d300 s300 I=V(g300)*min(19.384615384615383m,max(0,(V(d300)-V(s300))/0.15))
+Cs300 s300 0 8u
+Rleak300 s300 0 10meg
+V301 a301 0 3.15
+Resr301 a301 b301 80
+Rpol301 b301 c301 20.0
+Cpol301 b301 c301 0.002
+Rpath301 c301 d301 0.2
+Cbulk301 d301 0 15u
+.meas tran lo301 MIN v(d301)
+I301 d301 0 20u
+Vgate301 g301 0 PWL(0 0 1m 0 1.002m 1)
+Bsw301 d301 s301 I=V(g301)*min(6.3m,max(0,(V(d301)-V(s301))/0.15))
+Cs301 s301 0 8u
+Rleak301 s301 0 10meg
+V302 a302 0 3.15
+Resr302 a302 b302 80
+Rpol302 b302 c302 20.0
+Cpol302 b302 c302 0.002
+Rpath302 c302 d302 0.2
+Cbulk302 d302 0 15u
+.meas tran lo302 MIN v(d302)
+I302 d302 0 20u
+Vgate302 g302 0 PWL(0 0 1m 0 1.002m 1)
+Bsw302 d302 s302 I=V(g302)*min(3.15m,max(0,(V(d302)-V(s302))/0.15))
+Cs302 s302 0 8u
+Rleak302 s302 0 10meg
+V303 a303 0 3.15
+Resr303 a303 b303 80
+Rpol303 b303 c303 20.0
+Cpol303 b303 c303 0.002
+Rpath303 c303 d303 0.2
+Cbulk303 d303 0 15u
+.meas tran lo303 MIN v(d303)
+I303 d303 0 20u
+Vgate303 g303 0 PWL(0 0 1m 0 1.002m 1)
+Bsw303 d303 s303 I=V(g303)*min(27.865384615384617m,max(0,(V(d303)-V(s303))/0.15))
+Cs303 s303 0 11.5u
+Rleak303 s303 0 10meg
+V304 a304 0 3.15
+Resr304 a304 b304 80
+Rpol304 b304 c304 20.0
+Cpol304 b304 c304 0.002
+Rpath304 c304 d304 0.2
+Cbulk304 d304 0 15u
+.meas tran lo304 MIN v(d304)
+I304 d304 0 20u
+Vgate304 g304 0 PWL(0 0 1m 0 1.002m 1)
+Bsw304 d304 s304 I=V(g304)*min(9.05625m,max(0,(V(d304)-V(s304))/0.15))
+Cs304 s304 0 11.5u
+Rleak304 s304 0 10meg
+V305 a305 0 3.15
+Resr305 a305 b305 80
+Rpol305 b305 c305 20.0
+Cpol305 b305 c305 0.002
+Rpath305 c305 d305 0.2
+Cbulk305 d305 0 15u
+.meas tran lo305 MIN v(d305)
+I305 d305 0 20u
+Vgate305 g305 0 PWL(0 0 1m 0 1.002m 1)
+Bsw305 d305 s305 I=V(g305)*min(4.528125m,max(0,(V(d305)-V(s305))/0.15))
+Cs305 s305 0 11.5u
+Rleak305 s305 0 10meg
+V306 a306 0 3.15
+Resr306 a306 b306 80
+Rpol306 b306 c306 20.0
+Cpol306 b306 c306 0.002
+Rpath306 c306 d306 0.2
+Cbulk306 d306 0 35u
+.meas tran lo306 MIN v(d306)
+I306 d306 0 20u
+Vgate306 g306 0 PWL(0 0 1m 0 1.002m 1)
+Bsw306 d306 s306 I=V(g306)*min(12.115384615384615m,max(0,(V(d306)-V(s306))/0.15))
+Cs306 s306 0 5u
+Rleak306 s306 0 10meg
+V307 a307 0 3.15
+Resr307 a307 b307 80
+Rpol307 b307 c307 20.0
+Cpol307 b307 c307 0.002
+Rpath307 c307 d307 0.2
+Cbulk307 d307 0 35u
+.meas tran lo307 MIN v(d307)
+I307 d307 0 20u
+Vgate307 g307 0 PWL(0 0 1m 0 1.002m 1)
+Bsw307 d307 s307 I=V(g307)*min(3.9375m,max(0,(V(d307)-V(s307))/0.15))
+Cs307 s307 0 5u
+Rleak307 s307 0 10meg
+V308 a308 0 3.15
+Resr308 a308 b308 80
+Rpol308 b308 c308 20.0
+Cpol308 b308 c308 0.002
+Rpath308 c308 d308 0.2
+Cbulk308 d308 0 35u
+.meas tran lo308 MIN v(d308)
+I308 d308 0 20u
+Vgate308 g308 0 PWL(0 0 1m 0 1.002m 1)
+Bsw308 d308 s308 I=V(g308)*min(1.96875m,max(0,(V(d308)-V(s308))/0.15))
+Cs308 s308 0 5u
+Rleak308 s308 0 10meg
+V309 a309 0 3.15
+Resr309 a309 b309 80
+Rpol309 b309 c309 20.0
+Cpol309 b309 c309 0.002
+Rpath309 c309 d309 0.2
+Cbulk309 d309 0 35u
+.meas tran lo309 MIN v(d309)
+I309 d309 0 20u
+Vgate309 g309 0 PWL(0 0 1m 0 1.002m 1)
+Bsw309 d309 s309 I=V(g309)*min(19.384615384615383m,max(0,(V(d309)-V(s309))/0.15))
+Cs309 s309 0 8u
+Rleak309 s309 0 10meg
+V310 a310 0 3.15
+Resr310 a310 b310 80
+Rpol310 b310 c310 20.0
+Cpol310 b310 c310 0.002
+Rpath310 c310 d310 0.2
+Cbulk310 d310 0 35u
+.meas tran lo310 MIN v(d310)
+I310 d310 0 20u
+Vgate310 g310 0 PWL(0 0 1m 0 1.002m 1)
+Bsw310 d310 s310 I=V(g310)*min(6.3m,max(0,(V(d310)-V(s310))/0.15))
+Cs310 s310 0 8u
+Rleak310 s310 0 10meg
+V311 a311 0 3.15
+Resr311 a311 b311 80
+Rpol311 b311 c311 20.0
+Cpol311 b311 c311 0.002
+Rpath311 c311 d311 0.2
+Cbulk311 d311 0 35u
+.meas tran lo311 MIN v(d311)
+I311 d311 0 20u
+Vgate311 g311 0 PWL(0 0 1m 0 1.002m 1)
+Bsw311 d311 s311 I=V(g311)*min(3.15m,max(0,(V(d311)-V(s311))/0.15))
+Cs311 s311 0 8u
+Rleak311 s311 0 10meg
+V312 a312 0 3.15
+Resr312 a312 b312 80
+Rpol312 b312 c312 20.0
+Cpol312 b312 c312 0.002
+Rpath312 c312 d312 0.2
+Cbulk312 d312 0 35u
+.meas tran lo312 MIN v(d312)
+I312 d312 0 20u
+Vgate312 g312 0 PWL(0 0 1m 0 1.002m 1)
+Bsw312 d312 s312 I=V(g312)*min(27.865384615384617m,max(0,(V(d312)-V(s312))/0.15))
+Cs312 s312 0 11.5u
+Rleak312 s312 0 10meg
+V313 a313 0 3.15
+Resr313 a313 b313 80
+Rpol313 b313 c313 20.0
+Cpol313 b313 c313 0.002
+Rpath313 c313 d313 0.2
+Cbulk313 d313 0 35u
+.meas tran lo313 MIN v(d313)
+I313 d313 0 20u
+Vgate313 g313 0 PWL(0 0 1m 0 1.002m 1)
+Bsw313 d313 s313 I=V(g313)*min(9.05625m,max(0,(V(d313)-V(s313))/0.15))
+Cs313 s313 0 11.5u
+Rleak313 s313 0 10meg
+V314 a314 0 3.15
+Resr314 a314 b314 80
+Rpol314 b314 c314 20.0
+Cpol314 b314 c314 0.002
+Rpath314 c314 d314 0.2
+Cbulk314 d314 0 35u
+.meas tran lo314 MIN v(d314)
+I314 d314 0 20u
+Vgate314 g314 0 PWL(0 0 1m 0 1.002m 1)
+Bsw314 d314 s314 I=V(g314)*min(4.528125m,max(0,(V(d314)-V(s314))/0.15))
+Cs314 s314 0 11.5u
+Rleak314 s314 0 10meg
+V315 a315 0 3.15
+Resr315 a315 b315 80
+Rpol315 b315 c315 20.0
+Cpol315 b315 c315 0.002
+Rpath315 c315 d315 0.2
+Cbulk315 d315 0 60u
+.meas tran lo315 MIN v(d315)
+I315 d315 0 20u
+Vgate315 g315 0 PWL(0 0 1m 0 1.002m 1)
+Bsw315 d315 s315 I=V(g315)*min(12.115384615384615m,max(0,(V(d315)-V(s315))/0.15))
+Cs315 s315 0 5u
+Rleak315 s315 0 10meg
+V316 a316 0 3.15
+Resr316 a316 b316 80
+Rpol316 b316 c316 20.0
+Cpol316 b316 c316 0.002
+Rpath316 c316 d316 0.2
+Cbulk316 d316 0 60u
+.meas tran lo316 MIN v(d316)
+I316 d316 0 20u
+Vgate316 g316 0 PWL(0 0 1m 0 1.002m 1)
+Bsw316 d316 s316 I=V(g316)*min(3.9375m,max(0,(V(d316)-V(s316))/0.15))
+Cs316 s316 0 5u
+Rleak316 s316 0 10meg
+V317 a317 0 3.15
+Resr317 a317 b317 80
+Rpol317 b317 c317 20.0
+Cpol317 b317 c317 0.002
+Rpath317 c317 d317 0.2
+Cbulk317 d317 0 60u
+.meas tran lo317 MIN v(d317)
+I317 d317 0 20u
+Vgate317 g317 0 PWL(0 0 1m 0 1.002m 1)
+Bsw317 d317 s317 I=V(g317)*min(1.96875m,max(0,(V(d317)-V(s317))/0.15))
+Cs317 s317 0 5u
+Rleak317 s317 0 10meg
+V318 a318 0 3.15
+Resr318 a318 b318 80
+Rpol318 b318 c318 20.0
+Cpol318 b318 c318 0.002
+Rpath318 c318 d318 0.2
+Cbulk318 d318 0 60u
+.meas tran lo318 MIN v(d318)
+I318 d318 0 20u
+Vgate318 g318 0 PWL(0 0 1m 0 1.002m 1)
+Bsw318 d318 s318 I=V(g318)*min(19.384615384615383m,max(0,(V(d318)-V(s318))/0.15))
+Cs318 s318 0 8u
+Rleak318 s318 0 10meg
+V319 a319 0 3.15
+Resr319 a319 b319 80
+Rpol319 b319 c319 20.0
+Cpol319 b319 c319 0.002
+Rpath319 c319 d319 0.2
+Cbulk319 d319 0 60u
+.meas tran lo319 MIN v(d319)
+I319 d319 0 20u
+Vgate319 g319 0 PWL(0 0 1m 0 1.002m 1)
+Bsw319 d319 s319 I=V(g319)*min(6.3m,max(0,(V(d319)-V(s319))/0.15))
+Cs319 s319 0 8u
+Rleak319 s319 0 10meg
+V320 a320 0 3.15
+Resr320 a320 b320 80
+Rpol320 b320 c320 20.0
+Cpol320 b320 c320 0.002
+Rpath320 c320 d320 0.2
+Cbulk320 d320 0 60u
+.meas tran lo320 MIN v(d320)
+I320 d320 0 20u
+Vgate320 g320 0 PWL(0 0 1m 0 1.002m 1)
+Bsw320 d320 s320 I=V(g320)*min(3.15m,max(0,(V(d320)-V(s320))/0.15))
+Cs320 s320 0 8u
+Rleak320 s320 0 10meg
+V321 a321 0 3.15
+Resr321 a321 b321 80
+Rpol321 b321 c321 20.0
+Cpol321 b321 c321 0.002
+Rpath321 c321 d321 0.2
+Cbulk321 d321 0 60u
+.meas tran lo321 MIN v(d321)
+I321 d321 0 20u
+Vgate321 g321 0 PWL(0 0 1m 0 1.002m 1)
+Bsw321 d321 s321 I=V(g321)*min(27.865384615384617m,max(0,(V(d321)-V(s321))/0.15))
+Cs321 s321 0 11.5u
+Rleak321 s321 0 10meg
+V322 a322 0 3.15
+Resr322 a322 b322 80
+Rpol322 b322 c322 20.0
+Cpol322 b322 c322 0.002
+Rpath322 c322 d322 0.2
+Cbulk322 d322 0 60u
+.meas tran lo322 MIN v(d322)
+I322 d322 0 20u
+Vgate322 g322 0 PWL(0 0 1m 0 1.002m 1)
+Bsw322 d322 s322 I=V(g322)*min(9.05625m,max(0,(V(d322)-V(s322))/0.15))
+Cs322 s322 0 11.5u
+Rleak322 s322 0 10meg
+V323 a323 0 3.15
+Resr323 a323 b323 80
+Rpol323 b323 c323 20.0
+Cpol323 b323 c323 0.002
+Rpath323 c323 d323 0.2
+Cbulk323 d323 0 60u
+.meas tran lo323 MIN v(d323)
+I323 d323 0 20u
+Vgate323 g323 0 PWL(0 0 1m 0 1.002m 1)
+Bsw323 d323 s323 I=V(g323)*min(4.528125m,max(0,(V(d323)-V(s323))/0.15))
+Cs323 s323 0 11.5u
+Rleak323 s323 0 10meg
+.tran 5u 15m
+.end

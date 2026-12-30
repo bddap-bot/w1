@@ -1,0 +1,3 @@
+valid TX sequence counter 24 RX bitmap 0xff decision 2
+tampered TX sequence counter 24 RX bitmap 0xff decision 3
+missing fragment 4 TX sequence counter 24 RX bitmap 0xef decision 0

@@ -1,0 +1,31 @@
+Matched original BOM, pads, pin assignments, router input, outline and assembly placement files
+
+ 4 layers, GND zone fill areas alone, in square mm: {'F.Cu': 1428.73, 'B.Cu': 1654.91, 'In1.Cu': 1911.2}
+Vias 161 , explicit signal trace length excluding GND, mm 1323.68
+Via land to modeled pad edge min mm 0.1389
+Mic port edge to trace/via land min mm 0.3251
+RF footprint keepout to modeled copper min mm 0.05
+Projected centerline overlap with opposite ground zone fill (2L) or In1 zone (4L). Excludes ground pads/tracks and all field effects.
+Net  Length_mm  Covered_percent
+SCLK 26.56 93.7
+SI 26.18 93.6
+BCLK 18.11 90.7
+WS 21.87 92.1
+SD 19.02 88.9
+NFC1 11.37 85.2
+NFC2 14.03 79.0
+
+ 2 layers, GND zone fill areas alone, in square mm: {'F.Cu': 1246.32, 'B.Cu': 1511.05}
+Vias 168 , explicit signal trace length excluding GND, mm 1453.86
+Via land to modeled pad edge min mm 0.1395
+Mic port edge to trace/via land min mm 0.3251
+RF footprint keepout to modeled copper min mm 0.025
+Projected centerline overlap with opposite ground zone fill (2L) or In1 zone (4L). Excludes ground pads/tracks and all field effects.
+Net  Length_mm  Covered_percent
+SCLK 28.07 53.2
+SI 28.37 13.1
+BCLK 32.13 31.2
+WS 18.14 12.7
+SD 18.92 17.1
+NFC1 11.54 38.3
+NFC2 12.53 68.8

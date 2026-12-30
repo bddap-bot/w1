@@ -1,0 +1,3 @@
+confirm 82009 {'A': 82004, 'TRIAL': 4, 'B': 1}
+rollback 82009 {'A': 82005, 'TRIAL': 4}
+wipe 175 {'A': 4, 'WIPE': 165, 'EMPTY': 5, 'ENROLL': 1}

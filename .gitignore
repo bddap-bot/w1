@@ -1,0 +1,30 @@
+# Local settings and working state
+.env
+.env.*
+*.pem
+*.key
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+target/
+*.kicad_prl
+*-backups/
+~*.lck
+*.kicad_pcb-bak
+*.kicad_sch-bak
+
+# Generated emulator inputs and executables
+W1C/firmware/*.elf
+W1C/firmware/*.bin
+W1C/firmware/*.repl
+W1C/firmware/*.resc
+W1C/firmware/app.x
+
+# Review exports are generated on demand
+W1C/fab/
+W1C/checks/W1.svg
+W1C/checks/supply.cir
+W1C/checks/W1C-Preview.png
