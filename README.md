@@ -10,7 +10,7 @@ The goal is to scan a code on the watch, send your application over Bluetooth fr
 
 **Power requirement.** Any combination of supported peripherals must be able to operate simultaneously without electrical instability throughout the supported battery range. Apps can trade battery life for performance without having to stagger operations to keep the watch stable. [Rail validation](studies/W1D/power.md) remains open.
 
-**Engineering prototype.** D2 has a [draft KiCad schematic](studies/W1D/electrical/README.md), [Rust BSP](firmware/bsp/) and [recovery loader](firmware/recovery/). The hardware is unbuilt. The [partial PCB](studies/W1D/electrical/board.md) still needs most of its power circuitry. A [standalone clock](firmware/nrf/) and the [signed update path](firmware/ble/) run in separate simulations. Live BLE, on-device enrollment, protected recovery and hardware validation remain open. Do not flash the test firmware or order boards from these files.
+**Engineering prototype.** D2 has a [draft KiCad schematic](studies/W1D/electrical/README.md), [Rust BSP](firmware/bsp/) and [recovery loader](firmware/recovery/). The hardware is unbuilt. The [partial PCB](studies/W1D/electrical/board.md) still needs most of its power circuitry. The [signed update tests](firmware/device/) now boot the [watch clock](firmware/nrf/) from either flash slot on an emulated Cortex-M4. Live BLE, on-device enrollment, protected recovery and hardware validation remain open. Do not flash the test firmware or order boards from these files.
 
 ![W1 D2 four-color print face](https://bddap-bot.github.io/w1/face.png)
 
@@ -18,7 +18,7 @@ The goal is to scan a code on the watch, send your application over Bluetooth fr
 
 **[Virtual watch](https://bddap-bot.github.io/w1/virtual/)** runs the Rust updater and display code in your browser. Confirm the first install, crash the next one and watch the old version come back. The [firmware workspace](firmware/) includes an editable face, host CLI, two-slot simulator and Cortex-M4 integration tests.
 
-[Open W1 Labs](https://bddap-bot.github.io/w1/). Inspect D2 by clicking or tapping a part. For a 1:1 wrist check download `W1D-Print.zip` from the [current preview](https://github.com/bddap-bot/w1/releases) and follow the [four-color printing guide](studies/W1D/print.md). For case assembly and button travel, use the [inert bench kit](studies/W1D/enclosure.md) from `W1D-Enclosure.zip`. To build all D2 preview assets locally run `nix-shell --run 'make preview'`.
+[Open W1 Labs](https://bddap-bot.github.io/w1/). Inspect D2 by clicking or tapping a part. Follow the [IR detector trace](https://bddap-bot.github.io/w1/board/#PHOTO) and see which components still need footprints. For a 1:1 wrist check download `W1D-Print.zip` from the [current preview](https://github.com/bddap-bot/w1/releases) and follow the [four-color printing guide](studies/W1D/print.md). For case assembly and button travel, use the [inert bench kit](studies/W1D/enclosure.md) from `W1D-Enclosure.zip`. To build all D2 preview assets locally run `nix-shell --run 'make preview'`.
 
 ## Build and test
 

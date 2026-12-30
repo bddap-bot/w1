@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <queue>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -35,15 +36,16 @@ struct Net {
     int priority() const {
         if(name=="XL1"||name=="XL2"||name=="LCD_SCLK"||name=="LCD_SI")return 0;
         if(name=="LCD_SCS"||name=="LCD_VCOM"||name=="AUX2"||name=="AUX3"||
+           name=="AUX4"||name=="AUX5"||
            name=="MOTION_SCL"||name=="MOTION_SDA")return 1;
         if(name=="MOTION_IRQ"||name=="MAGREF"||name=="RGB_G"||name=="RGB_R"||
-           name=="VMON"||name=="V3"||name=="MOTION_INT")return 2;
-        if(name=="GND")return 3;
+           name=="VMON"||name=="V3"||name=="MOTION_INT"||name=="MIC_DATA"||name=="SENS_SDA")return 2;
+        if(name=="GND"||name=="NFC1")return 3;
         if(name=="DISP"||name=="GREEN_K")return 4;
-        if(name=="SWDIO")return 5;
-        if(name=="RESET"||name=="LCD_DISP"||name=="RED_K")return 6;
-        if(name=="BLUE_K"||name=="SCL_SW"||name=="SDA_SW"||name=="SWDCLK"||name=="AUX5")return 7;
-        if(name.find("AUX")==0)return 9;
+        if(name=="SWDIO"||name=="AUX1")return 5;
+        if(name=="RESET"||name=="LCD_DISP"||name=="RED_K"||name=="NFC2"||name=="SENS")return 6;
+        if(name=="BLUE_K"||name=="SCL_SW"||name=="SDA_SW"||name=="SWDCLK"||name=="IR_RAW")return 7;
+        if(name=="AUX6")return 9;
         return 8;
     }
 };
@@ -94,15 +96,17 @@ void stamp(int p,int net,bool drill){
     }
 }
 
-int search(int n,int target,const vector<int>& tree,bool plane){
+int search(int n,int target,const vector<int>& tree,bool plane,bool through=false){
     ++attempt;
     priority_queue<array<int,3>> queue;
     auto add=[&](int v,int d,int from){
-        if(seen[v]==attempt&&cost[v]<=d)return;
+        // Finalize each point once. Otherwise the weighted heuristic can
+        // keep revisiting dead ends until the search budget is exhausted.
+        if(seen[v]==-attempt||(seen[v]==attempt&&cost[v]<=d))return;
         seen[v]=attempt;
         cost[v]=d;
         parent[v]=from;
-        queue.push({-d-(plane?0:distance(v,target)*3/2),-d,v});
+        queue.push({-d-(plane?0:distance(through?v%S:v,target)*3/2),-d,v});
     };
     if(plane)add(target,0,-1);
     else for(int p:tree)add(p,0,-1);
@@ -112,11 +116,12 @@ int search(int n,int target,const vector<int>& tree,bool plane){
         queue.pop();
         int d=-dc;
         if(cost[p]!=d)continue;
+        seen[p]=-attempt;
         int i=p%S;
         bool drill=!fixed_mask.via[i] && active.via[i]!=-1;
         if(plane){
             if(connected[p]==n||(drill&&!conflict(active.via[i],n)))return p;
-        }else if(p==target)return p;
+        }else if((through?p%S:p)==target)return p;
         for(int delta:move_by){
             int v=p+delta;
             if(conflict(fixed_mask.trace[v],n)||conflict(active.trace[v],n))continue;
@@ -124,42 +129,56 @@ int search(int n,int target,const vector<int>& tree,bool plane){
             int step=(abs(delta)==W||abs(delta)==1)?10:14;
             add(v,d+step+turn,p);
         }
-        if(!plane&&drill&&!conflict(active.via[i],n)&&nets[n].name!="XL1"&&nets[n].name!="XL2"){
+        if(!plane&&drill&&!conflict(active.via[i],n)&&nets[n].name!="XL1"&&
+           nets[n].name!="XL2"&&nets[n].name!="PHOTO"){
             for(int z=0;z<3;z++)if(z!=layer(p))add(i+z*S,d+205+(z==2?50:0),p);
         }
     }
     return -1;
 }
 
-void route(int n,int escape_y=0){
+void via(int n,int p){
+    if(fixed_mask.via[p%S] || conflict(active.via[p%S],n))
+        throw invalid_argument(nets[n].name+" via blocked");
+    nets[n].holes.push_back(p%S);
+    stamp(p,n,true);
+    for(int z=0;z<3;z++)nets[n].tree.push_back(p%S+z*S);
+}
+
+void record(int n,int p,bool bypass=false){
+    if(p<0)throw invalid_argument(nets[n].name+" path unavailable");
+    auto& net=nets[n];
+    vector<int> path;
+    while(p>=0){
+        if(bypass&&p>=S)throw invalid_argument("U1 bypass requires vias");
+        path.push_back(p);
+        net.tree.push_back(p);
+        // The local bypass is already wired but still needs a plane
+        // connection. Stop at the join instead of overlapping that trace.
+        if(!bypass&&connected[p]==-n)break;
+        if(parent[p]>=0&&layer(p)!=layer(parent[p]))via(n,p);
+        p=parent[p];
+    }
+    for(int v:path){
+        stamp(v,n,false);
+        connected[v]=bypass?-n:n;
+    }
+    net.paths.push_back(std::move(path));
+}
+
+void route(int n,size_t leave=0){
     auto& net=nets[n];
     auto& todo=net.terminals;
     bool plane=net.name=="GND"||net.name=="V3";
     auto& tree=net.tree;
-    auto via=[&](int p){
-        net.holes.push_back(p%S);
-        stamp(p,n,true);
-        tree.push_back(p%S);
-        tree.push_back(p%S+S);
-        tree.push_back(p%S+2*S);
-    };
-    bool first=net.name=="RESET" || net.name=="DISP" || net.name=="MAGREF"
-               || net.name=="MOTION_IRQ" || net.name=="NFC1" || net.name=="NFC2";
-    if(escape_y){
-        // A 0.7 mm pitch row fits between J1 and the four pull-downs.
-        // Pre-connect both short stubs before routing across the board.
-        if(todo.size()!=3)throw invalid_argument("unexpected LCD terminal count");
-        int p=idx(-22,escape_y);
-        if(fixed_mask.via[p] || conflict(active.via[p],n)) throw invalid_argument("J1 escape via blocked");
-        via(p);
+    bool first=net.name=="RESET" || net.name=="DISP" || net.name=="MAGREF" ||
+               net.name=="MOTION_IRQ" || net.name=="NFC1" || net.name=="NFC2" || net.name=="SENS";
+    if(tree.empty()&&!plane){
+        auto source=first?todo.begin():todo.end()-1;
+        tree.push_back(*source);
+        todo.erase(source);
     }
-    if(tree.empty()&&!plane && !first){
-        tree.push_back(todo.back());todo.pop_back();
-    }else if(tree.empty()&&!plane){
-        tree.push_back(todo.front());
-        todo.erase(todo.begin());
-    }
-    while(todo.size()>(escape_y?1u:0u)){
+    while(todo.size()>leave){
         auto best=todo.begin();
         int minimum=100000;
         if(!plane)for(auto pos=todo.begin();pos!=todo.end();pos++)
@@ -169,27 +188,130 @@ void route(int n,int escape_y=0){
             }
         int target=*best;
         todo.erase(best);
-        int p=search(n,target,tree,plane);
+        bool through=find(net.holes.begin(),net.holes.end(),target)!=net.holes.end();
+        int p=search(n,target,tree,plane,through);
         if(p<0){
             cerr<<net.name<<" cannot reach "<<x(target)<<","<<y(target)<<"\n";
             continue;
         }
-        if(plane&&connected[p]!=n)via(p);
-        vector<int> path;
-        while(p>=0){
-            path.push_back(p);
-            tree.push_back(p);
-            if(parent[p]>=0&&layer(p)!=layer(parent[p]))via(p);
-            p=parent[p];
+        if(plane&&connected[p]!=n)via(n,p);
+        record(n,p);
+    }
+}
+
+// Join both U1 supplies and C2/C1 on the rear before display traces
+// can cut across the bypass. The first pad still gets its plane via.
+void bypass(int n){
+    auto& net=nets[n];
+    int supply=idx(-84,2);
+    if(net.terminals.front()!=supply)throw invalid_argument("U1 supply moved");
+    net.tree.push_back(supply);
+    for(int t:{idx(-76,2),idx(-83,15),idx(-70,19)}){
+        auto it=find(net.terminals.begin(),net.terminals.end(),t);
+        if(it==net.terminals.end())throw invalid_argument("U1 bypass lands moved");
+        net.terminals.erase(it);
+        record(n,search(n,t,net.tree,false),true);
+    }
+}
+
+void launch(int n){
+    // The J1 end has a 0.7 mm row between the connector and pull-downs.
+    // Use a staggered row at U1 to fit below the crystal and C2.
+    struct Pair {int connector,module;};
+    static const map<string,Pair> lcd={
+        {"LCD_SCLK",{idx(-22,-26),idx(-109,9)}},
+        {"LCD_SI",  {idx(-22,-19),idx(-102,12)}},
+        {"LCD_SCS", {idx(-22,-12),idx(-96,9)}},
+        {"LCD_VCOM",{idx(-22,-5), idx(-89,9)}}
+    };
+    auto& net=nets[n];
+    auto row=lcd.find(net.name);
+    if(row!=lcd.end()){
+        if(net.terminals.size()!=3)throw invalid_argument("unexpected LCD terminal count");
+        auto [connector,module]=row->second;
+        via(n,connector);
+        route(n,1);
+        vector<int> connector_tree;
+        connector_tree.swap(net.tree);
+        via(n,module);
+        route(n);
+        // Join the two independent launches later, on any available layer.
+        connector_tree.swap(net.tree);
+        net.terminals.push_back(module);
+        return;
+    }
+    // Escape both inner rows and the crowded microphone and enable
+    // pins at U1. The grid rounds pad centres to the nearest 0.1 mm.
+    int t=net.terminals.front();
+    if(net.name=="MIC_CLK")via(n,idx(-54,-50));
+    else if(net.name=="MIC_DATA")via(n,idx(-46,-64));
+    else if(net.name=="IR_EN")via(n,idx(-130,-60));
+    else if(net.name=="SENS_EN")via(n,idx(-153,-64));
+    else if(y(t)==-7&&x(t)>=-120&&x(t)<=-80)via(n,idx(x(t),-14));
+    else if(x(t)==-62&&y(t)>=-76&&y(t)<=-20)via(n,idx(-69,y(t)));
+    else return;
+    route(n,net.terminals.size()-1);
+}
+
+// Conservative raster of the space left for V3 on In2. Allow the zone's
+// 0.15 mm gap, 0.075 mm half-neck and a little extra for grid sampling.
+// KiCad verifies the real refill independently.
+void bridge(int n){
+    vector<int> region(S);
+    // Subtract the NFC coil cutout as well as board and slot margins.
+    for(int p=0;p<S;p++)
+        if(fixed_mask.trace[p+2*S] || (x(p)>=-197&&x(p)<=-147&&y(p)>=103))region[p]=-1;
+    auto block=[&](int p,int radius){
+        for(int a=-radius;a<=radius;a++)for(int b=-radius;b<=radius;b++)
+            if(a*a+b*b<=radius*radius)region[p%S+a+b*W]=-1;
+    };
+    for(int m=1;m<int(nets.size());++m)if(n!=m){
+        for(int p:nets[m].holes)block(p,5);
+        for(const auto& path:nets[m].paths)
+            for(int p:path)if(layer(p)==2)block(p,4);
+    }
+    auto& net=nets[n];
+    vector<int> todo=net.holes;
+    if(todo.empty())throw invalid_argument("V3 plane has no vias");
+    for(int h:todo)if(region[h]<=0){
+        vector<int> stack={h};
+        region[h]=h;
+        while(!stack.empty()){
+            int p=stack.back();
+            stack.pop_back();
+            for(int d:{1,-1,W,-W})if(!region[p+d]){
+                region[p+d]=h;
+                stack.push_back(p+d);
+            }
         }
-        for(int v:path){ stamp(v,n,false); connected[v]=n; }
-        net.paths.push_back(path);
+    }
+    // Attach each island to the growing tree at the nearest via pair.
+    vector<int> tree;
+    int start=todo.front();
+    while(!todo.empty()){
+        vector<int> rest;
+        for(int h:todo)if(region[h]==region[start]){
+            for(int face=0;face<3;++face)tree.push_back(h+face*S);
+        }else rest.push_back(h);
+        todo.swap(rest);
+        if(todo.empty())break;
+        int best=100000;
+        for(int h:todo)for(int p:tree)if(distance(h,p)<best){
+            best=distance(h,p);
+            start=h;
+        }
+        record(n,search(n,start,tree,false,true));
     }
 }
 
 void emit(){
     for(const auto& net:nets){
-        for(int p:net.holes)cout<<net.name<<" V "<<x(p)<<" "<<y(p)<<"\n";
+        for(int p:net.holes){
+            // A launch which ended up routed on one face needs no drill.
+            int mask=0;
+            for(const auto& path:net.paths)for(int q:path)if(q%S==p)mask|=1<<layer(q);
+            if(net.name=="GND"||net.name=="V3"||(mask&(mask-1)))cout<<net.name<<" V "<<x(p)<<" "<<y(p)<<"\n";
+        }
         for(const auto& path:net.paths){
             for(size_t j=0;j+1<path.size();){
                 int a=path[j],d=path[j+1]-a;
@@ -207,15 +329,20 @@ int run(){
     vector<int> order;
     for(int i=1;i<int(nets.size());i++)if(nets[i].terminals.size()>1)order.push_back(i);
     stable_sort(order.begin(),order.end(),[](int a,int b){return nets[a].priority()<nets[b].priority();});
-    const map<string,int> lcd={{"LCD_SCLK",-26},{"LCD_SI",-19},{"LCD_SCS",-12},{"LCD_VCOM",-5}};
-    for(int n:order){
-        auto row=lcd.find(nets[n].name);
-        if(row!=lcd.end())route(n,row->second);
-    }
+    for(int n:order)if(nets[n].name=="V3")bypass(n);
+    for(int n:order)launch(n);
     for(int n:order)route(n);
+    for(int n:order)if(nets[n].name=="V3")bridge(n);
     emit();
     return 0;
 }
 }
 
-int main(){return run();}
+int main(){
+    try {
+        return run();
+    } catch(const std::exception& error) {
+        std::cerr<<error.what()<<"\n";
+        return 1;
+    }
+}

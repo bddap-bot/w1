@@ -1,8 +1,7 @@
-"""Rear land reservations, in PCB coordinates viewed through the display.
+"""Optical land envelopes used for mechanical checks, seen through the LCD."""
+from math import hypot
 
-Centres X, Y and total spans W, H in millimetres. These are keep-clear
-rectangles pending verification of pad, polarity and stencil drawings.
-"""
+# X, Y, width and depth in mm. These include the full area swept in fit.py.
 LANDS = {
     'D3': (-5.30, 13.40, 4.30, 1.50),
     'D1': (-11.15, 12.90, 4.20, 2.55),
@@ -11,32 +10,31 @@ LANDS = {
 
 
 def clearances(pads, paths):
-    """Screen existing rear copper before the optical parts have real lands.
-
-    A KiCad keepout rejects intrusion but leaves no gap for future copper.
-    Count the entire reserved area as copper and measure from feature edges.
-    """
-    from shapely.geometry import box, Point, LineString
-
-    def bounds(x, y, w, h):
-        return box(x-w/2, y-h/2, x+w/2, y+h/2)
-
-    copper = [(p.ref+'.'+p.pin, bounds(p.x, p.y, p.w, p.h), 0)
-              for p in pads if p.side == 'B']
-    for path in paths:
-        net, kind, *coords = path.split()
-        if kind not in ('B', 'V'):
-            continue
-        points = [int(v)/10 for v in coords]
-        if kind == 'V':
-            copper.append((net+' via', Point(*points), .25))
-        else:
-            copper.append((net+' trace', LineString([points[:2], points[2:]]), .075))
-
+    """Check rear polarity, actual land bounds and the receive signal path."""
     report = {}
-    for ref, rect in LANDS.items():
-        land = bounds(*rect)
-        gap, near = min((land.distance(shape)-radius, name) for name, shape, radius in copper)
-        assert gap >= .125-1e-8, (ref, near, gap)
-        report[ref] = dict(nearest=near, clearance_mm=round(gap, 5))
+    ends = {p.ref+'.'+p.pin:p for p in pads}
+    for ref,(x,y,w,h) in LANDS.items():
+        cathode, anode = [ends[ref+'.'+pin] for pin in ('K','A')]
+        assert cathode.x < x < anode.x
+        for pad in (cathode, anode):
+            assert pad.side == 'B'
+            assert abs(pad.x-x)+pad.w/2 <= w/2+1e-6, ref
+            assert abs(pad.y-y)+pad.h/2 <= h/2+1e-6, ref
+        gap = 14.7-max(p.y+p.h/2 for p in (cathode,anode))
+        assert gap >= .4
+        report[ref] = dict(edge_gap_mm=round(gap, 4), cathode_x_mm=cathode.x, anode_x_mm=anode.x)
+
+    # Kingbright V.7B top view rotated 90 degrees CCW. The anode is
+    # lower left. Clockwise from there are green, blue and red.
+    for pin, (x,y) in enumerate([(10.8,10.15),(11.5,10.15),(11.5,11.45),(10.8,11.45)],1):
+        pad = ends[f'D4.{pin}']
+        assert (pad.side,pad.x,pad.y,pad.w,pad.h) == ('F',x,y,.4,.5)
+
+    # The input from the photodiode is particularly sensitive to coupled noise.
+    # Limit the total trace length and prohibit all layer changes for this net.
+    segments = [p.split()[1:] for p in paths if p.startswith('PHOTO ')]
+    assert segments and all(s[0]=='B' for s in segments), segments
+    length = sum(hypot(int(x)-int(a),int(y)-int(b))/10 for _,x,y,a,b in segments)
+    assert length <= 3.5, length
+    report['D1']['photo_trace_mm'] = round(length,4)
     return report

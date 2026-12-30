@@ -40,7 +40,7 @@ def watch_face(path):
 
 def stage():
     expected = (PREVIEW / 'SHA256SUMS.txt').read_text().splitlines()
-    for name in ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Virtual-Watch.html']:
+    for name in ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Virtual-Watch.html', 'W1D-Electrical.zip']:
         digest = sha256((PREVIEW / name).read_bytes()).hexdigest()
         if f'{digest}  {name}' not in expected:
             raise ValueError(f'Checksum missing or incorrect for {name}')
@@ -53,6 +53,9 @@ def stage():
     for url, lab in [('fit', 'W1D-Fit-Lab.html'), ('virtual', 'W1D-Virtual-Watch.html')]:
         (SITE / url).mkdir(exist_ok=True)
         copyfile(PREVIEW / lab, SITE / url / 'index.html')
+    with ZipFile(PREVIEW / 'W1D-Electrical.zip') as archive:
+        (SITE / 'board').mkdir(exist_ok=True)
+        (SITE / 'board/index.html').write_bytes(archive.read('Board.html'))
     watch_face(PREVIEW / 'W1D-Four-Color.3mf')
 
     for old, new in [('watch', '../virtual/'), ('power', f'https://github.com/bddap-bot/w1/blob/{rev}/studies/W1D/power.md')]:

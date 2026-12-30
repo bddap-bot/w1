@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from shutil import copyfile
 import subprocess
+import sys
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +63,8 @@ Do not fabricate, fit a live cell or flash firmware from this study.
             z.write(ROOT / 'studies/W1D/electrical' / name, name)
         for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
             z.write(ROOT / name, name)
+        inspector = ROOT / 'studies/W1D/electrical/inspector.py'
+        z.writestr('Board.html', subprocess.check_output([sys.executable, inspector]))
         z.writestr('SOURCE.txt', f'Partial layout and draft schematic. No fabrication.\nhttps://github.com/bddap-bot/w1/tree/{rev}/studies/W1D/electrical\n')
     with ZipFile(electrical) as z:
         if z.testzip():

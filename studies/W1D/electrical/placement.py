@@ -1,6 +1,7 @@
 """Draft D2 footprint geometry in front-view CAD coordinates, millimetres."""
 from dataclasses import dataclass
 
+from drivers import drivers
 from schematic import uid
 
 
@@ -35,12 +36,33 @@ def raytac():
     return [(-x,-y,w,h) for x,y,w,h in points]
 
 
+def sideled(pin, label, dx, dy):
+    """CUW Y3SH.B2 pp. 14–15. Local KiCad Y points away from the lens."""
+    # Copper overall span 4.30, inner gap 2.30, shoulders 3.10.
+    # Inset the entire contour 0.05 for paste, including the inside corners.
+    inward = 1 if dx < 0 else -1
+    def polygon(x, y, inset):
+        a,b = .50-inset, .35-inset
+        c,d = .10+inset, -.05+inset
+        points = [(-a,b),(a,b),(a,-b),(c,-b),(c,d),(-a,d)]
+        return ''.join(f'(xy {x+inward*u:.4f} {y+v:.4f})' for u,v in points)
+
+    # Anchor inside the wide leg. The router sees the enclosing rectangle.
+    return (f'(pad "{pin}" smd custom (at {dx} {-dy})(size .08 .08)'
+            f'(layers "B.Cu" "B.Mask"){label}(uuid "{uid("pad/D3/"+pin)}")'
+            '(options (clearance outline)(anchor rect))'
+            f'(primitives (gr_poly (pts {polygon(0,0,0)})(width 0)(fill yes))))'
+            f'(fp_poly (pts {polygon(dx,-dy,.05)})(stroke (width 0)(type default))'
+            f'(fill yes)(layer "B.Paste")(uuid "{uid("paste/D3/"+pin)}"))')
+
+
 def lands(design, xy):
     """Geometry only. All pad assignments are read from the circuit."""
     positions = design['cad_reservations']
     pads, components = [], {}
 
-    def put(ref, package, size, coordinates, at=None, side='B', radius=0):
+    def put(ref, package, size, coordinates, at=None, side='B', radius=0,
+            *, names=(), mask=0, paste_inset=()):
         if at is None:
             p = positions[ref]
             assert p['side'] == ('front' if side == 'F' else 'rear')
@@ -59,34 +81,55 @@ def lands(design, xy):
         body.append(f'(attr smd)(fp_rect (start {-a} {-b})(end {a} {b})(stroke (width .05)'
                     f'(type default))(fill no)(layer "{side}.Fab")(uuid "{uid(ref+"/body")}"))')
         assert len(coordinates) == len(part['nets']) + (2 if ref == 'J1' else 0)
+        if names:
+            assert len(names) == len(coordinates) and set(names) == set(part['nets'])
+        if paste_inset:
+            assert len(paste_inset) == len(coordinates) and ref not in ('J1','D3')
+        margin = f'(solder_mask_margin {mask})' if mask else ''
         for index, (dx,dy,w,h) in enumerate(coordinates,1):
-            number = '' if ref == 'J1' and index > 10 else str(index)
+            number = names[index-1] if names else str(index)
+            if ref == 'J1' and index > 10:
+                number = ''
             dx,dy = round(dx,6),round(dy,6)
             net = part['nets'][number] if number else '-'
             pads.append(Pad(ref, number, net, round(x+dx,6), round(y+dy,6), w,h, side))
             label = f'(net "{net}")' if net != '-' else ''
+            if ref == 'D3':
+                assert side == 'B' and (abs(dx),w,h) == (1.65,1,.7)
+                body.append(sideled(number, label, dx, dy))
+                continue
             shape = 'roundrect' if radius else 'rect'
             rounded = f'(roundrect_rratio {radius})' if radius else ''
             paste = f'"{side}.Paste"'
-            if ref == 'J1' and number:
-                # Hirose's reduced, eccentric stencil aperture.
+            if paste_inset or (ref == 'J1' and number):
+                # Hirose offsets its reduced stencil aperture toward the toes.
+                u,v = paste_inset[index-1] if paste_inset else (.075,.025)
+                px = dx if paste_inset else dx-.075
+                assert 0 <= 2*u < w and 0 <= 2*v < h
                 paste = ''
-                body.append(f'(pad "" smd rect (at {dx-.075:.6f} {-dy})(size .65 .25)'
-                            f'(layers "B.Paste")(uuid "{uid("paste/"+ref+number)}"))')
+                body.append(f'(pad "" smd rect (at {px:.6f} {-dy})(size {w-2*u:.6f} {h-2*v:.6f})'
+                            f'(layers "{side}.Paste")(uuid "{uid("paste/"+ref+number)}"))')
             body.append(f'(pad "{number}" smd {shape} (at {dx} {-dy})(size {w} {h})'
-                        f'(layers "{side}.Cu" "{side}.Mask" {paste}){rounded}{label}'
+                        f'(layers "{side}.Cu" "{side}.Mask" {paste}){rounded}{margin}{label}'
                         f'(uuid "{uid("pad/"+ref+"/"+str(index))}"))')
         lines.append(''.join(body)+')')
 
-    def passive(ref, x, y, direction='R', large=False):
+    def passive(ref, x=None, y=None, direction='R', large=False, side='B'):
         # The direction runs from pad 1 to pad 2.
+        assert (x is None) == (y is None)
         d,w,h = (.775,.9,.95) if large else ((.51,.54,.64) if ref[0]=='R' else (.48,.56,.62))
         u,v = {'R':(1,0),'L':(-1,0),'U':(0,1),'D':(0,-1)}[direction]
         a,b = (1.6,.8) if large else (1,.5)
         if v:
             w,h,a,b = h,w,b,a
         put(ref, ref[0]+('_0603' if large else '_0402'), (a,b),
-            [(k*u*d,k*v*d,w,h) for k in (-1,1)], (x,y),radius=.25)
+            [(k*u*d,k*v*d,w,h) for k in (-1,1)],
+            None if x is None else (x,y),side=side,radius=.25)
+
+    def buffer(ref,x,y):
+        put(ref,'DCK0005A',(2.1,2.0),
+            [(-a,-b,.95,.4) for a,b in [(1.1,.65),(1.1,0),(1.1,-.65),(-1.1,-.65),(-1.1,.65)]],
+            (x,y),radius=.125)
 
     lines = []
     put('U1','MDBT50Q_1MV2',(10.5,15.5),raytac())
@@ -97,9 +140,7 @@ def lands(design, xy):
     put('D4','APHF1608LSEEQBDZGKC',(.8,1.6),
         [(x,y,.4,.5) for x,y in [(-.35,-.65),(.35,-.65),(.35,.65),(-.35,.65)]], side='F')
     put('Y1','ABS06',(2,1.2),[(-.725,0,.75,1.4),(.725,0,.75,1.4)],(-13.2,1.95))
-    put('U2','DCK0005A',(2.1,2.0),
-        [(-x,-y,.95,.4) for x,y in [(1.1,.65),(1.1,0),(1.1,-.65),(-1.1,-.65),(-1.1,.65)]],
-        (.1,5.05),radius=.125)
+    buffer('U2',.1,5.05)
     put('U7','LGA16_3x3',(3,3),
         [(1.225,1-.5*i,.55,.35) for i in range(5)] +
         [(.5-.5*i,-1.225,.35,.55) for i in range(3)] +
@@ -140,9 +181,29 @@ def lands(design, xy):
     passive('C31',4.05,-4.66)
     passive('C32',5.92,-6.18,'D')
     passive('C33',3.8,-8.45)
-    passive('C34',8.85,10.64)
+    passive('C34',9.45,10.56)
     passive('C35',10.80,11.28,'D')
     for i,(x,y) in enumerate(((5.15,6.85),(5.1,8.91),(7.09,6.85)),42):
         passive(f'R{i}',x,y,'U')
 
+    # View through LCD, optics aimed at twelve. K is left in all three
+    # drawings after transforming to this view. Keep the actual terminal names.
+    # VEMD2023SLX01 p. 4. Leads centred 1.60 - .85/2 from the package back.
+    put('D1','VEMD2023SLX01',(3.8,2.55),
+        [(x,-.10,.9,1.2) for x in (-1.65,1.65)], names=('K','A'))
+    # VSMY14940 pp. 5–6. Centre lands on the substrate, excluding its lens.
+    put('D2','VSMY14940',(3,1.1),
+        [(x,0,.9,1.4) for x in (-1.35,1.35)], names=('K','A'))
+    # CUW Y3SH.B2 underside rotated CCW. Centre the .70 deep land on
+    # the nominal lead extending from .07 to .72 from the package back.
+    put('D3','CUW_Y3SH_B2',(3.8,1),
+        [(x,-.105,1,.7) for x in (-1.65,1.65)], names=('K','A'))
+    drivers(put, passive, buffer)
+    # VEML3328 figs. 8–9, top view rotated 90° CCW to bring VDD to C36.
+    # Assume .40 toes on both ends. Follow the .60 inner dimension on
+    # pin 3 for its longer terminal, despite the symmetric pad illustration.
+    put('U12','VEML3328',(1.25,2),
+        [(-.35,-.95,.35,.90),(.35,-.95,.35,.90),
+         (.35,.90,.35,1),(-.35,.95,.35,.90)], side='F')
+    passive('C36', side='F')
     return lines, pads, components

@@ -16,8 +16,8 @@ A design ID comes directly from the circuit. It can be a family, incomplete orde
 Use the [circuit](https://github.com/bddap-bot/w1/tree/main/studies/W1D/electrical), [power analysis](https://github.com/bddap-bot/w1/blob/main/studies/W1D/power.md) and [assembly notes](https://github.com/bddap-bot/w1/blob/main/studies/W1D/assembly.md) when reviewing these provisional targets.
 
 - Begin with 1% resistors. Keep 0.1% on the OVLO and measurement dividers. Verify working voltage, pulse energy and power across the supported range for each actual package.
-- Prefer C0G for oscillator, NFC, display edge and timing capacitors. C37 specifies class I. Check package feasibility, especially for the 100 nF parts. The 13 pF load values are trials. C5 and C6 count as two positions with no fixed capacitance until the mounted coil is characterised.
-- The ordinary capacitor screen proposes 10 V X7R or better with 10% tolerance. C11 and C43 specify 16 V X7R. The same class is a proposed starting point for C13. Validate effective capacitance under bias, ageing and temperature at each position. Small draft lands may need to grow.
+- Prefer C0G for oscillator, NFC, display edge and timing capacitors. C26 and C40 require at least 16 V. C37 specifies class I. Check package feasibility, especially for the 100 nF parts. The 13 pF load values are trials. C5 and C6 count as two positions with no fixed capacitance until the mounted coil is characterised.
+- C20 and C21 target 33 µF combined after derating. Check both actual bias curves. The ordinary capacitor screen proposes 10 V X7R or better with 10% tolerance. C11 and C43 specify 16 V X7R. The same class is a proposed starting point for C13. Validate effective capacitance under bias, ageing and temperature at each position. Small draft lands may need to grow.
 - Check both inductors at startup, under simultaneous operation and in faults. Verify the solar assembly sequence separately. J3 denotes a board socket only. Its mating cable, pin order and part number remain open.
 
 ## Count separately

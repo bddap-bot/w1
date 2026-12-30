@@ -11,14 +11,39 @@ LCD_MIN, TARGET, LCD_MAX = 2.7, 3.0, 3.3
 OUT_R = 0.10
 STATIC = TARGET * 0.02 + 0.025
 ROOM = min(TARGET - LCD_MIN, LCD_MAX - TARGET) - STATIC
-CAPS_UF = (10, 15, 22)
-BASE_MA, SENSOR_UF = 40, 11.5
+TARGET_UF = 33
+CAPS_UF = (10, 15, 22, TARGET_UF)
+BASE_MA = 40
+BUS_OHMS = (10000, 2200)  # MCU and switched side, 1% each
+SENSOR_UF, STRESS_UF = 7, 11.5  # rounded bank including tolerance, then oversized trial
+ALS_MA = 1  # VEML3328 table on page 3, basic characteristics
+
+
+def bus_current_ma():
+    return 2 * 1000 * LCD_MAX * sum(1/(r*.99) for r in BUS_OHMS)
+
+
+def sensor_bank_uf(parts):
+    # Include the compass reference capacitor even though it charges indirectly.
+    refs = {ref for ref,p in parts.items() if ref.startswith('C') and 'SENS' in p.nets.values()}
+    assert refs == {'C28','C31','C32','C34','C35','C36','C37','C38'}
+    nominal = 0
+    for ref in sorted(refs | {'C33'}):
+        value = parts[ref].value.split()[0]
+        nominal += float(value[:-1])/1000 if value.endswith('n') else float(value.replace('u','.'))
+    return nominal
+
+
+
 INRUSH_MA = ceil(SENSOR_UF * 2.3)
 IR_TX_MA, WHITE_MA, IR_RX_MA, DRIVE_RESERVE_MA = 20, 5, 1, 4
-D2_ON_MA = BASE_MA + IR_TX_MA + WHITE_MA + IR_RX_MA + DRIVE_RESERVE_MA
+D2_ON_MA = BASE_MA + ALS_MA + ceil(bus_current_ma()) + IR_TX_MA + WHITE_MA + IR_RX_MA + DRIVE_RESERVE_MA
 D2_SLOW_MA = D2_ON_MA + ceil(SENSOR_UF * 1.0)
 D2_PEAK_MA = D2_ON_MA + INRUSH_MA
-STEPS_MA = (20, BASE_MA, BASE_MA + INRUSH_MA, D2_ON_MA, D2_SLOW_MA, D2_PEAK_MA, 100, 127)
+STRESS_SLOW_MA = D2_ON_MA + ceil(STRESS_UF)
+STRESS_FAST_MA = D2_ON_MA + ceil(STRESS_UF * 2.3)
+STEPS_MA = (20, BASE_MA, BASE_MA + INRUSH_MA, D2_ON_MA, D2_SLOW_MA, STRESS_SLOW_MA,
+            D2_PEAK_MA, 100, STRESS_FAST_MA, 127)
 TIMES_US = (10, 25, 50)
 EFFICIENCY = 0.80
 TRIP_HIGH = 3.30 * 1.015
@@ -53,9 +78,13 @@ def ocv_floor(ohms, watts):
 
 
 def check():
+    assert STRESS_FAST_MA > 100 and time_limit(STRESS_SLOW_MA / 1000, 22) > 50
     assert D2_ON_MA < D2_SLOW_MA < D2_PEAK_MA <= 100
     assert time_limit(D2_SLOW_MA / 1000, 22) > 50
     assert 25 < time_limit(D2_PEAK_MA / 1000, 22) < 50
+    # Include 127 mA as a stress pulse. More capacitance changes the real
+    # converter dynamics, so this is a charge budget, not a stability proof.
+    assert max(cap_needed(i / 1000, 50) for i in STEPS_MA) < TARGET_UF
     assert isclose(time_limit(0.100, 22), 45.1)
     assert isclose(cap_needed(0.100, 25), 25 / 2.05)
     for ma in STEPS_MA:
@@ -97,19 +126,23 @@ R6 {disp:.2f} uA, R7 {vcom:.2f} uA. Two pulls alone {days:.1f} days at
 150 mAh, 3.7 V, 90% conversion. Excludes all other loads and solar.
 """)
     print(f"""W1D #4 analytical bounds. No measurements or converter waveform simulation.
-TPS63900, 3.0 V, 2.2 uH, unrestricted input setting, 22 uF effective target.
+TPS63900, 3.0 V, 2.2 uH, unrestricted input setting, {TARGET_UF} uF effective target.
 TI specifies +/-1.5% at 1 mA, 10 uF effective, 2.2 uH. Here assume +/-2%
 DC across loads plus 25 mV peak ripple and 0.10 ohm total ESR + distribution.
 3 V rail target window 2.7-3.3 V from the D2 LCD.
 Count only effective unswitched output capacitance on the 3 V rail.
 Simultaneous idle-to-load and release steps, no firmware scheduling credit.
 20 mA approximates +8 dBm TX, CPU and other loads (14.8 + 3.3 + 2 mA).
-{BASE_MA} mA allows for disabled SoC DC/DC. The assumed {SENSOR_UF} uF sensor bank adds
+{BASE_MA} mA allows for disabled SoC DC/DC. Add {ALS_MA} mA for U12 and
+{bus_current_ma():.3f} mA rounded up for both bus lines held low across both domains.
+{sensor_bank_uf(parts):.2f} uF nominal plus a 20% allowance rounded to {SENSOR_UF} uF adds
 {INRUSH_MA} mA at 2.3 V/ms. D2 adds {IR_TX_MA} mA IR TX held on, {WHITE_MA} mA white light,
 {IR_RX_MA} mA receiver and {DRIVE_RESERVE_MA} mA drive and startup reserve. This gives
 {D2_ON_MA} mA with all outputs on and {D2_PEAK_MA} mA including sensor inrush.
 A hardware ramp of 1 V/ms brings the same startup case to {D2_SLOW_MA} mA.
 Also screen 100 mA continuous and a 127 mA pulse. Verify peaks separately.
+At {STRESS_UF} uF the corresponding slow/fast steps are {STRESS_SLOW_MA}/{STRESS_FAST_MA} mA.
+The fast stress case EXCEEDS the 100 mA qualification target.
 Equivalent us = worst accumulated deficit or surplus charge / load step,
 including loop latency and current ramp. Durations below are hypothetical.
 3 V load = 3.0 +/- (0.085 + step_A * (0.10 + equivalent_us / effective_uF)).
@@ -125,7 +158,7 @@ including loop latency and current ramp. Durations below are hypothetical.
                 print(f"   {lo:.3f}-{hi:.3f}{flag}", end="")
             print()
     print("* exceeds 3 V target range. Effective uF required by the step alone")
-    for ma in (D2_SLOW_MA, D2_PEAK_MA, 100, 127):
+    for ma in STEPS_MA[4:]:
         print(f"{ma} mA  ", "  ".join(
             f"{us} us -> {cap_needed(ma / 1000, us):.3f} uF" for us in TIMES_US))
     print(f"""

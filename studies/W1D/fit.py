@@ -170,10 +170,10 @@ def model():
     add('Microphone', 'io', STEEL, mic.cut(mic_bore(.1875, -1.0, .3)), -4)
     add('Mic inlet', 'io', GOLD, mic_bore(.65, 0, .03).cut(mic_bore(.30, -.1, 1)), 0, True)
     for label, y, w, h, t, color in [
-            ('Ambient light', -8.25, 1.4, 1.8, .7, BLACK), ('ALS bypass', -6.43, 1, .5, .55, STEEL),
+            ('Ambient light', -8.55, 1.35, 2.10, 1.1, BLACK), ('ALS bypass', -6.43, 1, .5, .55, STEEL),
             ('RGB status', 10.8, 1.1, 1.8, .55, '#ecebd9')]:
         add(label, 'io', color, block(w, h, 0, t, aisle, y, .12), 5)
-    add('Light aperture', 'io', '#64d0c8', block(.75, .76, .7, .71, aisle, -8.25, .18), 5, True)
+    add('Light aperture', 'io', '#64d0c8', block(.29, .36, 1.1, 1.11, aisle, -8.55, .03), 5, True)
     for i, color in enumerate(('#ff7266', '#73edb1', '#539cff')):
         add('RGB die '+str(i), 'io', color, block(.62, .29, .55, .56, aisle, 10.42+i*.38, .06), 5, True)
     # Nonconductive silkscreen below the shorter solar strip.
@@ -184,7 +184,7 @@ def model():
     add('Flashlight', 'io', '#f5efe0', block(3.8, 1, -1.40, -.8, lamp, 13.45, .06), -4)
     add('Flashlight phosphor', 'io', '#ffe28b', block(2.1, .03, -1.32, -.88, lamp, 13.965), -4, True)
     add('IR receiver', 'io', '#30283d', block(3.8, 2.55, -3.1, -.8, detector, 12.9, .3), -4)
-    add('IR demodulator', 'io', BLACK, block(2, 2, -1.56, -.8, detector, 10.35, .1), -4)
+    add('IR demodulator', 'io', BLACK, block(2, 2, -1.56, -.8, detector-.35, 10.35, .1), -4)
     add('IR transmitter', 'io', STEEL, block(3, 1.1, -2, -.8, emitter, 12.88, .1), -4)
     add('IR lens', 'io', '#886b8c', block(1.6, 1.41, -2, -.8, emitter, 14.135, .42, 'Y'), -4)
     add('Clear cover', 'lens', '#cde8f0', cover, 29)

@@ -26,7 +26,11 @@ def read_board(text):
         else:
             stack[-1].append(json.loads(token) if token.startswith('"') else token)
     assert len(stack) == len(stack[0]) == 1 and stack[0][0][0] == 'kicad_pcb'
-    return [node for node in stack[0][0] if node[0] == 'footprint']
+    return stack[0][0]
+
+
+def footprints(board):
+    return [node for node in board if node[0] == 'footprint']
 
 
 def fields(expr, key):
@@ -79,12 +83,18 @@ def requirements(ref, value):
     if ref.startswith('R'):
         precision = '0.1%' if ref in ('R14', 'R15', 'R23', 'R24') else '1%'
         assert '%' not in value or value.endswith(' '+precision), ref
+        if ref in ('R38','R39'):
+            precision += ' / at least 100 mW before derating'
         return 'resistor', value.split()[0], precision+' / check working voltage, dissipation and pulse limits'
     if ref.startswith('C'):
         if ref in ('C5', 'C6'):
             return 'tuning TBD', value, 'C0G matched pair / select after measuring mounted NFC coil'
-        if ref in ('C3', 'C4', 'C7', 'C12', 'C18', 'C26', 'C37', 'C40'):
+        if ref in ('C26', 'C40'):
+            spec = 'C0G / 16 V or higher / 5% target / confirm timing'
+        elif ref in ('C3', 'C4', 'C7', 'C12', 'C18', 'C37'):
             spec = 'C0G / 10 V or higher / 5% target / check available package'
+        elif ref in ('C20','C21'):
+            spec = 'X5R or X7R / 6.3 V minimum / verify combined bias and temperature curves'
         elif ref in ('C11', 'C43', 'C13'):
             spec = 'X7R / 16 V / 10% target / check effective capacitance'
         else:
@@ -96,8 +106,7 @@ def requirements(ref, value):
         return 'crystal TBD', value, 'verify load, ESR, tolerance and startup'
     if 'TBD' in value or ref.startswith('SW'):
         kind = {'TVS1':'VBUS clamp', 'TVS2':'CC clamp', 'TVS3':'CC clamp',
-                'J3':'keyed three-wire board socket', 'Q2':'sense switch',
-                'Q3':'LED driver', 'Q4':'LED driver'}.get(ref, value)
+                'J3':'keyed three-wire board socket', 'Q2':'sense switch'}.get(ref, value)
         return 'selection TBD', value, kind+' / select device and verify pin mapping'
     return 'design ID', value, 'confirm exact ordering code, package, polarity and lifecycle'
 
@@ -111,7 +120,7 @@ NOTES = {
     'C13': 'Above 22.8 µF effective at 5V_IN. Check RC with R17 tolerance.',
     'C18': 'Confirm reset delay across temperature and leakage.',
     'C19': 'Check 5 µF effective input minimum at reference conditions.',
-    'C20 C21': 'Combined converter output target 22 µF effective.',
+    'C20 C21': 'Combined converter output target 33 µF effective.',
     'C26 C40': 'Check ramp and sensor inrush on both gates.',
     'C37': 'Class I specified. Check size for 100 nF.',
     'C43': 'Low ESR, above 1 µF effective on VSAFE before R17.',
@@ -122,6 +131,11 @@ NOTES = {
     'R17': 'Check startup pulse energy and sustained fault.',
     'R18': 'Set charging current only after pack qualification.',
     'R19': 'Match actual thermistor and check temperature cutoffs.',
+    'Q3 Q4': 'Check gate drive, standby leakage and stencil registration.',
+    'Q5 Q6': 'Validate sensor bus isolation, logic levels and rise time.',
+    'U12': 'Verify 0x10, optical centre, crosstalk and local supply droop.',
+    'U16': 'Check shielding, exposed paddle and bypass against receiver drawing.',
+    'D1 D2 D3': 'Verify cathode, optical axis, stencil and clearance to case window.',
     'R38 R39': 'Check LED current and optical output across rail limits.',
     'J1': 'Verify latch access, contact order and reduced paste.',
     'J3': 'Pack and mating lead separate. Verify polarity and NTC.',
@@ -143,8 +157,8 @@ def report(folder):
     circuit = json.loads((folder/'design.json').read_text())
     parts = circuit['parts']
     layout = json.loads((folder/'layout.json').read_text())
-    footprints = read_board((folder/'W1D.kicad_pcb').read_text())
-    actual = validate(parts, layout, footprints)
+    board = read_board((folder/'W1D.kicad_pcb').read_text())
+    actual = validate(parts, layout, footprints(board))
     for ref, spot in circuit['cad_reservations'].items():
         if ref in actual:
             assert actual[ref][1] == spot['side'], ref
@@ -166,7 +180,7 @@ def report(folder):
             part = parts[ref]
             state = 'draft footprint' if side else 'missing'
             note = notes.get(ref, '')
-            if any(not pin.isdecimal() and pin != 'EP' for pin in part['nets']):
+            if not side and any(not pin.isdecimal() and pin != 'EP' for pin in part['nets']):
                 note = ('Map named terminals to physical pads. '+note).rstrip()
             audit.append([ref, part['value'], group, state, side, package, part['cad'],
                           ' '.join(sorted(set(part['nets'].values())-{'-'})), note])

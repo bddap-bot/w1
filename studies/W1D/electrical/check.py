@@ -13,7 +13,7 @@ import schematic
 sys.path.insert(0, str(HERE.parent))
 import rail
 
-BUS = {'MOTION': {'U7': 0x19}, 'SENS': {'U10': 0x1e, 'U11': 0x5c, 'U12': 0x52}}
+BUS = {'MOTION': {'U7': 0x19}, 'SENS': {'U10': 0x1e, 'U11': 0x5c, 'U12': 0x10}}
 RESOURCES = {'display': 'SPIM2', 'motion': 'TWIM0', 'sensors': 'TWIM1', 'mic': 'PDM',
              'ir_tx': 'PWM0', 'flashlight': 'PWM1', 'rgb': 'PWM2', 'sounder': 'PWM3'}
 
@@ -110,18 +110,21 @@ def audit(pins, parts):
     only('BAT_SENSE', 'U1.13 R25.2')
     net('U7', '1 4 6 7 8 11 14', 'V3 MOTION_SCL MOTION_SDA V3 V3 MOTION_IRQ V3')
     net('U8', '1 2 3 4 5 6', 'V3 GND SENS_EN CT1 SENS SENS')
-    assert parts['Q5'].value == 'PMDXB550UNE'
-    net('Q5', '1 2 3 4 5 6 7 8', 'SDA_SW SENS SENS_SCL SCL_SW SENS SENS_SDA SENS_SDA SENS_SCL')
-    only('SENS_SDA', 'U1.38 Q5.6 Q5.7 R49.1')
-    only('SENS_SCL', 'U1.36 Q5.3 Q5.8 R50.1')
-    only('SDA_SW', 'Q5.1 U10.4 U11.4 U12.5 R51.1')
-    only('SCL_SW', 'Q5.4 U10.1 U11.2 U12.6 R52.1')
+    for i, wire in enumerate(('SDA', 'SCL')):
+        net(f'Q{5+i}', '1 2 3', f'SENS {wire}_SW SENS_{wire}')
+    only('SENS_SDA', 'U1.38 Q5.3 R49.1')
+    only('SENS_SCL', 'U1.36 Q6.3 R50.1')
+    only('SDA_SW', 'Q5.2 U10.4 U11.4 U12.2 R51.1')
+    only('SCL_SW', 'Q6.2 U10.1 U11.2 U12.3 R52.1')
     for i in (49, 50, 51, 52):
         net(f'R{i}', '2', 'V3' if i <= 50 else 'SENS')
-        assert parts[f'R{i}'].value == '10k 1%'
+        assert parts[f'R{i}'].value == ('10k 1%' if i <= 50 else '2k2 1%')
     net('U10', '3 9 10', 'SENS SENS SENS')
     net('U11', '1 5 6 10', 'SENS GND SENS SENS')
-    net('U12', '1 2 3 4', 'GND - - SENS')
+    assert parts['U12'].value == 'VEML3328' and BUS['SENS']['U12'] == 0x10
+    net('U12', '1 2 3 4', 'GND SDA_SW SCL_SW SENS')
+    net('C36', '1 2', 'SENS GND')
+    assert parts['C36'].value == '100n'
     net('M1', '1 2 3 4 5', 'SD_SW GND GND CLK_SW SENS')
     net('U13', '2 3 4 5', 'MIC_CLK GND CLK_SW SENS')
     net('U14', '1 2 3 4 5 6', 'SD_SW GND IR_RAW IR_OUT V3 SD_BUF')
@@ -130,10 +133,30 @@ def audit(pins, parts):
     only('IR_RAW', 'U14.3 U16.3 R37.1')
     net('U15', '1 2 3 4 5 6', 'V3 GND IR_EN CT2 IR3 IR3')
     net('U16', '2 3 6 7 8', 'IR_FILT IR_RAW GND PHOTO GND')
+    only('PHOTO', 'D1.K U16.7')
+    only('IR_FILT', 'U16.2 C42.1 R36.2')
+    only('IR3', 'U15.5 U15.6 R36.1')
+    for ref,signal in [('C26','CT1'), ('C27','V3'), ('C28','SENS'),
+                       ('C38','SENS'), ('C39','V3'), ('C40','CT2'),
+                       ('C41','V3'), ('C42','IR_FILT'), ('R37','IR_RAW')]:
+        net(ref, '1 2', signal+' GND')
     net('D1', 'K A', 'PHOTO GND')
     net('D4', '1 2 3 4', 'V3 RED_K BLUE_K GREEN_K')
+    # Kingbright V.7B pin order differs from RGB order. Check the complete
+    # active-low path, including the module pad and the individual resistor.
+    assert parts['D4'].value == 'APHF1608LSEEQBDZGKC'
+    for pin, color, resistor, module, gpio in [(2, 'RED', 42, 48, 'P0.24'),
+                                               (3, 'BLUE', 44, 25, 'P1.08'),
+                                               (4, 'GREEN', 43, 47, 'P1.00')]:
+        only(color+'_K', f'D4.{pin} R{resistor}.2')
+        only('RGB_'+color[0], f'U1.{module} R{resistor}.1')
+        assert parts['U1'].pins[str(module)] == gpio
+        assert parts[f'R{resistor}'].value == '1k'
+    for ref in ('Q3','Q4','Q5','Q6'):
+        assert parts[ref].value == 'PMZB290UNE2'
+        assert parts[ref].pins == {'1':'G', '2':'S', '3':'D'}
     for i, (ctrl, led) in enumerate([('IR_TX', 'IR'), ('FLASH', 'WHITE')]):
-        net(f'Q{3+i}', 'G S D', f'{ctrl} GND {led}_K')
+        net(f'Q{3+i}', '1 2 3', f'{ctrl} GND {led}_K')
         net(f'R{38+i}', '1 2', f'V3 {led}_A')
         net(f'R{40+i}', '1 2', ctrl+' GND')
         net(f'D{2+i}', 'A K', f'{led}_A {led}_K')
@@ -151,21 +174,36 @@ def metrics(parts):
     slew = 2000/3900  # TPS25947 equations 13 and 14. V/ms for C12 in pF.
     caps = 4.7 + 47  # C43 + C13, nominal. Excludes C11 upstream and any PMIC load.
     # SLVA689A. Each side separately, ignoring the FET and distributed capacitances.
-    bus_pf = 1e6/(0.8473*10100)  # Standard-mode 1 us rise, R +1%
-    bus_ma = 4*1000*rail.LCD_MAX/9900  # both sides of both wires low, R -1%
+    # Standard-mode 1 us rise at +1% R. Sum both sides low at -1% R.
+    bus_pf = [round(1e6/(.8473*r*1.01),2) for r in rail.BUS_OHMS]
+    bus_ma = rail.bus_current_ma()
     lcd_ua = sum(rail.display_bias(parts))
     low, high = [v * (1+33200*(1+e)/(10000*(1-e))) + sign*1e-7*33200*(1+e)
                  for sign, v, e in [(-1, 1.183, -.001), (1, 1.223, .001)]]
     assert 5.0 < low < high < 5.5
     currents = [1000*rail.LCD_MAX/(.99*int(parts[r].value[:-1])) for r in ('R38', 'R39')]
     assert currents[0] <= rail.IR_TX_MA and currents[1] <= rail.WHITE_MA
+    watts_mw = [ma*rail.LCD_MAX for ma in currents]
+    assert max(watts_mw) < 100  # R38/R39 minimum design rating, before derating
     rail.check()
+    bank = rail.sensor_bank_uf(parts)
+    assert bank*1.20 <= rail.SENSOR_UF
+    assert rail.BUS_OHMS == (10000,2200)
+    for ref in ('C20','C21'):
+        assert parts[ref].value == '47u' and parts[ref].nets == {'1':'V3','2':'GND'}
     limits = rail.envelope(rail.D2_SLOW_MA/1000, 22, 50)
     assert rail.LCD_MIN <= limits[0] < limits[1] <= rail.LCD_MAX
-    return dict(ovlo_static_V=[round(low, 4), round(high, 4)], usb_nominal_mA=round(50000/820, 2),
+    bounds = {ma:[round(v,4) for v in rail.envelope(ma/1000,rail.TARGET_UF,50)]
+              for ma in (rail.D2_PEAK_MA, 100, rail.STRESS_FAST_MA, 127)}
+    assert all(rail.LCD_MIN < lo < hi < rail.LCD_MAX for lo,hi in bounds.values())
+    return dict(output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
+                sens_cap_nominal_uF=round(bank,3), sens_design_uF=rail.SENSOR_UF,
+                modeled_fast_step_mA=rail.D2_PEAK_MA, oversized_fast_step_mA=rail.STRESS_FAST_MA,
+                ovlo_static_V=[round(low, 4), round(high, 4)], usb_nominal_mA=round(50000/820, 2),
                 usb_slew_V_per_ms=round(slew, 4), usb_5V_rise_ms=round(5/slew, 3),
                 usb_capacitive_ramp_mA=round(slew*caps, 2), lcd_bias_uA=round(lcd_ua, 2),
-                sens_pullups_low_mA=round(bus_ma, 4), sens_single_side_limit_pF=round(bus_pf, 2),
+                sens_pullups_low_mA=round(bus_ma, 4), sens_mcu_switched_limits_pF=bus_pf,
+                ir_white_resistor_short_mW=[round(i,3) for i in watts_mw],
                 ir_white_short_ceiling_mA=[round(i, 3) for i in currents],
                 modeled_slow_step_mA=rail.D2_SLOW_MA, modeled_50us_22uF_V=[round(x, 4) for x in limits])
 
@@ -207,9 +245,12 @@ def reservations(parts):
 def negative_tests(pins, parts):
     faults = [('C7','1','V3'), ('C8','2','-'), ('C9','1','-'), ('L1','1','NFC2'),
               ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
-              ('Q5','2','V3'), ('Q5','5','V3'), ('Q5','7','SDA_SW'), ('R51','2','V3'),
+              ('Q5','1','V3'), ('Q6','1','V3'), ('Q5','3','SDA_SW'), ('Q6','2','SENS_SCL'), ('R51','2','V3'),
               ('R52','2','V3'), ('C43','1','VIN5'), ('R53','2','V3'), ('R54','2','V3'),
-              ('U13','5','V3'), ('U14','5','SENS'), ('J2','A5','CC2'), ('Q3','S','V3'),
+              ('U13','5','V3'), ('U14','5','SENS'), ('J2','A5','CC2'), ('Q3','2','V3'),
+              ('D4','3','GREEN_K'), ('R42','1','RGB_B'), ('R43','2','BLUE_K'), ('R44','1','RGB_G'),
+              ('R36','2','IR_RAW'), ('C40','1','CT1'), ('C42','1','V3'),
+              ('U12','4','V3'), ('C36','1','V3'), ('Q4','3','IR_K'), ('D1','K','GND'), ('D2','K','IR_A'), ('D3','A','WHITE_K'),
               ('U1','32','VBUS'), ('R41','2','V3'), ('R23','2','STO')]
     for ref, pad, bad in faults:
         broken = deepcopy(parts)

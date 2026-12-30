@@ -1,4 +1,4 @@
-"""W1D logical circuit. Named terminals mean that physical pad assignment remains open."""
+"""W1D logical circuit. Named terminals may also denote diode polarity."""
 import csv
 from dataclasses import dataclass
 from pathlib import Path
@@ -109,8 +109,8 @@ def design():
     pair('R20', '13k3', 'SET3')
     pair('L3', '2u2H', 'LX1', 'LX2', 'Power coil')
     pair('C19', '10u', 'STO')
-    pair('C20', '22u', 'V3')
-    pair('C21', '22u', 'V3')
+    pair('C20', '47u', 'V3')
+    pair('C21', '47u', 'V3')
 
     logical('Q1', 'PMOS TBD', 'G S D', 'BGATE STO MEAS')
     logical('Q2', 'NMOS TBD', 'G S D', 'BAT_EN GND BGATE')
@@ -135,12 +135,11 @@ def design():
     pair('C26', '2n2', 'CT1')
     pair('C27', '1u', 'V3')
     pair('C28', '4u7', 'SENS')
-    # AN10441. Source and gate on switched side, drain and exposed drain on V3 side.
-    add('Q5', 'PMDXB550UNE', 'S1 G1 D2 S2 G2 D1 D1 D2',
-        'SDA_SW SENS SENS_SCL SCL_SW SENS SENS_SDA SENS_SDA SENS_SCL')
+    # AN10441. Each gate and source are on the switched side.
     for i, wire in enumerate(('SDA', 'SCL')):
+        add(f'Q{5+i}', 'PMZB290UNE2', 'G S D', f'SENS {wire}_SW SENS_{wire}')
         pair(f'R{49+i}', '10k 1%', 'SENS_'+wire, 'V3')
-        pair(f'R{51+i}', '10k 1%', wire+'_SW', 'SENS')
+        pair(f'R{51+i}', '2k2 1%', wire+'_SW', 'SENS')
     add('U10', 'LIS2MDLTR', 'SCL NC CS SDA C1 GND INT GND VDD VIO NC NC',
         'SCL_SW - SENS SDA_SW MAGREF GND - GND SENS SENS - -', 'Magnetometer')
     pair('C31', '100n', 'SENS')
@@ -150,8 +149,8 @@ def design():
         'SENS SCL_SW GND SDA_SW GND SENS - GND GND SENS', 'Barometer')
     pair('C34', '100n', 'SENS')
     pair('C35', '100n', 'SENS')
-    add('U12', 'APDS-9253-001', 'GND INT NC VDD SDA SCL', 'GND - - SENS SDA_SW SCL_SW', 'Ambient light')
-    pair('C36', '1u', 'SENS', cad='ALS bypass')
+    add('U12', 'VEML3328', 'GND SDA SCL VDD', 'GND SDA_SW SCL_SW SENS', 'Ambient light')
+    pair('C36', '100n', 'SENS', cad='ALS bypass')
     add('M1', 'SPH0641LU4H-1', 'DATA SELECT GND CLOCK VDD', 'SD_SW GND GND CLK_SW SENS', 'Microphone')
     pair('C37', '100n class I', 'SENS')
     add('U13', 'SN74LVC1G17 DCK', 'NC A GND Y VCC', '- MIC_CLK GND CLK_SW SENS')
@@ -176,7 +175,7 @@ def design():
     logical('D2', 'VSMY14940', 'A K', 'IR_A IR_K', 'IR transmitter')
     logical('D3', 'CUW Y3SH.B2', 'A K', 'WHITE_A WHITE_K', 'Flashlight')
     for i, (ctrl, led, limit) in enumerate([('IR_TX', 'IR', '169R'), ('FLASH', 'WHITE', '680R')]):
-        logical('Q'+str(3+i), 'NMOS TBD', 'G S D', ctrl+' GND '+led+'_K')
+        add('Q'+str(3+i), 'PMZB290UNE2', 'G S D', ctrl+' GND '+led+'_K')
         pair('R'+str(38+i), limit, 'V3', led+'_A')
         pair('R'+str(40+i), '100k', ctrl)
     add('D4', 'APHF1608LSEEQBDZGKC', 'A RED BLUE GREEN', 'V3 RED_K BLUE_K GREEN_K', 'RGB status')

@@ -44,7 +44,7 @@ The 23 × 8 mm strip is rated at 1.67 V × 18.4 mA ≈ 30.7 mW under rated illum
 
 ## Keeping arbitrary apps stable
 
-Use a [TPS63900](https://www.ti.com/lit/ds/symlink/tps63900.pdf) buck-boost converter in 2.5 × 2.5 mm WSON. Set SEL low, CFG1 and CFG2 to ground and CFG3 to ground through 13.3 kΩ, 1%, for 3.0 V and unrestricted input current mode (tables 7-2 and 7-3). Start with 2.2 µH, 10 µF input and 22 µF output. Check inductor saturation during startup and faults, and check effective capacitance after derating. TI gives 5 µF input and 10 µF output minima at its reference operating point. Target 22 µF effective output for the watch, using additional ceramics if necessary. TI specifies over 400 mA at 3.3 V out and at least 2 V in. Use **100 mA continuous at 3.0 V** as the initial board qualification target subject to the selected pack, layout and measured transients.
+Use a [TPS63900](https://www.ti.com/lit/ds/symlink/tps63900.pdf) buck-boost converter in 2.5 × 2.5 mm WSON. Set SEL low, CFG1 and CFG2 to ground and CFG3 to ground through 13.3 kΩ, 1%, for 3.0 V and unrestricted input current mode (tables 7-2 and 7-3). Start with 2.2 µH, 10 µF input and two 47 µF output positions. Check inductor saturation during startup and faults, and check effective capacitance after derating. TI gives 5 µF input and 10 µF output minima at its reference operating point. Require **33 µF effective** at C20 and C21 together, after tolerance, bias, ageing and temperature. The nominal 94 µF must retain at least 35.1%. [TI §8.2.2.3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=20) permits larger output capacitance. Verify the actual response time, input surge, leakage, package size and cold startup with the chosen parts. TI specifies over 400 mA at 3.3 V out and at least 2 V in. Use **100 mA continuous at 3.0 V** as the initial board qualification target subject to the selected pack, layout and measured transients.
 
 Drive EN from a [TPS3840PL33DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf) on STO, nominal 3.30 V falling and 3.50 V rising. Check reset delay, worst-case hysteresis and pack rebound under repeated starts. The separate supervisor keeps heavy loads off during deep recovery. Define the supported battery range from loaded voltage, threshold tolerances and measured sag. For example, the worst-case rising threshold is about 3.60 V. A pack at 3.30 V open circuit cannot guarantee startup. At 3.3 V with 85% efficiency, 100 mA on the rail needs about 107 mA at the pack. Require discharge and protection limits with headroom for input pulses.
 
@@ -63,12 +63,25 @@ Use independent hardware current limits on the 3 V rail. Both emitters default o
 | [Vishay VSOP38338](https://www.vishay.com/docs/82748/vsop383.pdf) | 1 mA | Switch off between listening sessions. The 0.35 mA typical value assumes 5 V and zero input current. Measure at 3 V under bright light and during local transmission. |
 | Driver overhead, startup and uncertainty | 4 mA | Verify the allocation against actual parts, current tolerances and switched capacitance. |
 
-[rail.py](rail.py) adds these 30 mA to a 40 mA baseline with the MCU DC/DC disabled, then adds 27 mA of sensor inrush. The **97 mA** case leaves 3 mA below the qualification target. With 22 µF effective and 25 µs of equivalent charge error, the calculated LCD supply spans 2.795–3.205 V. At 50 µs it spans 2.685–3.315 V, outside the 2.7–3.3 V window. These are assumed scenarios. Measure load steps and releases before accepting the regulator, capacitor bank and pack.
+### Simultaneous operation
 
-Prefer a hardware switch that can limit the sensor rail rise to 1 V/ms. The same 11.5 µF then draws about 12 mA while charging, bringing the modeled peak down to **82 mA**. At 50 µs and 22 µF effective the model gives 2.720–3.280 V. The nominal rise to 3 V takes 3 ms. Check maximum slew, effective switched capacitance, sensor power-on timing and repeat starts under load before selecting the switch. Keep the faster case as a stress test.
+[rail.py](rail.py) allows 40 mA for the MCU with its DC/DC disabled and other loads, plus the 30 mA above. It separately adds 1 mA for [U12](https://www.vishay.com/docs/84968/veml3328.pdf#page=3) and 4 mA for all four [bus pull-ups](electrical/README.md) held low. The 75 mA total is an allowance pending measurement. There is no credit for application scheduling.
+
+The switched sensor bank is 5.40 µF nominal plus the 0.22 µF compass reference. Allow 20% and round up to 7 µF. Keep an oversized 11.5 µF case. The table assumes 50 µs of equivalent charge deficit or surplus, ±85 mV static error including ripple and 0.10 Ω effective series resistance. The voltage columns describe the shared rail before the sensor switch.
+
+| Scenario | Step | 22 µF effective | 33 µF effective |
+| --- | ---: | ---: | ---: |
+| 7 µF at 1 V/ms | 82 mA | 2.720–3.280 V | 2.783–3.217 V |
+| 7 µF at 2.3 V/ms | 92 mA | 2.697–3.303 V | 2.766–3.234 V |
+| 11.5 µF at 1 V/ms | 87 mA | 2.709–3.291 V | 2.774–3.226 V |
+| 11.5 µF at 2.3 V/ms | 102 mA | 2.673–3.327 V | 2.750–3.250 V |
+| Qualification step | 100 mA | 2.678–3.322 V | 2.753–3.247 V |
+| Stress pulse | 127 mA | 2.614–3.386 V | 2.710–3.290 V |
+
+The fast oversized case exceeds the 100 mA continuous qualification target. At 127 mA even 33 µF leaves only about 10 mV before the LCD limits. The model leaves the window beyond 52.6 µs of equivalent error at that load. Measure the waveform and integrate current error under both load application and release. Verify the switch slew rate, both LCD supplies, SENS at U12 and the regulator and pack limits independently. No case demonstrates hardware stability.
 
 ### Tests still required
 
-1. [Simultaneous operation #4](https://github.com/bddap-bot/w1/issues/4). Run the CPU, BLE, RGB, mic and sounder together. Repeat with MCU DC/DC disabled and both emitters and the receiver active. Exercise 47, 67, 70, 97 and 100 mA steps and the 127 mA stress pulse with aged and cold packs, near cutoff, during source changes and through charge taper. Scope STO, the 3 V rail at the LCD and MCU, sensor power, resets and radio behavior. Require every device to stay within specifications without app-managed staggering.
+1. [Simultaneous operation #4](https://github.com/bddap-bot/w1/issues/4). Run the CPU, BLE, RGB, mic and sounder together. Repeat with MCU DC/DC disabled and both emitters and the receiver active. Exercise the load steps in the table with aged and cold packs, near cutoff, during source changes and through charge taper. Scope STO, the 3 V rail at the LCD and MCU, sensor power, resets and radio behavior. Require every device to stay within specifications without app-managed staggering.
 2. [Backfeeding #7](https://github.com/bddap-bot/w1/issues/7). Use switched-domain pull-ups and hardware isolation with powered-off protection for signals that can energize an unpowered sensor or microphone. Exercise every driven level during reset, sleep and power removal. Check SWD, battery sensing, VBUS unplug, dark panel and pack disconnect for reverse current. Firmware pin discipline alone cannot guarantee isolation for arbitrary apps.
 3. Verify startup from an empty or protection-tripped pack, failed or disconnected NTC, unplug during radio and flash activity, charge cutoff under sustained use and safe behavior with a missing pack. Test thermal limits off-wrist before wear trials. Record actual charge curves, dark current and recovered solar energy before quoting runtime.

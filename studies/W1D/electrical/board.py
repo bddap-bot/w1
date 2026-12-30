@@ -69,9 +69,6 @@ def exclusions():
     # Raytac §2.2 also reserves a smaller area on the module side.
     yield 'BLE antenna', COPPER, (-21.95,-14.7,21.95,-10.9)
     yield 'RF matching', ('B.Cu',), (-12.25,-10.9,-10.65,-9.7)
-    for ref,(x,y,w,h) in LANDS.items():
-        limits = (x-w/2,y-h/2,x+w/2,y+h/2)
-        yield ref+' optical lands', ('B.Cu',), tuple(round(v,5) for v in limits)
 
 
 def keepout(name, layers, limits):
@@ -133,6 +130,49 @@ def feature(ref, point, value, pad, contact):
             f'(pad {pad}(uuid "{uid("board/pad/"+ref)}")))')
 
 
+def assembly_gaps(pads, components, reservations, supports):
+    """Screen pad overhang against other packages and actual support faces.
+
+    Copper spacing alone misses a solder joint under an unrelated body.
+    Use bounding rectangles even on round or stepped pads. Include the
+    larger CAD envelopes and future bodies where a reservation exists.
+    """
+    from shapely.geometry import box, MultiPoint
+    from shapely.ops import unary_union
+
+    def rect(x,y,w,h):
+        return box(x-w/2,y-h/2,x+w/2,y+h/2)
+
+    support = unary_union([MultiPoint([supports['vertices'][i][:2] for i in face]).convex_hull
+                           for face in supports['faces']])
+    bodies = {ref:(side,rect(x,y,w,h)) for ref,(side,x,y,w,h) in components.items()}
+    for ref, spot in reservations.items():
+        side = 'F' if spot['side']=='front' else 'B'
+        area = rect(*spot['center_mm'], *spot['span_mm'][:2])
+        if ref in bodies:
+            assert side == bodies[ref][0]
+            area = area.union(bodies[ref][1])
+        bodies[ref] = (side,area)
+    for ref in components:
+        side,area = bodies[ref]
+        if side=='B':
+            assert area.disjoint(support), ref
+
+    result = {}
+    for p in pads:
+        area = rect(p.x,p.y,p.w,p.h)
+        choices = [(area.distance(b),ref) for ref,(side,b) in bodies.items()
+                   if side == p.side and ref != p.ref]
+        if p.side=='B':
+            choices.append((area.distance(support),'Bonded supports'))
+        distance, other = min(choices)
+        assert distance >= .12-1e-6, (p.ref,p.pin,other,distance)
+        if distance < .20:
+            key = p.ref+'.'+p.pin if p.pin else f'{p.ref} anchor {p.y}'
+            result[key] = dict(nearest=other, gap_mm=round(distance,5))
+    return result
+
+
 def render(scene, design):
     assert scene['id'] == 'D2'
     parts = {obj['name']: obj for obj in scene['parts']}
@@ -161,12 +201,11 @@ def render(scene, design):
     _,edge,_,base = bounds(v[:2] for v in parts['BLE antenna zone']['vertices'])
     assert edge == bottom and isclose(base-bottom,3.8)
     assert (left,bottom,right,base) == (-21.95,-14.7,21.95,-10.9)
-    lines.extend(keepout(*area) for area in exclusions())
     lines.extend(markings(scene, design))
     layout, pads, components = lands(design, xy)
+    lines.extend(keepout(*area) for area in exclusions())
     lines.extend(layout)
     for ref,(x,y,w,h) in LANDS.items():
-        assert ref not in components  # Remove each reservation when placing real copper.
         spot = design['cad_reservations'][ref]
         assert spot['side'] == 'rear' and spot['center_mm'][0] == x
         assert abs(spot['center_mm'][1]-y) <= .051 and top-y-h/2 >= .4
@@ -208,9 +247,6 @@ def render(scene, design):
         for other,(face,a,b,u,v) in components.items():
             if ref != other and side==face:
                 assert abs(a-x)>=(u+w)/2+.15 or abs(b-y)>=(v+h)/2+.15, (ref,other)
-        for a,b,z in parts['Bonded supports']['vertices']:
-            if side=='B':
-                assert abs(x-a)>w/2 or abs(y-b)>h/2, ref
         for a,b in TARGETS[side]:
             assert hypot(max(0,abs(x-a)-w/2),max(0,abs(y-b)-h/2))>1, ref
     assert components['J1'][1:3] == (-.145,0)
@@ -220,13 +256,14 @@ def render(scene, design):
         for a,b in TARGETS[pad.side]:
             assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
         assert pad.y-pad.h/2 >= base-1e-6
+    gaps = assembly_gaps(pads, components, design['cad_reservations'], parts['Bonded supports'])
     routes, optical = connect(pads,components,xy)
     lines.extend(routes)
     placed = sorted(set(components)|set(nets))
     pending_pads = sorted(pin for pins in design['nets'].values()
                           for pin in pins if pin.split('.')[0] not in placed)
     report = dict(placed=placed, unplaced_connected_pads=pending_pads,
-                  optical_reservations=optical,
+                  assembly_gaps_under_0_2_mm=gaps, optical_lands=optical, outline=dict(body=body, slot=cutout),
                   status='Incomplete placement and trial routing. Refill zones before checking. No fabrication.',
                   land_nets={ref:design['parts'][ref]['nets'] for ref in placed},
                   missing=sorted(set(design['parts'])-set(components)-set(nets)),

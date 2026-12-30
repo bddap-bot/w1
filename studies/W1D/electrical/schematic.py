@@ -14,7 +14,7 @@ COLUMNS = [
     ('PV1', 'Harvest, charge and 3 V'),
     ('Q1', 'Cell sense, wake and gating'),
     ('Q5', 'Switched I/O and audio'),
-    ('U15', 'IR, light and sound'),
+    ('R34', 'IR, light and sound'),
 ]
 OUTPUTS = {'U2': 'Y', 'U5': 'RESET_N', 'U7': 'INT1 INT2', 'M1': 'DATA',
            'U13': 'Y', 'U14': '1Y 2Y', 'U16': 'OUT'}
