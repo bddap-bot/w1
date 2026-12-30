@@ -103,6 +103,29 @@ def check_planes(saved):
     assert sorted(planes) == [('In1.Cu','GND'),('In3.Cu','V3'),('In4.Cu','GND')]
 
 
+def check_compass_loop(saved):
+    """Require both direct connections in KiCad's refilled board."""
+    from bom import fields, pair, read_board
+
+    board = read_board(saved)
+    assert not any(['MAGREF'] in fields(v,'net') for v in fields(board,'via'))
+    legs = {
+        'MAGREF': {(104.3,107.2625), (104.5,108.1)},
+        'GND': {(103.8,107.2625), (103.6,108.1)},
+    }
+    for segment in fields(board,'segment'):
+        (name,), = fields(segment,'net')
+        if name not in ('MAGREF', 'GND'):
+            continue
+        points = {pair(segment,'start'), pair(segment,'end')}
+        if name == 'GND' and points != legs.get(name):
+            continue
+        assert points == legs.pop(name, None)
+        assert fields(segment,'layer') == [['B.Cu']]
+        assert float(fields(segment,'width')[0][0]) == .24
+    assert not legs, legs
+
+
 def check_exclusions(saved):
     """Read back the copper restrictions after KiCad refills and saves the PCB."""
     for name,layers,limits in exclusions():
@@ -394,6 +417,7 @@ def verify(nets):
         assert saved.count('(segment ') == layout['segments']
         assert saved.count('(via ') == layout['vias']
         check_planes(saved)
+        check_compass_loop(saved)
         landing = {}
         for fp in saved.split('(footprint "')[1:]:
             ref = re.search(r'\(property "Reference" "([^"]+)"',fp)[1]

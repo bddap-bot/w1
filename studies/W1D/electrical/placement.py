@@ -288,7 +288,7 @@ def lands(design, xy):
     passive('R28',-1.93,-6.53,'R')
     passive('C31',4.05,-4.66)
     passive('C32',5.92,-6.18,'D')
-    passive('C33',3.8,-8.45)
+    passive('C33',4.05,-8.10,'L')
     passive('C34',9.45,12.56)
     passive('C35',10.80,13.10,'D')
     for i,(x,y) in enumerate(((5.15,6.85),(5.1,8.91),(7.09,6.85)),42):

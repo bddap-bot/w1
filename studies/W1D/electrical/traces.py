@@ -29,6 +29,13 @@ def inputs(pads, parts):
             y = {'1':4.39,'2':1.89}[pad.pin]
             assert abs(y-pad.y)<.12
             pad = replace(pad,y=y,w=1.20,h=1.20)
+        if pad.ref == 'C33':
+            # Negotiate two approach corridors south of U10. Use the
+            # ground via to the east as a keepout for other signals, then
+            # finish both connections directly on B.Cu in compass_loop.
+            x = {'1':3.32, '2':4.28}[pad.pin]
+            yield pad.net,0,x,-8.45,.56,.62,.205,.38
+            continue
         if pad.package in ('C1005','C_GRM18_X7R'):
             # Reserve extra copper clearance for bypasses. The C1005
             # routing targets sit 30 µm outward within their copper lands.
@@ -131,11 +138,17 @@ def inputs(pads, parts):
 
 
 def detail_escapes(paths, pads, parts):
-    """Finish two congested areas in 0.1 mm units after global routing."""
+    """Finish congested areas in 0.1 mm units after global routing."""
     # Clear the U7 body with the V3 via. Jog IR_TX after the RUN via,
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
+        # The compass capacitor returns directly to pin 6. Remove the
+        # coarse approaches and redundant via before adding the two legs.
+        'MAGREF B 33 -85 43 -75': [],
+        'MAGREF B 43 -75 43 -73': [],
+        'GND B 50 -85 43 -85': [],
+        'GND V 50 -85': [],
         'RESET B -178 60 -177 59': ['RESET B -178 60 -178 36'],
         'RESET B -177 59 -177 44': [],
         'RESET B -177 44 -178 43': [],
@@ -287,6 +300,19 @@ def control_links(paths, pads):
     ])
 
 
+def compass_loop(pads, xy):
+    """ST LIS2MDL §5. Keep the C1 pulse and return together without vias."""
+    from math import dist
+
+    ends = {(p.ref,p.pin):p for p in pads}
+    for net,pin,end in [('MAGREF','5','1'), ('GND','6','2')]:
+        a,b = ends['U10',pin],ends['C33',end]
+        assert a.side == b.side == 'B' and a.net == b.net == net
+        assert abs(a.x-b.x) <= .21 and 0 < a.y-b.y and dist((a.x,a.y),(b.x,b.y)) < .9
+        yield (f'(segment (start {xy(a.x,a.y)})(end {xy(b.x,b.y)})(width 0.24)'
+               f'(layer "B.Cu")(net "{net}")(uuid "{uid("compass/"+pin)}"))')
+
+
 def connect(pads, parts, xy):
     obstacles = ''.join(' '.join(map(str,line))+'\n' for line in inputs(pads,parts))
     with TemporaryDirectory() as tmp:
@@ -310,6 +336,7 @@ def connect(pads, parts, xy):
             end = xy(*(int(d)/10 for d in coords[2:]))
             width = {'STO':.45, 'RUN':.15}[net] if kind=='In3' else .15
             lines.append(f'(segment (start {start})(end {end})(width {width})(layer "{kind}.Cu"){key}')
+    lines.extend(compass_loop(pads,xy))
     lines.extend(harvester.copper(pads,xy))
     lines.extend(buck.copper(parts,xy))
     lines.extend(efuse.copper(xy))

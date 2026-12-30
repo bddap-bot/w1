@@ -173,7 +173,14 @@ def audit(pins, parts):
     for i in (49, 50, 51, 52):
         net(f'R{i}', '2', 'V3' if i <= 50 else 'SENS')
         assert parts[f'R{i}'].value == ('10k 1%' if i <= 50 else '2k2 1%')
-    net('U10', '3 9 10', 'SENS SENS SENS')
+    assert parts['U10'].value == 'LIS2MDLTR' and BUS['SENS']['U10'] == 0x1e
+    net('U10', '2 3 6 7 8 9 10 11 12', '- SENS GND - GND SENS SENS - -')
+    only('MAGREF', 'U10.5 C33.1')
+    net('C33', '2', 'GND')
+    assert parts['C33'].value == '220n'
+    for bypass in ('C31','C32'):
+        net(bypass, '1 2', 'SENS GND')
+        assert parts[bypass].value == '100n'
     net('U11', '1 5 6 10', 'SENS GND SENS SENS')
     assert parts['U12'].value == 'VEML3328' and BUS['SENS']['U12'] == 0x10
     net('U12', '1 2 3 4', 'GND SDA_SW SCL_SW SENS')
@@ -390,6 +397,8 @@ def negative_tests(pins, parts):
               ('R13','2','GND'), ('R15','2','V3'), ('R16','2','V3'), ('U3','3','VSAFE'),
               ('U3','4','GND'), ('U3','10','GND'),
               ('U4','32','GND'), ('C16','1','V3'), ('R18','2','STO'), ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
+              ('U10','5','SENS'), ('U10','6','-'), ('U10','8','V3'), ('U10','10','V3'),
+              ('C31','1','V3'), ('C32','2','-'), ('C33','1','SENS'), ('C33','2','SENS'),
               ('Q5','1','V3'), ('Q6','1','V3'), ('Q5','3','SDA_SW'), ('Q6','2','SENS_SCL'), ('R51','2','V3'),
               ('R52','2','V3'), ('U17','1','VSAFE'), ('U17','2','ILIM'), ('U17','4','GND'), ('U17','EP','-'),
               ('R14','2','VSAFE'), ('R17','1','VSAFE'), ('C44','1','VLIM'),
