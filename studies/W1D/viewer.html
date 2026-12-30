@@ -40,6 +40,11 @@
     #surface canvas { position: absolute; width: 100%; height: 100%; cursor: grab; touch-action: none }
     #surface canvas:active { cursor: grabbing }
     #surface canvas:focus-visible { outline-offset: -3px }
+    #spot { position:absolute; z-index:1; width:38px; height:38px; border:2px solid #fce681;
+      box-shadow: 0 0 0 2px #071d21a0, 0 0 13px #ffe18044; border-radius:50%; pointer-events:none; transform:translate(-50%,-50%) }
+    #detail { color:#dce4dc; font-size:13px; margin:8px 0 0 }
+    #locate { margin-top:16px }
+    #locate select { font-size:14px }
     #stage .row { padding: 18px clamp(16px,3vw,40px); gap: 12px }
     #revision { color: var(--accent); white-space: nowrap }
     #hint { color: var(--soft); text-align: center; padding: 12px 8px 22px; font-size: 13px }
@@ -94,7 +99,7 @@
       header small { font-size: 10px; letter-spacing: .05em }
       .switches { font-size: 13px; column-gap: 17px }
       #stage .row { gap: 4px }
-      .switches label:last-child { grid-column: 1/-1 }
+
     }
     dialog { width: min(98vw,1280px); padding: 10px; background: #101c20; border: 1px solid var(--line); border-radius: 14px }
     dialog::backdrop { background: #000a }
@@ -119,13 +124,18 @@
           <button data-view="side" aria-pressed="false">Side</button>
         </div>
       </div>
-      <div id="surface"><div id="status" role="status">Loading the watch…</div></div>
+      <div id="surface"><div id="spot" hidden></div><div id="status" role="status">Loading the watch…</div></div>
       <div id="hint">Drag to orbit · Pinch or scroll to zoom</div>
     </div>
     <aside>
       <label class="section" for="variant">Layout</label>
       <select id="variant"></select>
       <p id="description" aria-live="polite"></p>
+      <div id="locate" hidden>
+        <label class="section" for="component">Locate a part</label>
+        <select id="component"><option value="">Whole assembly</option></select>
+        <p id="detail" aria-live="polite"></p>
+      </div>
       <dl>
         <div><dt>Width</dt><dd id="width"></dd></div>
         <div><dt>Height</dt><dd id="height"></dd></div>
@@ -135,13 +145,14 @@
         <div class="row"><label for="explode">Exploded view</label><output id="amount" for="explode">0%</output></div>
         <input type="range" id="explode" min="0" max="100" value="0">
         <div class="switches">
-          <label>Hide shell<input type="checkbox" id="hide"></label>
+          <label>Hide shell<input type="checkbox" id="hide" checked></label>
+          <label>Hide pack<input type="checkbox" id="battery"></label>
           <label>USB-C plug<input type="checkbox" id="plug"></label>
           <label>Strap<input type="checkbox" id="strap"></label>
         </div>
       </section>
       <button id="compare" type="button">Compare faces at the same scale</button>
-      <section class="note"><strong>Unbuilt prototype.</strong> Dimensions exclude the cable and strap. Shapes show proposed clearances. Fit, charging and routing still need verification.</section>
+      <section class="note"><strong>Unbuilt prototype.</strong> D2 shows the bare assembly size when the shell is hidden. Other dimensions include the case. Cable and strap excluded. Fit, radio and charging need hardware tests.</section>
     </aside>
   </main>
   <dialog id="chart" aria-label="Front view comparison">

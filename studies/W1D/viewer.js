@@ -8,7 +8,7 @@ const surface = byId('surface')
 const presets = [...document.querySelectorAll('[data-view]')]
 const choices = byId('variant')
 const explode = byId('explode')
-const toggles = ['hide', 'plug', 'strap'].map(byId)
+const toggles = ['hide', 'plug', 'strap', 'battery'].map(byId)
 
 byId('compare').addEventListener('click', () => byId('chart').showModal())
 function start() {
@@ -45,6 +45,24 @@ function start() {
   let activeView = 'orbit', corners = []
   const projected = new THREE.Vector3()
 
+  const component = byId('component')
+  const spot = byId('spot')
+  const locations = {
+    'Ambient light': ['front', 'Broadcom APDS-9253-001 · Ambient light, RGB and infrared. Check for reflections from the status LED.'],
+    'RGB status': ['front', 'Kingbright RGB LED · Test brightness on the 3 V rail, especially blue and green.'],
+    'Mic inlet': ['front', 'The microphone sits behind this 0.50 mm hole. A 0.90 mm aperture continues through the optional cover.'],
+    'SolarBIT': ['front', 'Attach the cell last. Gold lands project 0.60 mm beyond both ends for factory access.'],
+    'NFC chip': ['back', 'Abracon AANI-CH-0029 · A soldered coil near reset. Tune and test phone taps with and without the case.'],
+    'Sounder allowance': ['back', 'Space for a side-facing sounder. The outlet exits through the edge beside the lower button. Part selection is open.'],
+    'Barometer': ['back', 'A short side vent exposes the pressure sensor to air. Keep it away from the wrist.'],
+    'SWD and GPIO': ['back', 'The pack leaves both rows exposed for testing on the bench.'],
+    'Pack plug': ['back', 'A keyed three-wire connector beside the battery. Lead routing still needs a real pack.'],
+    'LCD connector': ['back', 'Connect and latch the LCD before fitting the insulating sheet and battery.'],
+    'Accelerometer': ['back', 'Motion sensing needs no front window. The sensor sits beneath the battery support.'],
+    'Magnetometer': ['back', 'Calibrate the compass with the battery in place. Check for interference during NFC and charging.'],
+  }
+  for (const key of Object.keys(locations)) component.add(new Option(key, key))
+  let target
   function draw() {
     if (!corners.length) return
     const aspect = surface.clientWidth / surface.clientHeight
@@ -61,6 +79,12 @@ function start() {
     camera.top = half
     camera.updateProjectionMatrix()
     renderer.render(scene, camera)
+    if (target) {
+      target.geometry.boundingBox.getCenter(projected)
+      projected.applyMatrix4(target.matrixWorld).project(camera)
+      spot.style.left = (50+50*projected.x)+'%'
+      spot.style.top = (50-50*projected.y)+'%'
+    }
   }
 
   function chooseView(view) {
@@ -77,14 +101,25 @@ function start() {
   }
 
   function updateLayout() {
+    const variant = variants[choices.selectedIndex]
+    const bare = byId('hide').checked
+    const dims = bare && variant.bare ? variant.bare : [variant.width, variant.height, variant.depth]
+    for (const [i, dim] of ['width', 'height', 'depth'].entries()) {
+      const units = document.createElement('span')
+      units.textContent = 'mm'
+      byId(dim).replaceChildren(String(+dims[i].toFixed(2)), units)
+    }
+    byId('strap').disabled = bare
     const fraction = +explode.value / 100
     byId('amount').textContent = explode.value + '%'
     const bounds = new THREE.Box3()
     corners = []
     for (const mesh of watch.children) {
       const { group, offset } = mesh.userData
-      mesh.visible = group === 'strap' || group === 'plug' ? byId(group).checked
-        : !byId('hide').checked || !['case', 'lens'].includes(group)
+      mesh.visible = group === 'strap' ? !bare && byId('strap').checked
+        : group === 'plug' ? byId('plug').checked
+        : group === 'battery' ? !byId('battery').checked
+        : !bare || !['case', 'lens'].includes(group)
       if (!mesh.visible) continue
       mesh.position.z = offset * fraction
       const box = mesh.geometry.boundingBox.clone().translate(mesh.position)
@@ -103,11 +138,13 @@ function start() {
   function loadVariant() {
     const variant = variants[choices.selectedIndex]
     byId('description').textContent = variant.description
-    for (const dim of ['width', 'height', 'depth']) {
-      const units = document.createElement('span')
-      units.textContent = 'mm'
-      byId(dim).replaceChildren(String(+Number(variant[dim]).toFixed(2)), units)
-    }
+    target = undefined
+    component.value = ''
+    byId('detail').textContent = ''
+    spot.hidden = true
+    byId('locate').hidden = !variant.bare
+    byId('hide').checked = Boolean(variant.bare)
+    byId('battery').checked = false
     for (const mesh of watch.children) {
       mesh.geometry.dispose()
       mesh.material.dispose()
@@ -141,7 +178,18 @@ function start() {
   }
 
   for (const variant of variants) choices.add(new Option(variant.name, variant.id))
-  choices.value = 'D3'
+  choices.value = 'D2'
+  component.addEventListener('change', () => {
+    const key = component.value
+    target = key ? watch.getObjectByName(key) : undefined
+    spot.hidden = !target
+    byId('detail').textContent = key ? locations[key][1] : ''
+    byId('hide').checked = true
+    byId('battery').checked = ['LCD connector','Accelerometer','Magnetometer'].includes(key)
+    explode.value = 0
+    updateLayout()
+    chooseView(key ? locations[key][0] : 'orbit')
+  })
   choices.addEventListener('change', loadVariant)
   toggles.forEach(toggle => toggle.addEventListener('change', updateLayout))
   presets.forEach(button => button.addEventListener('click', () => chooseView(button.dataset.view)))

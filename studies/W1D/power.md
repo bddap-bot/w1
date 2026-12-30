@@ -28,6 +28,10 @@ Use 2.2 Ω in series and 47 µF at 5V_IN as a starting point from the e-peas exa
 - At 5 V in and 3 V on STO, the linear path would dissipate about 122 mW at full current. The datasheet's 50 °C/W package figure suggests roughly 6 °C junction rise if all that loss were in the IC. Measure the cell, enclosure and skin-contact surface in the assembled watch, including bright sun. Package thermal resistance alone cannot establish safe touch temperatures.
 - The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, a 40 mA load at 3 V draws about 36 mA from STO, leaving about 25 mA for the cell during full-current charging. At 3.3 V, 67 mA on the rail draws about 68 mA, so the cell supplies the difference even while plugged in. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
 
+## Panel attachment
+
+D2 reserves access to both ends of the solar cell so the assembler can complete normal SMT before fitting the panel. The [panel process and validation plan](assembly.md#solar-assembly) needs a separate quote. Test USB-C charging independently of available solar input.
+
 ## Solar contribution
 
 The 23 × 8 mm strip is rated at 1.67 V × 18.4 mA ≈ 30.7 mW under rated illumination. The 80% setting gives 1.66 V for 2.07 V open circuit. At an assumed 70% net harvesting efficiency and 3.7 V on STO, one equivalent hour at rated power could supply **5.8 mAh** before watch loads and charge taper. Ten equivalent minutes would supply roughly 0.97 mAh, or a 40 µA daily average at the battery. Actual wrist exposure remains unknown. Budget zero solar contribution for guaranteed operation. Measure under the actual cover with shade, sleeves, oblique light and indoor lighting.

@@ -6,6 +6,8 @@ A programmable nRF52840 watch with an always-visible monochrome display.
 
 The goal is to scan a code on the watch, send your application over Bluetooth from a phone or laptop, and recover from bad firmware with a physical control. A factory reset should revoke the previous owner's credentials and generate a fresh enrollment secret.
 
+**Fully functional without an enclosure.** The board, attached display and protected battery must support normal operation, flashing and hard recovery on a bench. No case pressure, wearable strap, special jig or owner soldering should be needed. See the [D2 assembly study](studies/W1D/assembly.md) for the first fit checks. Enclosure-free operation is a requirement, and the hardware still needs testing.
+
 **Power requirement.** Any combination of supported peripherals must be able to operate simultaneously without electrical instability throughout the supported battery range. Apps can trade battery life for performance without having to stagger operations to keep the watch stable. [Rev C validation is still open.](W1C/README.md#simultaneous-peripheral-operation)
 
 **Engineering prototype.** The hardware is unbuilt. The verifier and radio demos run in an emulator. On-device enrollment, Bluetooth installation, isolation and power-loss recovery are still under development. Do not flash the test firmware or order boards from these files.

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from itertools import combinations
 import json
-from math import cos, pi, sin
+from math import cos, pi, radians, sin, tan
 from pathlib import Path
 
 import cadquery as cq
@@ -80,8 +80,11 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
     edge = half-1.4
     bx, bw = mid, width-2.8
     sun_x, sun_y = right-5.6, max(-1., min(0, edge-3.8-12.25))
-    pv_base = 2.1 if bridge else 0
-    lens = pv_base+2.4
+    direct = not bridge
+    if direct:
+        sun_x, sun_y = 17.83, -1.60
+    pv_base = 2.1 if bridge else .10
+    lens = 4.5 if bridge else 2.4
     top, bottom = lens+.6, -9.8 if inset else -12.45
     cx = 11.8-lcd.offset
 
@@ -114,7 +117,8 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
     mouth = block(4, 10.1, -4.60, -.25, left, 0, 1.1, 'X')
     shell = shell.cut(mouth)
     travel = []
-    for k, y in enumerate((6.4, 0, -6.4, -8.4)):
+    key_positions = (6.4, 0, -6.4, -8.4)
+    for k, y in enumerate(key_positions):
         sign = 1 if k < 3 else -1
         x = right if k < 3 else left
         key = 'Key '+str(k+1) if k < 3 else 'Reset'
@@ -122,20 +126,23 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
         shell = shell.cut(block(4, span+.55, -3.2, -.6, x, y, .65, 'X'))
         cap = block(1.3 if k < 3 else 1, span, -2.95, -.85,
                     x-sign*(.68 if k < 3 else .83), y, .55, 'X')
-        add(key, 'controls', GOLD if k in (1, 3) else STEEL, cap)
+        add(key, 'case', GOLD if k in (1, 3) else STEEL, cap)
         add(key+' body', 'controls', IRON, block(2.7, 3.5, -2.8, -.8, x-sign*3.1, y, .25))
         stem = block(.37, 1.3, -2.4, -1.4, x-sign*1.565, y, .2, 'X')
         add(key+' stem', 'controls', BLACK, stem)
         travel.append((key, cap.translate((-sign*.35, 0, 0)), stem.translate((-sign*.3, 0, 0))))
 
     holes = []
-    for label, dx, color in [('Microphone', 1.45, BLACK), ('Barometer', -2., STEEL),
-                             ('Ambient light', -5.45, BLACK), ('Status', -8.65, GOLD)]:
-        x = 11.8+dx
-        opening = block(1.7, 4, -2.65, -.95, x, -half, .8, 'Y')
-        shell = shell.cut(opening)
+    ports = [('Barometer', 11, STEEL)] if direct else [
+        ('Microphone', 13.25, BLACK), ('Barometer', 9.8, STEEL),
+        ('Ambient light', 6.35, BLACK), ('Status', 3.15, GOLD)]
+    for label, x, color in ports:
+        shell = shell.cut(block(1.7, 4, -2.65, -.95, x, -half, .8, 'Y'))
         holes.append((label, block(1.15, 2, -2.375, -1.225, x, -half+.65, .56, 'Y')))
         add(label, 'io', color, block(2.65, 2.25, -2.65, -.8, x, -half+2.85, .2))
+    if direct:
+        shell = shell.cut(block(4, 2.2, -2.95, -1, right, -11.6, .55, 'X'))
+        holes.append(('Sounder', block(3.3, 1.6, -2.55, -1.25, 22.75, -11.6, .4, 'X')))
     pocket_cuts = []
     if inset:
         for sign in (-1, 1):
@@ -153,10 +160,28 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
             add('Band end '+str(sign), 'strap', '#aa592b', band, -20)
         export_gauge(band.translate((-mid, -(half-3.05), 8.45)), code+'-tab')
     add('Frame', 'case', DARK, shell, 2)
-    add('Clear cover', 'lens', '#cde8f0', block(width-.06, height-.06, lens, top, mid, 0, 2.6), 29)
+    cover = block(width-.06, height-.06, lens, top, mid, 0, 2.6)
     pcb = block(bw, 2*edge, -.8, 0, bx, 0, 1.7)
-    slot = block(2, lcd.neck+1.45, -2, 1, 12.9, 0, .45)
-    add('Board', 'board', GREEN, pcb.cut(slot))
+    slot_w = 1.78 if direct else 2
+    flex_slot = block(slot_w, lcd.neck+1.45, -2, 1, 11.9+slot_w/2, 0, .45)
+    if direct:
+        aisle = (11.8+sun_x-4)/2
+        def mic_bore(radius, z, length):
+            return cq.Solid.makeCylinder(radius, length, (aisle, -7.15, z))
+        pcb = pcb.cut(mic_bore(.25, -1, 2))
+        cover = cover.cut(mic_bore(.45, lens-.1, 1))
+        mic = block(3.5, 2.65, -1.9, -.8, aisle+.71, -7.15, .15)
+        add('Microphone', 'io', STEEL, mic, -4)
+        add('Mic inlet', 'io', GOLD, mic_bore(.65, 0, .03).cut(mic_bore(.25, -.1, 1)), 0, True)
+        for label, y, w, h, t, color in [
+                ('Ambient light', 8.25, 1.4, 1.8, .7, BLACK), ('ALS bypass', 6.43, 1, .5, .55, STEEL),
+                ('RGB status', -10.8, 1.1, 1.8, .55, '#ecebd9')]:
+            add(label, 'io', color, block(w, h, 0, t, aisle, y, .12), 5)
+        add('Light aperture', 'io', '#64d0c8', block(.75, .76, .7, .71, aisle, 8.25, .18), 5, True)
+        for i, color in enumerate(('#ff7266', '#73edb1', '#539cff')):
+            add('RGB die '+str(i), 'io', color, block(.62, .29, .55, .56, aisle, -11.18+i*.38, .06), 5, True)
+    add('Clear cover', 'lens', '#cde8f0', cover, 29)
+    add('Board', 'board', GREEN, pcb.cut(flex_slot))
 
     panel_top = .50+lcd.t
     gx = 11.8-lcd.w/2
@@ -172,6 +197,9 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
         add('Solar carrier', 'solar', GREEN, block(8.55, 23.7, 1.85, 2.1, sun_x, sun_y, .4), 13)
         add('Carrier rails', 'solar', IRON,
             bundle(block(2.7, 3, 0, 1.85, 16.2, s*7.3, .22) for s in [-1, 1]), 10)
+    else:
+        lands = [block(7.4, 2.6, 0, pv_base, sun_x, sun_y+sign*10.8) for sign in (-1, 1)]
+        add('Solar end lands', 'solar', GOLD, bundle(lands))
     pv = pv_base + 1.8
     add('SolarBIT', 'solar', BLACK, block(8, 23, pv_base, pv, sun_x, sun_y, .18), 15)
     add('Cells', 'solar', '#172f50',
@@ -183,7 +211,8 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
         bundle(block(.12, 7.23, pv+.02, pv+.03, sun_x+s*2.18, sun_y+i*7.52)
                for s in [-1, 1] for i in [-1, 0, 1]), 15, True)
 
-    r, flat, start, end = .65, .95, .55, -1.2
+    r, flat = (.60, .90) if direct else (.65, .95)
+    start, end = .55, -1.2
     x0 = 11.8+flat
     bend_end = flat + pi*r + start-end-2*r
     tip = x0 - (lcd.tail-bend_end)
@@ -202,7 +231,7 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
     add('LCD connector', 'flex', '#e8e5cf',
         block(3.8, 7, -1.8, -.8, tip+.8).cut(slot), -4)
     assert .8 <= flat < bend_end < 6 and r-.055 > .45 and lcd.tail-bend_end > 5
-    tests['nominal bend mm'] = dict(start=flat, stop=round(bend_end, 3), inner=r-.055)
+    tests['nominal bend mm'] = dict(start=flat, stop=round(bend_end, 3), inner=round(r-.055, 3))
 
     zc = -2.425
     def sleeve(length, w, h, x, radius):
@@ -227,22 +256,39 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
                                ('Supervisor', -1.5, -11.38, 3.3, 2.45), ('Passives', -13.5, -7.42, 2, 3.3)]:
         add(label, 'power', BLACK if 'coil' not in label else IRON,
             block(w, h, -3.05, -.8, x, y, .24), -4)
-    add('Sounder allowance', 'io', BLACK, block(6, 5.45, -3.15, -.8, 5.1, -7.68, .85), -4)
-    for label, x, y, w, h in [('Accelerometer', 2.6, 6.5, 3, 3), ('Magnetometer', 6.1, 6.5, 2.4, 2.4),
-                               ('Pack plug', 10.1, 7.4, 5, 3.2), ('NFC contacts', 11.05, -7.7, 3.9, 2.6)]:
+    sx, sy = (18.10, -11.6) if direct else (5.1, -7.68)
+    add('Sounder allowance', 'io', BLACK, block(6, 5.45, -3.15, -.8, sx, sy, .85), -4)
+    for label, x, y, w, h in [('Accelerometer', 2.6, 6.5, 3, 3), ('Magnetometer', 6.1, 6.5, 2.4, 2.4)]:
         add(label, 'io', IRON, block(w, h, -3.15, -.8, x, y, .25), -4)
-    add('SWD and GPIO', 'io', GOLD, bundle(block(1, 1, -.83, -.8, 6.95+i*1.45, -2.25+1.5*j, .2)
-                                           for i in range(3) for j in range(4)), -1)
+    if direct:
+        add('Pack plug', 'io', '#e8e5cf', block(3.2, 5, -3.15, -.8, 17.2, 3.25, .25), -4)
+        add('NFC chip', 'radio', '#c8853b', block(3.5, 2.8, -3.1, -.8, -15.15, -12.3, .12), -4)
+        add('NFC tuning', 'radio', STEEL, bundle(block(1, .5, -1.35, -.8, -12.09, y)
+                                                 for y in (-12.78, -13.78)), -4)
+        add('SWD and GPIO', 'io', GOLD, bundle(block(.95, .95, -.83, -.8, .95+i*1.27, -11.88-j*1.27, .22)
+                                               for j in range(2) for i in range(7)))
+    else:
+        add('Pack plug', 'io', IRON, block(5, 3.2, -3.15, -.8, 10.1, 7.4, .25), -4)
+        add('NFC contacts', 'io', IRON, block(3.9, 2.6, -3.15, -.8, 11.05, -7.7, .25), -4)
+        add('SWD and GPIO', 'io', GOLD, bundle(block(1, 1, -.83, -.8, 6.95+i*1.45, -2.25+1.5*j, .2)
+                                               for i in range(3) for j in range(4)), -1)
 
     if lcd.w > 35:
         add('Power passives allowance', 'power', IRON, block(7, 9, -3, -.8, -6.6, 5.5, .35), -4)
         add('5 V LCD supply allowance', 'power', IRON, block(7, 5, -3.05, -.8, -18.55, -8.5, .35), -4)
-    px, py = mid+1.6, -.4 if inset else -1.9
+    px, py = mid+(.1 if direct else 1.6), -.4 if inset else -1.9
+    if direct:
+        supports = [(-9, -1.87), (-.05, 8.35), (13.5, 7.55), (10.2, -9.3), (1.4, -9)]
+        add('Bonded supports', 'battery', '#809694',
+            bundle(block(1.55, 1.55, -3.35, -.8, x, y, .15) for x,y in supports), -6)
+        add('Pack adhesive', 'battery', '#dfd6ac',
+            bundle(block(3.5, 14, -3.65, -3.5, px+i*7, py) for i in (-1,1)), -10)
     add('Insulation', 'battery', '#c69251', block(27.2, 20.8, -3.5, -3.35, px, py, .75), -8)
     add('150 mAh allowance', 'battery', '#a1acb7',
         block(26.02, 19.75, -7.45, -3.65, px, py, .9), -13)
     add('Pack tape', 'battery', GOLD, block(2.1, 19.35, -7.47, -7.45, px+11.7, py, .35), -13, True)
-    add('NFC loop allowance', 'radio', '#c8853b', block(15, 15, -8.7, -8.43, mid, -1.1, 1), -18)
+    if bridge:
+        add('NFC loop allowance', 'radio', '#c8853b', block(15, 15, -8.7, -8.43, mid, -1.1, 1), -18)
     back = block(width, height, -9.8, -8.7, mid, 0, 2.6)
     if inset:
         add('Caseback', 'case', IRON, back, -24)
@@ -269,6 +315,45 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
         clearance(key+' stroke 0.35', bundle([probe, stem]), skip)
     for label, probe in holes:
         clearance(label+' corridor', probe)
+    if direct:
+        clearance('Mic through board', mic_bore(.245, -.8, top+.2))
+        clearance('Mic through cover', mic_bore(.445, 0, top+.2))
+        clearance('NFC land and package envelope', block(4.5, 3.25, -3.3, -.8, -15.15, -12.30), ['NFC chip'])
+        clearance('Rear test access', block(8.61, 2.25, -12, -.83, 4.76, -12.515),
+                  [n for n, (_, _, group) in solids.items() if group in ('case', 'strap')])
+        for optical in ('Ambient light', 'RGB status'):
+            b = solids[optical][1]
+            height_to_cover = lens-b.zmax
+            cone = cq.Solid.makeCone(.20, .20+height_to_cover*tan(radians(20)), height_to_cover,
+                                     (aisle, (b.ymax+b.ymin)/2, b.zmax))
+            clearance(optical+' cone 20 deg', cone)
+        for bond, a, b in [('Bonded supports', 'Board', 'Insulation'),
+                           ('Pack adhesive', 'Insulation', '150 mAh allowance'),
+                           ('Edge pads', 'Board', 'LCD module')]:
+            for piece in solids[bond][0].Solids():
+                assert all(piece.distance(solids[k][0]) < 1e-6 for k in (a,b)), bond
+            tests[bond+' contact'] = 'both faces'
+        for sign in (-1, 1):
+            clearance('Solar access '+str(sign), block(7.4, .58, pv_base, lens, sun_x, sun_y+sign*11.8))
+        clearance('Solar thickness +0.30', block(8, 23, pv, pv+.30, sun_x, sun_y))
+        clearance('Front RF strip except LCD', block(bw, 3.8, 0, lens, mid, edge-1.9),
+                  ['LCD module', 'Edge pads', 'Frame'])
+        tests['solar gap to slot mm'] = round(sun_x-4-flex_slot.BoundingBox().xmax, 3)
+        tests['solar gap to edge mm'] = round(bx+bw/2-sun_x-4, 3)
+        assert min(tests['solar gap to slot mm'], tests['solar gap to edge mm']) > .1
+        for k, y in enumerate(key_positions):
+            key = 'Key '+str(k+1) if k < 3 else 'Reset'
+            x = right+.38 if k < 3 else left-.38
+            clearance(key+' uncased approach', block(3.5, 1, -2.35, -1.45, x, y),
+                      ['Frame', key, 'Cable relief'])
+        bare = [(k, s) for k,(s,_,g) in solids.items() if g not in ('case','lens','plug','strap')]
+        bare_dims = bundle(s for _,s in bare).BoundingBox()
+        tests['uncased mm'] = [round(v,3) for v in (bare_dims.xlen,bare_dims.ylen,bare_dims.zlen)]
+        board_assy = cq.Assembly(name=code+' board assembly')
+        for k,_ in bare:
+            obj = assy.objects[k]
+            board_assy.add(obj.obj, name=k, color=obj.color)
+        board_assy.export(str(OUT / (code+'-board.step')))
     clearance('Pack growth 0.75', block(26.02, 19.75, -8.2, -7.45, px, py))
     clearance('Active rectangle', block(lcd.aw, lcd.ah, panel_top, lens, cx))
     clearance('Plug insertion', sleeve(7, 8.25, 2.5, left+2.7, 1.18),
@@ -281,7 +366,7 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
     tests['nominal gaps mm'] = {a+' to '+b: round(solids[a][0].distance(solids[b][0]), 3)
                                 for a,b in [('LCD module', 'Frame'), ('Folded tail', 'Board'),
                                             ('SolarBIT', 'Clear cover'), ('Insulation', 'Sounder allowance'),
-                                            ('150 mAh allowance', 'NFC loop allowance'),
+                                            (('NFC chip', 'Reset body') if direct else ('150 mAh allowance', 'NFC loop allowance')),
                                             ('Key 2', 'Key 2 stem')]}
     actual = bundle(s for s, _, g in solids.values() if g not in ('plug', 'strap')).BoundingBox()
     dims = [actual.xlen, actual.ylen, actual.zlen]
@@ -312,7 +397,7 @@ def model(code, name, note, lcd, width, height, bridge, inset=False):
     export_gauge(blank.translate((-mid, 0, -base if inset else -bottom)), code+'-gauge')
     assy.export(str(OUT / (code+'.step')))
     (OUT / (code+'.json')).write_text(json.dumps(tests, indent=2)+'\n')
-    return dict(id=code, name=name, description=note, width=width, height=height,
+    return dict(id=code, name=name, description=note, width=width, height=height, bare=tests.get('uncased mm'),
                 depth=round(top-bottom, 3), parts=parts)
 
 
@@ -322,7 +407,8 @@ if __name__ == '__main__':
     large = Screen(41.46, 31, .725, 36.36, 27.60, 21.78)
     variants = [
         model('D1', 'D1 · Compact', '1.28″ • Solar strip above the inactive glass edge. Meets the pixel limits.', small, 39.4, 28.8, True),
-        model('D2', 'D2 · Direct', '1.28″ • Lower solar strip. Fits by glass dimensions only.', small, 43.4, 32.2, False),
+        model('D2', 'D2 · Direct', 'Front light sensor, RGB LED and mic inlet. NFC coil on the back. Meets the size limits when measured by LCD glass.', small, 43.4, 32.2, False, inset=True),
         model('D3', 'D3 · Wide', '1.8″ • Inset strap ends and a 5 V display rail. Meets the pixel limits.', large, 50.6, 33.4, True, inset=True),
     ]
+    assert all(v['name'].startswith(v['id']) for v in variants)
     (OUT/'scene.json').write_text(json.dumps(dict(variants=variants), separators=(',', ':')))
