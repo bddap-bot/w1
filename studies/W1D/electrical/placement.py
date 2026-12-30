@@ -19,6 +19,7 @@ class Pad:
     w: float
     h: float
     side: str = 'B'
+    package: str = ''
 
 
 def raytac():
@@ -102,7 +103,7 @@ def lands(design, xy):
                 number = ''
             dx,dy = round(dx,6),round(dy,6)
             net = part['nets'][number] if number else '-'
-            pads.append(Pad(ref, number, net, round(x+dx,6), round(y+dy,6), w,h, side))
+            pads.append(Pad(ref, number, net, round(x+dx,6), round(y+dy,6), w,h, side, package))
             if abs(rotation) == 90:
                 dx,dy = (dy,-dx) if rotation == 90 else (-dy,dx)
                 w,h = h,w
@@ -152,9 +153,15 @@ def lands(design, xy):
     def passive(ref, x=None, y=None, direction='R', large=False, side='B'):
         # The direction runs from pad 1 to pad 2.
         assert (x is None) == (y is None)
-        d,w,h = (.775,.9,.95) if large else ((.51,.54,.64) if ref[0]=='R' else (.48,.56,.62))
+        if ref.startswith('R'):
+            # Panasonic ERJ2R. Maximum body and a 0.52 gap on 1.02 pitch.
+            assert not large
+            d,w,h = .51,.50,.55
+            a,b = 1.05,.55
+        else:
+            d,w,h = (.775,.9,.95) if large else (.48,.56,.62)
+            a,b = (1.6,.8) if large else (1,.5)
         u,v = {'R':(1,0),'L':(-1,0),'U':(0,1),'D':(0,-1)}[direction]
-        a,b = (1.6,.8) if large else (1,.5)
         if v:
             w,h,a,b = h,w,b,a
         put(ref, ref[0]+('_0603' if large else '_0402'), (a,b),
@@ -185,7 +192,8 @@ def lands(design, xy):
         put(f'TVS{i}','DPY0002A',(.6,1),
             [(0,-sign*.35,.5,.3),(0,sign*.35,.5,.3)], (x,y),
             radius=1/6, mask=.07, rotation=180 if sign<0 else 0)
-    put('R10','R_0402_CC',(1,.5),[(s*.46,0,.50,.52) for s in (1,-1)],
+    # Compact ERJ2R lands beside J2. Gap 0.50, total span 1.40.
+    put('R10','R_0402_CC',(1.05,.55),[(s*.475,0,.45,.52) for s in (1,-1)],
         (-18.76,-5.395),radius=.25,rotation=180)
     passive('R11',-18.73,4.80,'L')
     # JST SUH p.1, top entry. Signal tails toward the flex slot, two

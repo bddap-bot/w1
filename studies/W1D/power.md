@@ -105,15 +105,15 @@ A first idle budget adds 275–460 nA typical for the AEM in sleep or supply wit
 
 | Net | Total track length | Squares | Vias | Assumed current | Modeled drop |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| STO | 55.53 mm | 186.88 | 5 | 150 mA | 36.54 mV |
+| STO | 55.53 mm | 186.88 | 5 | 160 mA | 38.98 mV |
 | VBUS | 17.47 mm | 105.83 | 0 | 70 mA | 9.26 mV |
 | VSAFE | 22.23 mm | 84.83 | 2 | 70 mA | 7.70 mV |
 | VLIM | 1.29 mm | 5.87 | 0 | 70 mA | 0.51 mV |
 | VIN5 | 8.81 mm | 27.28 | 2 | 70 mA | 2.67 mV |
 
-The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The four USB nets alone consume about 20.14 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 150 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 51.54 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
+The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The four USB nets alone consume about 20.14 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 160 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 54.98 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
 
-The supervisor senses STO at a branch upstream of U6. With the same trial resistances at 150 mA, the 16.30 mm of 0.45 mm In3 copper downstream of this junction, one via and the short rear segments contribute about 8.8 mV before ground offsets. This estimate follows the path to the converter and is already covered in the all-branch sum above. Check the actual drop and ripple at both pins. C20 connects to In3 through a single via and a 0.90 mm rear path at 0.15 mm width. Check current crowding and the return loop during startup and release.
+The supervisor senses STO at a branch upstream of U6. With the same trial resistances at 160 mA, the 16.30 mm of 0.45 mm In3 copper downstream of this junction, one via and the short rear segments contribute about 9.4 mV before ground offsets. This estimate follows the path to the converter and is already covered in the all-branch sum above. Check the actual drop and ripple at both pins. C20 connects to In3 through a single via and a 0.90 mm rear path at 0.15 mm width. Check current crowding and the return loop during startup and release.
 
 ### Converter capacitance
 
@@ -177,7 +177,7 @@ The sensor bank is 5.40 µF plus the 0.22 µF compass reference. Add 20% and rou
 | 11.8 µF at 2.3 V/ms | 126 mA | 2.616–3.384 V | 2.711–3.289 V |
 | Stress step | 127 mA | 2.614–3.386 V | 2.710–3.290 V |
 
-**Every simultaneous startup case exceeds 100 mA.** Keep that sustained test and add repeated steps to at least 127 mA, including continuous rapid re-enabling. Increase the test levels if measured peaks or sustained demand warrant it. At 127 mA, 3.3 V and 80% efficiency, the converter needs about 155.3 mA at the 3.3745 V input boundary before other STO loads. Recheck the 150 mA trace screen at that current. The 33 µF case leaves only about 10 mV before the LCD limits. The model leaves the window beyond 52.6 µs of equivalent error at that load. Measure the waveform and integrate current error under both load application and release. Verify the switch slew rate, both LCD supplies, SENS at U12 and the regulator and pack limits independently. No case demonstrates hardware stability.
+**Every simultaneous startup case exceeds 100 mA.** Keep that sustained test and add repeated steps to at least 127 mA, including continuous rapid re-enabling. Increase the test levels if measured peaks or sustained demand warrant it. At 127 mA, 3.3 V and 80% efficiency, the converter needs about 155.25 mA at the 3.3745 V input boundary before other STO loads. The trace screen rounds up to 160 mA and reserves at least 1 mA for other STO loads. Test those loads, startup and switching peaks separately. At 150 mAh even 160 mA is about 1.07 C. Include pack and protector limits in the test. The 33 µF case leaves only about 10 mV before the LCD limits. The model leaves the window beyond 52.6 µs of equivalent error at that load. Measure the waveform and integrate current error under both load application and release. Verify the switch slew rate, both LCD supplies, SENS at U12 and the regulator and pack limits independently. No case demonstrates hardware stability.
 
 ### Tests still required
 

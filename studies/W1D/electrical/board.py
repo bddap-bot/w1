@@ -193,7 +193,7 @@ def assembly_gaps(pads, components, reservations, supports):
     return result
 
 
-def supply_copper(text):
+def supply_copper(text, sto_ma):
     """Series sum for routed conductors only. No planes, pads or contacts."""
     from math import dist
     from bom import fields, pair, read_board
@@ -215,7 +215,8 @@ def supply_copper(text):
     # each branch in series with every via, even for stubs and parallel paths.
     # Assume 1.25 mΩ/square and 2 mΩ per via. See the power study.
     result = {}
-    for name,ma in [('STO',150), ('VBUS',70), ('VSAFE',70), ('VLIM',70), ('VIN5',70)]:
+    assert sto_ma >= 160
+    for name,ma in [('STO',sto_ma), ('VBUS',70), ('VSAFE',70), ('VLIM',70), ('VIN5',70)]:
         assert segments[name], name
         length = sum(d for d,w in segments[name])
         squares = sum(d/w for d,w in segments[name])
@@ -323,7 +324,8 @@ def render(scene, design):
     lines.extend(routes)
     placed = sorted(set(components)|set(nets))
     assert set(placed) == design['parts'].keys(), 'Every reference needs a footprint'
-    tracks = supply_copper('(kicad_pcb'+''.join(routes)+')')
+    modeled = json.loads((OUT/'checks.json').read_text())['modeled']
+    tracks = supply_copper('(kicad_pcb'+''.join(routes)+')', modeled['sto_trace_test_mA'])
     # Regression limits for the linear copper sensitivity model only.
     assert tracks['STO']['modeled_drop_mV'] < 40
     assert sum(t['modeled_drop_mV'] for n,t in tracks.items() if n!='STO') < 25

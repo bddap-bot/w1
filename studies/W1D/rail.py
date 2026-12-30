@@ -94,6 +94,12 @@ RESTART_HIGH = TRIP_HIGH + 0.225
 VIN_RESERVE = 0.025
 RUN_MIN = TRIP_HIGH + VIN_RESERVE
 PATHS = (0.25, 0.5, 1.0)
+STO_TEST_MA = 160
+
+
+def converter_input_ma(load_ma):
+    # Steady equivalent only. Does not bound switch peaks or startup.
+    return load_ma * LCD_MAX / EFFICIENCY / RUN_MIN
 
 
 def biased_uf(nominal, volts, loss):
@@ -142,6 +148,7 @@ def check():
                zip(*(converter_caps(v)[1:] for v in (LCD_MIN,TARGET,LCD_MAX))))
     assert D2_ON_MA <= 100 < D2_SLOW_MA < D2_PEAK_MA <= STRESS_FAST_MA <= 127
     assert STRESS_SLOW_MA > D2_SLOW_MA
+    assert converter_input_ma(max(STEPS_MA)) + 1 < STO_TEST_MA  # 1 mA for other STO loads
     assert time_limit(D2_ON_MA / 1000, 22) < 50
     # Preserve the failing 22 uF control. The 33 uF target is a charge
     # budget only, not proof of converter stability.
@@ -240,6 +247,8 @@ including loop latency and current ramp. Durations below are hypothetical.
     print(f"""
 Cell-only, 3 V branch alone, steady equivalent including the 127 mA pulse.
 Assume 80% efficiency at 3.3 V output upper limit.
+At the run boundary, {max(STEPS_MA)} mA on V3 takes {converter_input_ma(max(STEPS_MA)):.2f} mA at VIN.
+Check STO tracks at {STO_TEST_MA} mA. Check startup and switching peaks separately.
 R includes cell, protection and interconnect. TPS3840PL33 senses loaded VIN.
 Falling 3.30 V +/-1.5%, hysteresis 175-225 mV. Reserve 25 mV input ripple.
 Running requires VIN above {RUN_MIN:.4f} V DC across tolerance.

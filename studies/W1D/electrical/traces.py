@@ -1,4 +1,5 @@
 """Route D2 copper. Inner GND and V3 zones require a refill."""
+from dataclasses import replace
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -13,6 +14,18 @@ from schematic import uid
 
 def inputs(pads, parts):
     for pad in pads:
+        if pad.package in ('R_0402','R_0402_CC'):
+            # Retain the negotiated keepbacks and launch points. Only R10
+            # has an offset between its routing target and the land centre.
+            x = pad.x
+            if pad.package=='R_0402_CC':
+                assert pad.ref=='R10'
+                x = round(x + {'1':-.015,'2':.015}[pad.pin], 6)
+                w,h = .50,.52
+            else:
+                w,h = (.54,.64) if pad.w<pad.h else (.64,.54)
+            assert pad.w + 2*abs(x-pad.x) <= w and pad.h <= h, pad
+            pad = replace(pad, x=x, w=w, h=h)
         if pad.ref in ('C3','C4'):
             # Keep the sensitive crystal exits and ground returns reserved
             # independently of the smaller copper and paste lands.

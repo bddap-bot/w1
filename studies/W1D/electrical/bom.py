@@ -346,6 +346,13 @@ def verify_harvester(board):
 
 
 # KiCad local coordinates, mm. Check the first pad at -offset for every orientation.
+# Panasonic 1005 (0402) examples. Half pitch, land length and width in mm.
+ERJ_LANDS = {'W1D:R_0402': (.51,.50,.55), 'W1D:R_0402_CC': (.475,.45,.52)}
+ERJ2RK = {
+    '100R':'1000', '169R':'1690', '680R':'6800', '1k':'1001', '2k2':'2201',
+    '5k1':'5101', '10k':'1002', '13k3':'1332', '100k':'1003', '133k':'1333', '1M':'1004',
+}
+
 TWO_PAD = {
     **dict.fromkeys(('R21','R22','R23','R24','R25'), ('TNPW0402',.475,.55,.60)),
     **dict.fromkeys(('R12','R13','R15','R16'), ('ERA2A',.475,.45,.46)),
@@ -410,9 +417,24 @@ def validate(parts, layout, footprints):
                 x,y = pair(pad,'at')
                 assert (x,y)==centers[int(pad[0])-1]
                 assert pair(pad,'size')==((.35,.375) if abs(y)>.5 else (.375,.35))
-        if ref in TWO_PAD:
-            kind,offset,w,h = TWO_PAD[ref]
-            assert side == 'rear' and name == 'W1D:'+kind
+        # U3 divider, switched divider, high-power and narrow patterns
+        # retain their own package and qualification requirements.
+        erj = ref.startswith('R') and ref not in TWO_PAD and ref not in ('R17','R18','R19')
+        assert (name in ERJ_LANDS) == erj, ref
+        if erj:
+            assert (name=='W1D:R_0402_CC') == (ref=='R10'), ref
+            rect, = fields(footprint, 'fp_rect')
+            assert pair(rect,'start')==(-.525,-.275) and pair(rect,'end')==(.525,.275)
+            assert len(fields(footprint,'pad'))==2
+            for pad in fields(footprint,'pad'):
+                assert pad[1:3]==['smd','roundrect'] and fields(pad,'roundrect_rratio')==[['0.25']]
+        if erj or ref in TWO_PAD:
+            if erj:
+                offset,w,h = ERJ_LANDS[name]
+            else:
+                kind,offset,w,h = TWO_PAD[ref]
+                assert name == 'W1D:'+kind
+            assert side == 'rear'
             angle = fields(footprint,'at')[0][2:]
             for pad in fields(footprint,'pad'):
                 x,y,*rotation = fields(pad,'at')[0]
@@ -442,17 +464,23 @@ def validate(parts, layout, footprints):
     return actual
 
 
-def requirements(ref, value):
+def requirements(ref, value, package):
     """Return grouping key. Defaults are design targets, never supplier claims."""
     if ref.startswith('R'):
         precision = '0.1%' if ref in (*ERA2A, 'R23', 'R24') else '1%'
         assert '%' not in value or value.endswith(' '+precision), ref
+        if package in ERJ_LANDS:
+            assert precision=='1%'
+            code = ERJ2RK[value.split()[0]]
+            precision += f' / ERJ2RKF{code}X candidate / 100 ppm/K / 100 mW at 70 C'
         if ref in (*ERA2A,'R23','R24'):
             precision += ' / 25 ppm/K maximum'
         if ref in ERA2A:
             precision += f' / ERA2AEB{ERA2A[ref]}X candidate'
         if ref in ('R14','R16','R25'):
             precision += ' / 2% total error including drift'
+        if ref=='R14':
+            precision += ' / life drift remains unqualified'
         if ref=='R17':
             precision += ' / CRCW06032R49FKEAHP candidate / 330 mW at 70 C'
         if ref in ('R38','R39'):
@@ -576,8 +604,8 @@ def report(folder):
     assert notes.keys() <= refs
     groups = defaultdict(list)
     for ref in sorted(refs, key=natural):
-        spec = requirements(ref, parts[ref]['value'])
         package, _ = actual[ref]
+        spec = requirements(ref, parts[ref]['value'], package)
         groups[(*spec, package)].append(ref)
 
     bom, audit = [], []

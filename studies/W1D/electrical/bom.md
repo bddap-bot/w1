@@ -11,6 +11,35 @@ Run `python3 studies/W1D/electrical/bom.py` after the [circuit and board checks]
 
 The [audit](bom.py) compares the circuit, `design.json`, `layout.json` and the emitted KiCad board. It checks the reference partition, values, paths, identified pad nets and selected manufacturer land patterns. TP1–14 explain the difference between 152 electrical references and 138 component positions. These contacts, fiducials and H1 (microphone drill) stay out of the BOM. Stencil openings and unnumbered mechanical anchors add no electrical terminals. Check [routing and assembly clearance](board.md) separately.
 
+## General-purpose 0402 resistors
+
+The two rear footprints below cover 41 positions. The [Panasonic land drawing, p. 1](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL17.pdf#page=1) gives an example for ERJ 1005 (0402) with a 0.50–0.60 mm gap, 1.40–1.60 mm outer span and 0.40–0.60 mm width. Each pattern uses the [ERJ2R maximum body](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=4) of 1.05 × 0.55 mm. Allow 0.40 mm for the part height before solder.
+
+| Footprint | Positions | Land length × width, mm | Gap, mm | Outer span, mm |
+| --- | --- | --- | --- | --- |
+| `R_0402` | 40, including R11 | 0.50 × 0.55 | 0.52 | 1.52 |
+| `R_0402_CC` | R10 beside J2 | 0.45 × 0.52 | 0.50 | 1.40 |
+
+The router reserves a larger rectangle around each land. Its launch points at R10 sit 0.015 mm inward from the pad centres. Confirm etch, mask and rounded corners with the assembler, particularly at the lower limits of the recommended range on R10. Check paste release and the [two-reflow limit](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL14.pdf).
+
+The candidate codes apply only to these footprints and the listed values. R12, R13, R15 and R16 use ERA2A. R17 uses a 0603 high-power pattern. R18 and R19 have separate narrow lands. R21–25 use TNPW0402.
+
+| Design value | Panasonic candidate |
+| --- | --- |
+| 100R | [ERJ2RKF1000X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1000X) |
+| 169R | [ERJ2RKF1690X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1690X) |
+| 680R | [ERJ2RKF6800X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF6800X) |
+| 1k | [ERJ2RKF1001X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1001X) |
+| 2k2 | [ERJ2RKF2201X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF2201X) |
+| 5k1 | [ERJ2RKF5101X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF5101X) |
+| 10k | [ERJ2RKF1002X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1002X) |
+| 13k3 | [ERJ2RKF1332X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1332X) |
+| 100k | [ERJ2RKF1003X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1003X) |
+| 133k | [ERJ2RKF1333X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1333X) |
+| 1M | [ERJ2RKF1004X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1004X) |
+
+[Panasonic rates ERJ2RK](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=3) at ±1%, ±100 ppm/K and 100 mW at 70 °C. Derate above 70 °C. Check R38 and R39 in continuous operation and under faults. The [endurance limits on p. 4](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=4) leave R14's 2% total error budget unproven. Check ageing and temperature drift on R14 and R20 before accepting the current limit or regulated voltage.
+
 ## Lifecycle checks
 
 Evidence reviewed 2026-12-30 for [issue 11](https://github.com/bddap-bot/w1/issues/11). Catalog status does not establish assembler stock or delivery.

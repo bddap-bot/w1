@@ -396,7 +396,9 @@ def metrics(parts):
     bounds = {ma:[round(v,4) for v in rail.envelope(ma/1000,rail.TARGET_UF,50)]
               for ma in rail.STEPS_MA[2:]}
     assert all(rail.LCD_MIN < lo < hi < rail.LCD_MAX for lo,hi in bounds.values())
-    return dict(sounder=sounder_screen(), cell_sense=sense_screen(), ntc_ideal_1pct_trip_C=thermal_screen(), supervisor=supervisor_screen(),
+    return dict(sto_trace_test_mA=rail.STO_TEST_MA,
+                converter_stress_mA=round(rail.converter_input_ma(max(rail.STEPS_MA)), 3),
+                sounder=sounder_screen(), cell_sense=sense_screen(), ntc_ideal_1pct_trip_C=thermal_screen(), supervisor=supervisor_screen(),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 all_on_mA=rail.D2_ON_MA, gpio_subtotal_mA=round(rail.gpio_ma(rail.RGB_OHMS), 3),
                 all_bus_pulls_mA=round(rail.all_buses_ma(), 4), ir_design_uF=rail.IR_UF,
