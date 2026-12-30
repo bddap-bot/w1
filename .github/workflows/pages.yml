@@ -18,7 +18,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Fetch and verify the published labs
@@ -29,7 +29,7 @@ jobs:
           [[ "$TAG" =~ ^v[0-9][0-9A-Za-z._-]*$ ]] || exit 1
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist -p W1C-Labs.zip -p SHA256SUMS.txt
           python3 tools/pages.py
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/pages
   deploy:
@@ -42,5 +42,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment
