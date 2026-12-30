@@ -48,3 +48,8 @@ mod bench;
     target_os = "none"
 ))]
 pub use bench::run_bench;
+
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod sound;
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+pub use sound::{SoundError, Sounder};

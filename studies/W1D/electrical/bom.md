@@ -11,6 +11,13 @@ Run `python3 studies/W1D/electrical/bom.py` after the [circuit and board checks]
 
 The [audit](bom.py) compares the circuit, `design.json`, `layout.json` and the emitted KiCad board. It checks the reference partition, values, paths, identified pad nets and selected manufacturer land patterns. TP1–14 explain the difference between 152 electrical references and 138 component positions. These contacts, fiducials and H1 (microphone drill) stay out of the BOM. Stencil openings and unnumbered mechanical anchors add no electrical terminals. Check [routing and assembly clearance](board.md) separately.
 
+## Lifecycle checks
+
+Evidence reviewed 2026-12-30 for [issue 11](https://github.com/bddap-bot/w1/issues/11). Catalog status does not establish assembler stock or delivery.
+
+- **Display.** [Sharp lists LS013B7DH03](https://sharpsecd.com/memory-in-pixel-lcds-product). The distributor records conflict. [DigiKey 425-2903-ND](https://www.digikey.com/en/products/detail/sharp-microelectronics/LS013B7DH03/5300387) lists Active and [Mouser 852-LS013B7DH03](https://www.mouser.in/en/ProductDetail/Sharp-Microelectronics/LS013B7DH03?qs=La0%252B8xZSm19d3Mbp4mkNrQ%3D%3D) lists Obsolete. Keep the exact unsuffixed part provisional. Confirm supply and the current delivery drawing with Sharp or a franchised distributor. Check the [actual glass, tail and latch](../display.md) before committing the board. No drop-in alternative has been qualified.
+- **Barometer.** [ST lists LPS22HBTR](https://www.st.com/en/mems-and-sensors/lps22hb.html) as active and in volume production in the 2 × 2 × 0.8 mm HLGA-10L package. Confirm actual lots and assembly availability. Check any substitute against the land pattern, port, straps and driver.
+
 ## Ordering-code checks
 
 The design IDs include package families. The following candidates clarify ambiguous suffixes and supplier notes. Confirm current drawings, availability, reel orientation and the assembler's library entry before freezing any selection.

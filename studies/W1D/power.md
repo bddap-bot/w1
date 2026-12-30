@@ -146,7 +146,7 @@ Use independent hardware current limits on the 3 V rail. Both emitters default o
 
 ### Piezo drive
 
-[PUI SMTB-0940-T-3V-R](https://api.puiaudio.com/filename/SMTB-0940-T-3V-R.pdf) is a passive piezo. Use 4 kHz, 50% drive on P0.27 through R45 (1 kΩ ±1%). With 12 nF ±30% and a 3.3 V rail, a capacitor model gives a 3.33 mA initial step, at most 0.206 mA average supply current at 4 kHz and a 15.76 µs maximum time constant. Count 4 mA in the simultaneous step. The manufacturer's 65 dBA minimum at 10 cm uses its specified 3 Vpp drive. Measure the actual voltage, GPIO current, resonant behavior and sound level bare and in the case.
+[PUI SMTB-0940-T-3V-R](https://api.puiaudio.com/filename/SMTB-0940-T-3V-R.pdf) is a passive piezo. The [BSP](../../firmware/bsp/src/sound.rs) accepts patterns up to 250 ms. The [hardware adapter](../../firmware/nrf/src/sound.rs) uses PWM3 and requests low idle on errors. Use 4 kHz, 50% drive on P0.27 through R45 (1 kΩ ±1%). With 12 nF ±30% and a 3.3 V rail, a capacitor model gives a 3.33 mA initial step, at most 0.206 mA average supply current at 4 kHz and a 15.76 µs maximum time constant. Count 4 mA in the simultaneous step. The manufacturer's 65 dBA minimum at 10 cm uses its specified 3 Vpp drive. Measure the actual voltage, GPIO current, resonant behavior and sound level bare and in the case.
 
 Check stuck outputs, rapid toggling, reset and loss of power. [Prolonged DC can damage some piezo elements](https://www.murata.com/en-us/support/faqs/sound/sounder/pct/sc0001). Obtain a limit for this part or add and validate a DC blocking capacitor and discharge path before arbitrary apps can drive BZ1.
 

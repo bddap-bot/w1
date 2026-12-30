@@ -11,6 +11,10 @@ const SPI: u32 = 0x4002_3000;
 pub(super) struct Io {
     registers: BTreeMap<u32, u32>,
     staged: Vec<u8>,
+    waveform: Vec<u16>,
+    pwm_timeout: bool,
+    pwm_no_end: bool,
+    pwm_stale: bool,
     sent: Vec<u8>,
     adc_start_fault: bool,
     adc_end_fault: bool,
@@ -93,6 +97,36 @@ impl Io {
             0x4002_3014 if !self.stop_fault => {
                 self.registers.insert(SPI + 0x104, 1);
             }
+            0x4002_d104 if self.pwm_stale => {
+                self.registers.insert(addr, 1);
+            }
+            0x4002_d008 => {
+                assert_eq!(value, 1);
+                assert_eq!(self.read(P0 + 0x76c), 0x303);
+                assert_eq!(self.read(P0 + 0x504) & (1 << 27), 0);
+                assert_eq!(self.read(0x4002_d560), 27);
+                assert_eq!(self.read(0x4002_d500), 1);
+                assert_eq!(self.read(0x4002_d200), 1);
+                assert_eq!(self.read(0x4002_d508), 4000);
+                assert_eq!(self.read(0x4002_d520), 0x2000_1200);
+                assert_eq!(self.read(0x4002_d524) as usize, self.waveform.len());
+                assert_eq!(self.read(0x4002_d528), 3);
+                for offset in [0x104, 0x108, 0x110, 0x504, 0x50c, 0x510, 0x514, 0x52c] {
+                    assert_eq!(self.read(0x4002_d000 + offset), 0);
+                }
+                if !self.pwm_timeout {
+                    self.registers.insert(0x4002_d108, 1);
+                    if !self.pwm_no_end {
+                        self.registers.insert(0x4002_d110, 1);
+                    }
+                    if !self.stop_fault {
+                        self.registers.insert(0x4002_d104, 1);
+                    }
+                }
+            }
+            0x4002_d004 if !self.stop_fault => {
+                self.registers.insert(0x4002_d104, 1);
+            }
             0x4002_4000 if !self.rtc_fault => self.tick(),
             _ => {
                 for p in [P0, P1] {
@@ -115,6 +149,13 @@ impl Io {
 
     pub fn wait_us(&mut self, us: u16) {
         self.adc_delay_us = us;
+    }
+
+    pub fn stage_sound(&mut self, levels: &[bool]) -> u32 {
+        assert_eq!(self.read(0x4002_d500), 0);
+        assert_eq!(self.read(0x4002_d560), 1 << 31);
+        self.waveform = super::sound::samples(levels).collect();
+        0x2000_1200
     }
 
     pub fn stage_adc(&mut self) -> u32 {
@@ -409,4 +450,51 @@ fn battery_releases_divider_and_rejects_stale_dma() {
     assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Stalled)));
     assert_eq!(meter.0.io.adc_stages, stages);
     off(&meter.0.io);
+}
+
+#[test]
+fn sound_plays_four_cycles_per_ms_then_stops_low() {
+    use w1_bsp::sound::Step::*;
+    let mut io = Io::default();
+    io.write(P0 + 0x508, 1 << 27);
+    let mut buzzer = crate::Sounder::configure(io);
+    assert_eq!(buzzer.play(&[Tone(2), Rest(1), Tone(1)]), Ok(()));
+    let io = &buzzer.0.io;
+    assert_eq!(io.waveform, [0x87d0, 0x87d0, 0x8000, 0x87d0, 0x8000]);
+    assert_eq!(io.read(0x4002_d004), 0); // hardware stop, no CPU task
+    assert_eq!(io.read(0x4002_d500), 0);
+    assert_eq!(io.read(0x4002_d560), 1 << 31);
+    assert_eq!(io.read(P0 + 0x504) & (1 << 27), 0);
+    assert_eq!(buzzer.play(&[Tone(250)]), Ok(()));
+    assert_eq!(buzzer.0.io.waveform.len(), 251);
+}
+
+#[test]
+fn sound_clears_stale_events_and_never_reuses_stalled_dma() {
+    use crate::SoundError::*;
+    use w1_bsp::sound::{Error::Output, Step::*};
+    let mut buzzer = crate::Sounder::configure(Io::default());
+    assert_eq!(buzzer.play(&[Tone(1)]), Ok(()));
+    buzzer.0.io.pwm_stale = true;
+    assert_eq!(buzzer.play(&[Tone(2)]), Err(Output(Transfer)));
+    assert_eq!(buzzer.0.io.waveform, [0x87d0, 0x8000]);
+    buzzer.0.io.pwm_stale = false;
+    buzzer.0.io.pwm_no_end = true;
+    assert_eq!(buzzer.play(&[Tone(1)]), Err(Output(Transfer)));
+    buzzer.0.io.pwm_no_end = false;
+    buzzer.0.io.pwm_timeout = true;
+    assert_eq!(buzzer.play(&[Tone(1)]), Err(Output(Transfer)));
+    assert_eq!(buzzer.0.io.read(0x4002_d004), 1);
+    assert_eq!(buzzer.0.io.read(0x4002_d500), 0);
+    buzzer.0.io.pwm_timeout = false;
+    assert_eq!(buzzer.play(&[Tone(1)]), Ok(()));
+    buzzer.0.io.stop_fault = true;
+    assert_eq!(buzzer.play(&[Tone(1)]), Err(Output(Stalled)));
+    buzzer.0.io.stop_fault = false;
+    assert_eq!(buzzer.play(&[Tone(2)]), Err(Output(Stalled)));
+    let io = &buzzer.0.io;
+    assert_eq!(io.waveform, [0x87d0, 0x8000]);
+    assert_eq!(io.read(0x4002_d500), 0);
+    assert_eq!(io.read(0x4002_d560), 1 << 31);
+    assert_eq!(io.read(P0 + 0x504) & (1 << 27), 0);
 }

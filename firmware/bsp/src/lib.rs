@@ -28,6 +28,7 @@ pub mod light;
 pub mod motion;
 pub mod pins;
 pub mod qr;
+pub mod sound;
 
 /// Blocking I²C transactions. A DMA adapter must copy flash-backed input
 /// bytes into RAM first if its peripheral requires RAM buffers.

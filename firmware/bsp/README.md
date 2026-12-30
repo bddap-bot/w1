@@ -38,6 +38,10 @@ Call `meter.millivolts()` on the [nRF52840 adapter](../nrf/src/battery.rs) or su
 
 The 30 kΩ / 2 kΩ divider (R23/R24) gives 9600 mV full scale at STO with a 0.6 V reference and gain 1. The result rounds once to the nearest millivolt. This is numerical resolution only. Characterize divider settling, ADC loading, reference and offset error, leakage and the effect of simultaneous loads with a battery simulator. The [board](../../studies/W1D/electrical/board.md) still lacks a qualified sense circuit. Keep this reading out of charging and update policy.
 
+## Sounder
+
+The [D2 sounder](src/sound.rs) accepts short fixed-pitch alerts. After board startup claims the [nRF adapter](../nrf/src/sound.rs), call `buzzer.play(&[Tone(40), Rest(30), Tone(40)])?` with `use w1_bsp::sound::Step::*;`. Durations are in milliseconds. A zero interval or more than 250 ms total rejects the entire request before the first tone. The call blocks and requests low idle even on failure. An empty pattern just requests idle. Host fixtures can implement `sound::Output` and inspect one Boolean per millisecond.
+
 ## Inputs and infrared
 
 ```rust

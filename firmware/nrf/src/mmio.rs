@@ -7,6 +7,9 @@ static mut TX: [u8; MAX_WRITE] = [0; MAX_WRITE];
 static mut BUS_TX: [u8; CAPACITY] = [0; CAPACITY];
 // One signed halfword in aligned, permanently allocated EasyDMA RAM.
 static mut ADC_RESULT: u32 = 0;
+// Word-aligned halfwords, one per millisecond and a low terminator.
+const SOUND_WORDS: usize = (w1_bsp::sound::MAX_MS + 1).div_ceil(2);
+static mut SOUND: [u32; SOUND_WORDS] = [0; SOUND_WORDS];
 static mut BUS_RX: [u8; CAPACITY] = [0; CAPACITY];
 
 pub(super) struct Io;
@@ -42,6 +45,20 @@ impl Io {
             }
         }
     }
+
+    pub fn stage_sound(&mut self, levels: &[bool]) -> u32 {
+        assert!(levels.len() <= w1_bsp::sound::MAX_MS);
+        let dst = ptr::addr_of_mut!(SOUND).cast::<u16>();
+        // Only the exclusive Sounder stages, never after an unconfirmed stop.
+        unsafe {
+            for (index, value) in super::sound::samples(levels).enumerate() {
+                ptr::write_volatile(dst.add(index), value);
+            }
+            asm!("dmb", options(nostack, preserves_flags));
+        }
+        dst as u32
+    }
+
     pub fn stage_adc(&mut self) -> u32 {
         let dst = ptr::addr_of_mut!(ADC_RESULT);
         // The exclusive Battery claim stages only with the ADC stopped.
