@@ -12,6 +12,18 @@ Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of 
 
 [Seat #21](https://github.com/bddap-bot/w1/issues/21). [LCP-1112045](https://cdn.sparkfun.com/assets/d/e/8/9/7/LS013B7DH03_datasheet.pdf) specified 0.741 ± 0.11 mm. LD-28410A gave 0.745 ± 0.10. The 2023 polarizer change brings nominal thickness to 0.725 mm. Measure printed stops and glass, select compliant edge pads and check both retention and compression at tolerance extremes.
 
+## Cable length tolerance
+
+Keep the glass, J1, tongue and insertion depth fixed. A symmetric fold with two quarter circles would start just 0.70 mm from the glass on a 13.23 mm tail. That crosses the 0.80 mm boundary in [Sharp §8-2](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=49). The [fold model](flex.py) keeps at least 0.90 mm straight, then joins two arcs with a tilted tangent on short samples. Both arcs turn the same way and sum to 180°. The nominal 0.60 mm centre radius leaves 0.545 mm inside on the assumed 0.11 mm flex.
+
+| Tail (mm) | First flat (mm) | First turn | Last bend ends (mm from glass along flex) |
+| --- | ---: | ---: | ---: |
+| 13.23 | 0.90 | 137.9° | 3.755 |
+| 13.63 | 0.90 | 90° | 3.435 |
+| 14.03 | 1.10 | 90° | 3.635 |
+
+The length check covers 81 samples at 0.01 mm intervals. CAD tests both extremes against the installed solids. The long tail has only about **0.125 mm** nominal clearance at the slot. A 0.10 mm inward slot edge error plus a 0.05 mm outward fold displacement could consume it. This is an example sensitivity. Actual placement, slot tolerances, cable width, lateral offset, stiffener length, strain and springback remain unverified. The curves demonstrate possible paths, not a forming instruction. Before committing to the assembly, verify full seating and locking without side load, rubbing or stress at the bond on measured short and long samples. Never compensate for length with partial insertion.
+
 ## Electrical checks
 
 [Capacitors #1](https://github.com/bddap-bot/w1/issues/1). Earlier Fig. 9-1 recommended 100 nF each on DISP and VDDA. Follow the 2023 Fig. 10-1 (p. 50) for new stock. Start with 560 pF from DISP to VSS and separate 1 µF ceramics on VDDA and VDD at the connector. Scope both DISP edges against the 50 ns limit. Even 560 pF implies about 41 Ω maximum effective drive resistance before parasitics in a first-order 10–90% model.

@@ -135,7 +135,7 @@ function start() {
     'Board': /^board_mm|^Mic through board|^Bonded supports contact|^Edge pads contact/,
     'LCD module': /^Active rectangle|^Edge pads contact|^active_mm2|^face_percent|border|panel gap/,
     'SolarBIT': /^solar |border|panel gap/i,
-    'Folded tail': /^nominal bend|^J1 insertion/,
+    'Folded tail': /^nominal bend|^J1 insertion|^Flex /,
     'LCD connector': /^J1 insertion/,
     'Pack plug': /^Pack (lead|plug|strain)|^plug to|^lead /,
     'Pack leads': /^Pack (lead|plug|strain)|^lead |^strain relief/,

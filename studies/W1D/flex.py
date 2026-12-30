@@ -1,0 +1,66 @@
+"""Inextensible LCD flex centreline through the D2 slot, mm in the XZ plane."""
+from dataclasses import dataclass
+from math import atan2, cos, degrees, hypot, isclose, pi, sin
+
+# See display.md for the source drawings and the limitations of this model.
+EXIT_X = 11.8
+START_Z, END_Z = .55, -1.30
+RADIUS = .60
+HALF_THICKNESS = .055
+STIFFENER = 4.50
+# Nominal tongue endpoint at full insertion. Never move J1 to follow a sample.
+TIP_X = 2.505
+
+
+@dataclass(frozen=True)
+class Fold:
+    points: list
+    start: float
+    stop: float
+    turn_deg: float
+
+
+def path(length):
+    """Two tangent arcs totalling 180°, with a straight span between them."""
+    r = RADIUS
+    height = START_Z-END_Z-2*r
+    # A vertical span takes twice the flat length out of the total.
+    fixed = EXIT_X-TIP_X+pi*r
+    symmetric = (length-fixed-height)/2
+    # Keep a longer initial flat on a short flex. Tilt the span inward
+    # instead. This is a candidate curve, not a prediction of springback.
+    flat = max(symmetric, .90)
+    # span length + its horizontal run is known. Their difference
+    # follows by factoring span² - run² = height².
+    total = length-fixed-2*flat
+    assert height > 0 and total > 0
+    run = (total-height**2/total)/2
+    span = hypot(height, run)
+    theta = atan2(height, run)
+    stop = flat+pi*r+span
+    assert .8 <= flat < stop < 6 and r-HALF_THICKNESS > .45
+    assert length-stop > STIFFENER
+    x0 = EXIT_X+flat
+    x1 = x0+run
+    assert isclose(stop+x1-TIP_X, length)
+    points = [(EXIT_X, START_Z)]
+    for x,z,a,b in [(x0, START_Z-r, 0, theta), (x1, END_Z+r, theta, pi)]:
+        for i in range(33):
+            angle = a+(b-a)*i/32
+            points.append((x+r*sin(angle), z+r*cos(angle)))
+    points.append((TIP_X+STIFFENER, END_Z))
+    # Independently measure the tessellated profile including straight ends.
+    actual = sum(hypot(x-u, z-v) for (x,z),(u,v) in zip(points, points[1:]))
+    assert 0 <= length-actual-STIFFENER < .0005
+    return Fold(points, flat, stop, degrees(theta))
+
+
+def sweep(nominal):
+    # The old outline gives ±0.40 mm. A vertical span alone would put
+    # the first bend inside Sharp's 0.8 mm exclusion on the shortest flex.
+    low, high = nominal-.40, nominal+.40
+    assert (low-(EXIT_X-TIP_X+START_Z-END_Z+(pi-2)*RADIUS))/2 < .8
+    forms = [path(low+i*.01) for i in range(81)]
+    assert isclose(forms[0].start, .90) and forms[0].turn_deg > 90
+    assert isclose(forms[-1].start, 1.10, abs_tol=.0001)
+    return {length: path(length) for length in (low, high)}

@@ -8,6 +8,7 @@ from pathlib import Path
 import cadquery as cq
 from shapely.geometry import LineString
 from enclosure import kit
+import flex
 from electrical.optics import LANDS
 
 OUT = Path(__file__).resolve().parents[2] / 'dist/W1D'
@@ -263,21 +264,17 @@ def model():
         bundle(block(.12, 7.23, pv+.02, pv+.03, sun_x+s*2.18, sun_y+i*7.52)
                for s in [-1, 1] for i in [-1, 0, 1]), 15, True)
 
-    r, flat = .60, .90
-    start, end = .55, -.8-.35-.15
-    x0 = 11.8+flat
-    bend_end = flat + pi*r + start-end-2*r
-    tip = x0 - (lcd.tail-bend_end)
-    path = [(11.8, start)]
-    for z, first in [(start-r, 0), (end+r, pi/2)]:
-        for i in range(33):
-            a = first + i*pi/64
-            path.append((x0+r*sin(a), z+r*cos(a)))
-    path.append((tip+4.5, end))
-    outline = list(LineString(path).buffer(.055, cap_style=2).exterior.coords)[:-1]
-    fold = cq.Workplane('XZ').polyline(outline).close().extrude(lcd.neck/2, both=True).val()
-    add('Folded tail', 'flex', '#eb9639', fold, 4)
-    tongue = block(4.5, lcd.tongue, end-.15, end+.15, tip+2.25)
+    def folded_tail(profile):
+        line = LineString(profile.points)
+        assert line.is_simple
+        outline = list(line.buffer(flex.HALF_THICKNESS, cap_style=2).exterior.coords)[:-1]
+        return cq.Workplane('XZ').polyline(outline).close().extrude(lcd.neck/2, both=True).val()
+
+    assert abs(solids['LCD module'][1].xmax-flex.EXIT_X) < 1e-6
+    profile = flex.path(lcd.tail)
+    add('Folded tail', 'flex', '#eb9639', folded_tail(profile), 4)
+    tip, end = flex.TIP_X, flex.END_Z
+    tongue = block(flex.STIFFENER, lcd.tongue, end-.15, end+.15, tip+flex.STIFFENER/2)
     add('Stiffener', 'flex', GOLD, tongue, 1)
     insertion = 1.30
     slot = block(2, 5.82, end-.20, end+.20, tip+.9)
@@ -285,8 +282,8 @@ def model():
         block(3.8, 7, -1.8, -.8, tip+insertion-1.9).cut(slot), -4)
     assert abs(solids['LCD connector'][1].xmax-tip-insertion) < 1e-6
     tests['J1 insertion mm'] = insertion
-    assert .8 <= flat < bend_end < 6 and r-.055 > .45 and lcd.tail-bend_end > 5
-    tests['nominal bend mm'] = dict(start=flat, stop=round(bend_end, 3), inner=round(r-.055, 3))
+    tests['nominal bend mm'] = dict(start=round(profile.start, 3), stop=round(profile.stop, 3),
+                                     inner=flex.RADIUS-flex.HALF_THICKNESS)
 
     # GCT USB4135 A2. Nominal mating axis 1.68 below the rear board face.
     zc = -.8-1.68
@@ -374,6 +371,16 @@ def model():
                 hits.append((a, n, round(volume, 6)))
     assert not hits, (code, hits)
     tests['body pairs screened'] = pairs
+    # Only the free part changes shape. The glass, connector, tongue and
+    # all other bodies remain in their nominal installed locations.
+    for length, candidate in flex.sweep(lcd.tail).items():
+        trial = folded_tail(candidate)
+        assert trial.isValid() and trial.distance(tongue) < 1e-6
+        clearance(f'Flex {length:.2f} mm', trial, ['Folded tail'])
+        gap = trial.distance(pcb)
+        assert gap >= .12, (length, gap)
+        tests[f'Flex {length:.2f} mm to PCB'] = round(gap, 4)
+        tests[f'Flex {length:.2f} mm first arc deg'] = round(candidate.turn_deg, 3)
     for key, stroke, probe, stem in travel:
         skip = [key, key+' stem', key+' body']
         assert probe.distance(stem) < 1e-6 and probe.intersect(stem).Volume() < 1e-6

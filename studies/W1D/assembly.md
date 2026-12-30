@@ -43,7 +43,7 @@ The pads retain the LCD from below, with 1.175 nominal air above it. The [fit ca
 
 The pack and insulation are centered at (+0.10, 0). The pouch has a nominal 0.975 gap to the six o’clock strap pocket wall, leaving 0.225 in the example budget. The fixture remains accessible above the insulation's upper edge.
 
-The [Hirose FH34SRJ drawing](https://www.hirose.com/en/product/p/CL0580-1251-5-50) EDC-159714-50-08, sheet 1 detail Q, places the nominal 0.30 tongue 0.35 above the board and 1.30 into the connector. The folded tail centre is at Z = −1.30 and J1 centre at X ≈ −0.145 in Fit Lab coordinates. The clearances to adjacent power parts and latch sweep need review before layout signoff.
+The [Hirose FH34SRJ drawing](https://www.hirose.com/en/product/p/CL0580-1251-5-50) EDC-159714-50-08, sheet 1 detail Q, places the nominal 0.30 tongue 0.35 above the board and 1.30 into the connector. The folded tail centre is at Z = −1.30 and J1 centre at X ≈ −0.145 in Fit Lab coordinates. See the [cable length checks](display.md#cable-length-tolerance). The clearances to adjacent power parts and latch sweep need review before layout signoff.
 
 The example budgets add adverse dimensional errors without statistical cancellation. They do not predict yield. The loose test assembly requires temporary board centring. A 0.40 shift can exceed both cap clearances and the microphone alignment budget. Positive registration, permanent retention, non-rattling actuation and tests on physical samples are still needed.
 

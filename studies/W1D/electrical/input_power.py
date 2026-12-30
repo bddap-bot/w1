@@ -79,6 +79,38 @@ def startup_screen(peak, rlo, rhi, caps, imin, imax):
                 immediate_trip_boundary_mA=round(boundary*1000, 3))
 
 
+def charge_gain(r, esr, reservoir, upstream):
+    """Worst VIN5 rise per µC delivered to VSAFE, including the tail.
+
+    From equal initial voltages, a unit charge impulse raises VSAFE by
+    1/upstream. VIN5 starts at the ESR divider fraction of that step and
+    settles monotonically to 1/(reservoir+upstream). In this linear RC
+    model any nonnegative current waveform is a sum of such responses.
+    """
+    assert min(r, reservoir, upstream) > 0 and esr >= 0
+    return max(1/(reservoir+upstream), esr/((r+esr)*upstream))
+
+
+def charge_screen(base, r):
+    """Charge at U3 OUT for a no-load fault. No assumed U3 response time."""
+    # Both gain terms are largest at the smallest capacitances and lowest
+    # resistance. Use the effective floors, not nominal capacitor values.
+    cap, cs = 22, 1.10
+    rows = []
+    for esr in ESR:
+        gain = charge_gain(r, esr, cap, cs)
+        ceiling = (ABS_MAX-base)/gain
+        guarded = (ABS_MAX-.050-base)/gain
+        assert 0 < guarded < ceiling
+        # A zero-duration forced step leaves a known charge in Cs only.
+        # It must attain the bound, either immediately or after settling.
+        impulse = pulse_response(base, 6.5, 0, r, esr, cap, cs)
+        assert round(base+(6.5-base)*cs*gain, 5) == impulse['peak_V']
+        rows.append(dict(esr_mOhm=round(esr*1000), to_5p50V_uC=round(ceiling, 5),
+                         to_5p45V_uC=round(guarded, 5)))
+    return dict(initial_V=round(base, 6), c13_uF=cap, vsafe_uF=cs, limits=rows)
+
+
 def pulse_response(base, pulse, width, r, esr, reservoir, upstream):
     """Ideal no-load VSAFE pulse, then U3 opens. U17 stays on with zero loss.
 
@@ -97,6 +129,7 @@ def pulse_response(base, pulse, width, r, esr, reservoir, upstream):
     peak = max(direct, final)
     # Compute the net charge needed to reach the modeled state.
     q = upstream*(pulse-base) + reservoir*(vc-base)
+    assert peak <= base + q*charge_gain(r, esr, reservoir, upstream) + 1e-12
     margin = (ABS_MAX-base)*(reservoir+upstream) - q
     assert isclose(margin, (ABS_MAX-final)*(reservoir+upstream), abs_tol=1e-12)
     crossing = None
@@ -175,7 +208,8 @@ def overshoot_screen(initial, stress, rlo, cmin):
     assert max_bypass(3, 22) < 1.10 < max_bypass(1.2, 22)
     assert pulse_response(stress, 6.5, 3, rlo, 0, 22, 1.10)['reaches_abs_max']
     assert pulse_response(stress, 6.5, 3, rlo, .200, cmin, 1.10)['pin_at_cutoff_V'] > ABS_MAX
-    return dict(outcomes=controls, vsafe_6p5V_1p2us_45mOhm=examples,
+    return dict(outcomes=controls, charge_budget=charge_screen(stress, rlo),
+                vsafe_6p5V_1p2us_45mOhm=examples,
                 vsafe_limit_at_cmin_zero_esr_uF=max_bypass(1.2, cmin),
                 vsafe_limit_at_22uF_zero_esr_uF={'1.2us': max_bypass(1.2, 22),
                                                   '3us': max_bypass(3, 22)})

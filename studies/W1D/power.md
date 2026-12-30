@@ -102,6 +102,19 @@ For a 5.411 to 6.5 V step lasting 1.2 µs with 45 mΩ ESR, changing only the byp
 
 Sweep Cs at 1.10, 1.72, 2.40 and 4.92 µF. These span the bypass target boundary, example biased values and the sum of the labels. Of 384 cases, 8 reach the absolute maximum by cutoff, **108 more reach it only after cutoff**, and 268 stay below. Counts describe the sweep and give no failure probabilities. With the same pulse and 30.08 µF C13 but zero ESR, equilibrium reaches 5.50 V at Cs = 2.2812 µF. At the 22 µF floor this falls to 1.5631 µF for 1.2 µs and 0.9833 µF for 3 µs. **Shrinking C43 alone cannot cover this sweep.** The latter ceiling already falls below the combined bypass requirement. With 200 mΩ ESR and 30.08 µF the 3 µs step reaches 5.5025 V before opening regardless of Cs. These conditional thresholds cannot qualify a component. Preserve [more than 1 µF at U3 OUT](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=61) and ≥0.1 µF at U17 IN. Verify capacitance under bias and capture the complete voltage tail with margin.
 
+#### How much charge can reach VSAFE?
+
+A separate check puts a bound on the rise for an arbitrary current waveform in this same two-capacitor model. Start both nodes at 5.411013 V. Integrate **positive current at U3 OUT**, including the first edge, cutoff tail and retries until the circuit returns to its initial state. Do not subtract reverse current or substitute the current at the USB connector. Use the calibrated upper error bound on charge. The nominal switch response time alone cannot bound that integral.
+
+With fixed capacitors Cs and C13, series resistance R17 and C13 ESR, a unit charge impulse causes a divider step at VIN5 and then settles monotonically. The larger endpoint is the greatest possible rise per µC. By superposition, the total rise is at most `Q × max(1/(C13+Cs), ESR/((R17+ESR)×Cs))` with capacitors in µF. The check compares this against every voltage-pulse case and tests that an impulse reaches the bound.
+
+| C13 ESR | Charge to reach 5.50 V (µC) | Charge for a 5.45 V screen (µC) |
+| --- | ---: | ---: |
+| 0 to 90 mΩ | 2.05560 | 0.90060 |
+| 200 mΩ | 1.70517 | 0.74707 |
+
+These rounded examples use 22 µF, 1.10 µF and 3.284 Ω. The 50 mV reserve is illustrative. Staying strictly below the unrounded charge limit bounds this model. A larger integral calls for waveform analysis. It does not prove damage. Validate actual starting voltages, bias-dependent capacitance, resistance, inductive spikes and feedthrough. Require a direct measurement at U4.15 including uncertainty regardless of the charge result.
+
 **Release requires physical fault testing.** Use a protected bench fixture and a battery simulator. Include a sustained resistive short, a hard short at attach and during charging, and incomplete input power cycles. Record charger voltage, connector current, R17 voltage and local temperatures on the bare board and inside the enclosure. Check that reset, replug and the thermal response are safe before using a cell.
 
 ### Charge rate and use while plugged in
