@@ -37,7 +37,9 @@ def sensor_bank_uf(parts):
 
 INRUSH_MA = ceil(SENSOR_UF * 2.3)
 IR_TX_MA, WHITE_MA, IR_RX_MA, DRIVE_RESERVE_MA = 20, 5, 1, 4
-D2_ON_MA = BASE_MA + ALS_MA + ceil(bus_current_ma()) + IR_TX_MA + WHITE_MA + IR_RX_MA + DRIVE_RESERVE_MA
+# A 3.3 V edge through R45 at -1% gives 3.33 mA in the capacitive model.
+SOUNDER_MA = ceil(1000 * LCD_MAX / (1000 * .99))
+D2_ON_MA = BASE_MA + SOUNDER_MA + ALS_MA + ceil(bus_current_ma()) + IR_TX_MA + WHITE_MA + IR_RX_MA + DRIVE_RESERVE_MA
 D2_SLOW_MA = D2_ON_MA + ceil(SENSOR_UF * 1.0)
 D2_PEAK_MA = D2_ON_MA + INRUSH_MA
 STRESS_SLOW_MA = D2_ON_MA + ceil(STRESS_UF)
@@ -97,7 +99,7 @@ def check():
     assert isclose(biased_uf(10, 4.5, [(4,17),(5,24)]), 7.95)
     assert all(0 < top < mid < low for low,mid,top in
                zip(*(converter_caps(v)[1:] for v in (LCD_MIN,TARGET,LCD_MAX))))
-    assert STRESS_FAST_MA > 100 and time_limit(STRESS_SLOW_MA / 1000, 22) > 50
+    assert STRESS_FAST_MA > 100 and time_limit(STRESS_SLOW_MA / 1000, 22) < 50
     assert D2_ON_MA < D2_SLOW_MA < D2_PEAK_MA <= 100
     assert time_limit(D2_SLOW_MA / 1000, 22) > 50
     assert 25 < time_limit(D2_PEAK_MA / 1000, 22) < 50
@@ -138,6 +140,7 @@ def report():
     from electrical.design import design
 
     _, parts = design()
+    assert parts['R45'].value == '1k' and set(parts['R45'].nets.values()) == {'PIEZO','BUZZ'}
     disp, vcom = display_bias(parts)
     days = .150 * 3.7 * .9 / ((disp + vcom) * 1e-6 * TARGET * 24)
     print(f"""LCD bias at {TARGET:.1f} V with DISP high and EXTCOMIN at 50% duty.
@@ -168,7 +171,7 @@ Simultaneous idle-to-load and release steps, no firmware scheduling credit.
 {bus_current_ma():.3f} mA rounded up for both bus lines held low across both domains.
 {sensor_bank_uf(parts):.2f} uF nominal plus a 20% allowance rounded to {SENSOR_UF} uF adds
 {INRUSH_MA} mA at 2.3 V/ms. D2 adds {IR_TX_MA} mA IR TX held on, {WHITE_MA} mA white light,
-{IR_RX_MA} mA receiver and {DRIVE_RESERVE_MA} mA drive and startup reserve. This gives
+{IR_RX_MA} mA receiver, {DRIVE_RESERVE_MA} mA drive and startup reserve and {SOUNDER_MA} mA for BZ1. This gives
 {D2_ON_MA} mA with all outputs on and {D2_PEAK_MA} mA including sensor inrush.
 A hardware ramp of 1 V/ms brings the same startup case to {D2_SLOW_MA} mA.
 Also screen 100 mA continuous and a 127 mA pulse. Verify peaks separately.

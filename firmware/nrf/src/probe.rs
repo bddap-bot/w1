@@ -49,7 +49,7 @@ impl Io {
                 assert_eq!(self.read(0x4000_7500), 1);
                 assert_eq!(self.read(0x4000_7510), 5);
                 assert_eq!(self.read(0x4000_7514), 0);
-                assert_eq!(self.read(0x4000_7518), 0x20200);
+                assert_eq!(self.read(0x4000_7518), 0x50500);
                 assert_eq!(self.read(0x4000_75f0), 2);
                 assert_eq!(self.read(0x4000_762c), 0x2000_1020);
                 assert_eq!(self.read(0x4000_7630), 1);
@@ -287,7 +287,7 @@ fn boot_checks_both_reset_words_and_releases_clock_and_loads() {
         io.write(0x1000_1200, a);
         io.write(0x1000_1204, b);
         io.write(P1 + 0x504, 0xe000);
-        io.write(P0 + 0x504, (1 << 19) | (1 << 20) | (1 << 27));
+        io.write(P0 + 0x504, (1 << 20) | (1 << 21) | (1 << 27));
         assert_eq!(bench::initialize(&mut io), [expected, true]);
         assert_eq!(io.read(0x1000_1200), a);
         assert_eq!(io.read(0x1000_1204), b);
@@ -374,7 +374,7 @@ fn battery_releases_divider_and_rejects_stale_dma() {
     use crate::{AdcError, Battery};
     use w1_bsp::battery::Error as Reading;
     let mut meter = Battery::configure(Io {
-        adc_value: 3584,
+        adc_value: 1792,
         ..Io::default()
     });
     let off = |io: &Io| assert_eq!(io.read(P1 + 0x504) & (1 << 15), 0);
@@ -394,7 +394,7 @@ fn battery_releases_divider_and_rejects_stale_dma() {
     meter.0.io.adc_value = -1;
     assert_eq!(meter.millivolts(), Err(Reading::OutOfRange(-1)));
     off(&meter.0.io);
-    meter.0.io.adc_value = 3072;
+    meter.0.io.adc_value = 1536;
     assert_eq!(meter.millivolts(), Ok(3600));
     meter.0.io.stop_fault = true;
     assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Stalled)));

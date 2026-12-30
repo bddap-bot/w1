@@ -1,4 +1,4 @@
-"""Embed the partial KiCad layout and its schematic in the offline board explorer."""
+"""Embed the D2 KiCad layout and its schematic in the offline board explorer."""
 import json
 import sys
 
@@ -12,7 +12,7 @@ def one(node, name):
 
 
 def point(node, name, origin=(-100, -100), angle=0):
-    # KiCad axes are already SVG axes. Convert mm about the PCB centre.
+    # KiCad axes are already SVG axes. The design datum stays at (100,100) mm as the outline changes.
     x, y = map(float, one(node, name)[:2])
     x,y = {0:(x,y), 90:(y,-x), -90:(-y,x), 180:(-x,-y)}[angle]
     return [round(x+origin[0], 6), round(y+origin[1], 6)]
@@ -23,8 +23,10 @@ def rotation(node):
     return int(coords[2]) if len(coords) == 3 else 0
 
 
-def polygon(node):
-    return [[float(x), float(y)] for x,y in fields(one(node,'pts'), 'xy')]
+def polygon(node, datum=0):
+    # Footprint primitives use local coordinates. Zones are board-absolute.
+    return [[round(float(x)-datum,6),round(float(y)-datum,6)]
+            for x,y in fields(one(node,'pts'), 'xy')]
 
 
 def geometry(folder):
@@ -85,11 +87,24 @@ def geometry(folder):
     vias = [[one(v,'net')[0], *point(v,'at'), float(one(v,'size')[0]), float(one(v,'drill')[0])]
             for v in fields(board, 'via')]
     assert len(tracks) == layout['segments'] and len(vias) == layout['vias']
-    keepouts = [dict(name=one(z,'name')[0], layers=one(z,'layers'), path=polygon(one(z,'polygon')))
-                for z in fields(board,'zone') if fields(z,'keepout')]
-    return dict(parts=parts, nets=circuit['nets'], reservations=circuit['cad_reservations'],
-                outline=layout['outline'], features=features, tracks=tracks, vias=vias,
-                keepouts=keepouts, missing=layout['missing'])
+    assert parts.keys() <= features.keys(), 'Every circuit reference needs a footprint'
+    copper = [layer[1] for layer in one(board,'layers') if layer[1].endswith('.Cu')]
+    signals = {'F.Cu','In2.Cu','In3.Cu','B.Cu'}
+    planes, keepouts = {}, []
+    for zone in fields(board,'zone'):
+        if fields(zone,'keepout'):
+            layers = one(zone,'layers') if fields(zone,'layers') else one(zone,'layer')
+            assert set(layers) <= set(copper)
+            keepouts.append(dict(name=one(zone,'name')[0], layers=layers,
+                                 path=polygon(one(zone,'polygon'),100)))
+        else:
+            planes[one(zone,'layer')[0]] = one(zone,'net')[0]
+    assert planes == {'In1.Cu':'GND', 'In3.Cu':'V3', 'In4.Cu':'GND'}
+    assert set(copper) == signals | planes.keys()
+    assert all(t[1] in signals for t in tracks), 'A routed layer is hidden'
+    thickness = float(one(one(board,'general'),'thickness')[0])
+    return dict(parts=parts, nets=circuit['nets'], outline=layout['outline'], thickness=thickness,
+                features=features, tracks=tracks, vias=vias, keepouts=keepouts, planes=planes)
 
 
 if __name__ == '__main__':

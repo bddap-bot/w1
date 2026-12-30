@@ -20,7 +20,7 @@ class Machine:
         self.fitted = fitted
         self.divider = False
         self.samples = 0
-        self.adc_code = 3584 if fitted else 0
+        self.adc_code = 1792 if fitted else 0
         self.screen = [bytes([255]*16)]*128
         self.wire = bytearray()
         self.ctrl = bytearray(6)
@@ -75,7 +75,7 @@ class Machine:
             assert self.divider and self.read(0x50000770) == 2
             assert self.read(ADC + 0x500) == 1
             assert self.read(ADC + 0x510) == 5 and self.read(ADC + 0x514) == 0
-            assert self.read(ADC + 0x518) == 0x20200 and self.read(ADC + 0x5f0) == 2
+            assert self.read(ADC + 0x518) == 0x50500 and self.read(ADC + 0x5f0) == 2
             assert self.read(ADC + 0x630) == 1
             self.set(ADC + 0x100, 1)
         elif addr == ADC + 4:
@@ -137,6 +137,10 @@ class Machine:
         assert self.read(RTC + 0x140) == self.read(GPIOTE + 0x17c) == 0
         self.delay = (self.read(RTC + 0x540) - self.read(RTC + 0x504)) & MASK
         assert 3 <= self.delay <= 7680
+        self.receive_lcd()
+
+    def receive_lcd(self):
+        """Update the panel from LCD serial bytes in either boot mode."""
         self.dirty = 0
         if self.wire:
             assert self.wire[0] == 128 and self.wire[-1] == 0 and len(self.wire) % 18 == 2
@@ -213,7 +217,7 @@ def main():
         u.edge(1)  # release the middle button
         u.compare()  # ordinary minute wake
         assert u.samples == 1
-        u.adc_code = -1 if fitted else 3584
+        u.adc_code = -1 if fitted else 1792
         u.edge(0)
         assert u.samples == 2 and u.voltage_glyphs() == ([dash]*4 if fitted else full)
         u.edge(0)

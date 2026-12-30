@@ -1,9 +1,10 @@
-"""Copper for the evaluated subset. Inner GND and V3 zones require a refill."""
+"""Route D2 copper. Inner GND and V3 zones require a refill."""
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 
 import harvester
+import efuse
 import buck
 from markings import TARGETS
 from optics import clearances
@@ -12,7 +13,19 @@ from schematic import uid
 
 def inputs(pads, parts):
     for pad in pads:
-        if buck.internal(pad) or (harvester.internal(pad) and pad.pin != "EP"):
+        if pad.ref in ('C3','C4'):
+            # Keep the sensitive crystal exits and ground returns reserved
+            # independently of the smaller copper and paste lands.
+            y = round(pad.y + (.03 if pad.pin=='2' else -.03), 6)
+            assert pad.w<=.55 and pad.h+.06<=.56
+            net = '-' if harvester.internal(pad) else pad.net
+            yield net,0,pad.x,y,.55,.56,.205,.38
+        elif pad.ref=='U11':
+            # Extend the routing exclusion 25 µm along each end of the pad.
+            assert sorted((pad.w,pad.h)) == [.35,.375]
+            w,h = (.425,.35) if pad.w>pad.h else (.35,.425)
+            yield pad.net,0,pad.x,pad.y,w,h,.205,.38
+        elif efuse.internal(pad) or buck.internal(pad) or (harvester.internal(pad) and pad.pin != "EP"):
             yield '-',0,pad.x,pad.y,pad.w,pad.h,.205,.38
         elif (pad.ref,pad.pin) == ('U4','EP'):
             # Nine fixed ground vias on this exposed paddle.
@@ -36,13 +49,14 @@ def inputs(pads, parts):
     yield 'CC2',0,-18.25,1.05,.20,.20,.205,.38
     yield from harvester.obstacles()
     yield from buck.obstacles()
+    yield from efuse.obstacles()
     yield '-',0,-11.45,-10.3,1.6,1.2,.23,.405
     # Match the inner-plane recess under L1. Keep the reset trace and
     # through-vias out of the coil area, leaving B.Cu for the two feeds.
     for layer in (1,2):
-        yield '-',layer,-17.20,12.55,4.70,4.30,.205,.38
+        yield '-',layer,-17.20,13.55,4.70,6.30,.205,.38
     # Keep switch vias out of the short NFC2 escape to the left of L1.
-    yield '-',1,-20.075,12.55,1.05,4.30,0,.38
+    yield '-',1,-20.075,13.55,1.05,6.30,0,.38
     # Keep the receiver's exposed paddle off both traces and vias.
     _, x, y, _, h = parts['U16']
     yield '-',0,x,y,1.05,h,.205,.38
@@ -81,6 +95,40 @@ def check_coil(pads, parts, paths):
             assert region.distance(LineString([(x,y),end])) > .075, route
 
 
+def battery(paths):
+    # B.Cu escapes are negotiated with the rest of the board. Use In3
+    # for a direct battery feed instead of detouring around the flex slot.
+    vias = {(-49,35),(-9,75),(74,-53),(137,-49),(25,-104)}
+    # The old loop has one via-to-via link on the back with no lands.
+    # Retire it with the front and In2 links. Fail closed if it changes.
+    bypass = {(121,-89,121,-73), (121,-73,133,-61),
+              (133,-61,133,-53), (133,-53,137,-49)}
+    rear = []
+    for route in paths:
+        net, layer, *coords = route.split()
+        if net != 'STO':
+            yield route
+        elif layer=='B':
+            segment = tuple(map(int,coords))
+            if segment in bypass:
+                bypass.remove(segment)
+            else:
+                rear.append(route)
+        elif layer=='V' and tuple(map(int,coords)) in vias:
+            vias.remove(tuple(map(int,coords)))
+            yield route
+    assert not vias and not bypass, (vias,bypass)
+    yield from rear
+    for line in [
+        [(74,-53),(76,-53),(95,-72),(124,-72),(137,-59),(137,-49)],
+        [(-9,75),(-9,68),(14,45),(14,42),(49,7),(49,-29),(73,-53),(74,-53)],
+        [(-49,35),(-42,35),(-9,68)],
+        [(25,-104),(65,-104),(97,-72)],
+    ]:
+        for (x,y),(a,b) in zip(line,line[1:]):
+            yield f'STO In3 {x} {y} {a} {b}'
+
+
 def connect(pads, parts, xy):
     obstacles = ''.join(' '.join(map(str,line))+'\n' for line in inputs(pads,parts))
     with TemporaryDirectory() as tmp:
@@ -90,7 +138,7 @@ def connect(pads, parts, xy):
     if routes.returncode or routes.stderr:
         raise RuntimeError(routes.stderr.strip() or f'Router exited with {routes.returncode}')
 
-    paths = routes.stdout.splitlines()
+    paths = list(battery(routes.stdout.splitlines()))
     paths.append('GND B 101 72 105 72')
     check_coil(pads, parts, paths)
     lines = []
@@ -102,7 +150,10 @@ def connect(pads, parts, xy):
             lines.append(f'(via (at {start})(size .5)(drill .25)(layers "F.Cu" "B.Cu"){key}')
         else:
             end = xy(*(int(d)/10 for d in coords[2:]))
-            lines.append(f'(segment (start {start})(end {end})(width .15)(layer "{kind}.Cu"){key}')
+            assert kind!='In3' or net=='STO'
+            width = .45 if kind=='In3' else .15
+            lines.append(f'(segment (start {start})(end {end})(width {width})(layer "{kind}.Cu"){key}')
     lines.extend(harvester.copper(pads,xy))
     lines.extend(buck.copper(parts,xy))
+    lines.extend(efuse.copper(xy))
     return lines, clearances(pads, paths)

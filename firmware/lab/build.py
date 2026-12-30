@@ -2,6 +2,7 @@
 import base64
 import html
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -17,6 +18,25 @@ def cargo(*args):
 metadata = json.loads(cargo('metadata', '--filter-platform', WASM, '--format-version', '1'))
 target = Path(metadata['target_directory'])
 binary = target / WASM / 'release/w1_lab.wasm'
+# Panic locations can expose the build machine's registry or vendor directory.
+# Use name and version even when a vendor folder omits the version.
+folders = {Path(p['manifest_path']).parent: f"/cargo/{p['name']}-{p['version']}"
+           for p in metadata['packages'] if (p['source'] or '').startswith('registry+')}
+remaps = [f'--remap-path-prefix={src}={dst}' for src,dst in folders.items()]
+build = ['cargo', 'build', '--release', '--locked', '--target', WASM, '-p', 'w1-lab']
+env = os.environ.copy()
+if 'CARGO_ENCODED_RUSTFLAGS' in env or 'RUSTFLAGS' in env:
+    # Environment flags override Cargo config. Keep paths containing spaces intact.
+    flags = env.get('CARGO_ENCODED_RUSTFLAGS', '\x1f'.join(env.get('RUSTFLAGS', '').split()))
+    env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(([flags] if flags else []) + remaps)
+    subprocess.run(build, cwd=ROOT, env=env, check=True)
+else:
+    # Cargo ignores build.rustflags when target-specific flags take priority.
+    subprocess.run([*build, '--config', 'build.rustflags=' + json.dumps(remaps)], cwd=ROOT, check=True)
+    wasm = binary.read_bytes()
+    if any(os.fsencode(path) in wasm for path in folders):
+        subprocess.run([*build, '--config', f'target.{WASM}.rustflags=' + json.dumps(remaps)],
+                       cwd=ROOT, check=True)
 subprocess.run(['node', 'lab/test.mjs', binary], cwd=ROOT, check=True)
 notices = [(ROOT.parent / 'LICENSE-MIT').read_text()]
 normal = set(cargo('tree', '--target', WASM, '-p', 'w1-lab', '--prefix', 'none',

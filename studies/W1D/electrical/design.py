@@ -81,7 +81,11 @@ def design():
     pair('R16', '6k49', 'ILIM')
     pair('C12', '3n9', 'DVDT')
     pair('C43', '4u7 X5R 16V', 'VSAFE')
-    pair('R17', '2R49', 'VSAFE', 'VIN5')
+    add('U17', 'TPS2553DRVR-1', 'OUT ILIM FAULT EN GND IN EP',
+        'VLIM ISET - VSAFE GND VSAFE GND', 'Charge switch')
+    pair('C44', '220n', 'VSAFE')
+    pair('R14', '133k', 'ISET')
+    pair('R17', '2R49', 'VLIM', 'VIN5')
     pair('C13', 'T527I476M010ATE200', 'VIN5')
 
     logical('PV1', 'KXOB25-05X3F', 'POS NEG', 'PV GND', 'SolarBIT')
@@ -112,14 +116,14 @@ def design():
     pair('C20', '47u', 'V3')
     pair('C21', '100u', 'V3')
 
-    logical('Q1', 'PMOS TBD', 'G S D', 'BGATE STO MEAS')
-    logical('Q2', 'NMOS TBD', 'G S D', 'BAT_EN GND BGATE')
+    add('Q1', 'PMZB220VPE', 'G S D', 'BGATE STO MEAS')
+    add('Q2', 'PMZB290UNE2', 'G S D', 'BAT_EN GND BGATE')
     pair('R21', '100k', 'STO', 'BGATE')
     pair('R22', '100k', 'BAT_EN')
-    pair('R23', '100k 0.1%', 'MEAS', 'HALF')
-    pair('R24', '100k 0.1%', 'HALF')
-    pair('R25', '10k', 'HALF', 'BAT_SENSE')
-    pair('C22', '10n', 'HALF')
+    pair('R23', '30k 0.1%', 'MEAS', 'BAT_DIV')
+    pair('R24', '2k 0.1%', 'BAT_DIV')
+    pair('R25', '10k', 'BAT_DIV', 'BAT_SENSE')
+    pair('C22', '1n', 'BAT_DIV')
 
     add('U7', 'LIS3DHTR', 'VIO NC NC SCL GND SDA SA0 CS INT2 RES INT1 GND ADC3 VDD ADC2 ADC1',
         'V3 - - MOTION_SCL GND MOTION_SDA V3 V3 - GND MOTION_IRQ GND GND V3 GND GND', 'Accelerometer')
@@ -181,6 +185,6 @@ def design():
     add('D4', 'APHF1608LSEEQBDZGKC', 'A RED BLUE GREEN', 'V3 RED_K BLUE_K GREEN_K', 'RGB status')
     for i, k in enumerate(('RED', 'GREEN', 'BLUE')):
         pair(f'R{42+i}', '1k', 'RGB_'+k[0], k+'_K')
-    logical('BZ1', 'Piezo TBD', 'POS NEG', 'PIEZO GND', 'Sounder allowance')
+    add('BZ1', 'SMTB-0940-T-3V-R', 'A B', 'PIEZO GND', 'Sounder allowance')
     pair('R45', '1k', 'BUZZ', 'PIEZO')
     return pins, parts

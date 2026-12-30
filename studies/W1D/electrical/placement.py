@@ -1,7 +1,7 @@
 """Draft D2 footprint geometry in front-view CAD coordinates, millimetres."""
 from dataclasses import dataclass
 
-from efuse import front_end, terminal
+from efuse import front_end, terminal, switch_paddle
 from buck import converter, exposed_pad
 from drivers import drivers
 from harvester import harvester, paddle
@@ -113,6 +113,10 @@ def lands(design, xy):
             if ref == 'U3':
                 body.append(terminal(number,dx,dy,w,h,label))
                 continue
+            if ref == 'U17' and number == 'EP':
+                assert (side,dx,dy,w,h,net,rotation) == ('B',0,0,1,1.6,'GND',-90)
+                body.extend(switch_paddle(label))
+                continue
             if ref == 'U4' and number == 'EP':
                 assert (side,dx,dy,w,h,net) == ('B',0,0,3.6,3.6,'GND')
                 body.extend(paddle(label))
@@ -176,11 +180,13 @@ def lands(design, xy):
         [(x,sign*5.125,w,1.8) for x,w in ((-.60,1.5),(2.98,1.35)) for sign in (-1,1)],
         names=('B12','A12','B9','A9','A5','B5','SH1','SH2','SH3','SH4'))
     # TI DPY0002A, pin 1 IO. Rear, adjacent to the signal toes.
-    for i,y,sign in [(1,-2.50,-1), (2,-1.20,1), (3,.10,-1)]:
+    # Offset the CC2 clamp another .02 from the VBUS track.
+    for i,x,y,sign in [(1,-15.68,-2.50,-1), (2,-15.68,-1.20,1), (3,-15.70,.10,-1)]:
         put(f'TVS{i}','DPY0002A',(.6,1),
-            [(0,-sign*.35,.5,.3),(0,sign*.35,.5,.3)], (-15.68,y),
+            [(0,-sign*.35,.5,.3),(0,sign*.35,.5,.3)], (x,y),
             radius=1/6, mask=.07, rotation=180 if sign<0 else 0)
-    passive('R10',-18.55,-5.80,'L')
+    put('R10','R_0402_CC',(1,.5),[(s*.46,0,.50,.52) for s in (1,-1)],
+        (-18.76,-5.395),radius=.25,rotation=180)
     passive('R11',-18.73,4.80,'L')
     # JST SUH p.1, top entry. Signal tails toward the flex slot, two
     # unconnected solder tabs toward three o'clock. Pin 1 toward six.
@@ -194,7 +200,7 @@ def lands(design, xy):
     # Each 2 mm contact gets the 0.60 mm exposed toe from fit.py.
     put('PV1','KXOB25_05X3F',(8,23),
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
-    put('Y1','ABS06',(2,1.2),[(-.725,0,.75,1.4),(.725,0,.75,1.4)],(-12.29,2.01))
+    put('Y1','ABS06',(2,1.2),[(-.725,0,.75,1.4),(.725,0,.75,1.4)],(-12.27,2.01))
     buffer('U2',1.80,5.60)
     put('U7','LGA16_3x3',(3,3),
         [(1.225,1-.5*i,.55,.35) for i in range(5)] +
@@ -206,18 +212,20 @@ def lands(design, xy):
         [(.25-.5*i,-.7625,.35,.375) for i in range(2)] +
         [(-.7625,-.75+.5*i,.375,.35) for i in range(4)] +
         [(-.25+.5*i,.7625,.35,.375) for i in range(2)])
+    # LPS22HB fig. 23, TN0018 §3.7. Add 0.10 to 0.275 x 0.25 terminals.
     # Rotate the barometer clockwise to escape between TP7 and the IR LED.
-    barometer = ([(.7625,.25-.5*i,.425,.35) for i in range(2)] +
-                 [(.5-.5*i,-.7625,.35,.425) for i in range(3)] +
-                 [(-.7625,-.25+.5*i,.425,.35) for i in range(2)] +
-                 [(-.5+.5*i,.7625,.35,.425) for i in range(3)])
+    barometer = ([(.7625,.25-.5*i,.375,.35) for i in range(2)] +
+                 [(.5-.5*i,-.7625,.35,.375) for i in range(3)] +
+                 [(-.7625,-.25+.5*i,.375,.35) for i in range(2)] +
+                 [(-.5+.5*i,.7625,.35,.375) for i in range(3)])
     put('U11','HLGA10_2x2',(2,2),[(y,-x,h,w) for x,y,w,h in barometer],radius=.25)
 
     passive('C1',-6.25,1.94,'R',True)
     passive('C2',-8.26,1.95,'U')
-    for ref,x in [('C3',-13.80),('C4',-10.75)]:
-        put(ref,'C_0402_Xtal',(.50,1),[(0,s*.48,.55,.56) for s in (-1,1)],(x,1.95),radius=.25)
-    for i,y in enumerate((12.78,13.78),5):
+    # GRM1555C1H130JA01-01A Table 2. Gap .46, length .44, width .48.
+    for ref,x in [('C3',-13.77),('C4',-10.74)]:
+        put(ref,'C_0402_Xtal',(.55,1.05),[(0,s*.45,.48,.44) for s in (-1,1)],(x,1.95),radius=.25)
+    for i,y in enumerate((12.78,13.73),5):
         passive('C'+str(i),-14.14,y)
     for ref,y in [('R53',-2.85),('R54',-1.95),('R5',-1.05),('R7',-.15),
                   ('C7',.75),('C8',1.65),('C9',2.55)]:
@@ -226,23 +234,27 @@ def lands(design, xy):
     passive('R6',.92,7.3,'L')
     passive('R8',3.98,9.12,'D')
     passive('R9',6.52,9.12,'D')
-    passive('R1',-17.5,-7.5)
+    passive('R1',-17.26,6.005)
     # Panasonic ANCTB21E EVQP7J, straight terminals without bosses.
     # The inner row 1/1′ carries the active-low signal and 2/2′ is ground.
     # Mirrored through the board, pin 1 faces twelve on the right buttons.
     for i in range(1,5):
         sign = -1 if i == 1 else 1
         ref = f'SW{i}'
-        assert positions[ref]['center_mm'][0] == sign*19.87
+        assert positions[ref]['center_mm'][0] == (-19.87 if i == 1 else 21.87)
         put(ref,'EVQP7J01P',(2.9,3.5),
             [(sign*x,sign*y,1.05,1.4) for x in (-.725,.725) for y in (1.8,-1.8)],
             names=('1','1p','2','2p'), rotation=180 if i == 1 else 0)
-    passive('R2',-16.44,-9.43,'L')
+    passive('R2',-14.60,9.65,'U')
     passive('R3',15.52,-.10,'L')
-    passive('R4',-19.50,-7.10,'L')
-    passive('R46',19.65,3.00,'L')
-    passive('R47',17.70,-.93,'D')
-    passive('R48',17.87,-5.38,'U')
+    passive('R4',19.35,-9.64,'L')
+    # PUI SMTB-0940-T-3V-R p. 3. Rear top view rotated 90° CCW.
+    # Drawing left at six, drawing right at twelve. Unpolarized land numbering.
+    put('BZ1','SMTB_0940_T_3V_R',(9.30,9.30),[(0,y,4.4,2.1) for y in (-3.95,3.95)])
+    passive('R45',19.35,0)
+    passive('R46',19.35,1.45,'L')
+    passive('R47',19.35,-2.35,'D')
+    passive('R48',19.35,-8.15,'U')
     passive('C23',1.5,-8.92,'L')
     passive('C24',-1.92,-5.4,'L')
     passive('C25',-3.89,-6.4,'U',True)
@@ -252,8 +264,8 @@ def lands(design, xy):
     passive('C31',4.05,-4.66)
     passive('C32',5.92,-6.18,'D')
     passive('C33',3.8,-8.45)
-    passive('C34',9.45,10.56)
-    passive('C35',10.80,11.28,'D')
+    passive('C34',9.45,12.56)
+    passive('C35',10.80,13.10,'D')
     for i,(x,y) in enumerate(((5.15,6.85),(5.1,8.91),(7.09,6.85)),42):
         passive(f'R{i}',x,y,'U')
 

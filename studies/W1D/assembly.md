@@ -2,7 +2,9 @@
 
 **Fully functional without an enclosure.** With the display and protected pack attached, the watch must boot, display a QR code, update over BLE, recover from bad firmware, charge from either input and expose all supported I/O. The enclosure protects the watch and carries the strap. No electrical connection may depend on pressure from it. Use the bare version for dry bench tests only.
 
-This is a CAD feasibility study. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic. PCB routing, a solder stencil, a validated BOM and a tested pack remain open. All dimensions below are in mm.
+This is a CAD feasibility study. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic and a [routed trial board](electrical/board.md). The layout, stencil, BOM and pack still need qualification.
+
+All dimensions below are in mm. Look through the display with twelve up. X increases toward three and Y toward twelve. The Fit Lab origin stays fixed relative to the glass. The PCB and case are centered at (+1, +1). The board spans X −21.95 to +23.95 and Y −14.70 to +16.70, with 1.20 corner radii. Its front is at Z = 0 and rear at Z = −0.80.
 
 ## Separate factory work from final assembly
 
@@ -29,7 +31,7 @@ Require a factory fixture check for positive single-cell voltage from 1 to 3 and
 
 JST gives 4.15 mated height above the rear PCB face, leaving 3.75 to the caseback. [JST handling precautions, pp. 1–2](https://www.jst-mfg.com/precaution/eP-Handling.pdf#page=2) call for slack to keep mechanical loads off the contacts. The trial cable leaves the plug straight for 0.40 and turns toward three o’clock on a 1.85 center radius. Three concentric returns below the buttons bring it back to the pack. The modeled free lengths for pins 1–3 are 18.93, 16.42 and 13.91. At the pack edge the positive lead is nearest twelve. Confirm this order and the protection board layout on the pack drawing. These are nominal paths, not wire cut lengths.
 
-Reserve a 2.0 × 2.8 × 1.2 insulated strain relief anchored on the protected pack end. Both pack retention and cable support must work without the shell. The leads have 1.05 clearance to the wall and 1.20 to the back. The relief has 0.90 to the back. For example, allowing 0.20 wall error, 0.40 board float and 0.25 lead error leaves 0.20 at the wall. The supplier must confirm the housing exit offset, preforming capability, minimum bend, slack, anchorage and tolerance stack. Reject any design that loads the pouch seal or requires the back to hold the wires in place.
+Reserve a 2.0 × 2.8 × 1.2 insulated strain relief anchored on the protected pack end. Both pack retention and cable support must work without the shell. The leads have 3.05 clearance to the wall and 1.20 to the back. The relief has 0.90 to the back. For example, allowing 0.20 wall error, 0.40 board float and 0.25 lead error leaves 2.20 at the wall. The supplier must confirm the housing exit offset, preforming capability, minimum bend, slack, anchorage and tolerance stack. Reject any design that loads the pouch seal or requires the back to hold the wires in place.
 
 CAD checks a straight housing sweep with the back removed. Test dynamic wire motion, tool access, housing extraction and resistance to snagging on an unpowered dummy first. Repeat with the pack growth allowance and exercise the buttons. Inspect for rubbing, crimp loads, pinching and seal stress. Never lift the plug by its wires or pry against the pouch.
 
@@ -39,9 +41,9 @@ The [inert enclosure kit](enclosure.md) tests assembly order with printed substi
 
 The pads retain the LCD from below, with 1.175 nominal air above it. The [fit calculation](enclosure.py) leaves 0.585 after a 0.20 depth error, 0.08 thick-board error, 0.10 window deflection, 0.10 pad allowance and 0.11 of extra glass. The last value uses the older [display tolerance](display.md#glass-flex-and-seat) as a screening assumption. Verify actual edges and stops. Adhesion and glass loads during drops remain open.
 
-The pack and insulation are now centred along twelve to six o’clock. The inner edge of each strap pocket wall moved 0.25 toward the outside. The resulting 0.975 nominal side gap to the pouch leaves 0.225 in the example budget. The fixture remains accessible above the insulation's upper edge.
+The pack and insulation are centered at (+0.10, 0). The pouch has a nominal 0.975 gap to the six o’clock strap pocket wall, leaving 0.225 in the example budget. The fixture remains accessible above the insulation's upper edge.
 
-The [Hirose FH34SRJ drawing](https://www.hirose.com/en/product/p/CL0580-1251-5-50) EDC-159714-50-08, sheet 1 detail Q, places the nominal 0.30 tongue 0.35 above the board and 1.30 into the connector. The folded tail centre is at Z = −1.30 and J1 centre at X ≈ −0.145 in board coordinates. The clearances to adjacent power parts and latch sweep need review before layout signoff.
+The [Hirose FH34SRJ drawing](https://www.hirose.com/en/product/p/CL0580-1251-5-50) EDC-159714-50-08, sheet 1 detail Q, places the nominal 0.30 tongue 0.35 above the board and 1.30 into the connector. The folded tail centre is at Z = −1.30 and J1 centre at X ≈ −0.145 in Fit Lab coordinates. The clearances to adjacent power parts and latch sweep need review before layout signoff.
 
 The example budgets add adverse dimensional errors without statistical cancellation. They do not predict yield. The loose test assembly requires temporary board centring. A 0.40 shift can exceed both cap clearances and the microphone alignment budget. Positive registration, permanent retention, non-rattling actuation and tests on physical samples are still needed.
 
@@ -51,7 +53,7 @@ The example budgets add adverse dimensional errors without statistical cancellat
 
 **Prototype preference.** Complete the normal two-sided electronics process with the panel omitted. Ask the assembler to fixture the cell and solder its two ends locally before the display, adhesive and battery go on. Verify the pad drawing, polarity, flux, paste or wire alloy, tip access, heating dwell and wetting under each end. Inspect the joints on a sacrificial sample. Factory approval is outstanding.
 
-The [ANYSOLAR back view, p. 3](https://www.ariat-tech.nl/datasheet/d0/KXOB25-05X3F-TB.pdf#page=3) shows the marked positive and negative ends with 2 × 7.4 contacts. Orient the positive end toward twelve o’clock and check open-circuit polarity under light before fitting. D2 adds a proposed 0.60 exposed extension at each end, giving two 7.4 × 2.6 copper lands. Keep both off the ordinary stencil. Check mask coverage and via tenting beneath the middle of the panel. The model checks a vertical 0.58 access strip at each toe. A tool tilted toward the body still needs a fixture trial. The panel is 0.92 from the flex slot and 1.40 from the PCB edge. With a 0.10 solder allowance the lens gap falls from 0.50 to 0.20 at maximum panel height, before cover deflection and placement errors. Under the combined example errors the window may interfere by 0.23. Reject such a fit or use the 0.40 perimeter spacer in the mechanical kit. Its 0.05 thickness allowance leaves 0.12 clearance in this calculation and raises overall nominal thickness to 13.20. Verify window support and gasket height again.
+The [ANYSOLAR back view, p. 3](https://www.ariat-tech.nl/datasheet/d0/KXOB25-05X3F-TB.pdf#page=3) shows the marked positive and negative ends with 2 × 7.4 contacts. Orient the positive end toward twelve o’clock and check open-circuit polarity under light before fitting. D2 adds a proposed 0.60 exposed extension at each end, giving two 7.4 × 2.6 copper lands. Keep both off the ordinary stencil. Check mask coverage and via tenting beneath the middle of the panel. The model checks a vertical 0.58 access strip at each toe. A tool tilted toward the body still needs a fixture trial. The panel is 0.92 from the flex slot and 3.40 from both the top and right PCB edges. With a 0.10 solder allowance the lens gap falls from 0.50 to 0.20 at maximum panel height, before cover deflection and placement errors. Under the combined example errors the window may interfere by 0.23. Reject such a fit or use the 0.40 perimeter spacer in the mechanical kit. Its 0.05 thickness allowance leaves 0.12 clearance in this calculation and raises overall nominal thickness to 13.20. Verify window support and gasket height again.
 
 - Protect the moisture-sensitive panel (MSL 3) during storage and handling. Follow its supplier's dry handling instructions. Keep IPA and other unapproved solvents off the film.
 - [JLCPCB's standard service](https://jlcpcb.com/help/article/medium-low-temperature-solder-paste-service) specifies one paste per order. Neither a mixed-paste run nor a separate local attachment service has been confirmed. Do not choose a common paste from peak temperature alone. Check the profile against every package, finish, reflow count and mechanical load, especially USB-C.
@@ -64,10 +66,18 @@ The [ANYSOLAR back view, p. 3](https://www.ariat-tech.nl/datasheet/d0/KXOB25-05X
 | Ambient light | [Vishay VEML3328](https://www.vishay.com/docs/84968/veml3328.pdf) on switched 3 V I²C with a 100 nF bypass. Includes clear, RGB and IR channels. | Check land pattern, supply transients, offset, glare, daylight saturation and readings with each LED channel on. |
 | RGB | [Kingbright APHF1608LSEEQBDZGKC](https://www.kingbrightusa.com/images/catalog/SPEC/APHF1608LSEEQBDZGKC.pdf), 19.35 from the light sensor. Each color has a 1 kΩ series resistor. | Measure at the lowest rail voltage. Blue and green may be dim. Keep critical status readable on the LCD. |
 | Microphone | [SPH0641LU4H-1](https://www.mouser.com/catalog/specsheets/know-s-a0010889928-1.pdf) PDM candidate. Rear microphone with a [front sound path](#microphone). | Confirm production availability. Check the acoustic seal around the front passage, alignment, dust protection and sounder feedback. |
-| Pressure and sound | Pressure vent at the top edge, sound outlet above the right buttons. | Select an actual vented sensor and 6 × 5.45 × 2.35 or smaller side outlet sounder. Check pressure response, volume, coupling and electrical load. |
+| Pressure and sound | LPS22HBTR pressure sensor at the top vent. The [piezo](#piezo-sounder) vents above the right buttons. | Check pressure response, volume, coupling and electrical load. |
 | Motion and compass | Remain on the rear. Neither needs a view of the outside. | Calibrate with pack and strap attached. Check errors during charging, speaker drive and NFC. |
 
 A central 0.40 diameter beam widening by 20° on each side clears the nominal surrounding parts up to the window for the RGB LED and ambient sensor. This geometry test says nothing about lens transmission or detector response. Validate bare and cased under the same light. The normal operation test includes simultaneous light measurement and LED drive.
+
+## Piezo sounder
+
+Mount BZ1 on the rear at (19.20, 11.20). Viewed from the rear with twelve up, rotate the [PUI SMTB-0940-T-3V-R top view, p. 3](https://api.puiaudio.com/filename/SMTB-0940-T-3V-R.pdf#page=3) 90° counterclockwise. The Ø0.5 sound hole then faces the back near the upper right corner **in through-display coordinates**. Its location at (22.20, 14.20) is an estimate. The drawing does not locate its center. Keep the air path to the right wall opening clear. Check output at 4 kHz with the case off, then with the case on against a wrist surrogate.
+
+The 4.40 × 2.10 lands are centered at X = 19.20 and Y = 7.25 (PIEZO) and 15.15 (GND). The upper land stops 0.50 short of the board edge. Centered on a land, each nominal 3.40 wide contact leaves 0.50 of copper on either side. The nominal 6.40 contact gap against a 5.80 land gap leaves 0.30 at each heel. Verify solder coverage and registration with the assembler.
+
+The maximum 9.30 square body, 2.30 tall plus 0.10 for solder, clears the relieved frame by 0.796. Its upper right corner clears the rounded PCB edge by only 0.046. A 0.10 shift directly outward could produce 0.054 overhang before board outline error. The body also comes within 0.15 of the IR transmitter anode land. Confirm actual placement, board tolerances, panel breakaway and solder clearances before fabrication.
 
 ## Microphone
 
@@ -91,7 +101,7 @@ View the watch from the front. At 12 o’clock, from left to right, the IR detec
 
 [Inspect the three optical paths](https://bddap-bot.github.io/w1/fit/#optics). The antenna occupies the opposite edge. The board outline is straight between the rounded corners. The following dimensions come from the package reservations in [fit.py](fit.py). A positive setback means the face is inside the PCB edge.
 
-| Device | X from board centre | Optical face setback | Land envelope to edge | Clear central half-angle |
+| Device | Fit Lab X | Optical face setback | Land envelope to edge | Clear central half-angle |
 | --- | ---: | ---: | ---: | ---: |
 | IR receiver | −11.15 | 0.525 | 0.525 | 35° |
 | White LED | −5.30 | 0.750 | 0.550 | 18° |
@@ -99,13 +109,13 @@ View the watch from the front. At 12 o’clock, from left to right, the IR detec
 
 The IR checks target the manufacturer's half-sensitivity and half-intensity angles. The cone starts at the centre of each optical face. For the white LED a separate rectangular test expands from the entire 2.10 × 0.44 face at 4° on each side. Check the short remaining distance to the board at the top of this opening. The model also tests all four combinations of ±0.40 lateral and ±0.20 vertical offsets of each central cone relative to its opening. The narrowest wall between adjacent openings is 0.90. These offsets exclude tilt, longitudinal movement and package tolerance. The 0.14 transmitter lens overhang requires protection in handling, panelization and case assembly.
 
-These are geometric checks of nominal parts. Confirm the actual die positions, polarity, the OSRAM stepped stencil and both Vishay footprints before routing. Test divergence, light output, IR sensitivity, reflections, self-interference and range bare, cased and worn. Keep all pads and routing outside [Raytac’s 3.8 mm strip](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=13). Check all layers and measure BLE performance in the final assembly.
+These are geometric checks of nominal parts. Confirm the actual die positions, polarity, the OSRAM stepped stencil and both Vishay footprints before fabrication. Test divergence, light output, IR sensitivity, reflections, self-interference and range bare, cased and worn. Keep all pads and routing outside [Raytac’s 3.8 mm strip](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=13). Check all layers and measure BLE performance in the final assembly.
 
-Reserve separate hardware current limits and default-off controls for both emitters. Include both drivers, receiver bypass, switching, and GPIO allocation in the schematic and placement review. See [simultaneous load estimates](power.md#d2-flashlight-and-infrared). Flag light readings that overlap local illumination. Test whether an opaque divider is needed between windows. Optical interference must never require applications to stagger loads for electrical stability.
+Verify separate hardware current limits and default-off controls for both emitters. Include both drivers, receiver bypass, switching, and GPIO allocation in the schematic and placement review. See [simultaneous load estimates](power.md#d2-flashlight-and-infrared). Flag light readings that overlap local illumination. Test whether an opaque divider is needed between windows. Optical interference must never require applications to stagger loads for electrical stability.
 
 ## NFC experiment
 
-Use the [Abracon AANI-CH-0029](https://abracon.com/parametric/antennas/AANI-CH-0029), a 3.2 × 2.5 × 2.0 surface-mount coil, beside reset and outside the pack footprint. Check its [drawing](https://www.mouser.com/datasheet/2/3/AANI_CH_0029-3377393.pdf) against the actual reel. The 4.5 × 3.25 × 2.5 placement check includes the two 1.5 × 2.0 pads and body tolerance. Reserve two matched tuning capacitors. There is no antenna plug or separate loop in D2.
+Use the [Abracon AANI-CH-0029](https://abracon.com/parametric/antennas/AANI-CH-0029), a 3.2 × 2.5 × 2.0 surface-mount coil, beside reset and outside the pack footprint. Check its [drawing](https://www.mouser.com/datasheet/2/3/AANI_CH_0029-3377393.pdf) against the actual reel. The 4.5 × 3.25 × 2.5 placement check includes the two 1.5 × 2.0 pads and body tolerance. Match the two tuning capacitors. There is no antenna plug or separate loop in D2.
 
 Connect across NFC1 and NFC2 following [Nordic's antenna guidance](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/nfc.html). At 7 µH and 13.56 MHz, the first-order total differential capacitance is about 19.7 pF. Two equal shunts would each be 39.4 pF before subtracting the effects of the pins, traces and coil. Measure the mounted impedance before choosing values. Check copper clearance, matching, reader field exposure and BLE range.
 

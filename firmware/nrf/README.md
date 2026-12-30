@@ -43,7 +43,7 @@ Only trusted board startup code on the exact target may call the unsafe claim fu
 | Owner | Reservations | Operation |
 | --- | --- | --- |
 | `Controls::claim()` | KEY1–3, FLASH, RGB_R/G/B | External key pull-ups, active-high flashlight and active-low RGB. Pass `pressed()` directly to the BSP's debouncer. |
-| `Battery::claim()` | BAT_EN on P1.15, BAT_SENSE on P0.28, SAADC and a static aligned DMA word | Single-ended AIN4, gain 1/4, internal 0.6 V, 12 bits and 10 µs acquisition. Release BAT_EN on every return. |
+| `Battery::claim()` | BAT_EN on P1.15, BAT_SENSE on P0.28, SAADC and a static aligned DMA word | Single-ended AIN4, gain 1, internal 0.6 V, 12 bits and 40 µs acquisition. Release BAT_EN on every return. |
 | `MotionBus::claim()` | MOTION_SDA, MOTION_SCL and TWIM0 including its shared peripheral ID | 100 kHz. A transfer accepts up to 16 bytes in each direction. STOP timeout reserves the static DMA buffers until reset. |
 | `Lcd::claim()` | LFCLK startup, five LCD pins, SPIM2 and its shared peripheral ID | Require stable power with the panel inputs low. Use a 32.768 kHz crystal. Configure mode 0 at 1 MHz, MSB first, MISO disconnected. |
 | `Display::start(&mut lcd)` | RTC2, PPI channel 0 and its fork, GPIOTE channels 0 and 1 | Clear the panel, then start a hardware inversion signal. The display handle borrows the adapter. |

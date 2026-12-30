@@ -16,6 +16,12 @@ The uploader looks for the recovery service, requires a unique match or an expli
 
 Default to 20-byte acknowledged writes. Increase `--write-size` only after validating both ends and ATT capacity. Lost acknowledgement, disconnection or timeout leaves the outcome uncertain. Inspect the watch before retrying. Restart from byte zero with a new nonce. The owner must confirm the trial through the trusted local path.
 
+## Test the client against the loader
+
+After `make arm`, run `python3 firmware/device/interactive.py` from the project root. The test scans the simulated LCD and uses the ordinary uploader. The simulator pauses the Cortex-M4 after each receiver step. A mailbox supplies the characteristic values and transports each write. The client gets its inactive slot, version floor, challenge and receipt from the embedded receiver. Losing the last acknowledgement leaves the client uncertain even when a trial is already staged. The test boots that trial and checks rollback after an unconfirmed reset.
+
+All test credentials are public fixtures. The simulator supplies time, power, challenge inputs and reset events. This test has no radio, pairing, camera optics or physical power detection.
+
 ## Bind the service
 
 Expose the service only from trusted recovery. A single [Gate](../recovery/src/gatt.rs) persists across connections. On each accepted connection create a new 16-byte challenge from a trusted local CSPRNG. Pass that challenge and monotonic milliseconds to `open`. Never reuse challenges across resets. Reject other connections while a receiver exists, and discard it on disconnect, error, timeout or loss of power qualification.

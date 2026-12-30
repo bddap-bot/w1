@@ -1,5 +1,5 @@
-// Deterministic three-layer grid router, dimensions in 0.1 mm units.
-// Only pads present in the partial layout participate. No fabrication exports.
+// F, B and In2 routing in 0.1 mm units. In1 and In4 return ground.
+// Use In3 for V3 and the short battery trunk.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,7 +14,7 @@
 
 namespace {
 using namespace std;
-constexpr int W=460, S=W*320;
+constexpr int W=480, S=W*340;
 const int move_by[]={1,-1,W,-W,W+1,W-1,1-W,-1-W};
 int idx(int x,int y) {return x+230+W*(y+160);}
 int x(int p){return p%W-230;}
@@ -32,6 +32,7 @@ struct Net {
     string name;
     vector<int> terminals,holes,tree;
     vector<vector<int>> paths;
+    bool plane() const {return name=="GND"||name=="V3";}
     // The two LCD launch traces and crystal pairs need the clearest exits.
     // Route the other inner module pads before dropping the power vias.
     int priority() const {
@@ -56,10 +57,12 @@ struct Net {
 vector<Net> nets(1);
 
 void obstacles(){
+    // The larger outline is centred at (+1,+1) mm in the original frame.
     for(int p=0;p<S;p++){
-        if(abs(x(p))>212||y(p)<-106||y(p)>141||abs(x(p))+abs(y(p))>344)
+        int corner=abs(x(p)-10)+abs(y(p)-10);
+        if(abs(x(p)-10)>222||y(p)<-106||y(p)>161||corner>364)
             fixed_mask.trace[p]=fixed_mask.trace[p+S]=fixed_mask.trace[p+2*S]=fixed_mask.via[p]=-1;
-        if(y(p)>140||abs(x(p))+abs(y(p))>343)fixed_mask.via[p]=-1;
+        if(y(p)>160||corner>363)fixed_mask.via[p]=-1;
     }
     map<string,int> ids;
     string name;
@@ -67,7 +70,7 @@ void obstacles(){
     double cx,cy,w,h,gap,vgap;
     while(cin>>name>>face>>cx>>cy>>w>>h>>gap>>vgap){
         if(face<0 || face>2 || !isfinite(cx) || !isfinite(cy) || !(w>0) || !(h>0)
-           || !(abs(cx)+w/2<=22) || !(abs(cy)+h/2<=15))
+           || !(abs(cx-1)+w/2<=23) || !(abs(cy-1)+h/2<=16))
             throw invalid_argument("land or obstacle outside D2 grid");
         int n=-1;
         if(name!="-"){
@@ -116,7 +119,7 @@ int search(int n,int target,const vector<int>& tree,bool plane,bool through=fals
         seen[v]=attempt;
         cost[v]=d;
         parent[v]=from;
-        queue.push({-d-(plane?0:distance(through?v%S:v,target)*6/5),-d,v});
+        queue.push({-d-(plane?0:distance(through?v%S:v,target)*13/10),-d,v});
     };
     if(plane)add(target,0,-1);
     else for(int p:tree)add(p,0,-1);
@@ -185,7 +188,7 @@ struct Blocked:runtime_error {using runtime_error::runtime_error;};
 void route(int n,size_t leave=0){
     auto& net=nets[n];
     auto& todo=net.terminals;
-    bool plane=net.name=="GND"||net.name=="V3";
+    bool plane=net.plane();
     auto& tree=net.tree;
     bool first=net.name=="RESET" || net.name=="DISP" || net.name=="MAGREF" ||
                net.name=="MOTION_IRQ" || net.name=="SENS";
@@ -273,57 +276,6 @@ void launch(int n){
     route(n,net.terminals.size()-1);
 }
 
-// Conservative raster of the space left for V3 on In2. Allow the zone's
-// 0.15 mm gap, 0.075 mm half-neck and a little extra for grid sampling.
-// KiCad verifies the real refill independently.
-void bridge(int n){
-    vector<int> region(S);
-    // Subtract the NFC coil cutout as well as board and slot margins.
-    for(int p=0;p<S;p++)
-        if(fixed_mask.trace[p+2*S] || (x(p)>=-197&&x(p)<=-147&&y(p)>=103))region[p]=-1;
-    auto block=[&](int p,int radius){
-        for(int a=-radius;a<=radius;a++)for(int b=-radius;b<=radius;b++)
-            if(a*a+b*b<=radius*radius)region[p%S+a+b*W]=-1;
-    };
-    for(int m=1;m<int(nets.size());++m)if(n!=m){
-        for(int p:nets[m].holes)block(p,5);
-        for(const auto& path:nets[m].paths)
-            for(int p:path)if(layer(p)==2)block(p,4);
-    }
-    auto& net=nets[n];
-    vector<int> todo=net.holes;
-    if(todo.empty())throw invalid_argument("V3 plane has no vias");
-    for(int h:todo)if(region[h]<=0){
-        vector<int> stack={h};
-        region[h]=h;
-        while(!stack.empty()){
-            int p=stack.back();
-            stack.pop_back();
-            for(int d:{1,-1,W,-W})if(!region[p+d]){
-                region[p+d]=h;
-                stack.push_back(p+d);
-            }
-        }
-    }
-    // Attach each island to the growing tree at the nearest via pair.
-    vector<int> tree;
-    int start=todo.front();
-    while(!todo.empty()){
-        vector<int> rest;
-        for(int h:todo)if(region[h]==region[start]){
-            for(int face=0;face<3;++face)tree.push_back(h+face*S);
-        }else rest.push_back(h);
-        todo.swap(rest);
-        if(todo.empty())break;
-        int best=100000;
-        for(int h:todo)for(int p:tree)if(distance(h,p)<best){
-            best=distance(h,p);
-            start=h;
-        }
-        record(n,search(n,start,tree,false,true));
-    }
-}
-
 void emit(const vector<Net>& original){
     for(size_t i=1;i<nets.size();++i){
         auto& net=nets[i];
@@ -336,7 +288,7 @@ void emit(const vector<Net>& original){
             // A launch which ended up routed on one face needs no drill.
             int mask=0;
             for(const auto& path:net.paths)for(int q:path)if(q%S==p)mask|=1<<layer(q);
-            if(net.name=="GND"||net.name=="V3"||(mask&(mask-1))){
+            if(net.plane()||(mask&(mask-1))){
                 cout<<net.name<<" V "<<x(p)<<" "<<y(p)<<"\n";
             }else{
                 for(auto& path:net.paths)if(!path.empty()&&path.back()%S==p)
@@ -364,17 +316,15 @@ void route_points(const Net& net,const Net& start,F visit){
 }
 void negotiate(const vector<int>& order){
     auto launches=nets;
-    int power=0;
     static Mask locked;
     locked=active;
     deque<int> todo;
     vector<int> movable;
     for(int n:order){
         auto& net=nets[n];
-        if(net.name=="V3")power=n;
         try{route(n);}
         catch(const Blocked&){
-            if(net.name=="GND"||net.name=="V3")throw;
+            if(net.plane())throw;
             net=launches[n];
             // An incomplete branch must not leave phantom obstacles.
             active=locked;
@@ -384,16 +334,14 @@ void negotiate(const vector<int>& order){
             movable.push_back(n);
             continue;
         }
-        // Preserve the direct LED cathode escape at D2 before the power
-        // plane bridges consume the last passage beside Q3.
-        if(net.priority()>0&&net.name!="GND"&&net.name!="V3"&&net.name!="IR_K")
+        // Preserve the direct LED cathode escape at D2 beside Q3.
+        if(net.priority()>0&&!net.plane()&&net.name!="IR_K")
             movable.push_back(n);
     }
     active=locked;
     for(int n:order)if(find(movable.begin(),movable.end(),n)==movable.end())
         route_points(nets[n],launches[n],[&](int v,bool hole){stamp(v,n,hole);});
     locked=active;
-    if(power)launches[power]=nets[power];
     repairing=true;
     // Cost units are tenths of a grid step. Escalate crossing penalties
     // and remember nearby congestion to discourage two-net oscillations.
@@ -405,27 +353,21 @@ void negotiate(const vector<int>& order){
         point+=via?6*step:step;
         for(int d:move_by)(via?history.via[p+d]:history.trace[p+d])+=via?2*step:step/3;
     };
-    for(int count=0;!todo.empty()||power;++count){
-        int n=power;
-        if(!todo.empty()){
-            n=todo.front();
-            todo.pop_front();
-        }
+    for(int count=0;!todo.empty();++count){
+        int n=todo.front();
+        todo.pop_front();
         trace_tax=560+13*count;
         via_tax=2600+65*count;
         pending[n]=false;
         nets[n]=launches[n];
-        if(count>=380)throw Blocked("negotiation limit at "+nets[n].name);
+        if(count>=550)throw Blocked("negotiation limit at "+nets[n].name);
         // Search against the hard mask, paying for each movable conflict.
         active={};
         for(int m:movable)if(m!=n)
             route_points(nets[m],launches[m],[&](int v,bool hole){stamp(v,m,hole);});
         soft=active;
         active=locked;
-        if(power&&n!=power)
-            route_points(nets[power],launches[power],[&](int v,bool hole){stamp(v,power,hole);});
-        if(n==power)bridge(n);
-        else route(n);
+        route(n);
         // Save the new copper as an exclusion mask. Re-queue every
         // displaced net, preserving each manually placed launch. Until
         // its turn, its previous path still counts toward congestion.
@@ -448,12 +390,10 @@ void negotiate(const vector<int>& order){
                 todo.push_back(m);
             }
         }
-        if(n==power&&todo.empty())break;
     }
-    // Verify the repaired nets and power bridges against the strict mask.
+    // Verify the repaired nets against the strict mask.
     repairing=false;
     active=locked;
-    if(power)movable.push_back(power);
     for(int n:movable)
         route_points(nets[n],launches[n],[&](int v,bool hole){
             if(conflict(hole?active.via[v]:active.trace[v],n))

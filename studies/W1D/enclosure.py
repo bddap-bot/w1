@@ -34,6 +34,8 @@ def margins(shapes):
                   print_xy=.20, board_float=.40, glass_placement=.20, glass_edge=.15) > .5
     assert budget('pack to back', cell.zmin-box('Caseback').zmax, growth=GROWTH,
                   rear_depth=.20, pack_stack=.15, back_flex=.10) > 0
+    assert budget('sounder to frame', shapes['Sounder allowance'].distance(shapes['Frame']),
+                  print_xy=.20, board_float=.40, placement=.10) > .05
     gap = cover-box('SolarBIT').zmax
     budget('solar to cover', gap, **stack, cell=.30, solder=.05)
     assert budget('solar with shim', gap+SHIM, **stack, cell=.30, solder=.05, shim=.05) > .10
@@ -49,10 +51,14 @@ def margins(shapes):
     return gaps
 
 
-def kit(out, solids, mid, block, bundle):
+def kit(out, solids, mid, block, bundle, pcb_radius):
     shapes = {name: s.translate((-mid, 0, 0)) for name, (s, b, group) in solids.items()}
     frame = shapes['Frame']
     pcb = shapes['Board']
+    board = pcb.BoundingBox()
+    def outer(side):
+        return board.xmax if side > 0 else -board.xmin
+
     keys = ['Key 1', 'Key 2', 'Key 3', 'Reset']
     checks = {'budgets_mm': margins(shapes)}
 
@@ -74,24 +80,32 @@ def kit(out, solids, mid, block, bundle):
         b = cap.BoundingBox()
         # Ears slide in grooves cut from inside. Relieve the back of the actuator
         # below the board so a fully depressed button can't scrape its rear face.
-        pocket = box(21.8, 22.70, b.ymin-.80, b.ymax+.80, -2.85, -.95)
+        edge = outer(side)
+        pocket = box(edge-.15, edge+.75, b.ymin-.80, b.ymax+.80, -2.85, -.95)
         frame = frame.cut(hand(pocket, side))
-        ears = box(b.xmin, 22.70, b.ymin-.60, b.ymax+.60, -2.50, -1.30)
-        relief = box(21, 22.60, b.ymin-1, b.ymax+1, -1.10, 0)
+        ears = box(b.xmin, edge+.75, b.ymin-.60, b.ymax+.60, -2.50, -1.30)
+        relief = box(edge-.95, edge+.65, b.ymin-1, b.ymax+1, -1.10, 0)
         cap = cap.fuse(ears).cut(relief).clean()
         for gap in (.05, .15):
-            trim = box(21, b.xmin+gap-.05, b.ymin-1, b.ymax+1, -4, 0)
+            trim = box(edge-.95, b.xmin+gap-.05, b.ymin-1, b.ymax+1, -4, 0)
             caps[name, gap] = hand(cap if gap == .05 else cap.cut(trim), side)
+
+    # The ears share a shallow channel. Check axial separation of
+    # adjacent pairs independently of how far each key is pressed.
+    for a,b in zip(keys[:2],keys[1:3]):
+        free = caps[a,.05].BoundingBox().ymin - caps[b,.05].BoundingBox().ymax
+        assert free >= .25-1e-6
+        checks[a+' to '+b+' mm'] = round(free,3)
 
     # Shelves register only the underside. Neither the glass nor the rear lid
     # is a hard stop on the board. No post loads the PCB through the battery.
     lower = frame.intersect(block(60, 50, -10, SPLIT))
     upper = frame.intersect(block(60, 50, SPLIT, 4))
     seats = []
-    for x, w, sy, depth in [(-19.55, 2.25, -1, 1.75), (19.55, 2.25, -1, 1.75),
+    for x, w, sy, depth in [(-19.55, 2.25, -1, 1.75), (21.55, 2.25, -1, 1.75),
                      (-20.28, 1.2, 1, 1.75), (4.75, 3.20, 1, .90)]:
         # Shorten the upper right shelf to keep it off the rear test lands.
-        y = sy*(14.90-depth/2)
+        y = (board.ymax if sy>0 else board.ymin)+sy*(.20-depth/2)
         ledge = block(w, depth+.75, -3.55, SPLIT, x, y+sy*.375)
         seat = block(w, depth, -3.55, -.80, x, y)
         lower = lower.fuse(ledge, seat)
@@ -114,7 +128,7 @@ def kit(out, solids, mid, block, bundle):
             up.append(box(b.xmin, b.xmax, b.ymin, b.ymax, b.zmin, 0))
         if b.zmax > SPLIT+1e-5:
             down.append(block(b.xlen, b.ylen, SPLIT-.1, b.zmax,
-                              (b.xmin+b.xmax)/2, (b.ymin+b.ymax)/2, 1.70 if name == 'Board' else 0))
+                              (b.xmin+b.xmax)/2, (b.ymin+b.ymax)/2, pcb_radius if name == 'Board' else 0))
     clear('board onto ledges', lower, pcb)
     for sign in (-1, 1):
         clear(f'strap {sign}', lower, shapes[f'Band end {sign}'])
@@ -127,7 +141,7 @@ def kit(out, solids, mid, block, bundle):
         for end, probes, sign in [(0, up, -1), (SPLIT, down, 1)]:
             def span(low, high):
                 return (low, end) if sign < 0 else (end, high)
-            probes.append(hand(box(b.xmin, 22.7, b.ymin, b.ymax, *span(-2.50, -1.30)), side))
+            probes.append(hand(box(b.xmin, outer(side)+.75, b.ymin, b.ymax, *span(-2.50, -1.30)), side))
             probes.append(hand(box(b.xmin, b.xmax, b.ymin+.6, b.ymax-.6, *span(b.zmin, b.zmax)), side))
     for who, shell, probes in [('insert into tray', lower, up), ('close bezel', upper, down)]:
         for i, probe in enumerate(probes):
@@ -137,6 +151,7 @@ def kit(out, solids, mid, block, bundle):
     shell = bundle([upper, lower])
     for name in keys:
         sign = -1 if name == 'Reset' else 1
+        edge = outer(sign)
         stem = shapes[name+' stem']
         body = shapes[name+' body']
         for gap in (.05, .15):
@@ -151,9 +166,9 @@ def kit(out, solids, mid, block, bundle):
                 assert cap.translate((sign*.10, 0, 0)).intersect(half).Volume() > .001
             # Carry each constant-X section through its full travel toward the stem.
             b = hand(cap, sign).BoundingBox()
-            sweep = [box(b.xmin-gap-.30, 22.70, b.ymin, b.ymax, -2.50, -1.30),
+            sweep = [box(b.xmin-gap-.30, edge+.75, b.ymin, b.ymax, -2.50, -1.30),
                      box(b.xmin-gap-.30, b.xmax, b.ymin+.60, b.ymax-.60, b.zmin, -1.10),
-                     box(22.60-gap-.30, b.xmax, b.ymin+.60, b.ymax-.60, -1.10, b.zmax)]
+                     box(edge+.65-gap-.30, b.xmax, b.ymin+.60, b.ymax-.60, -1.10, b.zmax)]
             for part in sweep:
                 assert hand(part, sign).intersect(bundle([shell, pcb, body])).Volume() < 1e-6, label
             checks[label] = 'motion clear, outward stop engaged'
@@ -161,7 +176,9 @@ def kit(out, solids, mid, block, bundle):
     # A tray fitted with the blank PCB can be tested at either limit of travel.
     blanks = {}
     for state, stroke in [('rest', 0), ('pressed', .20)]:
-        blank = pcb.fuse(pack_block)
+        piezo = shapes['Sounder allowance'].BoundingBox()
+        blank = pcb.fuse(pack_block, box(piezo.xmin, piezo.xmax, piezo.ymin, piezo.ymax,
+                                         piezo.zmin, -.8))
         u = shapes['USB-C shell'].BoundingBox()
         blank = blank.fuse(box(u.xmin, u.xmax, u.ymin, u.ymax, u.zmin, u.zmax))
         for name in keys:
@@ -179,8 +196,9 @@ def kit(out, solids, mid, block, bundle):
     clear('height gauge', deck, upper)
     clear('cover over gauge', deck, shapes['Clear cover'])
     rim = shapes['Clear cover'].BoundingBox()
-    shim = block(rim.xlen, rim.ylen, rim.zmin, rim.zmin+SHIM, 0, 0, 2.6).cut(
-        block(rim.xlen-1.50, rim.ylen-1.50, rim.zmin-1, rim.zmax+1, 0, 0, 1.85))
+    x,y = (rim.xmin+rim.xmax)/2, (rim.ymin+rim.ymax)/2
+    shim = block(rim.xlen, rim.ylen, rim.zmin, rim.zmin+SHIM, x, y, 2.6).cut(
+        block(rim.xlen-1.50, rim.ylen-1.50, rim.zmin-1, rim.zmax+1, x, y, 1.85))
     clear('shim', shim, upper)
 
     with TemporaryDirectory() as work:

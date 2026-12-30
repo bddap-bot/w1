@@ -67,7 +67,7 @@ function start() {
   const catalog = {
     'LCD module': ['front', 'Sharp LS013B7DH03 · Always-visible 128 × 128 monochrome display. The active area measures 23.04 mm square.'],
     'SolarBIT': ['front', 'ANYSOLAR KXOB25-05X3F · Supplements USB-C charging. The end pads allow access for soldering.'],
-    'Board': ['front', 'Four-layer board. The radio sits at six o’clock, opposite the three optical devices.'],
+    'Board': ['front', 'Six-layer board, 45.9 × 31.4 × 0.8 mm with 1.2 mm corner radii. The radio sits at six o’clock, opposite the three optical devices.'],
     'Ambient light': ['front', 'Vishay VEML3328 · Clear, RGB and infrared. Check for reflections from the status LED.'],
     'RGB status': ['front', 'Kingbright RGB LED · Test brightness on the 3 V rail, especially blue and green.'],
     'Mic inlet': ['front', 'A 0.60 mm hole feeds the rear microphone. With the shell fitted, a 0.90 mm gasket bore leads to a 1.20 mm cover vent.'],
@@ -82,15 +82,15 @@ function start() {
     'Harvester': ['back', 'e-peas AEM13920 · Charges the pack from the solar panel or USB-C and monitors battery temperature.'],
     'Buck boost': ['back', 'TI TPS63900 · Regulates the 3 V supply as the battery voltage changes.'],
     'NFC chip': ['back', 'Abracon AANI-CH-0029 · A soldered coil near reset. Tune and test phone taps with and without the case.'],
-    'Sounder allowance': ['back', 'Space for a side-facing sounder. The outlet exits through the edge above the upper button. Part selection is open.'],
-    'Barometer': ['back', 'A short vent at twelve o’clock exposes the pressure sensor to air. Keep it away from the wrist.'],
+    'Sounder allowance': ['back', 'PUI SMTB-0940-T-3V-R · The sounder faces the back and vents above the highest button. Check the opening and volume on a real assembly.'],
+    'Barometer': ['back', 'ST LPS22HBTR · A short vent at twelve o’clock exposes the pressure sensor to air. Keep it away from the wrist.'],
     'SWD and GPIO': ['back', 'The pack leaves both rows exposed for testing on the bench.'],
     'Pack plug': ['back', 'J3 is a top-entry JST SUH socket. The protected pack needs a factory-crimped lead with verified polarity and thermistor.'],
     'Pack leads': ['back', 'Trial service loop for the protected pack. Verify the bend radius, strain relief and housing removal with the actual cable.'],
     'LCD connector': ['back', 'Connect and latch the LCD before fitting the insulating sheet and battery.'],
     'Accelerometer': ['back', 'Motion sensing needs no front window. The sensor sits beneath the battery support.'],
     'Magnetometer': ['back', 'Calibrate the compass with the battery in place. Check for interference during NFC and charging.'],
-    'Frame': ['orbit', 'Removable shell with openings for the buttons, USB-C, sensors, light and sound.'],
+    'Frame': ['orbit', 'Removable shell, 48.7 × 34.2 mm. The wider top and right borders make room for the rear piezo sounder.'],
     'Clear cover': ['front', 'Protects the display, solar strip and flex. The round vent lets sound reach the microphone.'],
     'Caseback': ['back', 'Rear cover over the battery and strap tabs. Retention and sealing still need testing.'],
     'Key 1': ['keys', 'Upper right button. Double-press to toggle the flashlight in the proposed watch app.'],
@@ -106,6 +106,7 @@ function start() {
     'USB-C plug': ['side', 'Removable charging cable plug.'],
     'Solar coil': ['back', 'Inductor for the solar energy converter.'],
     'Power coil': ['back', 'Inductor for the 3 V buck-boost converter.'],
+    'Charge switch': ['back', 'TI TPS2553DRVR-1 · Interrupts a sustained charging overload until input power cycles.'],
     'USB protection': ['back', 'Protects the charging input against excess voltage and reverse current.'],
     'Decoupling': ['back', 'Space for capacitors that support the supply during load changes.'],
     'Supervisor': ['back', 'Holds the main supply off when battery voltage is too low.'],
@@ -131,8 +132,8 @@ function start() {
   const title = name => ({ 'Band end 1': 'Strap tab, 12 o’clock', 'Band end -1': 'Strap tab, 6 o’clock' })[name] || name
   const relatedChecks = {
     'Board': /^board_mm|^Mic through board|^Bonded supports contact|^Edge pads contact/,
-    'LCD module': /^Active rectangle|^Edge pads contact|^active_mm2|^face_percent|^outer border/,
-    'SolarBIT': /^solar |^outer border/i,
+    'LCD module': /^Active rectangle|^Edge pads contact|^active_mm2|^face_percent|border|panel gap/,
+    'SolarBIT': /^solar |border|panel gap/i,
     'Folded tail': /^nominal bend|^J1 insertion/,
     'LCD connector': /^J1 insertion/,
     'Pack plug': /^Pack (lead|plug|strain)|^plug to|^lead /,
@@ -142,18 +143,18 @@ function start() {
     'Mic inlet': /^mic /i,
     'Mic gasket': /^Mic through|^mic diameters/,
     'Clear cover': /^Mic through cover|^mic diameters/,
-    'Sounder allowance': /^Sounder/,
+    'Sounder allowance': /^sounder/i,
     'NFC chip': /^NFC land/,
     'SWD and GPIO': /^Rear test access/,
     '150 mAh allowance': /^Pack growth|^Pack lead|^Pack adhesive contact/,
     'Insulation': /^Bonded supports contact|^Pack adhesive contact/,
     'USB-C shell': /^Plug insertion/,
     'USB-C plug': /^Plug insertion/,
-    'Frame': /^outer border|^minimum edge window web|^window offsets/,
+    'Frame': /border|panel gap|^minimum edge window web|^window offsets/,
   }
   const budgetParts = {
     'LCD': 'LCD module', 'cover': 'Clear cover', 'lens': 'Clear cover', 'frame': 'Frame', 'strap boss': 'Frame',
-    'pack': '150 mAh allowance', 'back': 'Caseback', 'solar': 'SolarBIT', 'mic': 'Microphone', 'PCB': 'Board', 'gasket': 'Mic gasket', 'shim': 'Clear cover',
+    'sounder': 'Sounder allowance', 'pack': '150 mAh allowance', 'back': 'Caseback', 'solar': 'SolarBIT', 'mic': 'Microphone', 'PCB': 'Board', 'gasket': 'Mic gasket', 'shim': 'Clear cover',
   }
   let selected, lit = false, lastPress
   const key1 = byId('key1')

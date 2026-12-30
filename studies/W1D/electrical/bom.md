@@ -1,29 +1,39 @@
 # D2 parts and placement review
 
-**Engineering review only.** Quantities are schematic positions for one board, including unresolved options. No part, alternate, pin orientation or assembly process is approved. Never send these CSVs for procurement or pick-and-place.
+**Engineering review only.** One D2 board has **138 component positions in 77 review groups**. The rear accounts for 134 positions. C36, D4, U12 and PV1 face the display. All have draft footprints. Manufacturer part numbers, substitutions and the assembly process still need approval. Never send these CSVs for procurement or pick-and-place.
 
-Run `python3 studies/W1D/electrical/bom.py` after `check.py` and `board.py`, or use `make preview`. Both reports are in `dist/W1D/electrical/`.
+Run `python3 studies/W1D/electrical/bom.py` after the [circuit and board checks](README.md), or use `make preview`. Read both reports from the same build under `dist/W1D/electrical/`.
 
 | Report | How to read it |
 | --- | --- |
-| `BOM-review.csv` | Positions grouped by category, nominal value or design ID, proposed requirements and actual draft footprint. A missing footprint stays in a separate group. |
-| `placement-audit.csv` | One row per component. Reference and group link the two files. Resolve every missing footprint and every part-specific check. A CAD reservation is a space allowance. Only a footprint in the emitted board earns a side and draft status. |
+| `BOM-review.csv` | Each row groups positions sharing a category, value or design ID, draft footprint and proposed criteria. The quantity includes untuned parts. A group can still need multiple order codes. |
+| `placement-audit.csv` | Each row identifies one reference, its group, fitted side, footprint, nets and checks. A CAD reservation identifies a space allowance. Resolve the individual checks before consolidating a group. |
 
-A design ID comes directly from the circuit. It can be a family, incomplete ordering code or candidate. **TBD** means device selection, tuning or package choice is still open. A common value and draft geometry can suggest a shared part. Confirm all individual requirements before consolidating. For example, C11 and C43 share nominal ratings but serve different sides of the protection switch.
+The [audit](bom.py) compares the circuit, `design.json`, `layout.json` and the emitted KiCad board. It checks the reference partition, values, paths, identified pad nets and selected manufacturer land patterns. TP1–14 explain the difference between 152 electrical references and 138 component positions. These contacts, fiducials and H1 (microphone drill) stay out of the BOM. Stencil openings and unnumbered mechanical anchors add no electrical terminals. Check [routing and assembly clearance](board.md) separately.
 
-## Selection criteria
+## Ordering-code checks
 
-Use the [circuit](https://github.com/bddap-bot/w1/tree/main/studies/W1D/electrical), [power analysis](https://github.com/bddap-bot/w1/blob/main/studies/W1D/power.md) and [assembly notes](https://github.com/bddap-bot/w1/blob/main/studies/W1D/assembly.md) when reviewing these provisional targets.
+The design IDs include package families. The following candidates clarify ambiguous suffixes and supplier notes. Confirm current drawings, availability, reel orientation and the assembler's library entry before freezing any selection.
 
-- Begin with 1% resistors. Keep 0.1% on the OVLO and measurement dividers. Verify working voltage, pulse energy and power across the supported range for each actual package.
-- Prefer C0G for oscillator, NFC, display edge and timing capacitors. C26 and C40 require at least 16 V. C37 specifies class I. Check package feasibility, especially for the 100 nF parts. The 13 pF load values are trials. C5 and C6 count as two positions with no fixed capacitance until the mounted coil is characterised.
-- C20 and C21 target 33 µF combined after derating. Verify the [TDK candidates](../power.md#converter-capacitance) at operating voltage, temperature and age. Measure startup with maximum capacitance. The ordinary capacitor screen proposes 10 V X7R or better with 10% tolerance. C11 and C43 target 16 V X5R. C13 is a 10 V polarized polymer capacitor. Verify pin 1 to VIN5 and check leakage with the cable removed. Validate effective capacitance under bias, ageing and temperature at each position. Small draft lands may need to grow.
-- Check both inductors at startup, under simultaneous operation and in faults. Verify the solar assembly sequence separately. J3 denotes a board socket only. Its mating cable, pin order and part number remain open.
+| Position | Candidate and checks |
+| --- | --- |
+| J1 | [Hirose FH34SRJ-10S-0.5SH(50)](https://www.hirose.com/en/product/p/CL0580-1251-5-50). Check the [Sharp flex](../display.md), contact order, latch travel and stencil. |
+| U2, U13, U14 | [SN74LVC1G17DCKR](https://www.ti.com/product/SN74LVC1G17/part-details/SN74LVC1G17DCKR) has five pins. U14 uses the six-pin [SN74AUP2G17DCKR](https://www.ti.com/product/SN74AUP2G17/part-details/SN74AUP2G17DCKR). Verify powered-off isolation and timing. |
+| U8, U15 | [TPS22918DBVR](https://www.ti.com/ods/sysadd/pm/symlink/tps22918_pm.pdf#page=2), six-pin DBV. Check timing and quick discharge. |
+| D3 | [CUW Y3SH.B2-GFJD-5J6T-Z242-Z](https://ams-osram.com/products/leds/white-leds/osram-micro-sideled-3806-cuw-y3sh-b2), ordering code Q65113A2530, is one bin to evaluate. Measure brightness at the much lower D2 current. |
+| M1 | [Syntiant SPH0641LU4H-1](https://www.digikey.com/en/products/detail/syntiant/SPH0641LU4H-1/5332438) appears under Knowles in the [drawing](https://www.mouser.com/catalog/specsheets/know-s-a0010889928-1.pdf). Confirm the current bottom-port drawing, H1 alignment and cleaning constraints. |
+| BZ1 | [PUI SMTB-0940-T-3V-R](https://puiaudio.com/file/specs-SMTB-0940-T-3V-R.pdf) needs external drive. Check MSL 4 handling, reflow profile and the top aperture facing the caseback. Verify sound with R45 installed. |
+
+## Power and assembly gates
+
+- **USB input.** Check [TPS259470ARPWR](https://www.ti.com/product/TPS25947/part-details/TPS259470ARPWR) at U3. C11 and C43 share [C1608X5R1C475K080AC](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X5R1C475K080AC), 4.7 µF, 16 V. The larger AE variant exceeds the modeled body limit. Verify 1–10 µF total at J2 and over 1 µF effective directly at U3 OUT. Check the [ERA2A divider, current setting and C12 slew](../power.md#everyday-charging).
+- **Charge branch.** Keep the latch-off suffix on [TPS2553DRVR-1](https://www.ti.com/product/TPS2553-1/part-details/TPS2553DRVR-1) at U17. Require 133 kΩ R14 within 2% including drift and at least 100 nF effective at C44. Qualify [CRCW06032R49FKEAHP](https://www.vishay.com/docs/20043/crcwhpe3.pdf), 2.49 Ω, against the [thermal and reverse-pulse cases](../power.md#charge-branch-protection). C13 uses [T527I476M010ATE200](https://search.kemet.com/download/specsheet/T527I476M010ATE200), 47 µF, 10 V polymer, positive pad 1 on VIN5. Verify at least 22 µF effective, polarity and leakage after unplugging.
+- **Storage and regulation.** Review [10AEM13920J0001](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf) charging modes with the pack supplier. Check L2 and L3 for saturation, heating and startup. Verify the [C19–C21 candidates](../power.md#converter-capacitance) after DC bias, ageing and temperature. C20 and C21 together target 33 µF effective. Check the opposite extreme at startup. The [diagnostic divider](../power.md#switched-pack-measurement) requires 30 kΩ R23 and 2 kΩ R24, both 0.1% and 25 ppm/K.
+- **Other passives.** Verify pulse and temperature derating, especially the 100 mW minimum R38 and R39. Check [C37](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C3216C0G1H104J160AA) height and microphone pickup. Use at least 16 V for C26 and C40. Y1 remains open pending crystal load, ESR and startup checks. The 13 pF C3 and C4 values are trials. Choose C5 and C6 after measuring the mounted NFC coil.
+- **Solar.** Count PV1 once. Its lands omit paste. Qualify [factory attachment after ordinary SMT](../assembly.md#solar-assembly) before fitting glass, adhesive or pack. The separate operation needs supplier confirmation.
 
 ## Count separately
 
-The display and pack connect after board assembly. Allow one LS013B7DH03 LCD with integral flex, one qualified protected three-wire LiPo with bonded NTC and mating lead, two display pads, five insulating supports, an insulation sheet and two pack adhesive strips. The shell needs its own retention hardware, front window, microphone gasket, tray, bezel, back, three user caps, reset cap and strap hardware. Evaluate the optional window shim on the inert fit kit. None of these contribute to the board quantities.
+J3 covers only the top-entry [BM03B-SURS-TF(LF)(SN)](https://www.jst-mfg.com/product/pdf/eng/eSUH.pdf) header. Specify a protected three-wire LiPo with a bonded NTC and a factory-crimped SUHR-03V-S housing with three SSUH-003T-P0.15 contacts. Verify the [harness](../assembly.md#j3-and-the-pack-lead) before mating. Pin 1 is protected positive, 2 is NTC and 3 is protected negative. Mechanical fit alone cannot confirm wiring.
 
-The audit checks the circuit against `design.json`, partitions all references exactly once between placed and missing in `layout.json`, and compares placed references, values, paths and numbered pad nets to `W1D.kicad_pcb`. TP1–14, the fiducials and H1 (microphone drill) are board features. They must remain excluded from assembly. Empty paste apertures and mechanical anchors on J1 do not add electrical terminals. Check the board report separately for open routes.
-
-Before assembly, freeze manufacturer part numbers, approved alternates, population variants, stackup and stencil. Resolve missing lands. Verify each footprint and pad function independently, then inspect the assembler's own polarity, centroid and rotation preview. No coordinates or rotations are inferred here.
+Allow one LS013B7DH03 LCD with integral flex, two display pads, five insulating supports, insulation sheet and two pack adhesive strips. Budget the enclosure, front window, microphone gasket, caps, strap and retention hardware separately. Confirm the stackup and stencil, then independently review polarity, centroid and rotation against the assembler's preview. These reports provide no placement coordinates.

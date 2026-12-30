@@ -81,7 +81,7 @@ impl battery::Input for Sampler {
         let io = &mut self.io;
         io.write(ADC + 0x510, 5); // AIN4
         io.write(ADC + 0x514, 0);
-        io.write(ADC + 0x518, (2 << 16) | (2 << 8)); // 10 µs, internal 0.6 V, gain 1/4
+        io.write(ADC + 0x518, (5 << 16) | (5 << 8)); // 40 µs, internal 0.6 V, gain 1
         io.write(ADC + 0x5f0, 2); // 12 bits
         io.write(ADC + 0x5f4, 0); // no oversampling
         io.write(ADC + 0x5f8, 0); // task mode

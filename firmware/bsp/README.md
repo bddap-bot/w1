@@ -36,7 +36,7 @@ Implement [`Panel`](src/display.rs) for a dedicated, active-high-select, mode 0 
 
 Call `meter.millivolts()` on the [nRF52840 adapter](../nrf/src/battery.rs) or supply a [battery::Input](src/battery.rs) for a host fixture. The driver enables the high-side switch, waits at least 5 ms, takes one sample and switches off the divider before returning the reading or an error. Zero, negative and saturated codes are rejected. A timeout must never return a stale sample.
 
-The equal R23/R24 divider gives 4800 mV full scale at STO with a 0.6 V reference and gain 1/4. The result rounds once to the nearest millivolt. This is numerical resolution only. Characterize divider settling, ADC loading, reference and offset error, leakage and the effect of simultaneous loads with a battery simulator. The [board](../../studies/W1D/electrical/board.md) still lacks a qualified sense circuit. Keep this reading out of charging and update policy.
+The 30 kΩ / 2 kΩ divider (R23/R24) gives 9600 mV full scale at STO with a 0.6 V reference and gain 1. The result rounds once to the nearest millivolt. This is numerical resolution only. Characterize divider settling, ADC loading, reference and offset error, leakage and the effect of simultaneous loads with a battery simulator. The [board](../../studies/W1D/electrical/board.md) still lacks a qualified sense circuit. Keep this reading out of charging and update policy.
 
 ## Inputs and infrared
 

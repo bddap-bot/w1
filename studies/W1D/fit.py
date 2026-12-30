@@ -15,6 +15,8 @@ DARK, BLACK, IRON = '#164043', '#101e23', '#38575b'
 GOLD, STEEL, GREEN = '#ffbb4e', '#b0bec3', '#057664'
 BORDER = 2.8
 SOLAR_W, SOLAR_H = 8, 23
+EXTENSION = 2.0  # Keep the existing electrical datum and grow north and east.
+PCB_RADIUS = 1.2
 
 
 def block(w, h, bottom, top, x=0, y=0, r=0, axis='Z'):
@@ -95,17 +97,21 @@ def artwork(cx, w, h, z):
 
 def model():
     lcd = Screen()
-    width = lcd.w + SOLAR_W + 3*BORDER
-    height = lcd.h + 2*BORDER
+    width = lcd.w + SOLAR_W + 3*BORDER + EXTENSION
+    height = lcd.h + 2*BORDER + EXTENSION
     code = 'D2'
     parts, solids, tests = [], {}, {}
     assy = cq.Assembly(name=code)
     left = 11.8-lcd.w-BORDER
     right = left+width
-    mid, half = (left+right)/2, height/2
-    edge = half-1.4
-    bx, bw = mid, width-2.8
-    sun_x, sun_y = right-BORDER-SOLAR_W/2, (lcd.h-SOLAR_H)/2
+    # Mid is the electrical X origin. The new case centre is (1,1)
+    # relative to this datum, leaving the LCD, slot, solar lands and J2 fixed.
+    bx, by = (left+right)/2, EXTENSION/2
+    mid = bx-EXTENSION/2
+    north, south = by+height/2, by-height/2
+    edge, base = north-1.4, south+1.4
+    bw, bh = width-2.8, height-2.8
+    sun_x, sun_y = 11.8+BORDER+SOLAR_W/2, (lcd.h-SOLAR_H)/2
     pv_base, lens = .10, 2.4
     top, bottom = lens+.6, -9.8
     cx = 11.8-lcd.offset
@@ -132,16 +138,16 @@ def model():
         tests[label] = 'clear'
 
     print('Building', code, flush=True)
-    body = block(width, height, -8.7, lens, mid, 0, 2.6)
-    cavity = block(width-2, height-2, -9, .35, mid, 0, 1.65)
-    rebate = block(width-1.6, height-1.6, .30, lens+1, mid, 0, 1.16)
+    body = block(width, height, -8.7, lens, bx, by, 2.6)
+    cavity = block(width-2, height-2, -9, .35, bx, by, 1.65)
+    rebate = block(width-1.6, height-1.6, .30, lens+1, bx, by, 1.16)
     shell = body.cut(cavity).cut(rebate)
     # Move port and opening together to clear the four-pad reset switch.
     usb_y = -.5
     mouth = block(4, 10.1, -4.60, -.25, left, usb_y, 1.1, 'X')
     shell = shell.cut(mouth)
     travel = []
-    key_positions = (6.125, -.125, -6.375, 8.275)
+    key_positions = (3.45, -2.35, -8.15, 8.275)
     for k, y in enumerate(key_positions):
         sign = 1 if k < 3 else -1
         x = right if k < 3 else left
@@ -160,9 +166,15 @@ def model():
             travel.append((key, stroke, cap.translate((-sign*(.05+stroke), 0, 0)),
                            stem.translate((-sign*stroke, 0, 0))))
 
-    shell = shell.cut(block(1.7, 4, -2.65, -.95, 11, half, .8, 'Y'))
-    add('Barometer', 'io', STEEL, block(2.65, 2.25, -2.65, -.8, 11, half-3.25, .2))
-    shell = shell.cut(block(4, 2.2, -2.95, -1, right, 11.6, .55, 'X'))
+    shell = shell.cut(block(1.7, 4, -2.65, -.95, 11, north, .8, 'Y'))
+    add('Barometer', 'io', STEEL, block(2.65, 2.25, -2.65, -.8, 11, north-3.25, .2))
+    # Recess the inner corner around the maximum piezo body. Keep the
+    # same 0.65 wall as the button lips and preserve the outer silhouette.
+    relief = block(width-1.30, height-1.30, -4.25, .35, bx, by, 1.95)
+    shell = shell.cut(relief.intersect(block(8, 13, -4.35, .40, right-3, 12.25)))
+    # A rear-facing piezo opens into the space below the board. Leave
+    # that air path open to the side even when the back is installed.
+    shell = shell.cut(block(4, 3.0, -5.45, -3.45, right, 13.95, .55, 'X'))
     lamp, detector, emitter = (mid+x for x in (-5.30, -11.15, 12.60))
     windows = [(detector, -1.95, 4.6, 4.25), (lamp, -1.65, 5.2, 4.3),
                (emitter, -1.4, 3.8, 3.5)]
@@ -171,23 +183,23 @@ def model():
     tests['minimum edge window web mm'] = round(min(webs), 3)
     assert min(webs) >= .89
     for x, z, w, h in windows:
-        shell = shell.cut(block(w, 3, z-h/2, z+h/2, x, half, .65, 'Y'))
+        shell = shell.cut(block(w, 3, z-h/2, z+h/2, x, north, .65, 'Y'))
 
     for sign in (-1, 1):
         def tee(w, h, neck, offset, z, t):
-            y = sign*(half-3.05)
-            cross = block(w, h, z, z+t, mid, y, .4)
-            tab = block(neck, offset, z, z+t, mid, y+sign*offset/2, .3)
+            y = by+sign*(height/2-3.05)
+            cross = block(w, h, z, z+t, bx, y, .4)
+            tab = block(neck, offset, z, z+t, bx, y+sign*offset/2, .3)
             return cross.fuse(tab).clean()
 
         cut = tee(25.6, 2.6, 20.6, 5, -9.1, 2.4)
-        boss = block(27.8, 5.25, -8.7, -5.65, mid, sign*(half-2.625), .75)
+        boss = block(27.8, 5.25, -8.7, -5.65, bx, by+sign*(height/2-2.625), .75)
         shell = shell.fuse(boss).cut(cut)
         band = tee(25, 2, 20, 16, -8.45, 1.5)
         add('Band end '+str(sign), 'strap', '#aa592b', band, -20)
     add('Frame', 'case', DARK, shell, 2)
-    cover = block(width-.06, height-.06, lens, top, mid, 0, 2.6)
-    pcb = block(bw, 2*edge, -.8, 0, bx, 0, 1.7)
+    cover = block(width-.06, height-.06, lens, top, bx, by, 2.6)
+    pcb = block(bw, bh, -.8, 0, bx, by, PCB_RADIUS)
     slot_w = 1.78
     flex_slot = block(slot_w, lcd.neck+1.45, -2, 1, 11.9+slot_w/2, 0, .45)
     aisle = (11.8+sun_x-4)/2
@@ -213,12 +225,12 @@ def model():
     add('W1 mark', 'board', '#dae5cf', bundle(
         block(.40, .32, 0, .012, sun_x+(i-4)*.40, -lcd.h/2+1.5+(2-j)*.32)
         for j,row in enumerate(mark) for i,pixel in enumerate(row) if pixel=='1'), ink=True)
-    add('Flashlight', 'io', '#f5efe0', block(3.8, 1, -1.40, -.8, lamp, 13.45, .06), -4)
-    add('Flashlight phosphor', 'io', '#ffe28b', block(2.1, .03, -1.32, -.88, lamp, 13.965), -4, True)
-    add('IR receiver', 'io', '#30283d', block(3.8, 2.55, -3.1, -.8, detector, 12.9, .3), -4)
-    add('IR demodulator', 'io', BLACK, block(2, 2, -1.56, -.8, detector-.90, 10.35, .1), -4)
-    add('IR transmitter', 'io', STEEL, block(3, 1.1, -2, -.8, emitter, 12.88, .1), -4)
-    add('IR lens', 'io', '#886b8c', block(1.6, 1.41, -2, -.8, emitter, 14.135, .42, 'Y'), -4)
+    add('Flashlight', 'io', '#f5efe0', block(3.8, 1, -1.40, -.8, lamp, 15.45, .06), -4)
+    add('Flashlight phosphor', 'io', '#ffe28b', block(2.1, .03, -1.32, -.88, lamp, 15.965), -4, True)
+    add('IR receiver', 'io', '#30283d', block(3.8, 2.55, -3.1, -.8, detector, 14.9, .3), -4)
+    add('IR demodulator', 'io', BLACK, block(2, 2, -1.56, -.8, detector-.37, 12.35, .1), -4)
+    add('IR transmitter', 'io', STEEL, block(3, 1.1, -2, -.8, emitter, 14.88, .1), -4)
+    add('IR lens', 'io', '#886b8c', block(1.6, 1.41, -2, -.8, emitter, 16.135, .42, 'Y'), -4)
     add('Clear cover', 'lens', '#cde8f0', cover, 29)
     add('Board', 'board', GREEN, pcb.cut(flex_slot))
 
@@ -291,21 +303,30 @@ def model():
     tests['USB boot to wall mm'] = round(left-seat,3)
     assert tests['USB boot to wall mm'] >= 1.70
     rx = left+13.4
-    add('Raytac module', 'radio', IRON, block(10.5, 15.5, -2.9, -.8, rx, 7.75-edge, .25), -4)
-    add('BLE antenna zone', 'radio', '#d7c8a0', block(10.5, 3.8, -2.91, -2.9, rx, 1.9-edge), -4, True)
-    add('Module shield', 'radio', STEEL, block(9.7, 10.5, -2.91, -2.9, rx, 9.5-edge, .45), -4, True)
+    add('Raytac module', 'radio', IRON, block(10.5, 15.5, -2.9, -.8, rx, base+7.75, .25), -4)
+    add('BLE antenna zone', 'radio', '#d7c8a0', block(10.5, 3.8, -2.91, -2.9, rx, base+1.9), -4, True)
+    add('Module shield', 'radio', STEEL, block(9.7, 10.5, -2.91, -2.9, rx, base+9.5, .45), -4, True)
     for label, x, y, w, h in [('Harvester', -8.85, 6.06, 5, 5), ('Solar coil', -4.84, 6.14, 1.8, 2.2),
                                ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8),
-                               ('USB protection', -14.19, 8.28, 2.1, 2.1), ('Decoupling', 16.95, -8.40, 5.3, 3.8),
+                               ('Decoupling', 16.95, -8.40, 5.3, 3.8),
                                ('Passives', -1.40, 11.05, 3.3, 2)]:
         add(label, 'power', BLACK if 'coil' not in label else IRON,
             block(w, h, -3.05, -.8, x, y, .24), -4)
+    add('USB protection', 'power', BLACK, block(2.1, 2.1, -1.95, -.8, mid-17.72, -8.93, .12), -4)
+    add('Charge switch', 'power', BLACK, block(2.1, 2.1, -1.75, -.8, mid-17.02, 8.48, .12), -4)
     # Maximum TPS3840 DBV body and the two local 0402 capacitors on the rear.
     add('Supervisor', 'power', IRON, block(3.05, 3, -2.25, -.8, mid+8.05, -7.75, .12), -4)
     for name,x,y in [('Supervisor bypass', 8.45, -5.40), ('Supervisor delay', 7.50, -10.10)]:
         add(name, 'power', STEEL, block(1.05, .55, -1.35, -.8, mid+x, y, .05), -4)
-    sx, sy = right-5.4, 11.6
-    add('Sounder allowance', 'io', BLACK, block(6, 5.45, -3.15, -.8, sx, sy, .85), -4)
+    # PUI SMTB-0940-T-3V-R p. 3, maximum planform and height plus
+    # 0.10 solder allowance. The drawing does not dimension the port centre.
+    sx, sy = mid+19.20, 11.20
+    port_x, port_y = sx+3, sy+3
+    piezo = block(9.30, 9.30, -3.20, -.8, sx, sy)
+    assert abs(piezo.distance(pcb)) < 1e-6
+    assert block(9.30, 9.30, -.80, 0, sx, sy).cut(pcb).Volume() < 1e-6
+    hole = cq.Solid.makeCylinder(.25, .30, (port_x, port_y, -3.30))
+    add('Sounder allowance', 'io', BLACK, piezo.cut(hole), -4)
     for label, x, y, w, h in [('Accelerometer', 2.6, -6.5, 3, 3), ('Magnetometer', 6.1, -6.5, 2.4, 2.4)]:
         add(label, 'io', IRON, block(w, h, -3.15, -.8, x, y, .25), -4)
     # JST SUH pp. 1–2, top-entry BM03B-SURS-TF with plain SUHR-03V-S.
@@ -330,7 +351,7 @@ def model():
     leads, lengths = pack_leads(plug_x, plug_y, px+13.01)
     add('Pack leads', 'battery', '#945636', leads, -13)
     add('Pack tape', 'battery', GOLD, block(2.1, 19.35, -7.47, -7.45, px+11.7, py, .35), -13, True)
-    back = block(width, height, -9.8, -8.7, mid, 0, 2.6)
+    back = block(width, height, -9.8, -8.7, bx, by, 2.6)
     add('Caseback', 'case', IRON, back, -24)
 
     pairs = 0
@@ -351,10 +372,15 @@ def model():
     # footprint including the toes against the USB anchors and sounder.
     for k, y in enumerate(key_positions):
         key = 'Key '+str(k+1) if k < 3 else 'Reset'
-        key_x = mid+(19.87 if k < 3 else -19.87)
+        key_x = mid+(21.87 if k < 3 else -19.87)
         clearance(key+' land envelope', block(2.5, 5, -.95, -.8, key_x, y), [key+' body'])
-    clearance('Barometer corridor', block(1.15, 2.4, -2.375, -1.225, 11, half-.85, .56, 'Y'))
-    clearance('Sounder corridor', block(3.3, 1.6, -2.55, -1.25, right-.75, 11.6, .4, 'X'))
+    clearance('Barometer corridor', block(1.15, 2.4, -2.375, -1.225, 11, north-.85, .56, 'Y'))
+    clearance('Sounder lands', bundle(block(4.40, 2.10, -.95, -.8, sx, sy+i)
+                                       for i in (-3.95,3.95)), ['Sounder allowance'])
+    clearance('Sounder port', block(1.60, 1.60, -4.65, -3.20, port_x, port_y))
+    clearance('Sounder corridor', block(5, 2.0, -5.10, -3.80, right-1.75, 13.95, .45, 'X'))
+    tests['sounder toe to north edge mm'] = round(edge-sy-5,3)
+    assert tests['sounder toe to north edge mm'] >= .40
 
     clearance('Mic package entry', mic_bore(.1875, -.99, .20))
     clearance('Mic through board', mic_bore(.30, -.8, top+1))
@@ -379,7 +405,7 @@ def model():
         optics.append(dict(name=name, origin=[round(v,4) for v in (x-mid,y,z)], angle=angle))
         tests[name+' setback mm'] = round(edge-y, 3)
         assert -.2 < edge-y < .8
-        length = half+.1-y
+        length = north+.1-y
         beam = cq.Solid.makeCone(.01, .01+length*tan(radians(angle)), length, (x,y,z), (0,1,0))
         clearance(f'{name} central cone {angle} deg', beam)
         # Move the board relative to the case, not relative to its own components.
@@ -389,17 +415,19 @@ def model():
     # Widen a rectangular path from the whole luminous surface as a separate
     # test. Rays from the upper edge hit the PCB sooner than centre rays.
     y = solids['Flashlight'][1].ymax
-    length = half+.1-y
+    length = north+.1-y
     spread = 2*length*tan(radians(4))
     clearance('Flashlight whole face 4 deg',
               cq.Workplane('XZ', origin=(lamp,y,-1.1)).rect(2.1,.44)
               .workplane(offset=-length).rect(2.1+spread,.44+spread).loft(ruled=True).val())
     glass = solids['LCD module'][1]
     panel = solids['SolarBIT'][1]
-    margins = [glass.xmin-left, half-glass.ymax, half+glass.ymin,
-               panel.xmin-glass.xmax, right-panel.xmax, half-panel.ymax]
+    margins = [glass.xmin-left, glass.ymin-south, panel.xmin-glass.xmax]
     assert all(abs(gap-BORDER)<1e-5 for gap in margins)
-    tests['outer border and panel gap mm'] = BORDER
+    outer = [north-glass.ymax, right-panel.xmax, north-panel.ymax]
+    assert all(abs(gap-BORDER-EXTENSION)<1e-5 for gap in outer)
+    tests['left, bottom and panel gap mm'] = BORDER
+    tests['top and right border mm'] = BORDER+EXTENSION
     tests['solar footer mm'] = round(panel.ymin-glass.ymin, 3)
     clearance('NFC land and package envelope', block(4.5, 3.25, -3.3, -.8, -15.15, 12.60), ['NFC chip'])
     clearance('Rear test access', block(8.61, 2.25, -12, -.83, 4.76, 12.515),
@@ -419,7 +447,7 @@ def model():
     for sign in (-1, 1):
         clearance('Solar access '+str(sign), block(7.4, .58, pv_base, lens, sun_x, sun_y+sign*11.8))
     clearance('Solar thickness +0.30', block(8, 23, pv, pv+.30, sun_x, sun_y))
-    clearance('Front RF strip except LCD', block(bw, 3.8, 0, lens, mid, 1.9-edge),
+    clearance('Front RF strip except LCD', block(bw, 3.8, 0, lens, bx, base+1.9),
               ['LCD module', 'Edge pads', 'Frame'])
     tests['solar gap to slot mm'] = round(sun_x-4-flex_slot.BoundingBox().xmax, 3)
     tests['solar gap to edge mm'] = round(bx+bw/2-sun_x-4, 3)
@@ -461,11 +489,11 @@ def model():
         ['USB-C shell', 'USB-C retention', 'USB-C contact carrier', 'USB-C plug'])
     clearance('Plug insertion', sleeve(7, 8.25, 2.5, left+2.7, 1.18),
               ['USB-C contact carrier', 'USB-C plug', 'Cable relief'])
-    clearance('Rear RF band except antenna and plastic', block(bw, 3.8, -8.7, -.8, mid, 1.9-edge),
+    clearance('Rear RF band except antenna and plastic', block(bw, 3.8, -8.7, -.8, bx, base+1.9),
               ['Raytac module', 'Frame', 'Band end -1'])
     solar_edge = min(b.ymin for s, b, group in solids.values() if group == 'solar')
-    tests['solar to RF band in plan mm'] = round(solar_edge+edge-3.8, 3)
-    assert solar_edge > 3.8-edge
+    tests['solar to RF band in plan mm'] = round(solar_edge-base-3.8, 3)
+    assert solar_edge > 3.8+base
     tests['nominal gaps mm'] = {a+' to '+b: round(solids[a][0].distance(solids[b][0]), 3)
                                 for a,b in [('LCD module', 'Frame'), ('Folded tail', 'Board'),
                                             ('SolarBIT', 'Clear cover'), ('Insulation', 'Sounder allowance'),
@@ -476,11 +504,11 @@ def model():
     dims = [actual.xlen, actual.ylen, actual.zlen]
     assert all(abs(a-b) < 1e-5 for a,b in zip(dims, [width, height, top-bottom])), dims
     tests.update(outside_mm=[round(d, 3) for d in dims],
-                 board_mm=[round(bw, 2), round(2*edge, 2)], active_mm2=round(lcd.aw*lcd.ah, 2),
+                 board_mm=[round(bw, 2), round(bh, 2)], active_mm2=round(lcd.aw*lcd.ah, 2),
                  face_percent=round(100*lcd.aw*lcd.ah/(width*height), 1))
     print(json.dumps(tests), flush=True)
     assy.export(str(OUT / (code+'.step')))
-    tests['enclosure'] = kit(OUT, solids, mid, block, bundle)
+    tests['enclosure'] = kit(OUT, solids, mid, block, bundle, PCB_RADIUS)
     (OUT / (code+'.json')).write_text(json.dumps(tests, indent=2)+'\n')
     return dict(id=code, name='D2 · Direct', width=width, height=height, bare=tests['uncased mm'],
                 description='Front microphone inlet, light sensor and RGB indicator. '

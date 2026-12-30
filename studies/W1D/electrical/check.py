@@ -96,7 +96,14 @@ def audit(pins, parts):
     only('ILIM', 'U3.9 R16.1')
     net('R15', '1 2', 'OV GND')
     net('R16', '1 2', 'ILIM GND')
-    only('VSAFE', 'U3.6 C43.1 R17.1')
+    only('VSAFE', 'U3.6 C43.1 C44.1 U17.4 U17.6')
+    only('VLIM', 'U17.1 R17.1')
+    only('ISET', 'U17.2 R14.1')
+    net('U17', '1 2 3 4 5 6 EP', 'VLIM ISET - VSAFE GND VSAFE GND')
+    net('R14', '1 2', 'ISET GND')
+    net('C44', '1 2', 'VSAFE GND')
+    assert parts['U17'].value == 'TPS2553DRVR-1'
+    assert parts['R14'].value == '133k' and parts['C44'].value == '220n'
     only('DVDT', 'U3.7 C12.1')
     only('VIN5', 'R17.2 C13.1 U4.15')
     for i, rail_name in [(11, 'VBUS'), (12, 'DVDT'), (43, 'VSAFE'), (13, 'VIN5')]:
@@ -137,9 +144,21 @@ def audit(pins, parts):
                              ('C20','47u','V3'), ('C21','100u','V3')]:
         assert parts[ref].value == value, ref
         net(ref, '1 2', node+' GND')
-    net('Q1', 'G S D', 'BGATE STO MEAS')
-    net('Q2', 'G S D', 'BAT_EN GND BGATE')
-    only('HALF', 'R23.2 R24.1 R25.1 C22.1')
+    # SOT883B. Q1 source faces the protected cell to block its body diode.
+    assert parts['Q1'].value == 'PMZB220VPE'
+    net('Q1', '1 2 3', 'BGATE STO MEAS')
+    net('Q2', '1 2 3', 'BAT_EN GND BGATE')
+    only('STO', 'J3.1 U4.13 C16.1 U5.2 C17.1 U6.10 C19.1 Q1.2 R21.1')
+    only('BAT_EN', 'U1.8 Q2.1 R22.1')
+    only('BGATE', 'Q1.1 Q2.3 R21.2')
+    only('MEAS', 'Q1.3 R23.1')
+    assert used['BAT_EN'] == 'P1.15' and pins[7]['mode']=='enable' and pins[12]['mode']=='adc'
+    for ref,val in [('R21','100k'), ('R22','100k'), ('R23','30k 0.1%'), ('R24','2k 0.1%'),
+                    ('R25','10k'), ('C22','1n')]:
+        assert parts[ref].value == val, ref
+    net('R24', '2', 'GND')
+    net('C22', '2', 'GND')
+    only('BAT_DIV', 'R23.2 R24.1 R25.1 C22.1')
     only('BAT_SENSE', 'U1.13 R25.2')
     net('U7', '1 4 6 7 8 11 14', 'V3 MOTION_SCL MOTION_SDA V3 V3 MOTION_IRQ V3')
     net('U8', '1 2 3 4 5 6', 'V3 GND SENS_EN CT1 SENS SENS')
@@ -186,14 +205,21 @@ def audit(pins, parts):
         only('RGB_'+color[0], f'U1.{module} R{resistor}.1')
         assert parts['U1'].pins[str(module)] == gpio
         assert parts[f'R{resistor}'].value == '1k'
-    for ref in ('Q3','Q4','Q5','Q6'):
-        assert parts[ref].value == 'PMZB290UNE2'
+    for i in range(1,7):
+        ref = f'Q{i}'
+        if i >= 2:
+            assert parts[ref].value == 'PMZB290UNE2'
         assert parts[ref].pins == {'1':'G', '2':'S', '3':'D'}
     for i, (ctrl, led) in enumerate([('IR_TX', 'IR'), ('FLASH', 'WHITE')]):
         net(f'Q{3+i}', '1 2 3', f'{ctrl} GND {led}_K')
         net(f'R{38+i}', '1 2', f'V3 {led}_A')
         net(f'R{40+i}', '1 2', ctrl+' GND')
         net(f'D{2+i}', 'A K', f'{led}_A {led}_K')
+    assert parts['BZ1'].value == 'SMTB-0940-T-3V-R'
+    assert parts['R45'].value == '1k' and used['BUZZ']=='P0.27' and pins[15]['mode']=='pwm'
+    only('BUZZ', 'U1.16 R45.1')
+    only('PIEZO', 'R45.2 BZ1.1')
+    net('BZ1', '1 2', 'PIEZO GND')
     for r, name in [(29, 'SENS_EN'), (35, 'IR_EN'), (22, 'BAT_EN')]:
         net('R'+str(r), '1 2', name+' GND')
     return dict(nets)
@@ -222,11 +248,46 @@ def usb_limits():
     assert limits['uvlo_static_V'][1] < 4.75 < 5.15 < limits['ovlo_static_V'][0]
     assert limits['ovlo_static_V'][1] < 5.5
     assert 549 <= 6490*.98 < 6490*1.02 <= 6650  # ILM resistor including drift
-    # AEM13920 §5.7. Effective minimum C, total R error, screened load and path loss.
-    rc = 2.49*.98*22
-    required = max(3.60, 4.20+.20) + .070*2.49*1.02 + .05
-    assert rc > 50 and required < 4.75
-    return dict(r17_partial_fault_mW=round(.4**2*2.49*1000, 1),
+    # TI TPS2553-1 §8.3, equations 1–3 with R14 in kΩ. Include ±2% total
+    # for the programming resistor. Peak current before regulation is unknown.
+    lo, hi = 133*.98, 133*1.02
+    assert 20 <= lo < hi <= 210
+    imin = 25230 / hi**1.016
+    inom = 23950 / 133**.977
+    imax = 22980 / lo**.94
+    assert 70 < imin < inom < imax < 240
+    # AEM13920 §§5.7, 6.8. Use 22 µF effective for RC and high C13 for
+    # startup stress. Assume the charger first takes 70 mA at 3.60 V.
+    # VSAFE steps to the highest static OVP trip. Neglect switch slew
+    # and resistor dropout. This is a sensitivity screen, not a time bound.
+    peak = limits['ovlo_static_V'][1]
+    # Combine purchase tolerance with a separate ±20% temperature/life
+    # sensitivity. This second factor is not a manufacturer guarantee.
+    cmin, cmax = 47*.8*.8, 47*1.2*1.2
+    assert cmin > 22
+    start = cmax*(3.60/imin + (peak-3.60)/(imin-70))
+    early = cmax*peak/(imin-70)
+    assert start < 3 < early  # Tripping is possible with premature full load.
+    # R17 cold tolerance and TCR target ±2%. Stress ±6% with lifetime drift.
+    rlo, rhi = 2.49*.94, 2.49*1.06
+    rc = rlo*22
+    # e-peas table 8 compares 0→5 V, whereas one RC reaches 63.2%.
+    # Ideal 5.50 V step, zero ESR, no load, no parasitic overshoot.
+    rise = rc*log(5.50/(5.50-5))
+    assert rlo*cmin > rc > 50 and rise > 50
+    required = max(3.60,4.20+.20) + .070*(rhi+.150) + .050
+    power = (imax/1000)**2*rhi
+    fault = (imax/1000)*(peak-rlo*imax/1000)
+    assert required < 4.75 and power < .33
+    return dict(u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
+                u17_ideal_start_ms=round(start,3), u17_early_load_ms=round(early,3),
+                u17_regulated_11ms_mJ=round(peak*imax*.011,3),
+                downstream_subtrip_W=round(fault,3),
+                c13_stress_uF=[round(c,2) for c in (cmin,cmax)],
+                c13_low_stress_rc_us=round(rlo*cmin,3), c13_ideal_5V_at_22uF_us=round(rise,2),
+                r17_limited_mW=round(power*1000,2), r17_regulated_11ms_mJ=round(power*11,3),
+                c13_reverse_uJ=round(cmax*peak**2/2,1), r17_reverse_peak_W=round(peak**2/rlo,2),
+                r17_reverse_equivalent_us=round(rlo*cmax/2,2),
                 usb_screen_rc_us=round(rc, 3), usb_screen_min_V=round(required, 4),
                 **{name:[round(x, 4) for x in pair] for name,pair in limits.items()})
 
@@ -264,6 +325,51 @@ def supervisor_screen():
                 modeled_rc_only_ms=[round(1000*x,3) for x in rc])
 
 
+def sense_screen():
+    """Divider sensitivity. Verify leakage, ADC errors and power loss on hardware."""
+    # R23/R24 each allow 0.1% initial + 25 ppm/K over 60 K. Assume
+    # 1 ohm on Q1, 2% total R25 error and 1.3 nF including parasitics.
+    top_min, top_max = 30000*.9975, 30000*1.0025+1
+    low_min, low_max = 2000*.9975, 2000*1.0025
+    ratios = (low_min/(top_max+low_min), low_max/(top_min+low_max))
+    resistance = top_max*low_max/(top_max+low_max)
+    source = resistance+10200
+    tap = 4.20*ratios[1]
+    # Nordic nRF52840 PS 1.8 §6.23, 0.6 V reference, gain 1, no pulls.
+    # 40 us acquisition allows 800 kΩ. Wait separately for gate and RC.
+    assert tap < min(.60, rail.LCD_MIN) and source < 800000
+    settle_us = log(2**13)*resistance*.0013
+    assert settle_us < 100
+    # §9 gives VDD + 0.3 V as an absolute limit. Screen the intact divider
+    # with a stuck gate at VDD=0. This cannot prove safe injection or
+    # conversion. An open R24 can pull AIN4 toward the full STO voltage.
+    assert tap < .30
+    # 1 µA off-state leakage and 1 MΩ static ADC load are sensitivity
+    # examples. SAADC gain error at unity excludes thermal drift.
+    return dict(tap_at_4V2_max_V=round(tap,6), source_max_ohm=round(source,2),
+                divider_error_pct=[round((16*r-1)*100,4) for r in ratios],
+                with_adc_gain_error_pct=[round((16*r*g-1)*100,3)
+                                         for r,g in zip(ratios,(.97,1.04))],
+                static_1Mohm_loss_pct=round(100*source/(1e6+source),3),
+                half_lsb_12bit_us=round(settle_us,2), turnoff_tau_us=round(low_max*.0013,2),
+                off_tap_at_1uA_mV=round(low_max*.001,3),
+                unpowered_headroom_mV=round(1000*(.30-tap),2),
+                collapse_initial_zero_clamp_uA=round(tap/9800*1e6,2),
+                open_R24_steady_zero_clamp_uA=round(4.20/(top_min+9800)*1e6,2))
+
+
+def sounder_screen():
+    """PUI SMTB-0940-T-3V-R p. 1. Capacitive load only, measured by PUI at 100 Hz."""
+    cap, hz = 12e-9*1.30, 4000
+    step = rail.LCD_MAX/990
+    tau = cap*1010
+    # Allow five RC time constants per half period for a 50% square wave.
+    # Resonant current, GPIO droop, transients, SPL and DC bias need bench tests.
+    assert 5*tau < .5/hz
+    return dict(step_mA=round(step*1000,3), charge_mA_at_4kHz=round(cap*rail.LCD_MAX*hz*1000,3),
+                tau_us=round(tau*1e6,3))
+
+
 def metrics(parts):
     # Supply bounds are hypotheses for bench review. Use worst component tolerance on the eFuse divider.
     for ref, val in [('R12','31k6 0.1%'), ('R13','2k49 0.1%'), ('R15','10k 0.1%'),
@@ -272,7 +378,7 @@ def metrics(parts):
                      ('R19','22k'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
         assert parts[ref].value == val, ref
     slew = 2000/3900  # TPS25947 equations 13 and 14. V/ms for C12 in pF.
-    caps = 4.7 + 47  # C43 + C13, nominal. Excludes C11 upstream and any PMIC load.
+    caps = 4.7 + .22 + 47  # If both switches tracked the ramp. Excludes C11 and PMIC load.
     # SLVA689A. Each side separately, ignoring the FET and distributed capacitances.
     # Standard-mode 1 us rise at +1% R. Sum both sides low at -1% R.
     bus_pf = [round(1e6/(.8473*r*1.01),2) for r in rail.BUS_OHMS]
@@ -291,13 +397,13 @@ def metrics(parts):
     bounds = {ma:[round(v,4) for v in rail.envelope(ma/1000,rail.TARGET_UF,50)]
               for ma in (rail.D2_PEAK_MA, 100, rail.STRESS_FAST_MA, 127)}
     assert all(rail.LCD_MIN < lo < hi < rail.LCD_MAX for lo,hi in bounds.values())
-    return dict(ntc_ideal_1pct_trip_C=thermal_screen(), supervisor=supervisor_screen(),
+    return dict(sounder=sounder_screen(), cell_sense=sense_screen(), ntc_ideal_1pct_trip_C=thermal_screen(), supervisor=supervisor_screen(),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 sens_cap_nominal_uF=round(bank,3), sens_design_uF=rail.SENSOR_UF,
                 modeled_fast_step_mA=rail.D2_PEAK_MA, oversized_fast_step_mA=rail.STRESS_FAST_MA,
                 **usb_limits(), usb_nominal_mA=round(50000/820, 2),
                 usb_slew_V_per_ms=round(slew, 4), usb_5V_rise_ms=round(5/slew, 3),
-                usb_capacitive_ramp_mA=round(slew*caps, 2), lcd_bias_uA=round(lcd_ua, 2),
+                usb_tracking_ramp_mA=round(slew*caps, 2), lcd_bias_uA=round(lcd_ua, 2),
                 sens_pullups_low_mA=round(bus_ma, 4), sens_mcu_switched_limits_pF=bus_pf,
                 ir_white_resistor_short_mW=[round(i,3) for i in watts_mw],
                 ir_white_short_ceiling_mA=[round(i, 3) for i in currents],
@@ -343,7 +449,9 @@ def negative_tests(pins, parts):
               ('R13','2','GND'), ('R15','2','V3'), ('R16','2','V3'), ('U3','10','GND'),
               ('U4','32','GND'), ('C16','1','V3'), ('R18','2','STO'), ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
               ('Q5','1','V3'), ('Q6','1','V3'), ('Q5','3','SDA_SW'), ('Q6','2','SENS_SCL'), ('R51','2','V3'),
-              ('R52','2','V3'), ('C43','1','VIN5'), ('R53','2','V3'), ('R54','2','V3'),
+              ('R52','2','V3'), ('U17','1','VSAFE'), ('U17','2','ILIM'), ('U17','4','GND'), ('U17','EP','-'),
+              ('R14','2','VSAFE'), ('R17','1','VSAFE'), ('C44','1','VLIM'),
+              ('C43','1','VIN5'), ('R53','2','V3'), ('R54','2','V3'),
               ('U13','5','V3'), ('U14','5','SENS'), ('J3','1','GND'), ('J3','2','STO'), ('J3','3','STO'),
               ('J2','A5','CC2'), ('J2','SH3','VBUS'),
               ('TVS1','2','VBUS'), ('TVS3','1','CC1'), ('Q3','2','V3'),
@@ -357,6 +465,12 @@ def negative_tests(pins, parts):
               ('U12','4','V3'), ('C36','1','V3'), ('Q4','3','IR_K'), ('D1','K','GND'), ('D2','K','IR_A'), ('D3','A','WHITE_K'),
               ('PV1','NEG','V3'), ('M1','3','SENS'), ('C37','1','V3'),
               ('SW1','1p','GND'), ('SW2','2p','KEY1_SW'), ('R46','1','KEY1_SW'),
+              ('R45','1','V3'), ('R45','2','BUZZ'), ('BZ1','1','BUZZ'), ('BZ1','2','V3'),
+              ('Q1','1','GND'), ('Q1','2','MEAS'), ('Q1','3','STO'),
+              ('Q2','1','V3'), ('Q2','2','BGATE'), ('Q2','3','BAT_EN'),
+              ('R21','1','V3'), ('R21','2','MEAS'), ('R22','2','V3'),
+              ('R23','1','STO'), ('R24','2','V3'), ('R25','2','BAT_DIV'),
+              ('C22','1','BAT_SENSE'), ('C22','2','V3'),
               ('U1','32','VBUS'), ('R41','2','V3'), ('R23','2','STO')]
     for ref, pad, bad in faults:
         broken = deepcopy(parts)

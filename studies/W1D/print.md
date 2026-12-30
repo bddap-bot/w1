@@ -1,6 +1,6 @@
 # W1 D2 · Four-color wrist gauge
 
-Print **one rigid piece**, 46.70 × 32.20 × 12.80 mm. Hold it against your wrist to check proportions and button reach. No assembly, electronics, removable back or moving buttons. The strap sockets are shallow impressions. Do not insert a strap or cable.
+Print **one rigid piece**, 48.70 × 34.20 × 12.80 mm. Hold it against your wrist to check proportions and button reach. The three right buttons are 5.80 mm apart, center to center. Try reaching the middle one without touching its neighbors. No assembly, electronics, removable back or moving buttons. The strap sockets are shallow impressions. Do not insert a strap or cable.
 
 1. Open `W1D-Four-Color.3mf` in your slicer. Keep it at **100% in mm, face down**, as supplied. A mirrored clock is correct when seen from above through the bed. Use a smooth build plate for a crisp watch face.
 2. Check for **one object with four parts**. Assign **1 graphite** (case, numerals and panel), **2 pine green** (board), **3 brass or yellow** (collectors and flex), **4 ivory** (LCD and legend). Use compatible filaments such as four PLA colors. The model includes no printer profile.

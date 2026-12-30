@@ -40,8 +40,8 @@ pad,pin,net,mode
 39,P0.15,MOTION_SCL,i2c
 40,P0.18,RESET,reset
 41,P0.17,-,nc
-42,P0.19,IR_TX,pwm
-43,P0.21,IR_RX,input
+42,P0.19,IR_RX,input
+43,P0.21,IR_TX,pwm
 44,P0.20,MIC_CLK,pdm
 45,P0.23,FLASH,pwm
 46,P0.22,MIC_DATA,pdm

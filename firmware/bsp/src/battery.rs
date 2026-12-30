@@ -16,8 +16,8 @@ pub trait Input {
     fn wait_us(&mut self, micros: u16);
 
     /// Take a bounded single-ended sample on P0.28/AIN4, input buffer and
-    /// pulls disconnected. Use 12 bits, a 0.6 V internal reference, gain 1/4
-    /// and at least 10 µs of acquisition. Return the signed EasyDMA value.
+    /// pulls disconnected. Use 12 bits, a 0.6 V internal reference, gain 1
+    /// and at least 40 µs of acquisition. Return the signed EasyDMA value.
     fn sample(&mut self) -> Result<i16, Self::Error>;
 }
 
@@ -52,8 +52,8 @@ pub fn millivolts<M: Input>(meter: &mut M) -> Result<u16, Error<M::Error>> {
     if !(1..4095).contains(&code) {
         return Err(Error::OutOfRange(code));
     }
-    // Full scale at the ADC is 2400 mV. Equal R23 and R24 halve STO.
-    Ok(((code as u32 * 4800 + 2048) / 4096) as u16)
+    // 600 mV full scale at the ADC. R23 (30 kΩ) and R24 (2 kΩ) divide STO by 16.
+    Ok(((code as u32 * 9600 + 2048) / 4096) as u16)
 }
 
 #[cfg(test)]
@@ -107,7 +107,7 @@ mod tests {
             assert_eq!(millivolts(&mut m), Err(Error::OutOfRange(code)));
             assert!(!m.enabled);
         }
-        for (code, mv) in [(2816, 3300), (3072, 3600), (3524, 4130), (3584, 4200)] {
+        for (code, mv) in [(1408, 3300), (1536, 3600), (1762, 4130), (1792, 4200)] {
             m.code = Ok(code);
             assert_eq!(millivolts(&mut m), Ok(mv));
             assert!(!m.enabled);
@@ -121,8 +121,8 @@ mod tests {
         for code in 1..4095 {
             m.code = Ok(code);
             let mv = i32::from(millivolts(&mut m).unwrap());
-            // One count represents exactly 75/64 mV at the pack.
-            assert!((mv * 64 - i32::from(code) * 75).abs() <= 32);
+            // One count represents exactly 75/32 mV at the pack.
+            assert!((mv * 32 - i32::from(code) * 75).abs() <= 16);
             assert!(!m.enabled);
         }
     }

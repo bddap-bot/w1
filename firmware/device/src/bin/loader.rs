@@ -7,8 +7,40 @@ use core::ptr::{read_volatile, write_volatile};
 use w1_bsp::{display::Display, qr};
 use w1_device::{input, status, stop, INPUT, MAX_INPUT};
 use w1_recovery::{
-    boot, confirm, enroll, gatt::Gate, request_wipe, Action, Confirmation, Error, Slot, HEADER,
+    boot, confirm, enroll,
+    gatt::{Gate, Receiver},
+    request_wipe, Action, Confirmation, Error, Flash, Slot, HEADER,
 };
+
+fn interactive<F: Flash>(mut rx: Receiver<'_, F>) -> Result<(), Error> {
+    // One WFI per acknowledged write. Report the real receiver
+    // fields to the host. A staged image needs a separate reset.
+    let mut rejected = false;
+    loop {
+        let state = rx.status();
+        for (base, data) in [(3, rx.challenge()), (12, state)] {
+            for (i, word) in data.chunks_exact(4).enumerate() {
+                status(base + i, u32::from_le_bytes(word.try_into().unwrap()));
+            }
+        }
+        if rejected {
+            return Err(Error::Format);
+        }
+        status(2, 6);
+        if state[12] == 1 {
+            return Ok(());
+        }
+        // SAFETY: only the simulator writes this region, while
+        // stopped. No packet borrow crosses the next wait.
+        unsafe { core::arch::asm!("wfi") }
+        let len = input(1) as usize;
+        if len > 244 {
+            return Err(Error::Length);
+        }
+        let packet = unsafe { core::slice::from_raw_parts(INPUT as *const u8, len) };
+        rejected = rx.write(packet, input(10).into(), input(9) == 1).is_err();
+    }
+}
 
 fn run() -> Result<(), Error> {
     // Decline even to claim NVMC on an unintended target. The fixture ID
@@ -28,17 +60,20 @@ fn run() -> Result<(), Error> {
             status(2, 1);
             return Ok(());
         }
-        2 | 3 => {
-            let len = input(1) as usize;
-            if !(HEADER..=MAX_INPUT).contains(&len) {
-                return Err(Error::Length);
-            }
-            let image = unsafe { core::slice::from_raw_parts(INPUT as *const u8, len) };
+        2 | 3 | 6 => {
             // Public fixture challenge, time and power supplied by the emulator.
             let mut gate = Gate::default();
             let mut rx = gate
                 .open(&mut flash, [input(8) as u8; 16], 0)
                 .map_err(|_| Error::Format)?;
+            if input(0) == 6 {
+                return interactive(rx);
+            }
+            let len = input(1) as usize;
+            if !(HEADER..=MAX_INPUT).contains(&len) {
+                return Err(Error::Length);
+            }
+            let image = unsafe { core::slice::from_raw_parts(INPUT as *const u8, len) };
             let mut packets = image;
             let mut time = 0;
             while let Some((&size, rest)) = packets.split_first() {

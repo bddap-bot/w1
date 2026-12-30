@@ -89,6 +89,27 @@ def verify_pack(name, side, footprint):
     assert not expected
 
 
+def verify_fet(footprint):
+    """Nexperia SOT883B fig. 2. Local coordinates viewed through the LCD."""
+    assert footprint[1]=='W1D:SOT883B' and fields(footprint,'layer')==[['B.Cu']]
+    angle = fields(footprint,'at')[0][2:]
+    assert angle in ([], ['180'])
+    metal = {'1':(.225,.35,.25,.4), '2':(-.225,.35,.25,.4), '3':(0,-.35,.7,.4)}
+    paste = {(.225,.35,.25,.3), (-.225,.35,.25,.3), (0,-.35,.6,.3)}
+    for p in fields(footprint,'pad'):
+        x,y,*rotation = fields(p,'at')[0]
+        assert rotation == angle and p[1:3]==['smd','rect']
+        geometry = float(x),float(y),*pair(p,'size')
+        if p[0]:
+            assert fields(p,'layers')==[['B.Cu','B.Mask']]
+            assert fields(p,'solder_mask_margin')==[['0.05']]
+            assert metal.pop(p[0]) == geometry
+        else:
+            assert fields(p,'layers')==[['B.Paste']]
+            paste.remove(geometry)
+    assert not metal and not paste
+
+
 def verify_input(board):
     """Reconstruct RPW0010A in local KiCad axes, pin 1 at the lower left."""
     from shapely.geometry import Polygon, box
@@ -132,6 +153,37 @@ def verify_input(board):
     assert {(pair(p,'at'), pair(p,'size')) for p in terminals
             if not p[0] and fields(p,'layers')==[['B.Paste']]} == {
                 ((x,y),(.28,1.06)) for x in (-.25,.25) for y in (-.63,.63)}
+    # TI DRV0006A/D. KiCad's local axes on the back are mirrored.
+    # Validate the installed face and the actual rotation as well as pad order.
+    switch, = [f for f in footprints(board) if f[1]=='W1D:DRV0006']
+    assert fields(switch,'layer')==[['B.Cu']]
+    a,b,angle = map(float,fields(switch,'at')[0])
+    assert angle==-90
+    lands = fields(switch,'pad')
+    numbered = {p[0]:p for p in lands if p[0]}
+    assert len(lands)==9 and set(numbered)=={'1','2','3','4','5','6','EP'}
+    for i,(x,y) in enumerate([(.975,-.65),(.975,0),(.975,.65),
+                              (-.975,.65),(-.975,0),(-.975,-.65)],1):
+        p = numbered[str(i)]
+        assert list(map(float,fields(p,'at')[0]))==[x,y,-90]
+        assert pair(p,'size')==(.45,.30)
+        assert fields(p,'layers')==[['B.Cu','B.Mask','B.Paste']]
+        assert isclose(float(fields(p,'roundrect_rratio')[0][0])*.30,.05)
+    ep = numbered['EP']
+    assert list(map(float,fields(ep,'at')[0]))==[0,0,-90] and pair(ep,'size')==(1,1.6)
+    assert fields(ep,'layers')==[['B.Cu','B.Mask']] and fields(ep,'net')==[['GND']]
+    assert all(float(fields(p,'solder_mask_margin')[0][0])==.035 for p in numbered.values())
+    assert {(tuple(map(float,fields(p,'at')[0])),pair(p,'size')) for p in lands
+            if not p[0] and fields(p,'layers')==[['B.Paste']]}=={
+                ((0,-.45,-90),(1,.7)), ((0,.45,-90),(1,.7))}
+    for v in fields(board,'via'):
+        x,y=pair(v,'at')
+        assert abs(x-a)>1.05 or abs(y-b)>.75, 'Via in U17 ground pad'
+    # Vishay 20043 p.9. Reflow dimensions for 0603 HP.
+    r17, = [f for f in footprints(board) if f[1]=='W1D:R_0603_HP']
+    assert fields(r17,'layer')==[['B.Cu']] and fields(r17,'at')[0][2]=='-90'
+    assert {(p[0],tuple(map(float,fields(p,'at')[0])),pair(p,'size')) for p in fields(r17,'pad')}=={
+        ('1',(-.75,0,-90),(.75,1)), ('2',(.75,0,-90),(.75,1))}
     # T527 case I. The positive end must be on VIN5 toward twelve.
     cap, = [f for f in footprints(board) if f[1]=='W1D:T527_I']
     assert fields(cap,'layer')==[['B.Cu']] and len(fields(cap,'at')[0])==2
@@ -293,10 +345,21 @@ def verify_harvester(board):
             assert pair(pad,'size')==(length,width)
 
 
+# KiCad local coordinates, mm. Check the first pad at -offset for every orientation.
+TWO_PAD = {
+    **dict.fromkeys(('R21','R22','R23','R24','R25'), ('TNPW0402',.475,.55,.60)),
+    **dict.fromkeys(('R12','R13','R15','R16'), ('ERA2A',.475,.45,.46)),
+    **dict.fromkeys(('C11','C43'), ('C_0603_Input',.65,.60,.70)),
+    **dict.fromkeys(('C22','C44'), ('C1005_X7R',.4,.4,.55)),
+    'C12': ('C_GRM15_C0G',.4,.4,.55),
+}
+ERA2A = {'R12':'3162','R13':'2491','R15':'1002','R16':'6491'}
+
+
 def validate(parts, layout, footprints):
     assert parts == {k: asdict(v) for k, v in design()[1].items()}, 'Stale design.json'
     placed = set(layout['placed'])
-    assert Counter(layout['placed'] + layout['missing']) == Counter(parts.keys()), 'Layout partition'
+    assert Counter(layout['placed']) == Counter(parts.keys()), 'Footprint coverage'
     assert CONTACTS <= placed
     assert layout['land_nets'] == {ref: parts[ref]['nets'] for ref in placed}, 'Stale layout.json'
     actual = {}
@@ -320,8 +383,42 @@ def validate(parts, layout, footprints):
         value, = [p[1] for p in fields(footprint, 'property') if p[0] == 'Value']
         assert value == parts[ref]['value'] and fields(footprint, 'path') == [['/'+uid(ref)]], ref
         verify_usb(ref, name, side, footprint)
+        if ref in ('Q1','Q2','Q3','Q4','Q5','Q6'):
+            verify_fet(footprint)
+        if ref == 'BZ1':
+            # PUI drawing p. 3. KiCad Y toward six. Two lands with a 5.80 gap.
+            assert side=='rear' and name=='W1D:SMTB_0940_T_3V_R'
+            assert pair(footprint,'at')==(119.20,88.80)
+            for pad in fields(footprint,'pad'):
+                assert pad[1:3]==['smd','rect']
+                assert pair(pad,'at')==(0,{'1':3.95,'2':-3.95}[pad[0]])
+                assert pair(pad,'size')==(4.4,2.1) and fields(pad,'layers')==[['B.Cu','B.Mask','B.Paste']]
         if ref == 'J3':
             verify_pack(name, side, footprint)
+        if ref in ('C3','C4'):
+            assert side=='rear' and name=='W1D:C_0402_Xtal'
+            for pad in fields(footprint,'pad'):
+                assert pair(pad,'at')==(0,{'1':.45,'2':-.45}[pad[0]])
+                assert pair(pad,'size')==(.48,.44)
+        if ref == 'U11':
+            # LPS22HB package bottom view rotated clockwise through the display.
+            # In the KiCad file +Y points to six o'clock.
+            centers = [(.25,.7625),(-.25,.7625),(-.7625,.5),(-.7625,0),(-.7625,-.5),
+                       (-.25,-.7625),(.25,-.7625),(.7625,-.5),(.7625,0),(.7625,.5)]
+            assert side=='rear' and name=='W1D:HLGA10_2x2'
+            for pad in fields(footprint,'pad'):
+                x,y = pair(pad,'at')
+                assert (x,y)==centers[int(pad[0])-1]
+                assert pair(pad,'size')==((.35,.375) if abs(y)>.5 else (.375,.35))
+        if ref in TWO_PAD:
+            kind,offset,w,h = TWO_PAD[ref]
+            assert side == 'rear' and name == 'W1D:'+kind
+            angle = fields(footprint,'at')[0][2:]
+            for pad in fields(footprint,'pad'):
+                x,y,*rotation = fields(pad,'at')[0]
+                assert rotation == angle and float(y)==0
+                assert float(x) == {'1':-offset, '2':offset}[pad[0]]
+                assert pair(pad,'size')==(w,h) and fields(pad,'layers')==[['B.Cu','B.Mask','B.Paste']]
         nets = {}
         if ref == 'PV1':
             assert side == 'front' and name == 'W1D:KXOB25_05X3F'
@@ -348,25 +445,35 @@ def validate(parts, layout, footprints):
 def requirements(ref, value):
     """Return grouping key. Defaults are design targets, never supplier claims."""
     if ref.startswith('R'):
-        precision = '0.1%' if ref in ('R12', 'R13', 'R15', 'R23', 'R24') else '1%'
+        precision = '0.1%' if ref in (*ERA2A, 'R23', 'R24') else '1%'
         assert '%' not in value or value.endswith(' '+precision), ref
-        if ref in ('R12','R13','R15'):
+        if ref in (*ERA2A,'R23','R24'):
             precision += ' / 25 ppm/K maximum'
-        if ref in ('R16','R17'):
+        if ref in ERA2A:
+            precision += f' / ERA2AEB{ERA2A[ref]}X candidate'
+        if ref in ('R14','R16','R25'):
             precision += ' / 2% total error including drift'
+        if ref=='R17':
+            precision += ' / CRCW06032R49FKEAHP candidate / 330 mW at 70 C'
         if ref in ('R38','R39'):
             precision += ' / at least 100 mW before derating'
         return 'resistor', value.split()[0], precision+' / check working voltage, dissipation and pulse limits'
     if ref.startswith('C'):
         if ref in ('C5', 'C6'):
             return 'tuning TBD', value, 'C0G matched pair / select after measuring mounted NFC coil'
-        if ref in ('C12', 'C26', 'C40'):
+        if ref == 'C12':
+            spec = 'C0G / 50 V / 5% / GRM1555C1H392JE01D candidate'
+        elif ref in ('C26', 'C40'):
             spec = 'C0G / 16 V or higher / 5% target / confirm timing'
-        elif ref == 'C17':
+        elif ref == 'C22':
+            spec = 'X7R / 50 V / 10% / C1005X7R1H102K050BA candidate'
+        elif ref in ('C17','C44'):
             spec = 'X7R / 10 V / 10% / C1005X7R1A224K050BB candidate'
         elif ref == 'C18':
             spec = 'X7R / 16 V / 10% / C1005X7R1C104K050BC candidate'
-        elif ref in ('C3', 'C4', 'C7', 'C37'):
+        elif ref in ('C3','C4'):
+            spec = 'C0G / 50 V / 5% / GRM1555C1H130JA01D candidate'
+        elif ref in ('C7', 'C37'):
             spec = 'C0G / 10 V or higher / 5% target / check available package'
         elif ref in ('C14','C15','C16'):
             mpn = {'C14':'GRM188R61A226ME15D','C15':'GRM155R60J106ME44D','C16':'GRM188R60J476ME15D'}
@@ -375,7 +482,7 @@ def requirements(ref, value):
         elif ref in ('C20','C21'):
             spec = 'X5R or X7R / 10 V target / verify combined bias and temperature curves'
         elif ref in ('C11', 'C43'):
-            spec = 'X5R / 16 V / 10% / C1608X5R1C475K080AE candidate'
+            spec = 'X5R / 16 V / 10% / C1608X5R1C475K080AC candidate'
         elif ref == 'C13':
             spec = 'polymer / 47 µF ±20% / 10 V / positive pin 1 / T527I476M010ATE200'
         else:
@@ -386,8 +493,7 @@ def requirements(ref, value):
     if ref == 'Y1':
         return 'crystal TBD', value, 'verify load, ESR, tolerance and startup'
     if 'TBD' in value:
-        kind = {'Q2':'sense switch'}.get(ref, value)
-        return 'selection TBD', value, kind+' / select device and verify pin mapping'
+        return 'selection TBD', value, value+' / select device and verify pin mapping'
     return 'design ID', value, 'confirm exact ordering code, package, polarity and lifecycle'
 
 
@@ -416,10 +522,17 @@ NOTES = {
     'R20': 'CFG3 to ground. Use ≤200 ppm per K. Verify total RMS error below 3% and ≤10 pF at CFG3.',
     'R6 R7': 'Check idle consumption and reset logic levels.',
     'R12 R13 R15': 'Review OVLO thresholds and startup transient.',
-    'R17': 'Unqualified 0402. At 400 mA a partial fault dissipates 398 mW. Resolve before power.',
+    'U17': 'Latch-off TPS2553DRVR-1 only. Verify 3–11 ms fault response, reverse current and replug.',
+    'R14': 'Set U17 current limit with 133 kΩ. Check total error after ageing.',
+    'C44': 'Require at least 100 nF effective at the U17 input across VSAFE.',
+    'R17': 'Confirm 0603 HP pulse and thermal margins under sustained faults and capacitor discharge.',
     'R18': 'Set charging current only after pack qualification.',
     'R19': 'Match actual thermistor and check temperature cutoffs.',
     'SW1 SW2 SW3 SW4': 'Verify both paired contacts, button travel, solder strength and debounce.',
+    'Q1 Q2': 'Verify body diode orientation, leakage and gate turn-off over temperature.',
+    'R21 R22': 'Hold both gates off at reset and through collapse of V3.',
+    'R23 R24': '30 kΩ over 2 kΩ. Check STO/16 ratio, ADC loading and acquisition timing.',
+    'C22 R25': 'Check AIN4 discharge, gate feedthrough and backfeeding with V3 absent.',
     'Q3 Q4': 'Check gate drive, standby leakage and stencil registration.',
     'Q5 Q6': 'Validate sensor bus isolation, logic levels and rise time.',
     'U12': 'Verify 0x10, optical centre, crosstalk and local supply droop.',
@@ -433,7 +546,8 @@ NOTES = {
     'L1': 'Check mounted impedance beside strap and pouch.',
     'PV1': 'Positive at twelve. No stencil. Confirm separate local attachment and joint inspection.',
     'M1': 'Confirm inlet, annular pad, H1 alignment and stencil.',
-    'BZ1': 'Check side outlet, piezo load and available drive.',
+    'BZ1': 'Check upper sound hole toward caseback, vent, reflow and MSL 4 handling.',
+    'R45': 'Verify 4 kHz SPL, pin current, high drive mode and stuck DC on BZ1.',
     'U1': 'Verify land pattern, RF clearance and oscillator.',
     'U3': 'TPS259470ARPWR reel. Check corner stencil, VBUS transient, ILIM and turn-off time.',
     'U4': 'Qualify both input profiles with protected cell.',
@@ -456,15 +570,14 @@ def report(folder):
     verify_converter(board)
     verify_harvester(board)
     for ref, spot in circuit['cad_reservations'].items():
-        if ref in actual:
-            assert actual[ref][1] == spot['side'], ref
+        assert actual[ref][1] == spot['side'], ref
     refs = parts.keys() - CONTACTS
     notes = {ref: note for keys, note in NOTES.items() for ref in keys.split()}
     assert notes.keys() <= refs
     groups = defaultdict(list)
     for ref in sorted(refs, key=natural):
         spec = requirements(ref, parts[ref]['value'])
-        package, _ = actual.get(ref, ('TBD', ''))
+        package, _ = actual[ref]
         groups[(*spec, package)].append(ref)
 
     bom, audit = [], []
@@ -472,18 +585,14 @@ def report(folder):
         group = f'G{i:03d}'
         bom.append([group, len(members), ' '.join(members), kind, label, package, target])
         for ref in members:
-            _, side = actual.get(ref, ('', ''))
+            _, side = actual[ref]
             part = parts[ref]
-            state = 'draft footprint' if side else 'missing'
             note = notes.get(ref, '')
-            if not side and any(not pin.isdecimal() and pin != 'EP' for pin in part['nets']):
-                note = ('Map named terminals to physical pads. '+note).rstrip()
-            audit.append([ref, part['value'], group, state, side, package, part['cad'],
+            audit.append([ref, part['value'], group, 'draft footprint', side, package, part['cad'],
                           ' '.join(sorted(set(part['nets'].values())-{'-'})), note])
     assert Counter(r for row in bom for r in row[2].split()) == Counter(refs)
     assert Counter(row[0] for row in audit) == Counter(refs)
     assert sum(row[1] for row in bom) == len(refs)
-    assert {row[0] for row in audit if row[3] == 'missing'} == set(layout['missing'])
 
     def write(filename, header, rows):
         with (folder/filename).open('w', encoding='utf-8', newline='') as stream:
@@ -497,7 +606,7 @@ def report(folder):
                                   'Draft footprint', 'CAD reservation', 'Nets', 'Specific checks'],
           sorted(audit, key=lambda row: natural(row[0])))
     print(f'{len(bom)} review groups / {len(refs)} component positions / '
-          f'{len(refs & actual.keys())} draft footprints / {len(layout["missing"])} missing. '
+          f'{len(refs & actual.keys())} draft footprints. '
           'No procurement or placement approval.')
 
 

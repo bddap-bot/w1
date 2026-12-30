@@ -1,4 +1,4 @@
-"""Generate the incomplete D2 layout and its mechanical constraints for KiCad 10."""
+"""Generate the D2 engineering layout and its mechanical constraints for KiCad 10."""
 import argparse
 from collections import Counter, defaultdict
 import json
@@ -18,8 +18,8 @@ from traces import connect
 from schematic import OUT, uid
 
 DEST = OUT / 'W1D.kicad_pcb'
-COPPER = ('F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu')
-LAYERS = {0:'F.Cu', 4:'In1.Cu', 6:'In2.Cu', 2:'B.Cu', 1:'F.Mask', 3:'B.Mask',
+COPPER = ('F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'B.Cu')
+LAYERS = {0:'F.Cu', 4:'In1.Cu', 6:'In2.Cu', 8:'In3.Cu', 10:'In4.Cu', 2:'B.Cu', 1:'F.Mask', 3:'B.Mask',
           5:'F.SilkS', 7:'B.SilkS', 13:'F.Paste', 15:'B.Paste', 17:'Dwgs.User', 25:'Edge.Cuts', 35:'F.Fab', 33:'B.Fab'}
 
 
@@ -70,10 +70,10 @@ def xy(x,y):
 
 def exclusions():
     # Raytac §2.2 also reserves a smaller area on the module side.
-    yield 'BLE antenna', COPPER, (-21.95,-14.7,21.95,-10.9)
+    yield 'BLE antenna', COPPER, (-21.95,-14.7,23.95,-10.9)
     yield 'RF matching', ('B.Cu',), (-12.25,-10.9,-10.65,-9.7)
-    yield 'Solar boost switch', COPPER[:3], PVSW_BOUNDS
-    yield 'NFC coil', COPPER[:3], (-19.55,10.4,-14.85,14.7)
+    yield 'Solar boost switch', COPPER[:-1], PVSW_BOUNDS
+    yield 'NFC coil', COPPER[:-1], (-19.55,10.4,-14.85,16.7)
 
 
 def keepout(name, layers, limits):
@@ -86,6 +86,21 @@ def keepout(name, layers, limits):
             '(keepout (tracks not_allowed)(vias not_allowed)(pads not_allowed)'
             '(copperpour not_allowed)(footprints allowed))'
             f'(polygon (pts {points})))')
+
+
+def check_planes(saved):
+    """Read actual copper layers and all refilled planes back from KiCad."""
+    layers = saved.split('(layers ',1)[1].split('(setup ',1)[0]
+    assert tuple(re.findall(r'\(\d+ "([^"]+\.Cu)" ', layers)) == COPPER
+    planes = []
+    for zone in saved.split('(zone ')[1:]:
+        if '(keepout ' in zone:
+            continue
+        layer = re.search(r'\(layer "([^"]+)"',zone)[1]
+        net = re.search(r'\(net "([^"]+)"',zone)[1]
+        assert f'(filled_polygon (layer "{layer}")' in zone, (layer,net)
+        planes.append((layer,net))
+    assert sorted(planes) == [('In1.Cu','GND'),('In3.Cu','V3'),('In4.Cu','GND')]
 
 
 def check_exclusions(saved):
@@ -200,7 +215,7 @@ def supply_copper(text):
     # each branch in series with every via, even for stubs and parallel paths.
     # Assume 1.25 mΩ/square and 2 mΩ per via. See the power study.
     result = {}
-    for name,ma in [('STO',150), ('VBUS',70), ('VSAFE',70), ('VIN5',70)]:
+    for name,ma in [('STO',150), ('VBUS',70), ('VSAFE',70), ('VLIM',70), ('VIN5',70)]:
         assert segments[name], name
         length = sum(d for d,w in segments[name])
         squares = sum(d/w for d,w in segments[name])
@@ -219,7 +234,7 @@ def render(scene, design):
     assert depths == {0, -.8}
     outer, slot, bore = sorted(rims(board,0), key=lambda p: bounds(p)[2]-bounds(p)[0], reverse=True)
     body, cutout = profile(outer), profile(slot)
-    assert body == (-21.95,-14.7,21.95,14.7,1.7)
+    assert body == (-21.95,-14.7,23.95,16.7,1.2)
     assert cutout == (9.85,-5.46,11.63,5.46,.45)
     a,b,c,d = bounds(bore)
     center = (round((a+c)/2,3),round((b+d)/2,3))
@@ -238,7 +253,7 @@ def render(scene, design):
     left, bottom, right, top, _ = body
     _,edge,_,base = bounds(v[:2] for v in parts['BLE antenna zone']['vertices'])
     assert edge == bottom and isclose(base-bottom,3.8)
-    assert (left,bottom,right,base) == (-21.95,-14.7,21.95,-10.9)
+    assert (left,bottom,right,base) == (-21.95,-14.7,23.95,-10.9)
     lines.extend(markings(scene, design))
     layout, pads, components = lands(design, xy)
     lines.extend(keepout(*area) for area in exclusions())
@@ -255,7 +270,7 @@ def render(scene, design):
         assert p.side == 'F'
         assert [round(v,5) for v in ((x1+x2)/2,(y1+y2)/2,x2-x1,y2-y1)] == [p.x,p.y,p.w,p.h]
         assert min(y1-base, top-y2) >= .60-1e-6
-    for layer,net in [('In1.Cu','GND'), ('In2.Cu','V3')]:
+    for layer,net in [('In1.Cu','GND'), ('In3.Cu','V3'), ('In4.Cu','GND')]:
         margin = [(left,top),(left,base+.1),(right,base+.1),(right,top),
                   (-14.85,top),(-14.85,10.4),(-19.55,10.4),(-19.55,top)]
         points = ''.join(f'(xy {xy(x,y)})' for x,y in margin)
@@ -297,7 +312,7 @@ def render(scene, design):
             assert hypot(max(0,abs(x-a)-w/2),max(0,abs(y-b)-h/2))>1, ref
     assert components['J1'][1:3] == (-.145,0)
     assert components['U1'][1:3] == (-9.95,-6.95)
-    assert components['U11'][1:3] == (8.95,12.85)
+    assert components['U11'][1:3] == (8.95,14.85)
     for pad in pads:
         for a,b in TARGETS[pad.side]:
             assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
@@ -307,21 +322,23 @@ def render(scene, design):
     routes.extend(vias(components,xy))
     lines.extend(routes)
     placed = sorted(set(components)|set(nets))
-    pending_pads = sorted(pin for pins in design['nets'].values()
-                          for pin in pins if pin.split('.')[0] not in placed)
-    report = dict(supply_tracks=supply_copper('(kicad_pcb'+''.join(routes)+')'),
-                  placed=placed, unplaced_connected_pads=pending_pads,
+    assert set(placed) == design['parts'].keys(), 'Every reference needs a footprint'
+    tracks = supply_copper('(kicad_pcb'+''.join(routes)+')')
+    # Regression limits for the linear copper sensitivity model only.
+    assert tracks['STO']['modeled_drop_mV'] < 40
+    assert sum(t['modeled_drop_mV'] for n,t in tracks.items() if n!='STO') < 25
+    report = dict(supply_tracks=tracks, placed=placed,
+                  connected_pads=sum(map(len,design['nets'].values())),
                   assembly_gaps_under_0_2_mm=gaps, optical_lands=optical, outline=dict(body=body, slot=cutout),
-                  status='Incomplete placement and trial routing. Refill zones before checking. No fabrication.',
+                  status='Unqualified engineering layout. Refill zones before checking. No fabrication.',
                   land_nets={ref:design['parts'][ref]['nets'] for ref in placed},
-                  missing=sorted(set(design['parts'])-set(components)-set(nets)),
                   segments=sum(line.startswith('(segment ') for line in routes),
                   vias=sum(line.startswith('(via ') for line in routes))
-    print(len(report['placed']), 'placed,', len(report['missing']), 'missing,',
+    print(len(report['placed']), 'placed,', report['connected_pads'], 'connected pads,',
           report['segments'], 'segments,', report['vias'], 'vias.')
     (OUT/'layout.json').write_text(json.dumps(report,indent=2)+'\n')
-    for label,y in [('D2   /   PARTIAL LAYOUT',18),
-                    ('INCOMPLETE   /   NOT FOR FABRICATION',-18)]:
+    for label,y in [('D2   /   ENGINEERING LAYOUT',19),
+                    ('UNQUALIFIED   /   NOT FOR FABRICATION',-18)]:
         lines.append(f'(gr_text "{label}" (at {xy(0,y)})(layer "Dwgs.User")'
                      f'(effects (font (size 1 1)(thickness 0.15)))(uuid "{uid(label)}"))')
     return '\n'.join(lines+[')\n']), nets
@@ -333,6 +350,8 @@ def verify(nets):
         copy = directory / DEST.name
         copy.write_bytes(DEST.read_bytes())
         copyfile(OUT/'fp-lib-table', directory/'fp-lib-table')
+        rules = DEST.with_suffix('.kicad_dru')
+        copyfile(rules, directory/rules.name)
         copytree(OUT/'W1D.pretty', directory/'W1D.pretty')
         project = DEST.with_suffix('.kicad_pro')
         (directory/project.name).write_bytes(project.read_bytes())
@@ -345,8 +364,8 @@ def verify(nets):
         stats = json.loads((directory/'stats.json').read_text())
         board = stats['board']
         assert board['has_outline']
-        assert [float(board[k].split()[0]) for k in ('width','height','board_thickness')] == [43.9,29.4,.8]
-        area = 43.9*29.4 - 1.78*10.92 - (4-pi)*(1.7**2-.45**2) - pi*.3**2
+        assert [float(board[k].split()[0]) for k in ('width','height','board_thickness')] == [45.9,31.4,.8]
+        area = 45.9*31.4 - 1.78*10.92 - (4-pi)*(1.2**2-.45**2) - pi*.3**2
         layout = json.loads((OUT/'layout.json').read_text())
         assert stats['vias']['through'] == layout['vias']
         area -= layout['vias']*pi*.125**2
@@ -371,7 +390,7 @@ def verify(nets):
         check_exclusions(saved)
         assert saved.count('(segment ') == layout['segments']
         assert saved.count('(via ') == layout['vias']
-        assert saved.count('(filled_polygon ') >= 2
+        check_planes(saved)
         landing = {}
         for fp in saved.split('(footprint "')[1:]:
             ref = re.search(r'\(property "Reference" "([^"]+)"',fp)[1]
@@ -385,8 +404,10 @@ def verify(nets):
                     name = re.search(r'\(net "([^"]+)"',pin.split('(uuid ')[0])
                     landing[ref][key] = name[1] if name else '-'
         assert landing == layout['land_nets']
-        print('Verified',sum(map(len,landing.values())), 'numbered pads. Missing',
-              len(layout['unplaced_connected_pads']), 'connected schematic pads.')
+        connected = sum(net!='-' for pins in landing.values() for net in pins.values())
+        assert connected == layout['connected_pads']
+        print('Verified',sum(map(len,landing.values())), 'numbered pads including',
+              connected, 'connected schematic terminals.')
         actual = {}
         for feature in saved.split('(footprint "W1D:Contact"')[1:]:
             ref = re.search(r'\(property "Reference" "(TP\d+)"',feature)[1]
@@ -401,15 +422,30 @@ def main():
     if not __debug__:
         raise RuntimeError('Use Python with assertions enabled')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--kicad',action='store_true',help='Verify the partial layout with KiCad 10')
+    parser.add_argument('--kicad',action='store_true',help='Verify the engineering layout with KiCad 10')
     args = parser.parse_args()
     text,nets = render(json.loads((OUT.parent/'scene.json').read_text()),
                        json.loads((OUT/'design.json').read_text()))
     DEST.write_text(text)
+    # Use a separate different-net pad limit. The trace clearance is .125.
+    DEST.with_suffix('.kicad_dru').write_text("""(version 1)
+(rule "SMD gap screen"
+ (constraint clearance (min 0.15mm))
+ (condition "A.Type == 'Pad' && B.Type == 'Pad'"))
+(rule "TVS mask to unrelated track"
+ (constraint clearance (min 0.16mm))
+ (condition "A.Type == 'Pad' && A.Reference == 'TVS*' && B.Type == 'Track'"))
+(rule "FET mask to unrelated track"
+ (constraint clearance (min 0.14mm))
+ (condition "A.Type == 'Pad' && A.Reference == 'Q*' && B.Type == 'Track'"))
+(rule "Fiducial mask to unrelated track"
+ (constraint clearance (min 0.59mm))
+ (condition "A.Type == 'Pad' && A.Reference == 'FID*' && B.Type == 'Track'"))
+""")
     write_library(text)
     if args.kicad:
         verify(nets)
-    print('D2 partial routing study. Not for fabrication.')
+    print('D2 routed engineering preview. Not for fabrication.')
 
 
 if __name__ == '__main__':

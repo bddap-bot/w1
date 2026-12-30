@@ -28,11 +28,11 @@ simulate: arm
 	python3 firmware/ble/test_upload.py
 	python3 firmware/nrf/emulate.py
 	cd firmware && python3 device/handoff.py
+	cd firmware && python3 device/interactive.py
 	cd firmware && python3 device/run.py
 	python3 firmware/bsp/tests/scan.py
 
 virtual:
-	cd firmware && cargo build --release --locked --target wasm32-unknown-unknown -p w1-lab
 	python3 firmware/lab/build.py
 
 preview: d2 virtual

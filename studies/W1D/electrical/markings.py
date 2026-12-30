@@ -4,7 +4,7 @@ from schematic import uid
 # X and Y as seen through the front with twelve o'clock up.
 TARGETS = {
     'F': [(-19.45, -8.8), (-20.65, 12.7), (8.4, -8.85)],
-    'B': [(-19.5, -8.7), (17.25, -9.6), (-20.45, 12.7)],
+    'B': [(-20.87, -9.10), (17.25, -9.6), (-20.45, 12.7)],
 }
 LEGEND = dict(SWDCLK='C', SWDIO='D', GND='G', RESET='R', VTREF='V', VMON='M',
               **{f'AUX{i}': str(i) for i in range(1, 7)})
