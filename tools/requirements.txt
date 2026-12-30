@@ -8,5 +8,6 @@ numpy
 opencv-python-headless
 Pillow
 qrcode
+scipy
 shapely
 trimesh
