@@ -76,7 +76,7 @@ def main():
         ('empty_after_wipe', 0, b'', 1, 0),
         ('rng_timeout', 4, b'', 0xee, 0),
         ('repeat_owner', 0, b'', 0xee, 0),
-        ('resume_wipe', 0, b'', 4, 0),
+        ('resume_wipe', 1, b'', 4, 0),
     ]
     lines = ['mach create', f'machine LoadPlatformDescription @{repl}', f'sysbus LoadBinary @{rom} 0',
              (ROOT / 'device/fixtures.resc').read_text()]

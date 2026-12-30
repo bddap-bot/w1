@@ -62,11 +62,6 @@ fn run() -> Result<(), Error> {
     let watchdog = unsafe { w1_nrf::TrialWatchdog::claim() }.ok_or(Error::Flash)?;
     let mut flash = unsafe { w1_nvm::claim()? };
     match command {
-        1 => {
-            assert_eq!(boot(&mut flash, true)?, Action::Recover);
-            status(2, 1);
-            return Ok(());
-        }
         2 | 3 | 6 => {
             // Public fixture challenge, time and power supplied by the emulator.
             let mut gate = Gate::default();
@@ -112,10 +107,11 @@ fn run() -> Result<(), Error> {
             };
             confirm(&mut flash, slot, input(11))?;
         }
-        0 => {}
+        0 | 1 => {}
         _ => return Err(Error::Format),
     }
-    match boot(&mut flash, false)? {
+    // Blank or wiping flash still needs enrollment when recovery is held.
+    match boot(&mut flash, command == 1)? {
         Action::Enroll | Action::ResumeWipe => {
             // SAFETY: exclusive RNG after reset. No radio stack, PPI or IRQs.
             // Even a resumed wipe needs fresh bytes. Leave the durable intent
@@ -125,12 +121,15 @@ fn run() -> Result<(), Error> {
             // SAFETY: cold, exclusive simulated peripherals. This branch
             // halts after enrollment and never jumps to a running clock.
             drop(watchdog);
-            let mut panel = unsafe { w1_nrf::Lcd::claim() }.expect("LFCLK");
-            let mut lcd = Display::start(&mut panel).unwrap();
-            qr::draw(&mut lcd, seed.as_bytes());
-            drop(seed);
-            lcd.flush().unwrap();
-            status(2, 4);
+            let shown = unsafe { w1_nrf::Lcd::claim() }.and_then(|mut panel| {
+                let mut lcd = Display::start(&mut panel)?;
+                qr::draw(&mut lcd, seed.as_bytes());
+                drop(seed);
+                lcd.flush()
+            });
+            // The owner is already durable. On display failure drop the
+            // credential normally. Require a new physical wipe to replace it.
+            status(2, if shown.is_ok() { 4 } else { 0xed });
         }
         Action::Recover => status(2, 1),
         Action::Boot(app) => {

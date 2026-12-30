@@ -4,7 +4,7 @@ import sys
 from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
 from unicorn.arm_const import UC_ARM_REG_PC
 
-from fixture import CLOCK, INPUT, MAILBOX, RNG, ROOT, SEED, VECTORS, blank, inputs, update
+from fixture import CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, VECTORS, blank, inputs, update
 
 sys.path.insert(0, str(ROOT / 'nrf'))
 from emulate import Machine, SPI, RTC
@@ -148,6 +148,18 @@ def main():
         fault.set(RNG + 0x100, 1)  # stale ready flag
         assert fault.reset() == flash and fault.result == 0xee
         assert not fault.pages and not fault.words and not fault.transfers
+    # Recovery held on a blank board still commissions the owner.
+    # A display error after that commit must neither panic nor expose a
+    # credential on the next boot. Only another wipe can replace it.
+    dark = Board(flash, stall=True, rng=SECOND)
+    unseen = dark.reset(1)
+    assert dark.result == 0xed and dark.transfers == 1 and unseen != flash
+    locked = Board(unseen)
+    assert locked.reset() == unseen and locked.result == 1 and not locked.transfers
+    replaced = Board(unseen, rng=SEED)
+    replaced.reset(4)
+    assert replaced.result == 4 and replaced.draws == 32 and replaced.transfers > 1
+
     u = Board(flash, rng=SEED)
     flash = u.reset()
     assert u.result == 4 and u.draws == 32 and u.pages == [0xe0000] and u.words > 0
