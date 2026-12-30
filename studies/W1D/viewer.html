@@ -36,12 +36,19 @@
       background: radial-gradient(circle, #789a9e34 1px, transparent 1.2px) center / 25px 25px,
         radial-gradient(ellipse at 46% 44%,#344a4d,#152225 68%,#0e181b);
     }
-    #surface { position: relative; min-height: 350px }
+    #surface { position: relative; min-height: 350px; overflow: hidden }
     #surface canvas { position: absolute; width: 100%; height: 100%; cursor: grab; touch-action: none }
     #surface canvas:active { cursor: grabbing }
     #surface canvas:focus-visible { outline-offset: -3px }
     #spot { position:absolute; z-index:1; width:38px; height:38px; border:2px solid #fce681;
       box-shadow: 0 0 0 2px #071d21a0, 0 0 13px #ffe18044; border-radius:50%; pointer-events:none; transform:translate(-50%,-50%) }
+    #part-info {
+      position: absolute; z-index: 2; pointer-events: none; width: min(265px, 100% - 16px);
+      border: 1px solid #66817b; border-radius: 10px; padding: 11px 14px;
+      background: #0e191bf7; box-shadow: 0 6px 22px #06101266; font-size: 13px;
+    }
+    #part-name { display: block; color: var(--accent); font-size: 15px; margin-bottom: 3px }
+    #part-size { display: block; font: 12px/1.4 ui-monospace, monospace; margin-top: 6px; color: var(--soft) }
     #detail { color:#dce4dc; font-size:13px; margin:8px 0 0 }
     #locate { margin-top:16px }
     #locate select { font-size:14px }
@@ -59,7 +66,7 @@
     button[aria-pressed=true] { background: var(--accent); color: #182d20 }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
     select { width: 100%; font-size: 16px; border: 1px solid #4a6063; padding: 9px 10px; background: #223235; text-overflow: ellipsis }
-    #description { color: var(--soft); margin: 12px 0 0; font-size: 14px; text-wrap: pretty }
+    #description { color: var(--soft); margin: 0; font-size: 14px; text-wrap: pretty }
     .section { display: block; margin-bottom: 10px; color: var(--accent) }
     dl { display: grid; grid-template-columns: repeat(3,1fr); margin: 22px 0 0; gap: 6px }
     dt { color: var(--soft) }
@@ -90,14 +97,13 @@
       #hint { padding: 2px 8px 10px; font-size: 12px }
       aside { border: none; border-top: 1px solid var(--line); padding: 16px 20px 22px }
       dl { margin-top: 14px }
-      #description { margin-top: 8px; font-size: 13px }
+      #description { font-size: 13px }
       .switches { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px }
       section { padding-top: 12px; margin-top: 12px }
       button { padding-inline: 11px }
       .section { margin-bottom: 6px }
     }
     @media (max-width: 445px) {
-      #revision { font-size: 10px }
       button { padding-inline: 9px; font-size: 13px }
       header small { font-size: 10px; letter-spacing: .05em }
       .switches { font-size: 13px; column-gap: 17px }
@@ -106,11 +112,6 @@
       .views { margin:auto }
       .views button { padding-inline:7px }
     }
-    dialog { width: min(98vw,1280px); padding: 10px; background: #101c20; border: 1px solid var(--line); border-radius: 14px }
-    dialog::backdrop { background: #000a }
-    dialog svg { display:block; width:100%; height:auto }
-    dialog form { text-align:right }
-    #compare { background: #304643; color: var(--accent); margin: 0 0 16px; width: 100% }
   </style>
 </head>
 <body>
@@ -121,7 +122,7 @@
   <main>
     <div id="stage">
       <div class="row">
-        <span id="revision">Rev D</span>
+        <span id="revision"></span>
         <div class="views" role="group" aria-label="Camera presets">
           <button data-view="orbit" aria-pressed="true" title="Reset the orbit view">3D</button>
           <button data-view="front" aria-pressed="false">Front</button>
@@ -130,14 +131,20 @@
           <button data-view="edge" aria-pressed="false">12 o’clock</button>
         </div>
       </div>
-      <div id="surface"><div id="spot" hidden></div><div id="status" role="status">Loading the watch…</div></div>
-      <div id="hint">Drag to orbit · Pinch or scroll to zoom</div>
+      <div id="surface">
+        <div id="spot" hidden></div>
+        <div id="part-info" hidden role="tooltip">
+          <strong id="part-name"></strong>
+          <span id="part-note"></span>
+          <span id="part-size"></span>
+        </div>
+        <div id="status" role="status">Loading the watch…</div>
+      </div>
+      <div id="hint">Hover or tap a part · Drag to orbit · Pinch or scroll to zoom</div>
     </div>
     <aside>
-      <label class="section" for="variant">Layout</label>
-      <select id="variant"></select>
-      <p id="description" aria-live="polite"></p>
-      <div id="locate" hidden>
+      <p id="description"></p>
+      <div id="locate">
         <label class="section" for="component">Locate a part</label>
         <select id="component"><option value="">Whole assembly</option></select>
         <p id="detail" aria-live="polite"></p>
@@ -155,20 +162,15 @@
         <div class="row"><label for="explode">Exploded view</label><output id="amount" for="explode">0%</output></div>
         <input type="range" id="explode" min="0" max="100" value="0">
         <div class="switches">
-          <label>Hide shell<input type="checkbox" id="hide" checked></label>
+          <label>Hide shell<input type="checkbox" id="hide"></label>
           <label>Hide pack<input type="checkbox" id="battery"></label>
           <label>USB-C plug<input type="checkbox" id="plug"></label>
           <label>Strap<input type="checkbox" id="strap"></label>
         </div>
       </section>
-      <button id="compare" type="button">Compare faces at the same scale</button>
-      <section class="note"><strong>Unbuilt prototype.</strong> D2 shows the bare assembly size when the shell is hidden. Other dimensions include the case. Cable and strap excluded. Fit, radio and charging need hardware tests.</section>
+      <section class="note"><strong>Unbuilt prototype.</strong> Dimensions show the assembly with or without its shell. Cable and strap excluded. Part sizes are nominal model bounds. Fit, radio and charging need hardware tests.</section>
     </aside>
   </main>
-  <dialog id="chart" aria-label="Front view comparison">
-    <form method="dialog"><button>Close</button></form>
-    __COMPARE__
-  </dialog>
   <script id="cad" type="application/octet-stream">__CAD__</script>
   <script>__SCRIPT__</script>
 </body>

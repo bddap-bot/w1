@@ -2,8 +2,6 @@
 
 import base64
 import gzip
-import json
-from compare import plate
 import subprocess
 from pathlib import Path
 
@@ -25,9 +23,6 @@ def main():
     ).stdout.decode()
     notices = '\n'.join((modules / name / 'LICENSE').read_text() for name in ('fflate', 'three'))
     template = (HERE / 'viewer.html').read_text()
-    chart = plate(json.loads(data)['variants'])
-    (DIST / 'W1D-Comparison.svg').write_text(chart)
-    template = template.replace('__COMPARE__', chart)
     html = template.replace('__CAD__', base64.b64encode(gzip.compress(data, mtime=0)).decode())
     html = html.replace('__SCRIPT__', f'/*\n{notices}\n*/\n{bundle}'.replace('</script', r'<\/script'))
     destination = DIST / 'W1D-Fit-Lab.html'

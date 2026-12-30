@@ -1,6 +1,6 @@
 # Design studies
 
-[W1D](W1D/README.md) explores a rechargeable watch with USB-C, solar and an optional larger display. Its CAD and power calculations are separate from the routed boards below.
+[W1D](W1D/README.md) models the rechargeable D2 watch with USB-C, solar and a 128 × 128 display. Its CAD and power calculations are separate from the routed boards below.
 
 ## Rev C KiCad studies
 
