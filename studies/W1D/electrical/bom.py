@@ -392,13 +392,13 @@ CANDIDATES = {
     'C27 C41': ('1u', 'C1005', 'TDK', 'C1005X5R1V105K050BC'),
     'C26 C40': ('2n2', 'C1005', 'Murata', 'GRM1555C1H222JA01D'),
     'C33 C42': ('220n', 'C1005', 'TDK', 'C1005X7R1A224K050BB'),
-    'R12': ('31k6 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB3162X'),
-    'R13': ('2k49 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB2491X'),
+    'R12': ('6k81 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB6811X'),
+    'R13': ('680R 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB681X'),
     'R14': ('133k', 'CPF0402', 'TE Connectivity', 'CPF0402B133KE1'),
-    'R15': ('10k 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB103X'),
+    'R15': ('2k21 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB2211X'),
     'R16': ('6k49', 'ERA2A', 'Panasonic', 'ERA2AEB6491X'),
     'R17': ('3R6', 'R_0603_HP', 'Vishay', 'CRCW06033R60FKEAHP'),
-    'R18': ('820R', 'ERA2A_PMIC', 'Panasonic', 'ERA2AEB821X'),
+    'R18': ('1k2', 'ERA2A_PMIC', 'Panasonic', 'ERA2AEB122X'),
     'R19': ('22k', 'ERA2A_PMIC', 'Panasonic', 'ERA2AEB223X'),
     'R20': ('13k3', 'ERA2A_PMIC', 'Panasonic', 'ERA2AEB1332X'),
     'R21 R22': ('100k', 'TNPW0402', 'Vishay', 'TNPW0402100KBEED'),
@@ -750,7 +750,9 @@ def verify_candidates(filename, parts, actual):
     assert seen['C2'] == seen['C18'] == seen['C36']
     assert seen['C8'] == seen['C9'] == seen['C27'] == seen['C41']
     assert seen['U1'][1] == 'MD-240A3-007'
-    assert seen['R15'] == ('Panasonic', 'ERA2AEB103X', 'unverified candidate')
+    # Panasonic's E24 code 681 means 680 ohms, not 681 ohms.
+    assert seen['R13'][1] == 'ERA2AEB681X' and seen['R18'][1] == 'ERA2AEB122X'
+    assert seen['R15'] == ('Panasonic', 'ERA2AEB2211X', 'unverified candidate')
     assert seen['R17'] == ('Vishay', 'CRCW06033R60FKEAHP', 'unverified candidate')
     assert seen['R10'] == seen['R11'] == ('Panasonic', 'ERJ2RKF5101X', 'unverified candidate')
     assert seen['C17'] == seen['C44'] and seen['C17'] != seen['C18']
@@ -758,6 +760,7 @@ def verify_candidates(filename, parts, actual):
     # Also reject swapped divider arms, drift in a design key and wrong copper.
     for ref, value, package in [('U17','TPS2553DRVR','DRV0006'), ('R23','2k 0.1%','TNPW0402'),
                                 ('R16','6k49 1%','ERA2A'), ('R14','133k','R_0402'),
+                                ('R13','681R 0.1%','ERA2A'), ('R18','820R','ERA2A_PMIC'),
                                 ('C11','4u7 X5R 16V','C_0603'), ('C28','4u7','C1005'),
                                 ('C5','33p','C1005'), ('U1','MDBT50Q-P1MV2','MDBT50Q_1MV2')]:
         try:

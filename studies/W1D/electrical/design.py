@@ -75,9 +75,9 @@ def design():
         add('TVS'+str(i), 'ESD441DPYR', 'IO GND', net+' GND')
     add('U3', 'TPS259474LRPWR', 'EN OVLO PG PGTH IN OUT DVDT GND ILM ITIMER',
         'UV OV - - VBUS VSAFE DVDT GND ILIM -', 'USB protection')
-    pair('R12', '31k6 0.1%', 'VBUS', 'UV')
-    pair('R13', '2k49 0.1%', 'UV', 'OV')
-    pair('R15', '10k 0.1%', 'OV')
+    pair('R12', '6k81 0.1%', 'VBUS', 'UV')
+    pair('R13', '680R 0.1%', 'UV', 'OV')
+    pair('R15', '2k21 0.1%', 'OV')
     pair('R16', '6k49', 'ILIM')
     pair('C12', '3n9', 'DVDT')
     pair('C43', '4u7 X5R 16V', 'VSAFE')
@@ -98,7 +98,7 @@ def design():
         'GND - STO - VIN5 IMAX GND - GND GND '
         '- - GND - - - GND VINT - GND '
         '- - - - - GND - NTC - TH_REF GND', 'Harvester')
-    pair('R18', '820R', 'IMAX')
+    pair('R18', '1k2', 'IMAX')
     pair('R19', '22k', 'TH_REF', 'NTC')
     pair('L2', '33uH', 'PVBUF', 'PVSW', 'Solar coil')
     pair('C14', '22u', 'PVBUF')

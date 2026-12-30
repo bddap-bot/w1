@@ -123,7 +123,7 @@ def audit(pins, parts):
     only('PVSW', 'U4.4 L2.2')
     only('TH_REF', 'U4.40 R19.1')
     for ref, val, node in [('C14','22u','PVBUF'),('C15','10u','VINT'),('C16','47u','STO'),
-                           ('R18','820R','IMAX')]:
+                           ('R18','1k2','IMAX')]:
         assert parts[ref].value == val
         net(ref,'1 2',node+' GND')
     assert parts['U4'].value == '10AEM13920J0001' and parts['L2'].value == '33uH'
@@ -307,8 +307,8 @@ def sounder_screen():
 
 def metrics(parts):
     # Supply bounds are hypotheses for bench review. Use worst component tolerance on the eFuse divider.
-    for ref, val in [('R12','31k6 0.1%'), ('R13','2k49 0.1%'), ('R15','10k 0.1%'),
-                     ('R16','6k49'), ('R18','820R'),
+    for ref, val in [('R12','6k81 0.1%'), ('R13','680R 0.1%'), ('R15','2k21 0.1%'),
+                     ('R16','6k49'), ('R18','1k2'),
                      ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','3R6'), ('C13','T520A476M010ATE045'),
                      ('R19','22k'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
         assert parts[ref].value == val, ref
@@ -339,7 +339,7 @@ def metrics(parts):
                 all_bus_pulls_mA=round(rail.all_buses_ma(), 4), ir_design_uF=rail.IR_UF,
                 sens_cap_nominal_uF=round(bank,3), sens_design_uF=rail.SENSOR_UF,
                 modeled_fast_step_mA=rail.D2_PEAK_MA, oversized_fast_step_mA=rail.STRESS_FAST_MA,
-                **usb_limits(), usb_nominal_mA=round(50000/820, 2),
+                **usb_limits(parts),
                 usb_slew_V_per_ms=round(slew, 4), usb_5V_rise_ms=round(5/slew, 3),
                 usb_tracking_ramp_mA=round(slew*caps, 2), lcd_bias_uA=round(lcd_ua, 2),
                 sens_pullups_low_mA=round(bus_ma, 4), sens_mcu_switched_limits_pF=bus_pf,

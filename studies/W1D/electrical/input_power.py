@@ -1,23 +1,33 @@
-"""D2 USB input sensitivity calculations. See power.md for qualification limits."""
+"""D2 USB sensitivity calculations. Values and qualification limits are in power.md."""
 from itertools import product
-from math import ceil, exp, log
+from math import ceil, exp, isclose, log
 
-# T520A at 100 kHz, a doubled sensitivity and a deliberately high ESR.
-# Neither the test frequency nor the factor of two bounds a cable transient.
+# Units throughout: V, A, µs, µF and Ω, except the ramp in V/ms.
+# The T520A ESR at 100 kHz is not a bound during hot-plug.
 ESR = (0, .045, .090, .200)
+ABS_MAX = 5.50
+INPUT_TEST = .055
 
 
-def clamp_us(peak, rate, delay, series, cap, esr, limit, trigger, dt=2):
-    """Longest continuous U17 current limit, ignoring latch-off. Units V, V/ms, µs, Ω, µF, A."""
-    # Start the ideal U17 at UVLO + delay with C13 empty. A 70 mA
-    # constant load starts at the first threshold crossing and stays on.
+def ohms(part):
+    value = part.value.split()[0]
+    if 'R' in value:
+        return float(value.replace('R', '.'))
+    assert 'k' in value, value
+    return 1000 * float(value.replace('k', '.'))
+
+
+def clamp_us(peak, rate, delay, series, cap, esr, limit, trigger, demand, dt=2):
+    """Longest continuous U17 current limit, ignoring latch-off."""
+    # Connect at the high UVLO threshold + delay with C13 empty. Apply a
+    # constant sink from its first crossing, even if VIN5 subsequently dips.
     vc = load = duration = longest = 0
     end = max(0, (peak-2.45)*1000/rate-delay) + 5000
     for n in range(ceil(end/dt)):
         safe = min(peak, 2.45 + (delay+n*dt)*rate/1000)
         current = min(limit, (safe-vc+esr*load)/(series+esr))
         if not load and vc+esr*current >= trigger:
-            load = .070
+            load = demand
             current = min(limit, (safe-vc+esr*load)/(series+esr))
         duration = duration + dt if current == limit else 0
         longest = max(longest, duration)
@@ -27,70 +37,149 @@ def clamp_us(peak, rate, delay, series, cap, esr, limit, trigger, dt=2):
 
 
 def startup_screen(peak, rlo, rhi, cmax, imin, imax):
-    """Sweep U3 ramp and delayed U17 connection. Compare to the ideal step solution."""
+    """Compare each ramp sweep to the hard-step constant-current solution."""
     results = []
-    for trigger in (3.60, 0):
-        # Low series R, no ESR and a fully ramped VSAFE give the hard-step case.
-        # Current leaves regulation when vc reaches peak - rlo * imin.
-        analytic = cmax*(trigger/imin + (peak-rlo*imin-trigger)/(imin-.070))
+    cutoff = peak-rlo*imin
+    for demand, trigger in product((INPUT_TEST, .070), (3.60, 0)):
+        assert trigger < cutoff and demand < imin
+        analytic = cmax*(trigger/imin + (cutoff-trigger)/(imin-demand))
         for dt in (2, 1, .5):
-            hard = clamp_us(peak, 1, 20000, rlo, cmax, 0, imin, trigger, dt)
+            hard = clamp_us(peak, 1, 20000, rlo, cmax, 0, imin, trigger, demand, dt)
             assert abs(analytic-hard) <= dt
         corners = product((4.75, peak), (.18, 2000/3900, 1), (0, 3000, 20000),
                           (rlo, rhi+.150), (22, cmax), ESR, (imin, imax))
-        durations = [clamp_us(*corner, trigger) for corner in corners]
+        durations = [clamp_us(*corner, trigger, demand) for corner in corners]
         longest = max(durations)
         assert abs(longest-analytic) <= 2
-        results.append(dict(load_on_V=trigger, sweep_max_us=longest, step_us=round(analytic, 2),
-                            cases=len(durations), at_least_3ms=sum(t >= 3000 for t in durations)))
-    assert not results[0]['at_least_3ms'] and results[1]['at_least_3ms']
-    # Solve the hard-step duration for the earliest charger onset at Cmax
-    # and for maximum capacitance with a premature 70 mA load.
-    early = (peak-rlo*imin)/(imin-.070)
-    onset = (early-3000/cmax)/(1/(imin-.070)-1/imin)
-    return dict(samples=results, step_min_onset_V=round(onset, 3),
-                immediate_load_step_max_uF=round(3000/early, 2))
+        trips = sum(t >= 3000 for t in durations)
+        # The excessive, immediate 70 mA sink must still expose a false trip.
+        assert bool(trips) == (demand == .070 and trigger == 0)
+        results.append(dict(demand_mA=round(1000*demand), load_on_V=trigger,
+                            sweep_max_us=longest, step_us=round(analytic, 2),
+                            cases=len(durations), at_least_3ms=trips))
+    boundary = imin - cmax*cutoff/3000
+    assert INPUT_TEST < boundary < .070
+    return dict(samples=results, immediate_trip_boundary_mA=round(boundary*1000, 3))
 
 
-def overshoot_screen(initial, aged, rlo):
-    """Synthetic VLIM step with C13 already charged. No active switch or cable model."""
-    # Exact R17–ESR–C response at U4.15, including the instantaneous ESR step.
-    def pin(base, pulse, esr, t):
-        resistance = rlo+esr
-        return base+(pulse-base)*(1-rlo/resistance*exp(-t/(resistance*22)))
+def pulse_response(base, pulse, width, r, esr, reservoir, upstream):
+    """Ideal no-load VSAFE pulse, then U3 opens. U17 stays on with zero loss.
 
-    assert pin(initial, 6.5, 0, 0) == initial
-    assert pin(initial, 6.5, .2, 0) > initial
-    results = []
-    for base, pulse, esr in product((initial, aged), (6., 6.5), ESR):
-        voltage = pin(base, pulse, esr, 1.2)
-        results.append(dict(start_V=round(base, 4), vlim_V=pulse, esr_ohm=esr,
-                            vin5_at_1p2us_V=round(voltage, 4), exceeds_abs_max=voltage > 5.5))
-    assert pin(aged, 6.5, .045, 1.2) < pin(aged, 6.5, .090, 1.2) < 5.5 < pin(aged, 6.5, .200, 1.2)
-    # Invert the step response to expose sensitivity to cutoff time.
-    delays = []
-    for esr in ESR:
-        resistance = rlo+esr
-        delay = max(0, -22*resistance*log(resistance/rlo*(6.5-5.5)/(6.5-aged)))
-        if delay:
-            assert abs(pin(aged, 6.5, esr, delay)-5.5) < 1e-10
+    The voltage on the ideal part of C13 cannot jump. VIN5 can, due to ESR.
+    After opening, the two capacitors exchange charge through r + esr.
+    """
+    assert base < ABS_MAX < pulse and width >= 0 and min(r, reservoir, upstream) > 0
+    assert esr >= 0
+    resistance = r + esr
+    vc = pulse - (pulse-base)*exp(-width/(resistance*reservoir))
+    direct = vc + (pulse-vc)*esr/resistance
+    final = (reservoir*vc + upstream*pulse)/(reservoir+upstream)
+    # The post-cutoff difference is (pulse-vc)*exp(-t/tau). Thus VIN5
+    # moves monotonically between the two endpoints, in either direction.
+    tau = resistance*reservoir*upstream/(reservoir+upstream)
+    peak = max(direct, final)
+    # Compute the net charge needed to reach the modeled state.
+    q = upstream*(pulse-base) + reservoir*(vc-base)
+    margin = (ABS_MAX-base)*(reservoir+upstream) - q
+    assert isclose(margin, (ABS_MAX-final)*(reservoir+upstream), abs_tol=1e-12)
+    crossing = None
+    if direct < ABS_MAX < final:
+        crossing = tau*log((final-direct)/(final-ABS_MAX))
+        assert isclose(final+(direct-final)*exp(-crossing/tau), ABS_MAX)
+    return dict(pin_at_cutoff_V=round(direct, 5), equilibrium_V=round(final, 5),
+                peak_V=round(peak, 5), reaches_abs_max=peak >= ABS_MAX,
+                transfer_tau_us=round(tau, 4), net_charge_uC=round(q, 4),
+                equilibrium_charge_margin_uC=round(margin, 4),
+                crossing_after_cutoff_us=None if crossing is None else round(crossing, 4))
+
+
+def check_charge_sharing(base, r, cap, upstream, esr):
+    """Numerically reproduce both the rising and falling post-cutoff cases."""
+    expected = pulse_response(base, 6.5, 1.2, r, esr, cap, upstream)
+    dt = .001
+    fast, slow = 6.5, base
+    largest = base
+    crossing = None
+    for step in range(-1200, 120_001):
+        current = (fast-slow)/(r+esr)
+        pin = slow+esr*current
+        largest = max(largest, pin)
+        if pin >= ABS_MAX and crossing is None:
+            crossing = step*dt
+        if step >= 0:
+            fast -= current*dt/upstream
+        slow += current*dt/cap
+    assert abs(largest-expected['peak_V']) < .00001
+    assert abs(slow-expected['equilibrium_V']) < .00001
+    if crossing is None:
+        assert not expected['reaches_abs_max']
+    elif crossing > 0:
+        assert abs(crossing-expected['crossing_after_cutoff_us']) < .01
+    else:
+        assert expected['pin_at_cutoff_V'] >= ABS_MAX
+
+
+def overshoot_screen(initial, stress, rlo, cmin):
+    """Compare VSAFE retention, ESR and delayed opening across input extremes."""
+    # Minimum bypass target, approximate biased pair, higher sensitivity,
+    # and nameplate values without DC bias. These do not bound the parts.
+    fast = (1.10, 1.72, 2.40, 4.92)
+    controls = dict(before_cutoff=0, after_cutoff_only=0, below_limit=0)
+    examples = []
+    for base, pulse, width, esr, cap, upstream in product(
+            (initial, stress), (6., 6.5), (1.2, 3.), ESR, (22, cmin, 47), fast):
+        point = pulse_response(base, pulse, width, rlo, esr, cap, upstream)
+        if not point['reaches_abs_max']:
+            controls['below_limit'] += 1
+        elif point['crossing_after_cutoff_us'] is not None:
+            controls['after_cutoff_only'] += 1
         else:
-            assert pin(aged, 6.5, esr, 0) >= 5.5
-        delays.append(dict(esr_ohm=esr, time_to_abs_max_us=round(delay, 3)))
-    return dict(samples=results, stress_6p5V_step=delays)
+            controls['before_cutoff'] += 1
+        if base == stress and pulse == 6.5 and width == 1.2 and esr == .045:
+            examples.append(dict(c13_uF=round(cap, 2), vsafe_uF=upstream, **point))
+    assert all(controls.values())
+    # Hold all parameters fixed except VSAFE capacitance. Looking only at
+    # VIN5 at switch opening would falsely accept the second case.
+    low, high = [pulse_response(stress, 6.5, 1.2, rlo, .045, cmin, c) for c in (1.72, 2.4)]
+    assert low['pin_at_cutoff_V'] == high['pin_at_cutoff_V'] < ABS_MAX
+    assert not low['reaches_abs_max'] and high['crossing_after_cutoff_us'] > 0
+    check_charge_sharing(stress, rlo, cmin, 2.40, .045)
+    check_charge_sharing(stress, rlo, 47, 1.10, .200)
+    # Solve for the VSAFE capacitance at which final voltage reaches 5.5 V.
+    # Zero ESR maximizes transferred charge for a fixed pulse.
+    def max_bypass(width, cap):
+        vc = 6.5-(6.5-stress)*exp(-width/(rlo*cap))
+        cs = cap*(ABS_MAX-vc)/(6.5-ABS_MAX)
+        assert pulse_response(stress, 6.5, width, rlo, 0, cap, cs)['equilibrium_V'] == ABS_MAX
+        return round(cs, 4)
+
+    # A smaller C43 alone cannot cover the adverse pulse at the C13 floor.
+    # TI asks for >1 µF at U3 OUT and >=0.1 µF at U17 IN.
+    assert max_bypass(3, 22) < 1.10 < max_bypass(1.2, 22)
+    assert pulse_response(stress, 6.5, 3, rlo, 0, 22, 1.10)['reaches_abs_max']
+    assert pulse_response(stress, 6.5, 3, rlo, .200, cmin, 1.10)['pin_at_cutoff_V'] > ABS_MAX
+    return dict(outcomes=controls, vsafe_6p5V_1p2us_45mOhm=examples,
+                vsafe_limit_at_cmin_zero_esr_uF=max_bypass(1.2, cmin),
+                vsafe_limit_at_22uF_zero_esr_uF={'1.2us': max_bypass(1.2, 22),
+                                                  '3us': max_bypass(3, 22)})
 
 
-def usb_limits():
+def usb_limits(parts):
     """TI TPS25947 §6.5, §8.2.2.2. Independent resistor, leakage and comparator corners."""
     rise, fall = (1.183, 1.223), (1.076, 1.116)
     error = .001 + 60*25e-6  # 0.1% thin film, 25 ppm/K, 60 K from nominal
     leakage = (-1e-7, 1e-7)
 
-    def trips(edges, ov, drift=error):
+    ladder = [ohms(parts[ref]) for ref in ('R12','R13','R15')]
+
+    def corners(drift):
         spread = (1-drift, 1+drift)
+        for r,s,t,iu,io in product(spread, spread, spread, leakage, leakage):
+            yield ladder[0]*r, ladder[1]*s, ladder[2]*t, iu, io
+
+    def trips(edges, ov, drift=error):
         values = []
-        for r,s,t,iu,io,v in product(spread, spread, spread, leakage, leakage, edges):
-            a,b,c = 31600*r, 2490*s, 10000*t
+        for (a,b,c,iu,io),v in product(corners(drift), edges):
             # VBUS -- a -- UV -- b -- OV -- c -- GND. Positive leakage enters U3.
             vo = v if ov else (v-b*io)*c/(b+c)
             assert .5 < vo < 1.5  # specified leakage interval
@@ -104,13 +193,19 @@ def usb_limits():
     assert limits['uvlo_static_V'][1] < 4.75 < 5.15 < limits['ovlo_static_V'][0]
     assert limits['uvlo_stress_V'][1] < 4.75 < 5.15 < limits['ovlo_stress_V'][0]
     assert limits['ovlo_static_V'][1] < limits['ovlo_stress_V'][1] < 5.5
-    assert 549 <= 6490*.98 < 6490*1.02 <= 6650  # ILM resistor including drift
-    # TI TPS2553-1 §8.3, equations 1–3 with R14 in kΩ. Include ±2% total
+    # Solve the same ladder for applied VBUS instead of comparator voltage.
+    ov = [(v-a*iu-(a+b)*io)*c/(a+b+c)
+          for (a,b,c,iu,io),v in product(corners(.005), (4.75,6.50))]
+    assert .5 < min(ov) < max(ov) < 1.5
+    r16 = ohms(parts['R16'])
+    assert 549 <= r16*.98 < r16*1.02 <= 6650  # ILM resistor including drift
+    # TI TPS2553-1 §8.5.1, equations 1–3 with R14 in kΩ. Include ±2% total
     # for the programming resistor. Peak current before regulation is unknown.
-    lo, hi = 133*.98, 133*1.02
-    assert 20 <= lo < hi <= 210
+    r14 = ohms(parts['R14'])/1000
+    lo, hi = r14*.98, r14*1.02
+    assert 15 <= lo < hi <= 232
     imin = 25230 / hi**1.016
-    inom = 23950 / 133**.977
+    inom = 23950 / r14**.977
     imax = 22980 / lo**.94
     assert 70 < imin < inom < imax < 240
     peak = limits['ovlo_stress_V'][1]
@@ -120,21 +215,33 @@ def usb_limits():
     assert cmin > 22
     # Vishay CRCW-HP, endurance at 70 °C for 8000 h includes an
     # absolute 0.10 ohm term. Allow 2% for initial tolerance and TCR.
-    rlo, rhi = 3.60*.94-.10, 3.60*1.06+.10
+    r17 = ohms(parts['R17'])
+    rlo, rhi = r17*.94-.10, r17*1.06+.10
     rc = rlo*22
     assert (2.49*.94-.10)*22 < 50  # negative control for the single-RC design target
     # e-peas table 8 compares 0→5 V, whereas one RC reaches 63.2%.
     # Ideal 5.50 V step, zero ESR, no load, no parasitic overshoot.
     rise = rc*log(5.50/(5.50-5))
     assert rlo*cmin > rc > 50 and rise > 50
-    required = max(3.60,4.20+.20) + .070*(rhi+.150) + .050
+    # e-peas §6.8. Current is delivered to STO. Input draw can be higher.
+    # +20% current, -.5% resistor and 4 mA other draw are test assumptions.
+    r18 = ohms(parts['R18'])
+    assert 370 < r18 < 3700
+    nominal = 50/r18
+    stressed = nominal*1.20/.995
+    assert .0135 < nominal < stressed < .135 and stressed + .004 < INPUT_TEST
+    required = max(3.60,4.20+.20) + INPUT_TEST*(rhi+.150) + .050
     power = (imax/1000)**2*rhi
     fault = (imax/1000)*(peak-rlo*imax/1000)
     max_charge = (4.75-4.40-.050)/(rhi+.150)
     assert required < 4.75 and .070 < max_charge < .075 and power < .33
     transient = startup_screen(peak, rlo, rhi, cmax, imin/1000, imax/1000)
-    pulse = overshoot_screen(limits['ovlo_static_V'][1], peak, rlo)
-    return dict(u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
+    pulse = overshoot_screen(limits['ovlo_static_V'][1], peak, rlo, cmin)
+    return dict(usb_nominal_mA=round(nominal*1000,3), usb_cc_stress_mA=round(stressed*1000,3),
+                usb_total_test_mA=round(INPUT_TEST*1000), usb_headroom_mV=round((4.75-required)*1000,2),
+                ladder_at_5V_uA=round(5e6/sum(ladder),2),
+                ov_pin_4p75_to_6p50_V=[round(v,5) for v in (min(ov),max(ov))],
+                u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
                 u17_startup=transient, vin5_step=pulse,
                 usb_stress_max_charge_mA=round(max_charge*1000,2),
                 u17_regulated_11ms_mJ=round(peak*imax*.011,3),
