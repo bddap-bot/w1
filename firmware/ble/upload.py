@@ -42,26 +42,45 @@ async def read_status(client):
     return chr(data[3]), floor, offset, phase
 
 
-async def upload(client, apps, version, credential, size=20, progress=None):
-    slot, floor, offset, phase = await read_status(client)
-    if offset or phase:
-        raise ValueError('connection is not fresh')
-    if not floor < version <= 0xffffffff:
-        raise ValueError(f'choose a signed version above {floor}')
-    nonce = await client.read_gatt_char(NONCE)
-    data = package(nonce, slot, version, apps[slot], credential)
-    for frame in frames(data, size):
-        await client.write_gatt_char(WRITE, frame, response=True)
-        count = int.from_bytes(frame[:4], 'little') + len(frame) - 4
-        if progress:
-            progress(count, len(data))
-    if await read_status(client) != (slot, floor, len(data), 1):
-        raise ValueError('no matching staged receipt, check the watch before retrying')
-    return slot
+class OutcomeUnknown(ConnectionError):
+    """The final request may have taken effect. Never replay it automatically."""
+
+
+async def upload(client, apps, version, credential, size=20, progress=None, *,
+                 timeout=890, link_errors=()):
+    committing = False
+    try:
+        async with asyncio.timeout(timeout):
+            slot, floor, offset, phase = await read_status(client)
+            if offset or phase:
+                raise ValueError('connection is not fresh')
+            if not floor < version <= 0xffffffff:
+                raise ValueError(f'choose a signed version above {floor}')
+            nonce = await client.read_gatt_char(NONCE)
+            data = package(nonce, slot, version, apps[slot], credential)
+            for frame in frames(data, size):
+                # Only the empty write can make a trial durable. Its response
+                # can vanish even when the loader has committed successfully.
+                committing = len(frame) == 4
+                await client.write_gatt_char(WRITE, frame, response=True)
+                if progress and not committing:
+                    count = int.from_bytes(frame[:4], 'little') + len(frame) - 4
+                    progress(count, len(data))
+            if await read_status(client) != (slot, floor, len(data), 1):
+                raise ValueError('no matching staged receipt')
+            return slot
+    except (OSError, ValueError, *link_errors) as err:
+        if not committing:
+            raise
+        raise OutcomeUnknown(
+            f'Slot {slot.upper()} v{version} may already be staged. '
+            'Check the watch before retrying.'
+        ) from err
 
 
 async def run(opts):
     from bleak import BleakClient, BleakScanner
+    from bleak.exc import BleakError
     if sys.stdin.isatty():
         raise ValueError('pipe the enrollment credential on stdin')
     credential = sys.stdin.buffer.read(71)
@@ -78,14 +97,14 @@ async def run(opts):
         nonlocal last
         percent = 100*sent//total
         if percent != last:
-            print(f'\r{percent:3}% sent', end='', flush=True, file=sys.stderr)
+            suffix = ', awaiting staging receipt' if sent == total else ''
+            print(f'\r{percent:3}% sent{suffix}', end='', flush=True, file=sys.stderr)
             last = percent
 
     async with BleakClient(watches[0], pair=False, timeout=15) as client:
-        async with asyncio.timeout(890):
-            slot = await upload(client, {'a': opts.a, 'b': opts.b}, opts.version, credential,
-                                opts.write_size, progress)
-    print(f'\nThe peer reported slot {slot.upper()} v{opts.version} staged. Check the watch for trial boot.')
+        slot = await upload(client, {'a': opts.a, 'b': opts.b}, opts.version, credential,
+                            opts.write_size, progress, link_errors=(BleakError,))
+        print(f'\nThe peer reported slot {slot.upper()} v{opts.version} staged. Check the watch for trial boot.')
 
 
 if __name__ == '__main__':
@@ -102,5 +121,8 @@ if __name__ == '__main__':
         sys.exit('Install the optional host dependency with python3 -m pip install bleak==3.1.0')
     try:
         asyncio.run(run(args))
+    except OutcomeUnknown as err:
+        print(f'\nUpload outcome unknown. {err}', file=sys.stderr)
+        sys.exit(3)
     except (BleakError, OSError, ValueError, subprocess.SubprocessError) as err:
-        sys.exit(f'Upload stopped. {err}')
+        sys.exit(f'\nUpload stopped. {err or type(err).__name__}')

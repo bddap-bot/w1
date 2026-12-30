@@ -14,7 +14,7 @@ python3 ble/upload.py 12 path/to/a.bin path/to/b.bin < private-test-credential
 
 The uploader looks for the recovery service, requires a unique match or an explicit `--device`, reads the inactive slot and checks your chosen version against the reported floor. The Rust tool checks the vectors, builds the package and signs the connection authorization locally. Keep credentials out of process arguments and the checkout. This prototype cannot guarantee memory erasure. The client does not request pairing. OS permissions and the eventual device security configuration still apply.
 
-Default to 20-byte acknowledged writes. Increase `--write-size` only after validating both ends and ATT capacity. Lost acknowledgement, disconnection or timeout leaves the outcome uncertain. Inspect the watch before retrying. Restart from byte zero with a new nonce. The owner must confirm the trial through the trusted local path.
+Default to 20-byte acknowledged writes. Increase `--write-size` only after validating both ends and ATT capacity. **100% sent** counts payload and authentication bytes. A separate final write asks the loader to stage the trial. The client never retries that request. If the final write or receipt fails, the CLI reports the slot and version as uncertain and exits with status 3. Check the watch before retrying. An earlier disconnect cannot stage the trial. Reconnect and start at byte zero with a fresh nonce. The owner must confirm the trial through the trusted local path.
 
 ## Test the client against the loader
 

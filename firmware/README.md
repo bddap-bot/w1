@@ -65,7 +65,7 @@ These tests use scripted peripheral responses and simulated resets. Only the tes
 | --- | --- | --- |
 | [Recovery](recovery/README.md) | Ed25519 manifest, streamed body, SHA-256 readback, alternating commit pages, rollback and wipe intent | Protected loader, secure commissioning and zeroization, watchdog, physical confirmation and power qualification |
 | [Storage](nvm/README.md) | Bounded nRF52840 NVMC adapter, mock register and fault tests | Measure on silicon. Schedule flash operations around BLE deadlines and keep inversion running |
-| [I/O](nrf/README.md) | Clock, controls, motion and switched battery-voltage diagnostics, sleep testing | Check waveforms, board pinout, interrupts and reset behavior with real parts |
+| [I/O](nrf/README.md) | Clock, controls, motion, sound, battery diagnostics and a switched bus for light, compass and pressure | Check rail timing, bus levels, waveforms, pinout, interrupts and reset behavior with real parts |
 | Update transport | [BLE client and GATT receiver](ble/README.md), signed challenge, rate limits and acknowledged framing | Radio stack, device authentication, entropy, power measurements and live transfers |
 | Application | Signed clock runs in either slot | Privilege separation, service ABI, trusted health check and a rollback watchdog |
 

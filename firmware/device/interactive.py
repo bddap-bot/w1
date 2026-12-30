@@ -109,7 +109,7 @@ async def main():
     lost = Connection(flash, 37, fault='receipt')
     try:
         await upload.upload(lost, APPS, 3, first, size=244)
-    except ConnectionError:
+    except upload.OutcomeUnknown:
         trial = Board(lost.snapshot())
         pending = trial.reset()
         trial.check_handoff('a', 3, True)
