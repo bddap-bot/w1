@@ -36,6 +36,20 @@ fn glyph<P: Panel>(screen: &mut Display<P>, left: i16, top: i16, scale: i16, row
     }
 }
 
+/// Draw a four-digit millivolt reading in the diagnostic strip at y=117.
+/// Show dashes when the measurement is missing or outside four digits.
+pub fn draw_voltage<P: Panel>(screen: &mut Display<P>, millivolts: Option<u16>) {
+    let mv = millivolts.filter(|v| *v <= 9999);
+    for (i, divisor) in [1000, 100, 10, 1].into_iter().enumerate() {
+        let rows = mv
+            .map(|v| DIGITS[usize::from(v / divisor % 10)])
+            .unwrap_or([0, 0, 0, 31, 0, 0, 0]);
+        glyph(screen, 45 + 6 * i as i16, 117, 1, rows);
+    }
+    glyph(screen, 72, 117, 1, [0, 0, 26, 21, 21, 21, 21]); // m
+    glyph(screen, 78, 117, 1, [17, 17, 17, 17, 17, 10, 4]); // V
+}
+
 /// Draw HH:MM, a seconds counter and minute track on a white background.
 /// Call once per tick and follow with [`Display::flush`]. Repeated draws
 /// update the previous face in place. Each input wraps in its own range.

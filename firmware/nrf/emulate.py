@@ -8,6 +8,7 @@ from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, 
 RTC = 0x40024000
 SPI = 0x40023000
 TWIM = 0x40003000
+ADC = 0x40007000
 PPI = 0x4001f000
 GPIOTE = 0x40006000
 KEYS = 0x50000810
@@ -17,6 +18,9 @@ MASK = 0xffffff
 class Machine:
     def __init__(self, image, poison, fitted=True):
         self.fitted = fitted
+        self.divider = False
+        self.samples = 0
+        self.adc_code = 3584 if fitted else 0
         self.screen = [bytes([255]*16)]*128
         self.wire = bytearray()
         self.ctrl = bytearray(6)
@@ -35,6 +39,8 @@ class Machine:
             self.set(addr, 18 if fitted else 0xffffffff)
         self.set(KEYS, 7 << 10)
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x40000000, end=TWIM + 0xfff)
+        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=ADC, end=ADC + 0xfff)
+        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x50000808, end=0x5000080f)
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=SPI, end=RTC + 0xfff)
         u.reg_write(UC_ARM_REG_SP, self.read(0))
 
@@ -63,6 +69,25 @@ class Machine:
             self.wire.extend(cpu.mem_read(self.read(SPI + 0x544), size))
             self.set(SPI + 0x54c, size)
             self.set(SPI + 0x118, 1)
+        elif addr in (0x50000808, 0x5000080c) and value & (1 << 15):
+            self.divider = addr == 0x50000808
+        elif addr == ADC:
+            assert self.divider and self.read(0x50000770) == 2
+            assert self.read(ADC + 0x500) == 1
+            assert self.read(ADC + 0x510) == 5 and self.read(ADC + 0x514) == 0
+            assert self.read(ADC + 0x518) == 0x20200 and self.read(ADC + 0x5f0) == 2
+            assert self.read(ADC + 0x630) == 1
+            self.set(ADC + 0x100, 1)
+        elif addr == ADC + 4:
+            assert self.divider and self.read(ADC + 0x100) == 1
+            ptr = self.read(ADC + 0x62c)
+            assert 0x20000000 <= ptr <= 0x2003fffc and ptr % 4 == 0
+            cpu.mem_write(ptr, self.adc_code.to_bytes(2, 'little', signed=True))
+            self.set(ADC + 0x634, 1)
+            self.set(ADC + 0x104, 1)
+            self.samples += 1
+        elif addr == ADC + 8:
+            self.set(ADC + 0x114, 1)
         elif addr == TWIM + 8:
             assert self.read(TWIM + 0x588) == 0x19
             if not self.fitted:
@@ -106,6 +131,7 @@ class Machine:
         self.check_clock()
 
     def check_clock(self):
+        assert not self.divider and self.read(ADC + 0x500) == 0
         assert self.read(0xe000e100) == 1 << 6 and self.read(0xe000e104) == 1 << 4
         assert self.read(RTC + 0x304) == 1 << 16 and self.read(GPIOTE + 0x304) == 1 << 31
         assert self.read(RTC + 0x140) == self.read(GPIOTE + 0x17c) == 0
@@ -123,6 +149,11 @@ class Machine:
 
     def pixel(self, x, y):
         return not (self.screen[x][15 - y//8] & (1 << (y % 8)))
+
+    def voltage_glyphs(self):
+        # Decode the four 5x7 characters from the actual LCD wire image.
+        return [[sum(self.pixel(45 + 6*k + x, 117 + y) << (4-x) for x in range(5))
+                 for y in range(7)] for k in range(4)]
 
     def compare(self):
         self.advance(self.delay)
@@ -168,13 +199,26 @@ def main():
     before = u.edges
     u.compare()
     assert u.edges - before == 7680
+    assert u.samples == 0
     for fitted in [True, False]:
         u = boot(255, fitted)
         assert u.pixel(2, 2) != fitted
         for _ in range(3):
             u.edge(1)
         assert [u.pixel(13 + k*18, 110) for k in range(6)] == [fitted, True, fitted, False, True, False]
-    print('Standalone Thumb image passed cold boot, key wake, clock, sleep plan and missing-device cases.')
+        dash = [0, 0, 0, 31, 0, 0, 0]
+        zero = [14, 17, 17, 17, 17, 17, 14]
+        full = [[2, 6, 10, 18, 31, 2, 2], [14, 17, 1, 2, 4, 8, 31], zero, zero]
+        assert u.samples == 1 and u.voltage_glyphs() == (full if fitted else [dash]*4)
+        u.edge(1)  # release the middle button
+        u.compare()  # ordinary minute wake
+        assert u.samples == 1
+        u.adc_code = -1 if fitted else 3584
+        u.edge(0)
+        assert u.samples == 2 and u.voltage_glyphs() == ([dash]*4 if fitted else full)
+        u.edge(0)
+        assert u.samples == 2
+    print('Standalone Thumb image passed cold boot, key wake, clock, sleep plan, switched ADC and missing-device cases.')
 
 
 if __name__ == '__main__':

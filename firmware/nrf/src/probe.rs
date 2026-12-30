@@ -12,6 +12,12 @@ pub(super) struct Io {
     registers: BTreeMap<u32, u32>,
     staged: Vec<u8>,
     sent: Vec<u8>,
+    adc_start_fault: bool,
+    adc_end_fault: bool,
+    adc_short: bool,
+    adc_value: i16,
+    adc_stages: usize,
+    adc_delay_us: u16,
     spi_fault: bool,
     stop_fault: bool,
     rtc_fault: bool,
@@ -36,6 +42,33 @@ impl Io {
             0x4000_0000 if !self.crystal_missing => {
                 self.registers.insert(0x4000_0100, 1);
                 self.registers.insert(0x4000_040c, 0x10001);
+            }
+            0x4000_7000 => {
+                assert_eq!(self.read(P1 + 0x504) & (1 << 15), 1 << 15);
+                assert_eq!(self.read(P0 + 0x770), 2);
+                assert_eq!(self.read(0x4000_7500), 1);
+                assert_eq!(self.read(0x4000_7510), 5);
+                assert_eq!(self.read(0x4000_7514), 0);
+                assert_eq!(self.read(0x4000_7518), 0x20200);
+                assert_eq!(self.read(0x4000_75f0), 2);
+                assert_eq!(self.read(0x4000_762c), 0x2000_1020);
+                assert_eq!(self.read(0x4000_7630), 1);
+                assert!(self.adc_delay_us >= 5000);
+                self.adc_delay_us = 0;
+                if !self.adc_start_fault {
+                    self.registers.insert(0x4000_7100, 1);
+                }
+            }
+            0x4000_7004 => {
+                assert!(!self.adc_start_fault);
+                if !self.adc_end_fault {
+                    self.registers
+                        .insert(0x4000_7634, u32::from(!self.adc_short));
+                    self.registers.insert(0x4000_7104, 1);
+                }
+            }
+            0x4000_7008 if !self.stop_fault => {
+                self.registers.insert(0x4000_7114, 1);
             }
             0x4000_3008 => self.twim(),
             0x4000_3014 if !self.stop_fault => {
@@ -80,7 +113,23 @@ impl Io {
         0x2000_0800
     }
 
-    pub fn wait_us(&mut self, _: u16) {}
+    pub fn wait_us(&mut self, us: u16) {
+        self.adc_delay_us = us;
+    }
+
+    pub fn stage_adc(&mut self) -> u32 {
+        self.adc_stages += 1;
+        0x2000_1020
+    }
+
+    pub fn finish_adc(&mut self) -> i16 {
+        assert_eq!(self.read(0x4000_7114), 1);
+        assert_eq!(self.read(0x4000_7500), 0);
+        assert!(
+            !self.stop_fault && !self.adc_start_fault && !self.adc_end_fault && !self.adc_short
+        );
+        self.adc_value
+    }
 
     pub fn sleep(&mut self) {
         self.sleeps += 1;
@@ -318,4 +367,41 @@ fn key_wake_and_rtc_deadlines_survive_wrap_and_late_work() {
     keys.0.write(P1 + 0x510, 0);
     bench::wait(&mut keys, state, 4, 128);
     assert_eq!(keys.0.sleeps, 1);
+}
+
+#[test]
+fn battery_releases_divider_and_rejects_stale_dma() {
+    use crate::{AdcError, Battery};
+    use w1_bsp::battery::Error as Reading;
+    let mut meter = Battery::configure(Io {
+        adc_value: 3584,
+        ..Io::default()
+    });
+    let off = |io: &Io| assert_eq!(io.read(P1 + 0x504) & (1 << 15), 0);
+    off(&meter.0.io);
+    assert_eq!(meter.millivolts(), Ok(4200));
+    off(&meter.0.io);
+    // Reuse the same instance to leave old event flags and data behind.
+    for fault in 0..3 {
+        meter.0.io.adc_start_fault = fault == 0;
+        meter.0.io.adc_end_fault = fault == 1;
+        meter.0.io.adc_short = fault == 2;
+        assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Transfer)));
+        off(&meter.0.io);
+        assert_eq!(meter.0.io.read(0x4000_7500), 0);
+    }
+    meter.0.io.adc_short = false;
+    meter.0.io.adc_value = -1;
+    assert_eq!(meter.millivolts(), Err(Reading::OutOfRange(-1)));
+    off(&meter.0.io);
+    meter.0.io.adc_value = 3072;
+    assert_eq!(meter.millivolts(), Ok(3600));
+    meter.0.io.stop_fault = true;
+    assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Stalled)));
+    off(&meter.0.io);
+    meter.0.io.stop_fault = false;
+    let stages = meter.0.io.adc_stages;
+    assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Stalled)));
+    assert_eq!(meter.0.io.adc_stages, stages);
+    off(&meter.0.io);
 }

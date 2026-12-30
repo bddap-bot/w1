@@ -98,6 +98,7 @@ struct Watch {
     repeat: [Option<u64>; 2],
     mode: Mode,
     shown: Option<(Mode, u32)>,
+    pack_mv: Option<u16>,
 }
 
 impl Watch {
@@ -107,6 +108,7 @@ impl Watch {
         counter: u32,
         down: [bool; 3],
         checks: [bool; 3],
+        read_pack: impl FnOnce() -> Option<u16>,
     ) -> Result<u32, P::Error> {
         let delta = elapsed(counter, self.last);
         self.last = counter;
@@ -120,6 +122,12 @@ impl Watch {
                 Mode::Minutes => Mode::Diagnostic,
                 Mode::Diagnostic => Mode::Seconds,
             }
+        }
+        // One diagnostic sample on entry or a new upper-key press.
+        // Do not leave the divider on while sleeping or auto-repeat it.
+        if self.mode == Mode::Diagnostic && (changed.pressed(Key::Two) || changed.pressed(Key::One))
+        {
+            self.pack_mv = read_pack();
         }
         for (key, repeat) in [Key::One, Key::Three].into_iter().zip(&mut self.repeat) {
             if self.mode == Mode::Diagnostic || !self.buttons.held(key) {
@@ -158,6 +166,7 @@ impl Watch {
             }
             if self.mode == Mode::Diagnostic {
                 pattern(lcd, checks, held);
+                face::draw_voltage(lcd, self.pack_mv);
             } else {
                 let time = self.day / HZ;
                 let h = (time / 3600) as u8;
@@ -223,11 +232,14 @@ pub unsafe fn run_bench() -> ! {
     let mut lcd = Display::start(&mut panel).expect("LCD");
     let mut bus = unsafe { MotionBus::claim() };
     let checks = [reset, crystal, check_motion(&mut bus)];
+    let mut battery = unsafe { super::Battery::claim() };
     let mut watch = Watch::default();
     loop {
         let raw = controls.pressed();
         let now = controls.0.read(COUNTER);
-        let delay = watch.step(&mut lcd, now, raw, checks).expect("SPI");
+        let delay = watch
+            .step(&mut lcd, now, raw, checks, || battery.millivolts().ok())
+            .expect("SPI");
         wait(&mut controls, raw, now, delay);
     }
 }
@@ -246,7 +258,11 @@ mod tests {
             day: DAY - HZ,
             ..Watch::default()
         };
-        let mut update = |now| watch.step(&mut lcd, now, [false; 3], [true; 3]).unwrap();
+        let mut update = |now| {
+            watch
+                .step(&mut lcd, now, [false; 3], [true; 3], || None)
+                .unwrap()
+        };
         assert_eq!(update(MASK), 65);
         assert_eq!(update(64), HZ);
         assert_eq!(update(64 + HZ * 8 + 1), HZ - 1);
@@ -264,7 +280,7 @@ mod tests {
         };
         let mut step = |now, held| {
             watch
-                .step(&mut lcd, now, [false, false, held], [true; 3])
+                .step(&mut lcd, now, [false, false, held], [true; 3], || None)
                 .unwrap()
         };
         assert_eq!(step(0, true), 4);
@@ -283,7 +299,7 @@ mod tests {
         let mut watch = Watch::default();
         let mut update = |now, keys| {
             watch
-                .step(&mut lcd, now, keys, [true, false, true])
+                .step(&mut lcd, now, keys, [true, false, true], || None)
                 .unwrap()
         };
         let idle = [false; 3];
@@ -314,7 +330,7 @@ mod tests {
         }
         for now in [200, 204] {
             watch
-                .step(&mut lcd, now, mode, [true, false, true])
+                .step(&mut lcd, now, mode, [true, false, true], || None)
                 .unwrap();
         }
         assert_eq!(lcd.get(1, 0), Some(Color::Black));
@@ -329,7 +345,7 @@ mod tests {
         }
         for (now, keys) in [(208, idle), (212, idle), (216, mode), (220, mode)] {
             watch
-                .step(&mut lcd, now, keys, [true, false, true])
+                .step(&mut lcd, now, keys, [true, false, true], || None)
                 .unwrap();
         }
         assert_eq!(watch.shown, Some((Mode::Seconds, 3660)));

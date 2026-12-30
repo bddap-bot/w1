@@ -5,6 +5,8 @@ use super::{adapter::MAX_WRITE, twim::CAPACITY};
 // A failed STOP must never leave DMA reading an expired stack frame.
 static mut TX: [u8; MAX_WRITE] = [0; MAX_WRITE];
 static mut BUS_TX: [u8; CAPACITY] = [0; CAPACITY];
+// One signed halfword in aligned, permanently allocated EasyDMA RAM.
+static mut ADC_RESULT: u32 = 0;
 static mut BUS_RX: [u8; CAPACITY] = [0; CAPACITY];
 
 pub(super) struct Io;
@@ -40,6 +42,24 @@ impl Io {
             }
         }
     }
+    pub fn stage_adc(&mut self) -> u32 {
+        let dst = ptr::addr_of_mut!(ADC_RESULT);
+        // The exclusive Battery claim stages only with the ADC stopped.
+        unsafe {
+            ptr::write_volatile(dst, 0);
+            asm!("dmb", options(nostack, preserves_flags));
+        }
+        dst as u32
+    }
+
+    pub fn finish_adc(&mut self) -> i16 {
+        // The caller requires END, one result and STOPPED before reading.
+        unsafe {
+            asm!("dmb", options(nostack, preserves_flags));
+            ptr::read_volatile(ptr::addr_of!(ADC_RESULT).cast::<i16>())
+        }
+    }
+
     pub fn stage_bus(&mut self, bytes: &[u8]) -> (u32, u32) {
         assert!(bytes.len() <= CAPACITY);
         let tx = ptr::addr_of_mut!(BUS_TX).cast::<u8>();

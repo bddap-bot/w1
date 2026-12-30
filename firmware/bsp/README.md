@@ -32,6 +32,12 @@ Create a display once with `Display::start(&mut panel)?`. Screen coordinates sta
 
 Implement [`Panel`](src/display.rs) for a dedicated, active-high-select, mode 0 SPI bus at 1 MHz. Finish every transfer synchronously. The board adapter must run 64 Hz EXTCOMIN independently of drawing and CPU sleep, including through app failure, or arrange a qualified panel shutdown. See [Sharp LD-2023X05](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf) §§6-2, 6-3, 6-6 and 6-8. Initialization and scan direction still need verification on real glass.
 
+## Pack voltage
+
+Call `meter.millivolts()` on the [nRF52840 adapter](../nrf/src/battery.rs) or supply a [battery::Input](src/battery.rs) for a host fixture. The driver enables the high-side switch, waits at least 5 ms, takes one sample and switches off the divider before returning the reading or an error. Zero, negative and saturated codes are rejected. A timeout must never return a stale sample.
+
+The equal R23/R24 divider gives 4800 mV full scale at STO with a 0.6 V reference and gain 1/4. The result rounds once to the nearest millivolt. This is numerical resolution only. Characterize divider settling, ADC loading, reference and offset error, leakage and the effect of simultaneous loads with a battery simulator. The [board](../../studies/W1D/electrical/board.md) still lacks a qualified sense circuit. Keep this reading out of charging and update policy.
+
 ## Inputs and infrared
 
 ```rust

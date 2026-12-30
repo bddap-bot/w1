@@ -95,6 +95,12 @@ class Board(Machine):
         self.edge(1)
         self.compare()
         assert self.delay == 7680 and not self.pixel(4, 120)
+        assert self.samples == 0
+        self.adc_code = 3072  # Simulated 3600 mV under load.
+        self.edge(1)
+        zero = [14, 17, 17, 17, 17, 17, 14]
+        assert self.samples == 1 and self.voltage_glyphs() == [
+            [30, 1, 1, 14, 1, 1, 30], [14, 16, 16, 30, 17, 17, 14], zero, zero]
         return self.vectors, self.version
 
 
