@@ -73,7 +73,7 @@ def design():
     pair('C11', '4u7 X5R 16V', 'VBUS')
     for i, net in enumerate(('VBUS', 'CC1', 'CC2'), 1):
         add('TVS'+str(i), 'ESD441DPYR', 'IO GND', net+' GND')
-    add('U3', 'TPS259470ARPWR', 'EN OVLO AUXOFF FLT IN OUT DVDT GND ILM ITIMER',
+    add('U3', 'TPS259474LRPWR', 'EN OVLO PG PGTH IN OUT DVDT GND ILM ITIMER',
         'UV OV - - VBUS VSAFE DVDT GND ILIM -', 'USB protection')
     pair('R12', '31k6 0.1%', 'VBUS', 'UV')
     pair('R13', '2k49 0.1%', 'UV', 'OV')
@@ -85,7 +85,7 @@ def design():
         'VLIM ISET - VSAFE GND VSAFE GND', 'Charge switch')
     pair('C44', '220n', 'VSAFE')
     pair('R14', '133k', 'ISET')
-    pair('R17', '2R49', 'VLIM', 'VIN5')
+    pair('R17', '3R6', 'VLIM', 'VIN5')
     pair('C13', 'T527I476M010ATE200', 'VIN5')
 
     logical('PV1', 'KXOB25-05X3F', 'POS NEG', 'PV GND', 'SolarBIT')

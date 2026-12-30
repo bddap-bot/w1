@@ -1,4 +1,4 @@
-"""TPS259470A. TI RPW0010A land and stencil drawings 4225183/A."""
+"""TPS259474L. TI RPW0010A land and stencil drawings 4225183/A."""
 from math import cos, sin, pi
 
 from schematic import uid

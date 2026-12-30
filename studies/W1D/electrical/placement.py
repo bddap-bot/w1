@@ -153,18 +153,25 @@ def lands(design, xy):
     def passive(ref, x=None, y=None, direction='R', large=False, side='B'):
         # The direction runs from pad 1 to pad 2.
         assert (x is None) == (y is None)
+        package = ref[0]+('_0603' if large else '_0402')
         if ref.startswith('R'):
-            # Panasonic ERJ2R. Maximum body and a 0.52 gap on 1.02 pitch.
+            # Half pitch, land size, then maximum body in the board plane.
             assert not large
-            d,w,h = .51,.50,.55
-            a,b = 1.05,.55
+            if ref=='R14':
+                package = 'CPF0402'
+                d,w,h,a,b = .50,.50,.55,1.05,.55
+            elif ref=='R20':
+                package = 'ERA2A_PMIC'
+                d,w,h,a,b = .51,.50,.52,1.1,.6
+            else:
+                d,w,h,a,b = .51,.50,.55,1.05,.55
         else:
             d,w,h = (.775,.9,.95) if large else (.48,.56,.62)
             a,b = (1.6,.8) if large else (1,.5)
         u,v = {'R':(1,0),'L':(-1,0),'U':(0,1),'D':(0,-1)}[direction]
         if v:
             w,h,a,b = h,w,b,a
-        put(ref, ref[0]+('_0603' if large else '_0402'), (a,b),
+        put(ref, package, (a,b),
             [(k*u*d,k*v*d,w,h) for k in (-1,1)],
             None if x is None else (x,y),side=side,radius=.25,
             rotation={'R':0,'L':180,'U':90,'D':-90}[direction])

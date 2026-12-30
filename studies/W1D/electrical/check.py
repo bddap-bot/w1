@@ -8,6 +8,7 @@ from math import exp, isclose, log
 import sys
 
 from design import HERE, OUT, design
+from input_power import usb_limits
 import schematic
 
 sys.path.insert(0, str(HERE.parent))
@@ -109,7 +110,8 @@ def audit(pins, parts):
     for i, rail_name in [(11, 'VBUS'), (12, 'DVDT'), (43, 'VSAFE'), (13, 'VIN5')]:
         net(f'C{i}', '1 2', rail_name+' GND')
     net('U3', '1 2 3 4 5 6 7 8 9 10', 'UV OV - - VBUS VSAFE DVDT GND ILIM -')
-    assert parts['U3'].value == 'TPS259470ARPWR'
+    assert parts['U3'].value == 'TPS259474LRPWR'
+    assert parts['U3'].pins['3'] == 'PG' and parts['U3'].pins['4'] == 'PGTH'
     net('J3', '1 2 3', 'STO NTC GND')
     assert parts['J3'].value == 'BM03B-SURS-TF(LF)(SN)'
     only('NTC', 'J3.2 U4.38 R19.2')
@@ -225,73 +227,6 @@ def audit(pins, parts):
     return dict(nets)
 
 
-def usb_limits():
-    """TI TPS25947 §6.5, §8.2.2.2. Independent resistor, leakage and comparator corners."""
-    from itertools import product
-    rise, fall = (1.183, 1.223), (1.076, 1.116)
-    error = .001 + 60*25e-6  # 0.1% thin film, 25 ppm/K, 60 K from nominal
-    spread, leakage = (1-error, 1+error), (-1e-7, 1e-7)
-
-    def trips(edges, ov):
-        values = []
-        for r,s,t,iu,io,v in product(spread, spread, spread, leakage, leakage, edges):
-            a,b,c = 31600*r, 2490*s, 10000*t
-            # VBUS -- a -- UV -- b -- OV -- c -- GND. Positive leakage enters U3.
-            vo = v if ov else (v-b*io)*c/(b+c)
-            assert .5 < vo < 1.5  # specified leakage interval
-            vu = vo+b*(vo/c+io)
-            values.append(vu+a*(vo/c+io+iu))
-        return min(values), max(values)
-
-    limits = dict(ovlo_static_V=trips(rise, True), ovlo_release_V=trips(fall, True),
-                  uvlo_static_V=trips(rise, False), uvlo_release_V=trips(fall, False))
-    assert limits['uvlo_static_V'][1] < 4.75 < 5.15 < limits['ovlo_static_V'][0]
-    assert limits['ovlo_static_V'][1] < 5.5
-    assert 549 <= 6490*.98 < 6490*1.02 <= 6650  # ILM resistor including drift
-    # TI TPS2553-1 §8.3, equations 1–3 with R14 in kΩ. Include ±2% total
-    # for the programming resistor. Peak current before regulation is unknown.
-    lo, hi = 133*.98, 133*1.02
-    assert 20 <= lo < hi <= 210
-    imin = 25230 / hi**1.016
-    inom = 23950 / 133**.977
-    imax = 22980 / lo**.94
-    assert 70 < imin < inom < imax < 240
-    # AEM13920 §§5.7, 6.8. Use 22 µF effective for RC and high C13 for
-    # startup stress. Assume the charger first takes 70 mA at 3.60 V.
-    # VSAFE steps to the highest static OVP trip. Neglect switch slew
-    # and resistor dropout. This is a sensitivity screen, not a time bound.
-    peak = limits['ovlo_static_V'][1]
-    # Combine purchase tolerance with a separate ±20% temperature/life
-    # sensitivity. This second factor is not a manufacturer guarantee.
-    cmin, cmax = 47*.8*.8, 47*1.2*1.2
-    assert cmin > 22
-    start = cmax*(3.60/imin + (peak-3.60)/(imin-70))
-    early = cmax*peak/(imin-70)
-    assert start < 3 < early  # Tripping is possible with premature full load.
-    # R17 cold tolerance and TCR target ±2%. Stress ±6% with lifetime drift.
-    rlo, rhi = 2.49*.94, 2.49*1.06
-    rc = rlo*22
-    # e-peas table 8 compares 0→5 V, whereas one RC reaches 63.2%.
-    # Ideal 5.50 V step, zero ESR, no load, no parasitic overshoot.
-    rise = rc*log(5.50/(5.50-5))
-    assert rlo*cmin > rc > 50 and rise > 50
-    required = max(3.60,4.20+.20) + .070*(rhi+.150) + .050
-    power = (imax/1000)**2*rhi
-    fault = (imax/1000)*(peak-rlo*imax/1000)
-    assert required < 4.75 and power < .33
-    return dict(u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
-                u17_ideal_start_ms=round(start,3), u17_early_load_ms=round(early,3),
-                u17_regulated_11ms_mJ=round(peak*imax*.011,3),
-                downstream_subtrip_W=round(fault,3),
-                c13_stress_uF=[round(c,2) for c in (cmin,cmax)],
-                c13_low_stress_rc_us=round(rlo*cmin,3), c13_ideal_5V_at_22uF_us=round(rise,2),
-                r17_limited_mW=round(power*1000,2), r17_regulated_11ms_mJ=round(power*11,3),
-                c13_reverse_uJ=round(cmax*peak**2/2,1), r17_reverse_peak_W=round(peak**2/rlo,2),
-                r17_reverse_equivalent_us=round(rlo*cmax/2,2),
-                usb_screen_rc_us=round(rc, 3), usb_screen_min_V=round(required, 4),
-                **{name:[round(x, 4) for x in pair] for name,pair in limits.items()})
-
-
 def thermal_screen():
     """Ideal divider sensitivity at the nominal strap thresholds, e-peas §6.7."""
     from itertools import product
@@ -374,10 +309,10 @@ def metrics(parts):
     # Supply bounds are hypotheses for bench review. Use worst component tolerance on the eFuse divider.
     for ref, val in [('R12','31k6 0.1%'), ('R13','2k49 0.1%'), ('R15','10k 0.1%'),
                      ('R16','6k49'), ('R18','820R'),
-                     ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','2R49'), ('C13','T527I476M010ATE200'),
+                     ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','3R6'), ('C13','T527I476M010ATE200'),
                      ('R19','22k'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
         assert parts[ref].value == val, ref
-    slew = 2000/3900  # TPS25947 equations 13 and 14. V/ms for C12 in pF.
+    slew = 2000/3900  # TPS25947 equation 4. V/ms for C12 in pF.
     caps = 4.7 + .22 + 47  # If both switches tracked the ramp. Excludes C11 and PMIC load.
     # SLVA689A. Each side separately, ignoring the FET and distributed capacitances.
     # Standard-mode 1 us rise at +1% R. Sum both sides low at -1% R.
@@ -449,7 +384,8 @@ def reservations(parts):
 
 def negative_tests(pins, parts):
     faults = [('C7','1','V3'), ('C8','2','-'), ('C9','1','-'), ('L1','1','NFC2'),
-              ('R13','2','GND'), ('R15','2','V3'), ('R16','2','V3'), ('U3','10','GND'),
+              ('R13','2','GND'), ('R15','2','V3'), ('R16','2','V3'), ('U3','3','VSAFE'),
+              ('U3','4','GND'), ('U3','10','GND'),
               ('U4','32','GND'), ('C16','1','V3'), ('R18','2','STO'), ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
               ('Q5','1','V3'), ('Q6','1','V3'), ('Q5','3','SDA_SW'), ('Q6','2','SENS_SCL'), ('R51','2','V3'),
               ('R52','2','V3'), ('U17','1','VSAFE'), ('U17','2','ILIM'), ('U17','4','GND'), ('U17','EP','-'),

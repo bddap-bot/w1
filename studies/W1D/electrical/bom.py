@@ -350,17 +350,86 @@ def verify_harvester(board):
 ERJ_LANDS = {'W1D:R_0402': (.51,.50,.55), 'W1D:R_0402_CC': (.475,.45,.46)}
 ERJ2RK = {
     '100R':'1000', '169R':'1690', '680R':'6800', '1k':'1001', '2k2':'2201',
-    '5k1':'5101', '10k':'1002', '13k3':'1332', '100k':'1003', '133k':'1333', '1M':'1004',
+    '5k1':'5101', '10k':'1002', '100k':'1003', '1M':'1004',
 }
 
 TWO_PAD = {
     **dict.fromkeys(('R21','R22','R23','R24','R25'), ('TNPW0402',.475,.55,.60)),
     **dict.fromkeys(('R12','R13','R15','R16'), ('ERA2A',.475,.45,.46)),
+    **dict.fromkeys(('R18','R19','R20'), ('ERA2A_PMIC',.51,.50,.52)),
+    'R14': ('CPF0402',.50,.50,.55),
     **dict.fromkeys(('C11','C43'), ('C_0603_Input',.65,.60,.70)),
     **dict.fromkeys(('C22','C44'), ('C1005_X7R',.4,.4,.55)),
     'C12': ('C_GRM15_C0G',.4,.4,.55),
 }
-ERA2A = {'R12':'3162','R13':'2491','R15':'1002','R16':'6491'}
+
+# Candidates are keyed by reference, schematic value and exact draft package.
+# Each entry names an ordering code to investigate. Stock and qualification remain open.
+CANDIDATES = {
+    # refs : (design value, package, manufacturer, MPN)
+    'R12': ('31k6 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB3162X'),
+    'R13': ('2k49 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB2491X'),
+    'R14': ('133k', 'CPF0402', 'TE Connectivity', 'CPF0402B133KE1'),
+    'R15': ('10k 0.1%', 'ERA2A', 'Panasonic', 'ERA2AEB103X'),
+    'R16': ('6k49', 'ERA2A', 'Panasonic', 'ERA2AEB6491X'),
+    'R17': ('3R6', 'R_0603_HP', 'Vishay', 'CRCW06033R60FKEAHP'),
+    'R18': ('820R', 'ERA2A_PMIC', 'Panasonic', 'ERA2AEB821X'),
+    'R19': ('22k', 'ERA2A_PMIC', 'Panasonic', 'ERA2AEB223X'),
+    'R20': ('13k3', 'ERA2A_PMIC', 'Panasonic', 'ERA2AEB1332X'),
+    'R21 R22': ('100k', 'TNPW0402', 'Vishay', 'TNPW0402100KBEED'),
+    'R23': ('30k 0.1%', 'TNPW0402', 'Vishay', 'TNPW040230K0BEED'),
+    'R24': ('2k 0.1%', 'TNPW0402', 'Vishay', 'TNPW04022K00BEED'),
+    'R25': ('10k', 'TNPW0402', 'Vishay', 'TNPW040210K0BEED'),
+    'C3 C4': ('13p trial', 'C_0402_Xtal', 'Murata', 'GRM1555C1H130JA01D'),
+    'C11 C43': ('4u7 X5R 16V', 'C_0603_Input', 'TDK', 'C1608X5R1C475K080AC'),
+    'C12': ('3n9', 'C_GRM15_C0G', 'Murata', 'GRM1555C1H392JE01D'),
+    'C13': ('T527I476M010ATE200', 'T527_I', 'KEMET', 'T527I476M010ATE200'),
+    'C14': ('22u', 'C_GRM18', 'Murata', 'GRM188R61A226ME15D'),
+    'C15': ('10u', 'C_GRM15', 'Murata', 'GRM155R60J106ME44D'),
+    'C16': ('47u', 'C_GRM18', 'Murata', 'GRM188R60J476ME15D'),
+    'C17 C44': ('220n', 'C1005_X7R', 'TDK', 'C1005X7R1A224K050BB'),
+    'C18': ('100n', 'C1005_X7R', 'TDK', 'C1005X7R1C104K050BC'),
+    'C19': ('10u', 'C_0805', 'TDK', 'C2012X7R1A106K125AC'),
+    'C20': ('47u', 'C_0805', 'TDK', 'C2012X5R1A476M125AC'),
+    'C21': ('100u', 'C3216X5R1A107M160AC', 'TDK', 'C3216X5R1A107M160AC'),
+    'C22': ('1n', 'C1005_X7R', 'TDK', 'C1005X7R1H102K050BA'),
+    'C37': ('100n class I', 'C_1206', 'TDK', 'C3216C0G1H104J160AA'),
+    'L2': ('33uH', 'LSQPB2016', 'Taiyo Yuden', 'LSQPB201616T330K'),
+    'L3': ('2u2H', 'DFE201612E', 'Murata', 'DFE201612E-2R2M=P2'),
+    'TVS1 TVS2 TVS3': ('ESD441DPYR', 'DPY0002A', 'Texas Instruments', 'ESD441DPYR'),
+    'U2 U13': ('SN74LVC1G17 DCK', 'DCK0005A', 'Texas Instruments', 'SN74LVC1G17DCKR'),
+    'U3': ('TPS259474LRPWR', 'RPW0010A', 'Texas Instruments', 'TPS259474LRPWR'),
+    'U4': ('10AEM13920J0001', 'AEM13920_QFN40', 'e-peas', '10AEM13920J0001'),
+    'U5': ('TPS3840PL33DBVR', 'DBV0005A', 'Texas Instruments', 'TPS3840PL33DBVR'),
+    'U6': ('TPS63900DSKR', 'DSK0010A', 'Texas Instruments', 'TPS63900DSKR'),
+    'U8 U15': ('TPS22918DBV', 'DBV0006A', 'Texas Instruments', 'TPS22918DBVR'),
+    'U11': ('LPS22HBTR', 'HLGA10_2x2', 'STMicroelectronics', 'LPS22HBTR'),
+    'U14': ('SN74AUP2G17', 'DCK0006A', 'Texas Instruments', 'SN74AUP2G17DCKR'),
+    'U17': ('TPS2553DRVR-1', 'DRV0006', 'Texas Instruments', 'TPS2553DRVR-1'),
+    'J1': ('FH34SRJ-10S-0.5SH', 'FH34SRJ_10', 'Hirose', 'FH34SRJ-10S-0.5SH(50)'),
+    'J2': ('USB4135-GF-A', 'USB4135_GF_A', 'GCT', 'USB4135-GF-A'),
+    'J3': ('BM03B-SURS-TF(LF)(SN)', 'BM03B_SURS_TF', 'JST', 'BM03B-SURS-TF(LF)(SN)'),
+    'D3': ('CUW Y3SH.B2', 'CUW_Y3SH_B2', 'ams OSRAM', 'CUW Y3SH.B2-GFJD-5J6T-Z242-Z'),
+    'Y1': ('32768Hz 9pF', 'ABS06', 'Abracon', 'ABS06-32.768KHZ-9-T'),
+    'BZ1': ('SMTB-0940-T-3V-R', 'SMTB_0940_T_3V_R', 'PUI Audio', 'SMTB-0940-T-3V-R'),
+    'M1': ('SPH0641LU4H-1', 'SPH0641LU4H_1', 'Syntiant', 'SPH0641LU4H-1'),
+}
+BY_REF = {ref: data for keys, data in CANDIDATES.items() for ref in keys.split()}
+assert len(BY_REF) == sum(len(keys.split()) for keys in CANDIDATES)
+
+
+def candidate(ref, value, package):
+    """Fail closed on stale assignments. Never infer an order code from a design ID."""
+    if ref in BY_REF:
+        expected, pattern, manufacturer, mpn = BY_REF[ref]
+        assert (value,package) == (expected,'W1D:'+pattern), (ref,value,package)
+        return manufacturer, mpn, 'unverified candidate'
+    if package in ERJ_LANDS:
+        assert ref.startswith('R') and (ref=='R10') == (package=='W1D:R_0402_CC')
+        code = ERJ2RK[value.removesuffix(' 1%')]
+        return 'Panasonic', f'ERJ2RKF{code}X', 'unverified candidate'
+    assert not ref.startswith('R'), ref
+    return '', '', 'unresolved'
 
 
 def validate(parts, layout, footprints):
@@ -417,17 +486,22 @@ def validate(parts, layout, footprints):
                 x,y = pair(pad,'at')
                 assert (x,y)==centers[int(pad[0])-1]
                 assert pair(pad,'size')==((.35,.375) if abs(y)>.5 else (.375,.35))
-        # U3 divider, switched divider, high-power and narrow patterns
-        # retain their own package and qualification requirements.
-        erj = ref.startswith('R') and ref not in TWO_PAD and ref not in ('R17','R18','R19')
+        erj = ref.startswith('R') and ref not in TWO_PAD and ref != 'R17'
         assert (name in ERJ_LANDS) == erj, ref
         if erj:
             assert (name=='W1D:R_0402_CC') == (ref=='R10'), ref
+        if ref.startswith('R') and ref!='R17':
+            # Maximum body in local coordinates, including the rotated patterns.
+            a,b = (.55,.30) if name in ('W1D:ERA2A','W1D:ERA2A_PMIC') else (.525,.275)
             rect, = fields(footprint, 'fp_rect')
-            assert pair(rect,'start')==(-.525,-.275) and pair(rect,'end')==(.525,.275)
+            assert pair(rect,'start')==(-a,-b) and pair(rect,'end')==(a,b), ref
             assert len(fields(footprint,'pad'))==2
             for pad in fields(footprint,'pad'):
-                assert pad[1:3]==['smd','roundrect'] and fields(pad,'roundrect_rratio')==[['0.25']]
+                if name=='W1D:TNPW0402':
+                    assert pad[1:3]==['smd','rect']
+                else:
+                    radius = '0.125' if name=='W1D:ERA2A' else '0.25'
+                    assert pad[1:3]==['smd','roundrect'] and fields(pad,'roundrect_rratio')==[[radius]]
         if erj or ref in TWO_PAD:
             if erj:
                 offset,w,h = ERJ_LANDS[name]
@@ -467,22 +541,18 @@ def validate(parts, layout, footprints):
 def requirements(ref, value, package):
     """Return grouping key. Defaults are design targets, never supplier claims."""
     if ref.startswith('R'):
-        precision = '0.1%' if ref in (*ERA2A, 'R23', 'R24') else '1%'
+        precision = '1%' if package in ERJ_LANDS or ref=='R17' else '0.1%'
         assert '%' not in value or value.endswith(' '+precision), ref
         if package in ERJ_LANDS:
-            assert precision=='1%'
-            code = ERJ2RK[value.split()[0]]
-            precision += f' / ERJ2RKF{code}X candidate / 100 ppm/K / 100 mW at 70 C'
-        if ref in (*ERA2A,'R23','R24'):
-            precision += ' / 25 ppm/K maximum'
-        if ref in ERA2A:
-            precision += f' / ERA2AEB{ERA2A[ref]}X candidate'
+            precision += ' / 100 ppm/K / 100 mW at 70 C'
+        elif ref=='R17':
+            precision += ' / 100 ppm/K / 330 mW at 70 C / verify aged RC and fault heating'
+        else:
+            ratings = {'W1D:ERA2A':'63 mW at 85 C', 'W1D:ERA2A_PMIC':'63 mW at 85 C',
+                       'W1D:CPF0402':'63 mW at 70 C', 'W1D:TNPW0402':'70 mW at 70 C'}
+            precision += ' / 25 ppm/K maximum / '+ratings[package]
         if ref in ('R14','R16','R25'):
             precision += ' / 2% total error including drift'
-        if ref=='R14':
-            precision += ' / life drift remains unqualified'
-        if ref=='R17':
-            precision += ' / CRCW06032R49FKEAHP candidate / 330 mW at 70 C'
         if ref in ('R38','R39'):
             precision += ' / at least 100 mW before derating'
         return 'resistor', value.split()[0], precision+' / check working voltage, dissipation and pulse limits'
@@ -490,29 +560,30 @@ def requirements(ref, value, package):
         if ref in ('C5', 'C6'):
             return 'tuning TBD', value, 'C0G matched pair / select after measuring mounted NFC coil'
         if ref == 'C12':
-            spec = 'C0G / 50 V / 5% / GRM1555C1H392JE01D candidate'
+            spec = 'C0G / 50 V / 5%'
         elif ref in ('C26', 'C40'):
             spec = 'C0G / 16 V or higher / 5% target / confirm timing'
         elif ref == 'C22':
-            spec = 'X7R / 50 V / 10% / C1005X7R1H102K050BA candidate'
+            spec = 'X7R / 50 V / 10%'
         elif ref in ('C17','C44'):
-            spec = 'X7R / 10 V / 10% / C1005X7R1A224K050BB candidate'
+            spec = 'X7R / 10 V / 10%'
         elif ref == 'C18':
-            spec = 'X7R / 16 V / 10% / C1005X7R1C104K050BC candidate'
+            spec = 'X7R / 16 V / 10%'
         elif ref in ('C3','C4'):
-            spec = 'C0G / 50 V / 5% / GRM1555C1H130JA01D candidate'
-        elif ref in ('C7', 'C37'):
+            spec = 'C0G / 50 V / 5%'
+        elif ref=='C7':
             spec = 'C0G / 10 V or higher / 5% target / check available package'
+        elif ref=='C37':
+            spec = 'C0G / 50 V / 5% / check height and vibration'
         elif ref in ('C14','C15','C16'):
-            mpn = {'C14':'GRM188R61A226ME15D','C15':'GRM155R60J106ME44D','C16':'GRM188R60J476ME15D'}
             rating = '10 V' if ref=='C14' else '6.3 V'
-            spec = f'X5R / {rating} / 20% / {mpn[ref]} candidate'
+            spec = f'X5R / {rating} / 20%'
         elif ref in ('C20','C21'):
-            spec = 'X5R or X7R / 10 V target / verify combined bias and temperature curves'
+            spec = 'X5R / 10 V / 20% / verify combined bias and temperature curves'
         elif ref in ('C11', 'C43'):
-            spec = 'X5R / 16 V / 10% / C1608X5R1C475K080AC candidate'
+            spec = 'X5R / 16 V / 10%'
         elif ref == 'C13':
-            spec = 'polymer / 47 µF ±20% / 10 V / positive pin 1 / T527I476M010ATE200'
+            spec = 'polymer / 47 µF ±20% / 10 V / positive pin 1'
         else:
             spec = 'X7R / 10 V or higher / 10% target / check DC bias, age and temperature'
         return 'capacitor', value.split()[0], spec
@@ -535,22 +606,23 @@ NOTES = {
     'C17': 'Require more than 100 nF effective over the STO operating range.',
     'U5': 'PL33 active-low push-pull. Check release delay, pack sag and repeated starts.',
     'C18': 'Confirm reset delay across temperature and leakage.',
-    'C19': 'C2012X7R1A106K125AC candidate. Verify at least 5 µF effective at maximum STO.',
-    'C20': 'C2012X5R1A476M125AC candidate. Verify 33 µF effective with C21. Check rail.txt.',
-    'C21': 'C3216X5R1A107M160AC candidate. Check clearance to TP1, leakage and startup with C20.',
+    'C19': 'Verify at least 5 µF effective at maximum STO.',
+    'C20': 'Verify 33 µF effective with C21. Check rail.txt.',
+    'C21': 'Check clearance to TP1, leakage and startup with C20.',
     'C26 C40': 'Check ramp and sensor inrush on both gates.',
-    'C37': 'C3216C0G1H104J160AA candidate. Verify height, solder and vibration.',
+    'C37': 'Verify height, solder and vibration.',
     'C43': 'Low ESR, above 1 µF effective on VSAFE before R17.',
     'C14': 'Verify ≥3.3 µF effective on BUFSRC1 and ripple <10% of target voltage.',
     'C15': 'Verify ≥5 µF effective on VINT including cold start.',
     'C16': 'Verify ≥5 µF effective on STO including highest charging voltage.',
-    'L2': 'LSQPB201616T330K candidate. Verify ≥9.9 µH effective, 135 mA peak and 10 MHz operation.',
-    'L3': 'DFE201612E-2R2M=P2 candidate. Require ≥2 A saturation. Verify hot inductance and fault peak.',
-    'U6': 'TPS63900DSKR candidate. Verify EP grounding, paste, startup and thermal margin.',
+    'L2': 'Verify ≥9.9 µH effective, 135 mA peak and 10 MHz operation.',
+    'L3': 'Require ≥2 A saturation. Verify hot inductance and fault peak.',
+    'U6': 'Verify EP grounding, paste, startup and thermal margin.',
     'R20': 'CFG3 to ground. Use ≤200 ppm per K. Verify total RMS error below 3% and ≤10 pF at CFG3.',
     'R6 R7': 'Check idle consumption and reset logic levels.',
     'R12 R13 R15': 'Review OVLO thresholds and startup transient.',
     'U17': 'Latch-off TPS2553DRVR-1 only. Verify 3–11 ms fault response, reverse current and replug.',
+    'R16': 'Keep ILIM resistance within both the 2% budget and the TI setting range.',
     'R14': 'Set U17 current limit with 133 kΩ. Check total error after ageing.',
     'C44': 'Require at least 100 nF effective at the U17 input across VSAFE.',
     'R17': 'Confirm 0603 HP pulse and thermal margins under sustained faults and capacitor discharge.',
@@ -577,7 +649,7 @@ NOTES = {
     'BZ1': 'Check upper sound hole toward caseback, vent, reflow and MSL 4 handling.',
     'R45': 'Verify 4 kHz SPL, pin current, high drive mode and stuck DC on BZ1.',
     'U1': 'Verify land pattern, RF clearance and oscillator.',
-    'U3': 'TPS259470ARPWR reel. Check corner stencil, VBUS transient, ILIM and turn-off time.',
+    'U3': 'Check latch-off, PG and PGTH, corner stencil, VBUS transient, ILIM and turn-off time.',
     'U4': 'Qualify both input profiles with protected cell.',
 }
 
@@ -585,6 +657,40 @@ NOTES = {
 def natural(ref):
     match = re.fullmatch(r'([A-Z]+)(\d+)', ref)
     return match[1], int(match[2])
+
+
+def verify_candidates(filename, parts, actual):
+    """Read the generated file as a downstream reviewer would."""
+    pending = parts.keys() - CONTACTS
+    assert BY_REF.keys() <= pending
+    seen = {}
+    with filename.open(encoding='utf-8', newline='') as stream:
+        for row in csv.DictReader(stream):
+            members = row['References'].split()
+            assert len(members) == int(row['Qty']) > 0
+            result = row['Manufacturer'], row['Manufacturer part number'], row['Qualification status']
+            for ref in members:
+                pending.remove(ref)
+                package = actual[ref][0]
+                assert row['Draft footprint'] == package
+                assert result == candidate(ref, parts[ref]['value'], package), ref
+                seen[ref] = result
+    assert not pending
+    assert seen['C5'] == seen['C6'] == ('', '', 'unresolved')
+    assert seen['R15'] == ('Panasonic', 'ERA2AEB103X', 'unverified candidate')
+    assert seen['R17'] == ('Vishay', 'CRCW06033R60FKEAHP', 'unverified candidate')
+    assert seen['R10'] == seen['R11'] == ('Panasonic', 'ERJ2RKF5101X', 'unverified candidate')
+    assert seen['C17'] == seen['C44'] and seen['C17'] != seen['C18']
+    # A package-compatible part can have a different electrical function.
+    # Also reject swapped divider arms, drift in a design key and wrong copper.
+    for ref, value, package in [('U17','TPS2553DRVR','DRV0006'), ('R23','2k 0.1%','TNPW0402'),
+                                ('R16','6k49 1%','ERA2A'), ('R14','133k','R_0402'),
+                                ('C11','4u7 X5R 16V','C_0603')]:
+        try:
+            candidate(ref, value, 'W1D:'+package)
+        except AssertionError:
+            continue
+        raise AssertionError(('Accepted stale BOM entry',ref,value,package))
 
 
 def report(folder):
@@ -605,13 +711,14 @@ def report(folder):
     groups = defaultdict(list)
     for ref in sorted(refs, key=natural):
         package, _ = actual[ref]
-        spec = requirements(ref, parts[ref]['value'], package)
-        groups[(*spec, package)].append(ref)
+        value = parts[ref]['value']
+        spec = requirements(ref, value, package)
+        groups[(*spec, package, candidate(ref, value, package))].append(ref)
 
     bom, audit = [], []
-    for i, ((kind, label, target, package), members) in enumerate(groups.items(), 1):
+    for i, ((kind, label, target, package, identity), members) in enumerate(groups.items(), 1):
         group = f'G{i:03d}'
-        bom.append([group, len(members), ' '.join(members), kind, label, package, target])
+        bom.append([group, len(members), ' '.join(members), kind, label, package, target, *identity])
         for ref in members:
             _, side = actual[ref]
             part = parts[ref]
@@ -629,11 +736,15 @@ def report(folder):
             writer.writerows(rows)
 
     write('BOM-review.csv', ['Group', 'Qty', 'References', 'Type', 'Value or design ID',
-                             'Draft footprint', 'Proposed criteria only'], bom)
+                             'Draft footprint', 'Proposed criteria only', 'Manufacturer',
+                             'Manufacturer part number', 'Qualification status'], bom)
+    verify_candidates(folder/'BOM-review.csv', parts, actual)
     write('placement-audit.csv', ['Reference', 'Design entry', 'Group', 'Status', 'Side',
                                   'Draft footprint', 'CAD reservation', 'Nets', 'Specific checks'],
           sorted(audit, key=lambda row: natural(row[0])))
+    named = sum(row[1] for row in bom if row[-2])
     print(f'{len(bom)} review groups / {len(refs)} component positions / '
+          f'{named} with unverified codes / '
           f'{len(refs & actual.keys())} draft footprints. '
           'No procurement or placement approval.')
 

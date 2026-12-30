@@ -25,9 +25,10 @@ def harvester(put):
         (-7.34,3.72),radius=.25,rotation=90)
     put('C15','C_GRM15',(.7,1.2),[(0,s*.475,.60,.45) for s in (1,-1)],
         (-14.27,6.125),radius=.25,rotation=-90)
-    put('R18','R_0402_Narrow',(.5,1),[(0,s*.51,.52,.54) for s in (-1,1)],
+    # Panasonic ERA2A. Maximum body, 0.52 gap, 1.52 outer span.
+    put('R18','ERA2A_PMIC',(.6,1.1),[(0,s*.51,.52,.50) for s in (-1,1)],
         (-13.76,9.58),radius=.25,rotation=90)
-    put('R19','R_0402_Narrow',(1,.5),[(s*.51,0,.54,.52) for s in (1,-1)],
+    put('R19','ERA2A_PMIC',(1.1,.6),[(s*.51,0,.50,.52) for s in (1,-1)],
         (-9.80,9.34),radius=.25,rotation=180)
 
 

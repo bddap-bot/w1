@@ -6,23 +6,23 @@ Run `python3 studies/W1D/electrical/bom.py` after the [circuit and board checks]
 
 | Report | How to read it |
 | --- | --- |
-| `BOM-review.csv` | Each row groups positions sharing a category, value or design ID, draft footprint and proposed criteria. The quantity includes untuned parts. A group can still need multiple order codes. |
+| `BOM-review.csv` | Each row groups positions sharing a category, value or design ID, draft footprint and proposed criteria. The quantity includes untuned parts. `Manufacturer` and `Manufacturer part number` give one candidate shared by the group. `Qualification status` is `unverified candidate` or `unresolved` with both fields blank. |
 | `placement-audit.csv` | Each row identifies one reference, its group, fitted side, footprint, nets and checks. A CAD reservation identifies a space allowance. Resolve the individual checks before consolidating a group. |
 
-The [audit](bom.py) compares the circuit, `design.json`, `layout.json` and the emitted KiCad board. It checks the reference partition, values, paths, identified pad nets and selected manufacturer land patterns. TP1–14 explain the difference between 152 electrical references and 138 component positions. These contacts, fiducials and H1 (microphone drill) stay out of the BOM. Stencil openings and unnumbered mechanical anchors add no electrical terminals. Check [routing and assembly clearance](board.md) separately.
+The [audit](bom.py) compares the circuit, `design.json`, `layout.json` and the emitted KiCad board. It checks the reference partition, values, paths, identified pad nets and selected manufacturer land patterns. TP1–14 explain the difference between 152 electrical references and 138 component positions. These contacts, fiducials and H1 (microphone drill) stay out of the BOM. Stencil openings and unnumbered mechanical anchors add no electrical terminals. The audit also reads back each CSV group, checks the candidate against the design value and package and rejects mismatches such as an unlatching U17, swapped divider values or misplaced R14. A design ID alone does not establish an order code. Check [routing and assembly clearance](board.md) separately.
 
 ## General-purpose 0402 resistors
 
-The two rear footprints below cover 41 positions. The [Panasonic land drawing, p. 1](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL17.pdf#page=1) gives an example for ERJ 1005 (0402) with a 0.50–0.60 mm gap, 1.40–1.60 mm outer span and 0.40–0.60 mm width. Each pattern uses the [ERJ2R maximum body](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=4) of 1.05 × 0.55 mm. Allow 0.40 mm for the part height before solder.
+The two rear footprints below cover 39 positions. The [Panasonic land drawing, p. 1](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL17.pdf#page=1) gives an example for ERJ 1005 (0402) with a 0.50–0.60 mm gap, 1.40–1.60 mm outer span and 0.40–0.60 mm width. Each pattern uses the [ERJ2R maximum body](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=4) of 1.05 × 0.55 mm. Allow 0.40 mm for the part height before solder.
 
 | Footprint | Positions | Land length × width, mm | Gap, mm | Outer span, mm |
 | --- | --- | --- | --- | --- |
-| `R_0402` | 40, including R11 | 0.50 × 0.55 | 0.52 | 1.52 |
+| `R_0402` | 38, including R11 | 0.50 × 0.55 | 0.52 | 1.52 |
 | `R_0402_CC` | R10 beside J2 | 0.45 × 0.46 | 0.50 | 1.40 |
 
 The router reserves a larger rectangle around each land. Its launch points at R10 sit 0.015 mm inward and 0.020 mm toward twelve o’clock relative to the pad centres. The maximum R10 body clears the USB-C body by 0.170 mm in the placement model. Confirm etch, mask and rounded corners with the assembler, particularly at the lower limits of the recommended range on R10. Check paste release and the [two-reflow limit](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL14.pdf).
 
-The candidate codes apply only to these footprints and the listed values. R12, R13, R15 and R16 use ERA2A. R17 uses a 0603 high-power pattern. R18 and R19 have separate narrow lands. R21–25 use TNPW0402.
+The candidate codes apply only to these footprints and the listed values. R12–R25 use the dedicated patterns below.
 
 | Design value | Panasonic candidate |
 | --- | --- |
@@ -33,12 +33,36 @@ The candidate codes apply only to these footprints and the listed values. R12, R
 | 2k2 | [ERJ2RKF2201X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF2201X) |
 | 5k1 | [ERJ2RKF5101X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF5101X) |
 | 10k | [ERJ2RKF1002X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1002X) |
-| 13k3 | [ERJ2RKF1332X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1332X) |
 | 100k | [ERJ2RKF1003X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1003X) |
-| 133k | [ERJ2RKF1333X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1333X) |
 | 1M | [ERJ2RKF1004X](https://industrial.panasonic.com/ww/products/pt/general-purpose-chip-resistors/models/ERJ2RKF1004X) |
 
-[Panasonic rates ERJ2RK](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=3) at ±1%, ±100 ppm/K and 100 mW at 70 °C. Derate above 70 °C. Check R38 and R39 in continuous operation and under faults. The [endurance limits on p. 4](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=4) leave R14's 2% total error budget unproven. Check ageing and temperature drift on R14 and R20 before accepting the current limit or regulated voltage.
+[Panasonic rates ERJ2RK](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=3) at ±1%, ±100 ppm/K and 100 mW at 70 °C. Derate above 70 °C. Check R38 and R39 in continuous operation and under faults. Include the [endurance limits on p. 4](https://industrial.panasonic.com/cdbs/www-data/pdf/RDA0000/AOA0000C304.pdf#page=4) when checking threshold or brightness drift.
+
+## Power and measurement resistors
+
+All dimensions are in mm. Length runs along the line between pads. The envelope includes the maximum body before solder. Check placement tolerance, rounded corners, paste and wetting with the assembler.
+
+| Positions | Draft footprint | Max body L × W × H | Land length × width | Gap | Span |
+| --- | --- | --- | --- | --- | --- |
+| R12, R13, R15, R16 | `ERA2A` | 1.10 × 0.60 × 0.40 | 0.45 × 0.46 | 0.50 | 1.40 |
+| R14 | `CPF0402` | 1.05 × 0.55 × 0.35 | 0.50 × 0.55 | 0.50 | 1.50 |
+| R17 | `R_0603_HP` | 1.70 × 0.95 × 0.55 | 0.75 × 1.00 | 0.75 | 2.25 |
+| R18, R19, R20 | `ERA2A_PMIC` | 1.10 × 0.60 × 0.40 | 0.50 × 0.52 | 0.52 | 1.52 |
+| R21–R25 | `TNPW0402` | 1.05 × 0.55 × 0.40 | 0.55 × 0.60 | 0.40 | 1.50 |
+
+The two ERA2A patterns fit the [Panasonic 1005 example](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL17.pdf#page=1). R14 uses the [TE CPF 0402 dimensions, p. 6](https://www.te.com/commerce/DocumentDelivery/DDEController?Action=srchrtrv&DocFormat=pdf&DocLang=English&DocNm=1773200&DocType=Data+Sheet&PartCntxt=1-2176280-2#page=6) including 0.60 ±0.20 width. Its routing targets sit 0.010 outward from the land centres. [Vishay 20043 p. 9](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=9) gives the HP pattern. [Vishay 28950 p. 1](https://www.vishay.com/docs/28950/recsoldpaddims-drabeyresfus.pdf#page=1) gives the IPC-7351 reflow example used for TNPW0402.
+
+### Tolerance and endurance
+
+- **USB divider and current limit.** R12 [ERA2AEB3162X](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB3162X), R13 [ERA2AEB2491X](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB2491X), R15 [ERA2AEB103X](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB103X) and R16 [ERA2AEB6491X](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB6491X) use ±0.1%, ±25 ppm/K parts. The [Panasonic table, pp. 2–3](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/AOA0000C307.pdf#page=2) uses a three-digit code for E24 values including 10 kΩ. At 60 K the initial tolerance plus linear temperature allowance already consumes 0.25%. Solder heat and 1,000 h endurance at 85 °C each permit a separate 0.1% change. Check cold behavior, divider leakage and aged thresholds. The R16 ±2% window gives 6,360.2–6,619.8 Ω.
+- **Current setting at U17.** [TE 1-2176280-2](https://www.te.com/en/product-1-2176280-2.html) is CPF0402B133KE1, 133 kΩ ±0.1%, ±25 ppm/K. [CPF p. 4](https://www.te.com/commerce/DocumentDelivery/DDEController?Action=srchrtrv&DocFormat=pdf&DocLang=English&DocNm=1773200&DocType=Data+Sheet&PartCntxt=1-2176280-2#page=4) permits 0.2% change after 1,000 h rated-voltage cycling at 70 °C, 0.3% in the loaded damp heat test and 0.1% after solder heat. Confirm the 2% total budget over actual board life.
+- **Series resistor.** For [CRCW06033R60FKEAHP](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=7), 3.60 Ω ±1%, ±100 ppm/K, the 8,000 h endurance allowance at 70 °C is ±(4% R + 0.1 Ω), or ±0.244 Ω at nominal. Include the absolute term in [both RC and thermal checks](../power.md#charge-branch-protection). Confirm the HP suffix, 330 mW cooling conditions, pulse limits and fault temperatures on mounted parts.
+- **PMIC and regulator.** R18 [ERA2AEB821X](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB821X), R19 [ERA2AEB223X](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB223X) and R20 [ERA2AEB1332X](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB1332X) share the same ERA2A grade. Retain the full allowances for the [charge current and NTC window](../power.md). Confirm the regulator decodes R20 correctly across leakage, capacitance, drift and startup.
+- **Battery measurement.** [Vishay 28758 pp. 2–4 and 15](https://www.vishay.com/docs/28758/tnpw_e3.pdf#page=2) supports the BEED codes, ±0.1%, ±25 ppm/K on ED tape. Under general-mode conditions with film temperature at most 125 °C, the limits at rated dissipation are 0.05%, 0.10% and 0.30% change after 1,000, 8,000 and 225,000 h. Adding 0.30% to the initial and 60 K allowances gives a sensitivity case of ±0.55% per arm. At 4.20 V, opposite R23/R24 errors alone give 259.81–265.22 mV at BAT_DIV. Verify drift, ADC acquisition, leakage and unpowered behavior in the [complete circuit](../power.md#switched-pack-measurement).
+
+### Dissipation screen
+
+An illustrative 5.50 V across each individual setting or sense resistor at 98% of nominal gives an upper bound of 37.65 mW for the ERA2A group (R18), 0.233 mW for CPF0402 and 15.44 mW for TNPW0402 (R24), from V²/R. The respective ratings are 63 mW at 85 °C, 63 mW at 70 °C and 70 mW at 70 °C in general mode. Derate above those temperatures. The screen excludes R17 and does not authorize driving any IC pin at that voltage. Verify actual stresses, transients, self-heating and long-term drift. Separate endurance tests establish no combined service-life guarantee.
 
 ## Lifecycle checks
 
@@ -62,8 +86,8 @@ The design IDs include package families. The following candidates clarify ambigu
 
 ## Power and assembly gates
 
-- **USB input.** Check [TPS259470ARPWR](https://www.ti.com/product/TPS25947/part-details/TPS259470ARPWR) at U3. C11 and C43 share [C1608X5R1C475K080AC](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X5R1C475K080AC), 4.7 µF, 16 V. The larger AE variant exceeds the modeled body limit. Verify 1–10 µF total at J2 and over 1 µF effective directly at U3 OUT. Check the [ERA2A divider, current setting and C12 slew](../power.md#everyday-charging).
-- **Charge branch.** Keep the latch-off suffix on [TPS2553DRVR-1](https://www.ti.com/product/TPS2553-1/part-details/TPS2553DRVR-1) at U17. Require 133 kΩ R14 within 2% including drift and at least 100 nF effective at C44. Qualify [CRCW06032R49FKEAHP](https://www.vishay.com/docs/20043/crcwhpe3.pdf), 2.49 Ω, against the [thermal and reverse-pulse cases](../power.md#charge-branch-protection). C13 uses [T527I476M010ATE200](https://search.kemet.com/download/specsheet/T527I476M010ATE200), 47 µF, 10 V polymer, positive pad 1 on VIN5. Verify at least 22 µF effective, polarity and leakage after unplugging.
+- **USB input.** Check [TPS259474LRPWR](https://www.ti.com/product/TPS25947/part-details/TPS259474LRPWR) at U3. C11 and C43 share [C1608X5R1C475K080AC](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X5R1C475K080AC), 4.7 µF, 16 V. The larger AE variant exceeds the modeled body limit. Verify 1–10 µF total at J2 and over 1 µF effective directly at U3 OUT. Check the [ERA2A divider, current setting and C12 slew](../power.md#everyday-charging).
+- **Charge branch.** Keep the latch-off suffix on [TPS2553DRVR-1](https://www.ti.com/product/TPS2553-1/part-details/TPS2553DRVR-1) at U17. Require 133 kΩ R14 within 2% including drift and at least 100 nF effective at C44. Qualify [CRCW06033R60FKEAHP](https://www.vishay.com/docs/20043/crcwhpe3.pdf), 3.60 Ω, against the [thermal and reverse-pulse cases](../power.md#charge-branch-protection). C13 uses [T527I476M010ATE200](https://search.kemet.com/download/specsheet/T527I476M010ATE200), 47 µF, 10 V polymer, positive pad 1 on VIN5. Verify at least 22 µF effective, polarity and leakage after unplugging.
 - **Storage and regulation.** Review [10AEM13920J0001](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf) charging modes with the pack supplier. Check L2 and L3 for saturation, heating and startup. Verify the [C19–C21 candidates](../power.md#converter-capacitance) after DC bias, ageing and temperature. C20 and C21 together target 33 µF effective. Check the opposite extreme at startup. The [diagnostic divider](../power.md#switched-pack-measurement) requires 30 kΩ R23 and 2 kΩ R24, both 0.1% and 25 ppm/K.
 - **Other passives.** Verify pulse and temperature derating, especially the 100 mW minimum R38 and R39. Check [C37](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C3216C0G1H104J160AA) height and microphone pickup. Use at least 16 V for C26 and C40. Y1 remains open pending crystal load, ESR and startup checks. The 13 pF C3 and C4 values are trials. Choose C5 and C6 after measuring the mounted NFC coil.
 - **Solar.** Count PV1 once. Its lands omit paste. Qualify [factory attachment after ordinary SMT](../assembly.md#solar-assembly) before fitting glass, adhesive or pack. The separate operation needs supplier confirmation.

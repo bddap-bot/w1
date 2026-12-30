@@ -14,15 +14,21 @@ from schematic import uid
 
 def inputs(pads, parts):
     for pad in pads:
-        if pad.package in ('R_0402','R_0402_CC'):
-            # Retain the negotiated keepbacks and launch points. Only R10
-            # has an offset between its routing target and the land centre.
+        if pad.package in ('R_0402','R_0402_CC','CPF0402','ERA2A_PMIC'):
+            # Reserve a larger rectangle for routing. At R10 and R14 the
+            # negotiated targets sit slightly off-centre inside the lands.
             x,y = pad.x,pad.y
             if pad.package=='R_0402_CC':
                 assert pad.ref=='R10'
                 x = round(x + {'1':-.015,'2':.015}[pad.pin], 6)
                 y = round(y+.02, 6)
                 w,h = .50,.52
+            elif pad.package=='CPF0402':
+                assert pad.ref=='R14'
+                x = round(x + {'1':.01,'2':-.01}[pad.pin], 6)
+                w,h = .54,.64
+            elif pad.package=='ERA2A_PMIC':
+                w,h = {'R18':(.52,.54), 'R19':(.54,.52), 'R20':(.54,.64)}[pad.ref]
             else:
                 w,h = (.54,.64) if pad.w<pad.h else (.64,.54)
             assert pad.w + 2*abs(x-pad.x) <= w and pad.h + 2*abs(y-pad.y) <= h, pad
