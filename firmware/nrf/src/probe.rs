@@ -28,6 +28,7 @@ pub(super) struct Io {
     vcom: bool,
     sleeps: usize,
     crystal_missing: bool,
+    watchdog_fault: bool,
     twim_nack: bool,
     twim_short: bool,
     twim_timeout: bool,
@@ -49,6 +50,16 @@ impl Io {
             0x4000_0000 if !self.crystal_missing => {
                 self.registers.insert(0x4000_0100, 1);
                 self.registers.insert(0x4000_040c, 0x10001);
+            }
+            0x4001_0000 => {
+                assert_eq!(value, 1);
+                assert_eq!(self.read(0x4000_0418), 0x10001);
+                assert_eq!(self.read(0x4001_0504), 131_071);
+                assert_eq!(self.read(0x4001_0508), 1);
+                assert_eq!(self.read(0x4001_050c), 1);
+                if !self.watchdog_fault {
+                    self.registers.insert(0x4001_0400, 1);
+                }
             }
             0x4000_7000 => {
                 assert_eq!(self.read(P1 + 0x504) & (1 << 15), 1 << 15);
@@ -641,4 +652,28 @@ fn switched_twim_stall_locks_only_its_own_controller() {
     assert_eq!(bank.io.read(0x4000_4508), 14);
     assert_eq!(bank.io.read(0x4000_450c), 16);
     assert!(bench::check_motion(&mut MotionBus::configure(Io::default())));
+}
+
+#[test]
+fn trial_watchdog_requires_an_idle_timer_and_valid_clock() {
+    use crate::{TrialWatchdog, WatchdogError};
+    let mut retained = Io::default();
+    retained.write(0x4001_0400, 1);
+    assert!(TrialWatchdog::idle(retained).is_none());
+
+    let mut busy = Io::default();
+    busy.write(0x4000_0418, 0x10000); // RC, not the LCD crystal
+    assert_eq!(
+        TrialWatchdog::idle(busy).unwrap().arm(),
+        Err(WatchdogError::Clock)
+    );
+    let stuck = Io {
+        watchdog_fault: true,
+        ..Io::default()
+    };
+    assert_eq!(
+        TrialWatchdog::idle(stuck).unwrap().arm(),
+        Err(WatchdogError::Start)
+    );
+    assert_eq!(TrialWatchdog::idle(Io::default()).unwrap().arm(), Ok(()));
 }

@@ -57,6 +57,26 @@ pub enum Error {
     Stalled,
 }
 
+// The trial loader and the standalone LCD must agree on LFCLK ownership.
+// Starting WDT first can force the RC source and prevent LCD initialization.
+pub(super) fn start_lfxo(io: &mut Io) -> Result<(), Error> {
+    if io.read(CLOCK + 0x418) & (1 << 16) == 0 {
+        if io.read(CLOCK + 0x414) & 1 != 0 {
+            return Err(Error::Clock);
+        }
+        io.write(CLOCK + 0x104, 0);
+        io.write(CLOCK + 0x518, 1);
+        io.write(CLOCK + 0x008, 1);
+        if !event(io, CLOCK + 0x104, 32_000_000) {
+            return Err(Error::Clock);
+        }
+    }
+    if io.read(CLOCK + 0x418) & 0x10003 != 0x10001 {
+        return Err(Error::Clock);
+    }
+    Ok(())
+}
+
 /// Dedicated display adapter. Dropping it leaves the inversion clock running.
 pub struct Lcd {
     pub(super) io: Io,
@@ -82,20 +102,7 @@ impl Lcd {
         for pin in [LCD_SCS, LCD_SI, LCD_SCLK, LCD_VCOM, LCD_DISP] {
             output(&mut io, pin, false);
         }
-        if io.read(CLOCK + 0x418) & (1 << 16) == 0 {
-            if io.read(CLOCK + 0x414) & 1 != 0 {
-                return Err(Error::Clock);
-            }
-            io.write(CLOCK + 0x104, 0);
-            io.write(CLOCK + 0x518, 1);
-            io.write(CLOCK + 0x008, 1);
-            if !event(&io, CLOCK + 0x104, 32_000_000) {
-                return Err(Error::Clock);
-            }
-        }
-        if io.read(CLOCK + 0x418) & 0x10003 != 0x10001 {
-            return Err(Error::Clock);
-        }
+        start_lfxo(&mut io)?;
         io.write(SPIM + 0x508, LCD_SCLK.psel());
         io.write(SPIM + 0x50c, LCD_SI.psel());
         io.write(SPIM + 0x510, 1 << 31);

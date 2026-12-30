@@ -14,6 +14,8 @@ READY = 0x4001e400
 CONFIG = 0x4001e504
 ERASEPAGE = 0x4001e508
 VTOR = 0xe000ed08
+WDT = 0x40010000
+RUNSTATUS = WDT + 0x400
 
 
 class PowerCut(Exception):
@@ -23,9 +25,10 @@ class PowerCut(Exception):
 class Board(Machine):
     """Fresh CPU, RAM and registers each boot. Only flash survives a reset."""
 
-    def __init__(self, flash, *, stall=False, cut_after=None):
+    def __init__(self, flash, *, stall=False, cut_after=None, watchdog_fault=False):
         super().__init__(flash, 0xa5)
         self.stall = stall
+        self.watchdog_fault = watchdog_fault
         self.cut_after = cut_after
         self.transfers = 0
         self.pages = []
@@ -33,6 +36,7 @@ class Board(Machine):
         self.cpu.mem_map(0x10000000, 4096, UC_PROT_READ)
         self.cpu.mem_protect(0x40000, 0xc0000, UC_PROT_ALL)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x40000, end=0xfffff)
+        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=WDT, end=WDT + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.ready, begin=READY, end=READY)
 
     def ready(self, cpu, access, addr, size, value, data):
@@ -55,6 +59,16 @@ class Board(Machine):
             assert self.read(CONFIG) == 1 and self.read(VTOR) == 0
             assert self.read(addr) == 0xffffffff
             self.words += 1
+        elif WDT <= addr < WDT + 0x1000:
+            assert self.read(VTOR) == self.read(CONFIG) == self.read(RUNSTATUS) == 0
+            assert self.read(0x40000418) == 0x10001
+            assert addr in (WDT, WDT + 0x504, WDT + 0x508, WDT + 0x50c)
+            if addr == WDT:
+                assert value == 1 and self.words > 0
+                assert self.read(WDT + 0x504) == 4*32768 - 1
+                assert self.read(WDT + 0x508) == self.read(WDT + 0x50c) == 1
+                if not self.watchdog_fault:
+                    self.set(RUNSTATUS, 1)
         elif addr == SPI + 0x10:
             self.transfers += 1
             if self.stall:
@@ -78,6 +92,8 @@ class Board(Machine):
 
     def check_handoff(self, slot, version, trial):
         assert self.result == (2 if trial else 7)
+        assert self.read(RUNSTATUS) == int(trial)
+        assert self.read(MAILBOX) == 0
         vectors = VECTORS[slot]
         assert (self.vectors, self.version) == (vectors, version)
         payload = (CLOCK / f'{slot}.bin').read_bytes()
@@ -93,8 +109,11 @@ class Board(Machine):
         assert self.delay == 128 and self.pixel(4, 111) and 0 < self.dirty < 128
         self.edge(1)
         self.edge(1)
-        self.compare()
-        assert self.delay == 7680 and not self.pixel(4, 120)
+        # Inspect the minute wake target without sleeping past the trial.
+        assert self.delay == 7680 - self.edges and not self.pixel(4, 120)
+        if not self.read(RUNSTATUS):
+            self.compare()
+            assert self.delay == 7680
         assert self.samples == 0
         self.adc_code = 1536  # Simulated 3600 mV under load.
         self.edge(1)
@@ -132,6 +151,20 @@ def main():
             assert u.transfers == 1 and not u.edges and not u.read(RTC + 0x540)
             return None
         return u.health()
+
+    # A retained WDT can expire mid-erase. Even a wipe must wait.
+    retained = Board(flash)
+    retained.set(RUNSTATUS, 1)
+    assert retained.reset(4) == flash and retained.result == 0xee
+    assert not retained.pages and not retained.words and not retained.vectors
+
+    # Failure to arm consumes a trial, but never reaches app code.
+    broken = Board(flash, watchdog_fault=True)
+    spent = broken.reset(2, update('a', 10, 11), 11)
+    assert broken.result == 0xef and not broken.vectors and not broken.transfers
+    recovery = Board(spent)
+    flash = recovery.reset()
+    assert recovery.result == 1 and not recovery.vectors
 
     a = launch('a', 11, trial=True)
     launch('a', 11, confirmation=a)

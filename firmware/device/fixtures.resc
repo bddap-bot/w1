@@ -10,7 +10,11 @@ sysbus AddWatchpointHook 0x40023010 DoubleWord Write """
 n = self.ReadDoubleWord(0x40023548)
 src = self.ReadDoubleWord(0x40023544)
 pos = self.ReadDoubleWord(0x20000fd0)
-if (self.ReadDoubleWord(0x40023500) == 7 and 1 <= n <= 18
+# Drop the first SPI completion for the watchdog trial. The app will
+# time out, panic and sleep. Leave the bus responsive for the next boot.
+if self.ReadDoubleWord(0x20000fd4) == 1:
+    self.WriteDoubleWord(0x20000fd4, 2)
+elif (self.ReadDoubleWord(0x40023500) == 7 and 1 <= n <= 18
         and 0x20000000 <= src <= 0x20040000 - n and pos + n <= 4096):
     self.WriteBytes(self.ReadBytes(src, n), 0x20001000 + pos)
     self.WriteDoubleWord(0x20000fd0, pos + n)

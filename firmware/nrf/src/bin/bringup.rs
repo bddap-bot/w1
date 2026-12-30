@@ -4,7 +4,7 @@
 
 #[no_mangle]
 extern "C" fn main() -> ! {
-    // The simulator loader leaves the board peripherals in reset state.
+    // A trial may inherit the running LFXO and a non-renewing watchdog.
     unsafe { w1_nrf::run_bench() }
 }
 

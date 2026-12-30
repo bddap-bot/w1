@@ -53,8 +53,15 @@ fn run() -> Result<(), Error> {
     }
     // SAFETY: simulator-only cold boot with IRQ delivery masked, no other
     // writer or DMA, and emulated write power. On any failure halt until reset.
+    // Consume the command once. A watchdog reset may retain the RAM
+    // mailbox, but must boot normally instead of replaying an upload.
+    let command = input(0);
+    status(0, 0);
+    // A prior trial may have requested a soft reset. Its watchdog can
+    // still be counting. Do not start an erase or accept a confirmation.
+    let watchdog = unsafe { w1_nrf::TrialWatchdog::claim() }.ok_or(Error::Flash)?;
     let mut flash = unsafe { w1_nvm::claim()? };
-    match input(0) {
+    match command {
         1 => {
             assert_eq!(boot(&mut flash, true)?, Action::Recover);
             status(2, 1);
@@ -66,7 +73,7 @@ fn run() -> Result<(), Error> {
             let mut rx = gate
                 .open(&mut flash, [input(8) as u8; 16], 0)
                 .map_err(|_| Error::Format)?;
-            if input(0) == 6 {
+            if command == 6 {
                 return interactive(rx);
             }
             let len = input(1) as usize;
@@ -83,7 +90,7 @@ fn run() -> Result<(), Error> {
                 time += 1;
                 packets = tail;
             }
-            if input(0) == 3 {
+            if command == 3 {
                 assert_eq!(rx.status()[12], 0);
                 status(2, 3);
                 return Ok(());
@@ -115,6 +122,7 @@ fn run() -> Result<(), Error> {
             enroll(&mut flash, &seed)?;
             // SAFETY: cold, exclusive simulated peripherals. This branch
             // halts after enrollment and never jumps to a running clock.
+            drop(watchdog);
             let mut panel = unsafe { w1_nrf::Lcd::claim() }.expect("LFCLK");
             let mut lcd = Display::start(&mut panel).unwrap();
             qr::draw(&mut lcd, &seed);
@@ -123,6 +131,12 @@ fn run() -> Result<(), Error> {
         }
         Action::Recover => status(2, 1),
         Action::Boot(app) => {
+            // boot() has durably consumed the attempt. Keep WDT off during
+            // verification, NVMC operations and normal confirmed boots.
+            if app.trial && watchdog.arm().is_err() {
+                status(2, 0xef);
+                return Ok(());
+            }
             status(2, if app.trial { 2 } else { 7 });
             status(6, app.version);
             status(7, app.slot.vectors());

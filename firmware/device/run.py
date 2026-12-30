@@ -69,6 +69,8 @@ def main():
         ('confirm_b', 5, c, 7, 3),
         ('hard_recovery', 1, b'', 1, 0),
         ('resume_b', 0, b'', 7, 3),
+        ('stalled_a', 2, ('a', 4), 2, 4),
+        ('watchdog_reset', None, b'', 7, 3),
         ('factory_reset', 4, b'', 4, 0),
         ('revoked_owner', 2, a, 0xee, 0),
         ('empty_after_wipe', 0, b'', 1, 0),
@@ -77,6 +79,11 @@ def main():
              (ROOT / 'device/fixtures.resc').read_text()]
     scans = {'enrollment', 'trial_a', 'trial_b', 'factory_reset'}
     for nonce, (name, cmd, app, _, _) in enumerate(cases, 1):
+        if cmd is None:
+            # Leave the CPU asleep in the failed trial. No reset command,
+            # new mailbox inputs, timer injection or flash replacement.
+            lines += ['emulation RunFor "5.20"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
+            continue
         data = b''
         report = (0, 0)
         if cmd in (2, 3):
@@ -90,6 +97,8 @@ def main():
             lines += [f'sysbus LoadBinary @{OUT}/{name}.bin {INPUT:#x}']
         for address, value in inputs(cmd, data, nonce, name != 'under_voltage', report).items():
             lines.append(f'sysbus WriteDoubleWord {address:#x} {value:#x}')
+        if name == 'stalled_a':
+            lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
         lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
         if name in scans:
             lines += ['sysbus ReadBytes 0x20001000 4096']
@@ -105,12 +114,21 @@ def main():
     if len(records) != len(cases) + len(scans):
         raise ValueError(f'Unexpected Renode output. See {OUT}/raw.log')
     for name, _, _, expected, version in cases:
-        code, wake, count, _, rev, addr = struct.unpack('<6I', records.pop(0))
+        code, wake, count, stall, rev, addr = struct.unpack('<6I', records.pop(0))
         print(f'{name:20s} result {code:#x}  version {rev}  vectors {addr:#x}  LCD {count} bytes')
         assert (code, rev) == (expected, version), name
-        assert wake == (128 * (10*3600 + 8*60 + 33) if version else 0), name
+        if name == 'stalled_a':
+            assert addr == VECTORS['a'] and stall == 2 and wake == count == 0
+            continue
+        now = 128 * (10*3600 + 8*60 + 32)
+        if name == 'watchdog_reset':
+            # Unlike a scripted reset, no GPIO stimulus reasserts the
+            # unpressed keys. A low input schedules the debounce interval.
+            assert stall == 2 and wake in (now + 4, now + 128), name
+        else:
+            assert wake == (now + 128 if version else 0) and stall == 0, name
         if version:
-            assert addr == (0x40200 if rev == 1 else 0x90200)
+            assert addr == VECTORS['a' if rev == 1 else 'b']
             assert 0 < count <= 4096
         if name in scans:
             image = screen(records.pop(0)[:count])

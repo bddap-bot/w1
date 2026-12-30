@@ -53,3 +53,8 @@ pub use bench::run_bench;
 mod sound;
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 pub use sound::{SoundError, Sounder};
+
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod watchdog;
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+pub use watchdog::{TrialWatchdog, WatchdogError};
