@@ -107,6 +107,7 @@ function start() {
     'Solar coil': ['back', 'Inductor for the solar energy converter.'],
     'Power coil': ['back', 'Inductor for the 3 V buck-boost converter.'],
     'Charge switch': ['back', 'TI TPS2553DRVR-1 · Interrupts a sustained charging overload until input power cycles.'],
+    'USB reservoir': ['back', 'C13 · KEMET T520A · 47 µF at the charger input. Positive end toward twelve.'],
     'USB protection': ['back', 'Protects the charging input against excess voltage and reverse current.'],
     'Decoupling': ['back', 'Space for capacitors that support the supply during load changes.'],
     'Supervisor': ['back', 'Holds the main supply off when battery voltage is too low.'],

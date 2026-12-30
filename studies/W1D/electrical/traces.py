@@ -15,6 +15,13 @@ from schematic import uid
 def inputs(pads, parts):
     small = {(p.ref, p.pin): p for p in pads if p.package == 'C1005'}
     for pad in pads:
+        if pad.ref=='C13':
+            # Coarse targets in the USB corridor. detail_escapes moves
+            # the neighbouring through-via clear of the full VIN5 land.
+            assert (pad.x,pad.w,pad.h)==(-15.095,1.13,1.42)
+            y = {'1':4.39,'2':1.89}[pad.pin]
+            assert abs(y-pad.y)<.12
+            pad = replace(pad,y=y,w=1.20,h=1.20)
         if pad.package in ('C1005','C_GRM18_X7R'):
             # Reserve extra copper clearance for bypasses. The C1005
             # routing targets sit 30 µm outward within their copper lands.
@@ -109,7 +116,49 @@ def inputs(pads, parts):
     yield '-',0,2.6,-6.9,.7,.7,0,.42
     for ref in ('U7','U10','U11','U12','Y1','M1'):
         side, *rect = parts[ref]
+        # Global routing uses nominal LGA spans. The final pass checks
+        # all through-vias against the maximum package dimensions.
+        if ref in ('U7','U10'):
+            rect[2:] = [3,3] if ref=='U7' else [2,2]
         yield '-',int(side=='F'),*rect,0,.25
+
+
+def detail_escapes(paths, pads, parts):
+    """Finish two congested areas in 0.1 mm units after global routing."""
+    # Keep U7.1's supply via outside the maximum body. Shift the In2
+    # diagonal one grid interval south to leave space for its annulus.
+    # Place the SENS_EN via between C13's lands, clear of both toes.
+    edits = {
+        'V3 V 23 -50': ['V3 V 24 -50'],
+        'V3 B 23 -50 18 -55': ['V3 B 24 -50 19 -55','V3 B 19 -55 18 -55'],
+        'IR_TX In2 51 20 51 -29': ['IR_TX In2 51 20 51 -30'],
+        'IR_TX In2 51 -29 25 -55': ['IR_TX In2 51 -30 26 -55'],
+        'IR_TX In2 25 -55 12 -55': ['IR_TX In2 26 -55 12 -55'],
+        'SENS_EN V -156 34': ['SENS_EN V -157 31'],
+        'SENS_EN F -156 41 -156 34': ['SENS_EN F -156 41 -156 32','SENS_EN F -156 32 -157 31'],
+        'SENS_EN In2 -156 34 -155 33': ['SENS_EN In2 -157 31 -155 29'],
+        'SENS_EN In2 -155 33 -155 7': ['SENS_EN In2 -155 29 -155 7'],
+    }
+    final = []
+    for route in paths:
+        final.extend(edits.pop(route, [route]))
+    assert not edits, edits
+    from math import hypot
+    lands = [p for p in pads if p.ref=='C13']
+    assert len(lands)==2
+    for route in final:
+        net,kind,*coords = route.split()
+        if kind!='V':
+            continue
+        x,y = (int(t)/10 for t in coords)
+        for ref in ('U7','U10','U11'):
+            _,a,b,w,h = parts[ref]
+            gap = hypot(max(0,abs(x-a)-w/2),max(0,abs(y-b)-h/2))
+            assert gap >= .25-1e-6, (route, ref, gap)
+        for p in lands:
+            gap = hypot(max(0,abs(x-p.x)-p.w/2),max(0,abs(y-p.y)-p.h/2))
+            assert gap >= (.25 if p.net==net else .375)-1e-6, (route, p, gap)
+    return final
 
 
 def check_coil(pads, parts, paths):
@@ -231,7 +280,7 @@ def connect(pads, parts, xy):
     if routes.returncode or routes.stderr:
         raise RuntimeError(routes.stderr.strip() or f'Router exited with {routes.returncode}')
 
-    paths = list(control_links(battery(routes.stdout.splitlines()), pads))
+    paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths.append('GND B 101 72 105 72')
     check_coil(pads, parts, paths)
     lines = []

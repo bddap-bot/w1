@@ -314,6 +314,8 @@ def model():
             block(w, h, -3.05, -.8, x, y, .24), -4)
     add('USB protection', 'power', BLACK, block(2.1, 2.1, -1.95, -.8, mid-17.72, -8.93, .12), -4)
     add('Charge switch', 'power', BLACK, block(2.1, 2.1, -1.75, -.8, mid-17.02, 8.48, .12), -4)
+    # C13 case A maximum height 1.8 mm plus 0.10 mm trial solder lift.
+    add('USB reservoir', 'power', IRON, block(1.8, 3.4, -2.7, -.8, mid-15.095, 3.08, .08), -4)
     # Maximum TPS3840 DBV body and the two local 0402 capacitors on the rear.
     add('Supervisor', 'power', IRON, block(3.05, 3, -2.25, -.8, mid+8.05, -7.75, .12), -4)
     for name,x,y in [('Supervisor bypass', 8.45, -5.40), ('Supervisor delay', 7.50, -10.10)]:

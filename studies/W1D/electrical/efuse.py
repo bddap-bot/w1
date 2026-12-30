@@ -33,10 +33,8 @@ def front_end(put, passive):
         (-15.92,10.13),radius=.125)
     passive('R14',-17.41,6.80,'L')
     put('R17','R_0603_HP',(.95,1.7),[(0,s*.75,1,.75) for s in (1,-1)],(-15.28,6.27),radius=.10,rotation=-90)
-    # KEMET T527, case I. G/Z/X/Y = 1.30/3.70/1.20/1.20 mm.
-    # Use the maximum body for clearance. Positive terminal toward R17.
-    put('C13','T527_I',(1.8,3.4),[(0,1.25,1.2,1.2),(0,-1.25,1.2,1.2)],
-        (-15.095,3.14))
+    # T520 case A, KEMET table 2, density C. Positive end toward R17.
+    put('C13','T520_A',(1.8,3.4),[(0,1.20,1.13,1.42),(0,-1.20,1.13,1.42)])
 
 
 def switch_paddle(label):

@@ -2,6 +2,10 @@
 from itertools import product
 from math import ceil, exp, log
 
+# T520A at 100 kHz, a doubled sensitivity and a deliberately high ESR.
+# Neither the test frequency nor the factor of two bounds a cable transient.
+ESR = (0, .045, .090, .200)
+
 
 def clamp_us(peak, rate, delay, series, cap, esr, limit, trigger, dt=2):
     """Longest continuous U17 current limit, ignoring latch-off. Units V, V/ms, µs, Ω, µF, A."""
@@ -33,7 +37,7 @@ def startup_screen(peak, rlo, rhi, cmax, imin, imax):
             hard = clamp_us(peak, 1, 20000, rlo, cmax, 0, imin, trigger, dt)
             assert abs(analytic-hard) <= dt
         corners = product((4.75, peak), (.18, 2000/3900, 1), (0, 3000, 20000),
-                          (rlo, rhi+.150), (22, cmax), (0, .200), (imin, imax))
+                          (rlo, rhi+.150), (22, cmax), ESR, (imin, imax))
         durations = [clamp_us(*corner, trigger) for corner in corners]
         longest = max(durations)
         assert abs(longest-analytic) <= 2
@@ -58,16 +62,22 @@ def overshoot_screen(initial, aged, rlo):
     assert pin(initial, 6.5, 0, 0) == initial
     assert pin(initial, 6.5, .2, 0) > initial
     results = []
-    for base, pulse, esr in product((initial, aged), (6., 6.5), (0, .2)):
+    for base, pulse, esr in product((initial, aged), (6., 6.5), ESR):
         voltage = pin(base, pulse, esr, 1.2)
         results.append(dict(start_V=round(base, 4), vlim_V=pulse, esr_ohm=esr,
                             vin5_at_1p2us_V=round(voltage, 4), exceeds_abs_max=voltage > 5.5))
-    assert pin(aged, 6.5, 0, 1.2) < 5.5 < pin(aged, 6.5, .2, 1.2)
-    # Invert the high-ESR transfer to give the corresponding VLIM ceiling.
-    gain = pin(0, 1, .200, 1.2)
-    ceiling = aged + (5.5-aged)/gain
-    assert abs(pin(aged, ceiling, .2, 1.2)-5.5) < 1e-10
-    return dict(samples=results, stress_vlim_at_abs_max_V=round(ceiling, 4))
+    assert pin(aged, 6.5, .045, 1.2) < pin(aged, 6.5, .090, 1.2) < 5.5 < pin(aged, 6.5, .200, 1.2)
+    # Invert the step response to expose sensitivity to cutoff time.
+    delays = []
+    for esr in ESR:
+        resistance = rlo+esr
+        delay = max(0, -22*resistance*log(resistance/rlo*(6.5-5.5)/(6.5-aged)))
+        if delay:
+            assert abs(pin(aged, 6.5, esr, delay)-5.5) < 1e-10
+        else:
+            assert pin(aged, 6.5, esr, 0) >= 5.5
+        delays.append(dict(esr_ohm=esr, time_to_abs_max_us=round(delay, 3)))
+    return dict(samples=results, stress_6p5V_step=delays)
 
 
 def usb_limits():

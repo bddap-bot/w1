@@ -184,11 +184,11 @@ def verify_input(board):
     assert fields(r17,'layer')==[['B.Cu']] and fields(r17,'at')[0][2]=='-90'
     assert {(p[0],tuple(map(float,fields(p,'at')[0])),pair(p,'size')) for p in fields(r17,'pad')}=={
         ('1',(-.75,0,-90),(.75,1)), ('2',(.75,0,-90),(.75,1))}
-    # T527 case I. The positive end must be on VIN5 toward twelve.
-    cap, = [f for f in footprints(board) if f[1]=='W1D:T527_I']
+    # T520 case A, density C. The positive end must be on VIN5 toward twelve.
+    cap, = [f for f in footprints(board) if f[1]=='W1D:T520_A']
     assert fields(cap,'layer')==[['B.Cu']] and len(fields(cap,'at')[0])==2
     assert {(p[0],pair(p,'at'),pair(p,'size'),fields(p,'net')[0][0]) for p in fields(cap,'pad')}=={
-        ('1',(0,-1.25),(1.2,1.2),'VIN5'), ('2',(0,1.25),(1.2,1.2),'GND')}
+        ('1',(0,-1.2),(1.13,1.42),'VIN5'), ('2',(0,1.2),(1.13,1.42),'GND')}
 
 
 def verify_supervisor(board):
@@ -408,7 +408,7 @@ CANDIDATES = {
     'C3 C4': ('13p trial', 'C_0402_Xtal', 'Murata', 'GRM1555C1H130JA01D'),
     'C11 C43': ('4u7 X5R 16V', 'C_0603_Input', 'TDK', 'C1608X5R1C475K080AC'),
     'C12': ('3n9', 'C_GRM15_C0G', 'Murata', 'GRM1555C1H392JE01D'),
-    'C13': ('T527I476M010ATE200', 'T527_I', 'KEMET', 'T527I476M010ATE200'),
+    'C13': ('T520A476M010ATE045', 'T520_A', 'KEMET', 'T520A476M010ATE045'),
     'C14': ('22u', 'C_GRM18', 'Murata', 'GRM188R61A226ME15D'),
     'C15': ('10u', 'C_GRM15', 'Murata', 'GRM155R60J106ME44D'),
     'C16': ('47u', 'C_GRM18', 'Murata', 'GRM188R60J476ME15D'),

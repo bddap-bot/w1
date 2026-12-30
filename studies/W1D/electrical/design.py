@@ -86,7 +86,7 @@ def design():
     pair('C44', '220n', 'VSAFE')
     pair('R14', '133k', 'ISET')
     pair('R17', '3R6', 'VLIM', 'VIN5')
-    pair('C13', 'T527I476M010ATE200', 'VIN5')
+    pair('C13', 'T520A476M010ATE045', 'VIN5', cad='USB reservoir')
 
     logical('PV1', 'KXOB25-05X3F', 'POS NEG', 'PV GND', 'SolarBIT')
     add('U4', '10AEM13920J0001',

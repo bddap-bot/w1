@@ -309,7 +309,7 @@ def metrics(parts):
     # Supply bounds are hypotheses for bench review. Use worst component tolerance on the eFuse divider.
     for ref, val in [('R12','31k6 0.1%'), ('R13','2k49 0.1%'), ('R15','10k 0.1%'),
                      ('R16','6k49'), ('R18','820R'),
-                     ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','3R6'), ('C13','T527I476M010ATE200'),
+                     ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','3R6'), ('C13','T520A476M010ATE045'),
                      ('R19','22k'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
         assert parts[ref].value == val, ref
     slew = 2000/3900  # TPS25947 equation 4. V/ms for C12 in pF.
@@ -364,6 +364,7 @@ def reservations(parts):
                             center_mm=[round(sum(axis)/2, 4) for axis in [x, y]],
                             span_mm=[round(max(a)-min(a), 4) for a in [x, y, z]])
     assert loc['M1']['span_mm'] == [3.5, 2.65, 1.1]
+    assert loc['C13'] == dict(side='rear', center_mm=[-15.095,3.08], span_mm=[1.8,3.4,1.9])
     mic = bounds('Microphone')
     bore = bounds('Mic inlet')
     assert isclose(sum(mic[0])/2 - sum(bore[0])/2, .71, abs_tol=.002)
