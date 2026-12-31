@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
 const { instance: { exports: w } } = await WebAssembly.instantiate(readFileSync(process.argv[2]))
-function image() {
-  const p = w.frame(36000)
+function image(scene = 0) {
+  const p = w.frame(36000, scene)
   return new Uint8Array(w.memory.buffer, p, 128 * 128).slice()
 }
 function check(action, result, state, version, floor, bank) {
@@ -12,9 +16,41 @@ function check(action, result, state, version, floor, bank) {
 }
 const qr = image()
 assert.ok(qr.some(x => x === 1))
+assert.deepEqual(qr, image(3)) // no diagnostics over credentials
+check(7, 255, 0, 0, 0, 0) // must enter physical recovery first
+check(5, 0, 3, 0, 0, 0)
+const locked = image()
+assert.notDeepEqual(locked, qr)
+check(7, 255, 3, 0, 0, 0)
+check(6, 0, 4, 0, 0, 0)
+assert.deepEqual(locked, image(1))
+check(5, 0, 3, 0, 0, 0)
+check(1, 1, 3, 0, 0, 0) // interrupted first install
+assert.deepEqual(locked, image())
 check(0, 0, 1, 1, 1, 0)
 assert.notDeepEqual(qr, image())
+assert.deepEqual(image(), image(1)) // trial cannot show confirmed controls
 check(4, 0, 2, 1, 1, 0)
+
+const normal = image(1)
+assert.notDeepEqual(normal, image())
+const row = (px, i) => px.slice((38+i*32)*128, (52+i*32)*128)
+for (let n = 0; n < 3; ++n) {
+  const broken = image(2+n)
+  for (let i = 0; i < 3; ++i) {
+    if (i === n) assert.notDeepEqual(row(broken, i), row(normal, i))
+    else assert.deepEqual(row(broken, i), row(normal, i))
+  }
+  const icon = px => px[(38+n*32)*128+102]
+  assert.equal(icon(normal), 0)
+  assert.equal(icon(broken), 1)
+  assert.equal(icon(image(5)), 1)
+  if (n === 1) assert.notDeepEqual(row(broken, n), row(image(5), n))
+  else assert.deepEqual(row(broken, n), row(image(5), n))
+}
+assert.deepEqual(normal, image(1))
+assert.deepEqual([w.state(), w.version(), w.floor(), w.bank()], [2,1,1,0])
+console.log('Virtual W1 sensor replies, isolated faults and shared bus failure passed')
 check(1, 1, 2, 1, 1, 0)
 check(2, 2, 2, 1, 1, 0)
 check(3, 3, 2, 1, 1, 0)
@@ -22,12 +58,73 @@ check(0, 0, 1, 2, 2, 1)
 check(5, 0, 2, 1, 2, 0)
 check(0, 0, 1, 3, 3, 1)
 check(4, 0, 2, 3, 3, 1)
-check(6, 0, 0, 0, 3, 0)
+check(6, 0, 4, 0, 3, 0)
 assert.notDeepEqual(qr, image())
 check(5, 0, 2, 3, 3, 1)
-check(6, 0, 0, 0, 3, 0)
+check(6, 0, 4, 0, 3, 0)
 check(7, 0, 0, 0, 0, 0)
-assert.notDeepEqual(qr, image())
+const fresh = image()
+assert.notDeepEqual(qr, fresh)
+assert.notDeepEqual(locked, fresh)
 check(3, 3, 0, 0, 0, 0)
+check(5, 0, 3, 0, 0, 0)
+assert.deepEqual(locked, image())
 check(0, 0, 1, 1, 1, 0)
 console.log('Virtual W1 passed enrollment, A/B trial, rollback, recovery, wipe and owner checks')
+
+// Only a disposable copy of the built page contains this smoke test.
+// It runs after the real WebAssembly module and event handlers are ready.
+function exercise() {
+  const element = id => document.getElementById(id)
+  const check = (ok, label) => {
+    if (!ok) throw new Error(label)
+    document.documentElement.dataset.w1Step = label
+  }
+  const ctx = document.querySelector('canvas').getContext('2d')
+  const picture = () => ctx.canvas.toDataURL()
+  const fits = () => document.documentElement.scrollWidth <= innerWidth + 1
+  check(fits() && !element('controls').hidden, 'start')
+  const first = picture()
+  element('reset').click()
+  check(fits() && first !== picture() && element('title').textContent === 'Ready for an update', 'lock')
+  element('primary').click()
+  check(element('diagnostic').hidden && element('primary').textContent === 'Confirm v1', 'trial')
+  element('primary').click()
+  check(fits() && !element('diagnostic').hidden && element('version').textContent === 'v1', 'app')
+  const select = element('scene')
+  for (let i=1; i<=5; i++) {
+    select.value = String(i)
+    select.dispatchEvent(new Event('change'))
+    check(fits() && element('reading').textContent.length > 0, 'reading'+i)
+    for (let row=0; row<3; row++) {
+      const dark = ctx.getImageData(102, 38+32*row, 1, 1).data[0] < 100
+      check(dark === (i===5 || i===row+2), 'scene'+i+'row'+row)
+    }
+  }
+  element('recover').click()
+  check(fits() && element('diagnostic').hidden && !element('erase').hidden, 'recovery')
+  element('reset').click()
+  check(select.value === '0' && !element('diagnostic').hidden && element('erase').hidden, 'done')
+}
+
+const chrome = process.env.W1_CHROME || (process.env.GITHUB_ACTIONS === 'true' && 'google-chrome')
+if (chrome) {
+  const dir = mkdtempSync(join(tmpdir(), 'w1-lab-'))
+  try {
+    const file = join(dir, 'watch.html')
+    const html = readFileSync(process.argv[3], 'utf8')
+    writeFileSync(file, html.replace('start().catch(', () => 'start().then('+exercise.toString()+').catch('))
+    for (const width of [390, 1180]) {
+      const dom = execFileSync(chrome, ['--headless', '--disable-gpu', '--disable-extensions',
+        '--disable-background-networking', '--no-first-run', '--no-default-browser-check',
+        '--user-data-dir='+join(dir,'profile'+width), '--window-size='+width+',844',
+        '--virtual-time-budget=5000', '--dump-dom', pathToFileURL(file).href],
+        {encoding:'utf8', timeout:30000, maxBuffer:8*1024*1024})
+      const step = dom.match(/<html [^>]*data-w1-step="([^"]+)"/)?.[1]
+      assert.equal(step, 'done', 'Virtual W1 browser width '+width+' stopped after '+step)
+      console.log('Virtual W1 offline browser controls and display passed at requested width '+width)
+    }
+  } finally {
+    rmSync(dir, {recursive:true, force:true})
+  }
+}

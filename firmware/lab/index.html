@@ -29,6 +29,9 @@ dl{padding:0 4%;margin:22px 0 0}dd{margin:3px 0;font:20px/1.3 ui-monospace,monos
 h1{font-size:clamp(32px,4vw,52px);line-height:1.05;letter-spacing:-.05em;margin:12px 0 18px;font-weight:550}
 p{color:var(--dim);margin:4px 0 18px}
 #status{min-height:4.6em;margin-bottom:12px}
+#diagnostic{border-top:1px solid var(--line);margin-top:20px;padding-top:4px}
+#diagnostic p{margin:8px 0 0;font-size:14px}
+#scene{padding:9px 12px}
 label{display:block;margin:10px 0 6px}
 select,button{border:1px solid #415355;background:#1b282b;color:inherit;font:inherit;padding:12px 15px;border-radius:11px;cursor:pointer}
 button:hover:not(:disabled),select:hover{border-color:var(--lime)}
@@ -73,6 +76,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:var(--dim)}
 <button id="recover">Enter recovery</button>
 </div>
 <button id="erase" hidden>Hold 5 seconds to factory reset</button>
+<div id="diagnostic" hidden>
+<label for="scene">Simulated display</label>
+<select id="scene" aria-describedby="reading">
+<option value="0">Watch face</option>
+<option value="1">Sensor IDs · All connected</option>
+<option value="2">Sensor IDs · Missing compass</option>
+<option value="3">Sensor IDs · Wrong barometer</option>
+<option value="4">Sensor IDs · Incomplete light reading</option>
+<option value="5">Sensor IDs · Bus stuck low</option>
+</select>
+<p id="reading" role="status"></p>
+</div>
 </div>
 </section>
 </main>
@@ -88,16 +103,29 @@ async function start() {
   const {instance:{exports:w}} = await WebAssembly.instantiate(wasm)
   const ctx = document.querySelector('canvas').getContext('2d')
   const image = ctx.createImageData(128,128)
+  const scene = byId('scene')
+  const readings = [
+    'The clock uses your local time. Choose a sensor fault to see what the watch would report.',
+    'All IDs match. U10 is the compass, U11 the barometer and U12 the light sensor. A match still needs a functional test.',
+    'U10 gave no reply. The other two sensors still answered. Check the compass and its solder joints.',
+    'U11 returned EE instead of B1. Check the fitted part and the address selection.',
+    'U12 returned only one byte. The watch discards the partial reply even though the first byte looked correct.',
+    'All three readings are missing. Check the shared supply and bus before replacing individual sensors.'
+  ]
   function draw() {
     const t = new Date()
-    const ptr = w.frame(t.getHours()*3600 + t.getMinutes()*60 + t.getSeconds())
+    const ptr = w.frame(t.getHours()*3600 + t.getMinutes()*60 + t.getSeconds(), Number(scene.value))
     const px = new Uint8Array(w.memory.buffer,ptr,16384)
     for (let i=0;i<px.length;i++) {
       image.data.set(px[i] ? [23,38,37,255] : [222,232,204,255],4*i)
     }
     ctx.putImageData(image,0,0)
   }
-  let recovery = false, hold
+  scene.onchange = () => {
+    byId('reading').textContent = readings[Number(scene.value)]
+    draw()
+  }
+  let hold
   const choice = byId('fault'), erase = byId('erase')
   function cancel() {
     clearInterval(hold)
@@ -106,13 +134,16 @@ async function start() {
   }
   function show(message) {
     cancel()
-    const trial = w.state()===1
-    byId('phase').textContent = recovery ? 'Physical recovery' : ['Enrollment','Trial boot','Confirmed app'][w.state()]
-    byId('title').textContent = recovery ? 'Recovery mode' : ['First boot','Keep this version?','Watch running'][w.state()]
+    const state = w.state(), trial = state===1, recovery = state===4
+    byId('phase').textContent = ['Enrollment','Trial boot','Confirmed app','Enrolled','Physical recovery'][state]
+    byId('title').textContent = ['First boot','Keep this version?','Watch running','Ready for an update','Recovery mode'][state]
+    byId('diagnostic').hidden = state!==2
+    scene.value = '0'
+    byId('reading').textContent = readings[0]
     byId('status').textContent = message
     byId('version').textContent = w.version() ? 'v'+w.version() : '—'
     byId('next').textContent = 'v'+(w.floor()+1)
-    byId('bankLabel').textContent = w.state() ? 'Active slot' : 'Next slot'
+    byId('bankLabel').textContent = w.version() ? 'Active slot' : 'Next slot'
     byId('bank').textContent = w.bank() ? 'B' : 'A'
     byId('options').hidden = trial
     byId('primary').textContent = trial ? 'Confirm v'+w.version() : 'Install test app v'+(w.floor()+1)
@@ -126,7 +157,6 @@ async function start() {
     const confirm = w.state()===1
     const result = w.act(confirm ? 4 : Number(choice.value))
     choice.value = '0'
-    if (result===0 || result===1) recovery = false
     show([
       confirm ? 'Version confirmed. Try another update and simulate a crash to see this version return.' :
         'The signature and installed bytes passed verification. Confirm the trial, or simulate a crash before confirmation.',
@@ -138,25 +168,22 @@ async function start() {
   byId('reset').onclick = () => {
     const trial = w.state()===1
     w.act(5)
-    recovery = false
     show(trial ? (w.version() ? 'The trial failed. The watch rolled back to v'+w.version()+'. The next update needs a higher version.' :
       'The trial failed. There was no confirmed app, so the loader is waiting for a signed update.') :
-      (w.version() ? 'The confirmed version passed verification and restarted.' : 'The loader is waiting for a signed update.'))
+      (w.version() ? 'The confirmed version passed verification and restarted.' : 'This watch is already enrolled. The QR stays hidden after restart. Install an update or enter recovery to reset the owner.'))
   }
   byId('recover').onclick = () => {
     w.act(6)
-    recovery = true
     show('The control stops the app at reset. Restart to resume, install a replacement, or hold the button below to erase both slots and change the owner.')
   }
   function begin() {
-    if (hold || !recovery) return
+    if (hold || w.state()!==4) return
     const start = performance.now()
     hold = setInterval(() => {
       const left = 5000-(performance.now()-start)
       erase.textContent = 'Keep holding · '+Math.ceil(left/1000)+' s'
       if (left > 0) return
       const result = w.act(7)
-      recovery = false
       choice.options[3].textContent = 'Use the previous owner key'
       show(result ? 'Reset failed.' : 'The apps and owner were erased. A new test QR is on screen. Try a transfer with the previous owner key.')
     },80)
@@ -166,7 +193,7 @@ async function start() {
   for (const ev of ['keyup','pointerup','pointercancel','lostpointercapture','blur']) erase.addEventListener(ev,cancel)
   window.addEventListener('blur',cancel)
   document.addEventListener('visibilitychange',cancel)
-  setInterval(() => { if(w.state() && !document.hidden) draw() },1000)
+  setInterval(() => { if(w.version() && scene.value==='0' && !document.hidden) draw() },1000)
   show('This QR contains a public test key. This simulator already knows it. Install the first signed app, then confirm it to create a fallback.')
 }
 start().catch(e => {

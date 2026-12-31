@@ -2,6 +2,10 @@
 
 Try the [virtual watch](https://bddap-bot.github.io/w1/virtual/) with no hardware. Install v1 and confirm it. Install v2, then choose **Simulate crash**. The watch boots v1 and reserves v3 for the next update. Enter recovery, hold the reset action for five seconds and try the previous owner's key.
 
+After confirming an app, choose **Simulated display** to see the clock or try the [sensor ID check](nrf/README.md#sensor-ids). The virtual watch feeds test replies to the same Rust probe and LCD renderer as the bench clock. Compare a missing part, a wrong ID, a partial word and a failed shared bus. No browser sensor permissions are required.
+
+Within the simulation a restart hides the enrollment QR, even before the first successful install. A deliberate factory reset shows a new fixture QR. Reloading the HTML starts an entirely new simulation.
+
 **Unbuilt prototype.** The browser runs Rust compiled to WebAssembly, including the signature and flash policy and the display renderer. Its test host signs a fixed sample payload, simulates controls and draws the watch locally. No connection, real credentials, execution of uploaded files or permanent storage. The Cortex-M4 simulations below execute a signed Rust clock at both slot addresses. All example seeds, signatures and enrollment codes are public fixtures. Do not flash test images.
 
 ## Change the watch face
@@ -12,7 +16,7 @@ From the repository root, edit [the reference face](bsp/src/face.rs), then run t
 make virtual
 ```
 
-Open `dist/W1D/W1D-Virtual-Watch.html` directly and install the sample app. For just the 128 × 128 bitmap, run the following.
+Open `dist/W1D/W1D-Virtual-Watch.html` directly and install the sample app. Set `W1_CHROME` to a Chrome or Chromium executable before `make virtual` to run the optional offline browser checks. The preview workflow runs those checks on a disposable copy with a fresh browser profile at two window sizes. For just the 128 × 128 bitmap, run the following.
 
 ```sh
 cd firmware

@@ -3,16 +3,24 @@
 use std::{cell::RefCell, convert::Infallible};
 use w1_bsp::{
     display::{Color, Display, Panel},
-    face, qr,
+    face, qr, sensors, I2c,
 };
 use w1_recovery::{
     boot, confirm, enroll, next_slot, request_wipe, sign_header, transport::Session, version_floor,
     Action, Boot, Confirmation, Error, SimFlash,
 };
 
+#[derive(Clone, Copy)]
+enum View {
+    Enrollment,
+    App(Boot),
+    Waiting,
+    Recovery,
+}
+
 struct Watch {
     flash: SimFlash,
-    running: Option<Boot>,
+    view: View,
     seed: [u8; 32],
     previous: [u8; 32],
     pixels: [u8; 128 * 128],
@@ -38,17 +46,25 @@ impl Watch {
         enroll(&mut flash, &seed).unwrap();
         Self {
             flash,
-            running: None,
+            view: View::Enrollment,
             seed,
             previous: [0xa5; 32],
             pixels: [0; 128 * 128],
         }
     }
 
-    fn reset(&mut self, held: bool) -> Result<(), Error> {
-        self.running = match boot(&mut self.flash, held)? {
-            Action::Boot(app) => Some(app),
+    fn running(&self) -> Option<Boot> {
+        match self.view {
+            View::App(app) => Some(app),
             _ => None,
+        }
+    }
+
+    fn reset(&mut self, held: bool) -> Result<(), Error> {
+        self.view = match boot(&mut self.flash, held)? {
+            Action::Boot(app) => View::App(app),
+            Action::Recover if held => View::Recovery,
+            _ => View::Waiting,
         };
         Ok(())
     }
@@ -89,14 +105,14 @@ impl Watch {
         match cmd {
             0..=3 => return self.transfer(cmd),
             4 => {
-                let trial = self.running.ok_or(Error::NoTrial)?;
+                let trial = self.running().ok_or(Error::NoTrial)?;
                 confirm(&mut self.flash, trial.slot, trial.version)?;
                 self.reset(false)?;
             }
             5 => self.reset(false)?,
             6 => self.reset(true)?,
             7 => {
-                if self.running.is_some() {
+                if !matches!(self.view, View::Recovery) {
                     return Err(Error::Pending);
                 }
                 request_wipe(
@@ -108,7 +124,7 @@ impl Watch {
                 n = n.wrapping_add(1);
                 self.seed[..4].copy_from_slice(&n.to_le_bytes());
                 enroll(&mut self.flash, &self.seed)?;
-                self.reset(false)?;
+                self.view = View::Enrollment;
             }
             _ => return Err(Error::Format),
         }
@@ -132,22 +148,19 @@ pub extern "C" fn act(cmd: u32) -> u32 {
 pub extern "C" fn state() -> u32 {
     WATCH.with(|cell| {
         let w = cell.borrow();
-        match w.running {
-            Some(app) => {
-                if app.trial {
-                    1
-                } else {
-                    2
-                }
-            }
-            None => 0,
+        match w.view {
+            View::Enrollment => 0,
+            View::App(app) if app.trial => 1,
+            View::App(_) => 2,
+            View::Waiting => 3,
+            View::Recovery => 4,
         }
     })
 }
 
 #[no_mangle]
 pub extern "C" fn version() -> u32 {
-    WATCH.with(|cell| cell.borrow().running.map_or(0, |a| a.version))
+    WATCH.with(|cell| cell.borrow().running().map_or(0, |a| a.version))
 }
 
 #[no_mangle]
@@ -160,27 +173,62 @@ pub extern "C" fn bank() -> u32 {
     WATCH.with(|cell| {
         let w = cell.borrow();
         let slot = w
-            .running
+            .running()
             .map(|a| a.slot)
             .unwrap_or_else(|| next_slot(&w.flash).unwrap());
         (slot == w1_recovery::Slot::B) as u32
     })
 }
 
+// Only the register replies are synthetic. The same BSP probe and
+// renderer run on the emulated Cortex-M4. No hardware or browser I/O.
+struct Bank(u32);
+
+impl I2c for Bank {
+    type Error = ();
+
+    fn write(&mut self, _: u8, _: &[u8]) -> Result<(), ()> {
+        Err(())
+    }
+
+    fn write_read(&mut self, addr: u8, tx: &[u8], out: &mut [u8]) -> Result<(), ()> {
+        match (addr, tx, out) {
+            (0x1e, [0x4f], [id]) if self.0 != 2 => *id = 0x40,
+            (0x5c, [0x0f], [id]) => *id = if self.0 == 3 { 0xee } else { 0xb1 },
+            (0x10, [0x0c], [id, high]) => {
+                *id = 0x28;
+                if self.0 == 4 {
+                    return Err(()); // incomplete word, with a plausible low byte
+                }
+                *high = 0xa5;
+            }
+            _ => return Err(()),
+        }
+        Ok(())
+    }
+}
+
 #[no_mangle]
-pub extern "C" fn frame(seconds: u32) -> *const u8 {
+pub extern "C" fn frame(seconds: u32, scene: u32) -> *const u8 {
     WATCH.with(|cell| {
         let mut w = cell.borrow_mut();
         let mut panel = Screen;
         let mut screen = Display::start(&mut panel).unwrap();
-        if w.running.is_some() {
+        if matches!(w.view, View::App(app) if !app.trial) && (1..=5).contains(&scene) {
+            let ids = if scene == 5 {
+                [None; 3] // bus held low before the probe
+            } else {
+                sensors::read_ids(&mut Bank(scene))
+            };
+            face::draw_sensor_ids(&mut screen, ids);
+        } else if w.running().is_some() {
             face::draw(
                 &mut screen,
                 ((seconds / 3600) % 24) as u8,
                 ((seconds / 60) % 60) as u8,
                 (seconds % 60) as u8,
             );
-        } else if version_floor(&w.flash).unwrap() == 0 {
+        } else if matches!(w.view, View::Enrollment) {
             qr::draw(&mut screen, &w.seed);
         } else {
             // Recovery must never redisplay an enrolled owner's credential.

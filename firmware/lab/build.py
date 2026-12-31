@@ -37,7 +37,6 @@ else:
     if any(os.fsencode(path) in wasm for path in folders):
         subprocess.run([*build, '--config', f'target.{WASM}.rustflags=' + json.dumps(remaps)],
                        cwd=ROOT, check=True)
-subprocess.run(['node', 'lab/test.mjs', binary], cwd=ROOT, check=True)
 notices = [(ROOT.parent / 'LICENSE-MIT').read_text()]
 normal = set(cargo('tree', '--target', WASM, '-p', 'w1-lab', '--prefix', 'none',
                    '--format', '{p}', '--edges', 'normal').splitlines())
@@ -57,4 +56,6 @@ else:
 assert any('ed25519-dalek v' in x for x in notices)
 page = (ROOT / 'lab/index.html').read_text().replace('__NOTICES__', html.escape('\n\n'.join(notices)))
 OUT.mkdir(exist_ok=True, parents=True)
-(OUT / 'W1D-Virtual-Watch.html').write_text(page.replace('__WASM__', base64.b64encode(binary.read_bytes()).decode()))
+watch = OUT / 'W1D-Virtual-Watch.html'
+watch.write_text(page.replace('__WASM__', base64.b64encode(binary.read_bytes()).decode()))
+subprocess.run(['node', 'lab/test.mjs', binary, watch], cwd=ROOT, check=True)
