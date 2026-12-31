@@ -408,6 +408,37 @@ fn conflicting_clock_and_no_tick_fail_closed() {
 }
 
 #[test]
+fn shutdown_rejects_idle_and_failed_startup_even_on_a_second_enable() {
+    let port = Lcd::configure(Io::default()).unwrap();
+    assert_eq!(unsafe { port.prepare_power_off() }, Err(Error::Mode));
+    let mut port = Lcd::configure(Io {
+        rtc_fault: true,
+        ..Io::default()
+    })
+    .unwrap();
+    assert!(matches!(Display::start(&mut port), Err(Error::Tick)));
+    assert_eq!(port.enable(64), Err(Error::Mode));
+    assert_eq!(unsafe { port.prepare_power_off() }, Err(Error::Mode));
+}
+
+#[test]
+fn shutdown_requires_idle_spi_and_intact_gpio() {
+    for (reg, value) in [
+        (SPI + 0x500, 7),
+        (SPI + 0x50c, 0),
+        (SPI + 0x538, 1),
+        (P0 + 0x504, 1 << 8),
+        (P1 + 0x504, 1 << 9),
+        (P0 + 0x764, 3),
+    ] {
+        let mut port = Lcd::configure(Io::default()).unwrap();
+        Display::start(&mut port).unwrap();
+        port.io.write(reg, value);
+        assert_eq!(unsafe { port.prepare_power_off() }, Err(Error::Transfer));
+    }
+}
+
+#[test]
 fn unsafe_spi_settings_and_stale_end_prevent_panel_start() {
     for fault in [
         (SPI + 0x524, 0x1000_0000),

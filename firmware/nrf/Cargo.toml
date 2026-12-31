@@ -20,3 +20,10 @@ path = "src/bin/bringup.rs"
 required-features = ["bringup"]
 test = false
 doc = false
+
+[[bin]]
+name = "w1-lcd-probe"
+path = "src/bin/lcd_probe.rs"
+required-features = ["startup"]
+test = false
+doc = false

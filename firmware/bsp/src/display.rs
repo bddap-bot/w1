@@ -59,8 +59,11 @@ fn transaction<P: Panel>(panel: &mut P, bytes: &[u8]) -> Result<(), P::Error> {
     result
 }
 
-/// Request a clear with DISP and EXTCOMIN held low. Call only on a
-/// stable, idle panel. SPI completion cannot prove the glass received it.
+/// Clear memory on a stable supply with SCS idle. Hold DISP and EXTCOMIN
+/// low for startup or handoff. For the final T5 clear of an active display,
+/// keep DISP high and inversion running throughout this call. The caller
+/// must then bring all controls low and wait T6 separately before power loss.
+/// SPI completion cannot prove the glass received the clear.
 pub fn clear_memory<P: Panel>(panel: &mut P) -> Result<(), P::Error> {
     panel.delay_us(30);
     transaction(panel, &[0x20, 0])?;

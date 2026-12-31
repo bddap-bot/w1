@@ -342,18 +342,18 @@ The [startup checks](electrical/check.py) cover three independent cases. They us
 
 ### Display shutdown reserve
 
-**Hold powered glass tests until the shutdown path is qualified.** U5 turns off U6 without warning the MCU. Reset, a blank DISP pin and orderly power removal are three separate events. The [Sharp off sequence, figure 6-2-2, p. 23](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=25) calls for a memory clear (T5) and at least 30 µs with the control signals low (T6) before supply removal. Neither a processor reset nor additional capacitance issues the clear.
+**Hold powered glass tests until the shutdown path is qualified.** U5 turns off U6 without warning the MCU. Reset, a blank DISP pin and orderly power removal are three separate events. The [Sharp off sequence, figure 6-2-2, p. 23](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=25) calls for a memory clear (T5) while DISP is high, a guard of one SCLK period (T7) after SCS falls and at least 30 µs with the control signals low (T6) before supply removal. Neither a processor reset nor additional capacitance issues the clear.
 
 The [rail test](rail.py) asks what happens if U6 stops delivering charge after a 50 µs equivalent deficit, with a constant 127 mA load, a low starting level of 2.915 V and 0.10 Ω combined resistance. At **33 µF effective**, the calculated rail is already at 2.709876 V. Only **2.57 µs** remain above the 2.7 V operating minimum. These are conditional calculations, without driver latency, converter dynamics or measured current. For a required interval in µs the total effective capacitance in µF must be at least `0.127 × (50 + interval) / (2.915 − 0.127 × 0.10 − 2.7)`.
 
 | Assumed work after loss of output | Time used | Minimum effective capacitance |
 | --- | ---: | ---: |
 | T6 alone, assuming pixels already clear and all signals low | 30 µs | 50.22 µF |
-| Ideal two-byte clear at 500 kHz with 8 µs setup and 3 µs hold, then T6 | 73 µs | 77.22 µF |
-| [BSP clear](../../firmware/bsp/src/display.rs) with all its requested delays on an already idle bus | 111 µs | 101.07 µF |
-| Finish a just-selected 20-byte line and 8 µs idle, then ideal clear and T6 | 412 µs | 290.03 µF |
+| Two-byte clear at 500 kHz with 8 µs setup, 3 µs hold, 2 µs T7 and 30 µs T6 | 75 µs | 78.47 µF |
+| [Planned shutdown](../../firmware/nrf/README.md#planned-shutdown) from a fresh tick, including extra guards | 210 µs | 163.22 µF |
+| Finish a just-selected 20-byte line and 8 µs idle, then ideal clear, T7 and T6 | 414 µs | 291.29 µF |
 
-The last row gives no time to detect the loss, isolate the running application, stop inversion safely or recover a stalled transfer. Even those lower bounds exceed the design minimum. The BSP's startup helper assumes stable power and its CPU delays can take longer. Its use at startup does not implement emergency shutdown. Increasing C21 also makes [weak-source startup](#reconnect-and-weak-source-startup) harder.
+The last row gives no time to detect the loss, isolate the running application, stop inversion safely or recover a stalled transfer. Even those lower bounds exceed the design minimum. The planned sequence requires stable power. Waiting for a fresh tick can itself take an additional 7.8125 ms at nominal frequency. CPU delays are minima. U5 provides no warning interval to run this code. Increasing C21 also makes [weak-source startup](#reconnect-and-weak-source-startup) harder.
 
 First test with a panel surrogate. Interrupt STO and RUN while the bus is idle, just after SCS rises and during a blocked transfer. Capture VDD and VDDA at J1, SCS, SCLK, SI, DISP, EXTCOMIN, RUN, reset and current together. Require a design that starts shutdown early enough to complete T5 and T6 while both rails remain in range, including measurement error, or explicit qualification of a different sequence by the panel manufacturer. Repeat across bias, effective capacitance, temperature, restart timing and all loads. Do not assume cooperation from application code.
 

@@ -35,6 +35,31 @@ pub(super) fn schedule(io: &mut Io, start: u32, delay: u32) -> bool {
     elapsed(io.read(COUNTER), start) < target
 }
 
+/// Stop RTC2 and its compare wake path, retaining the shared LFCLK.
+pub(super) fn stop(io: &mut Io) -> bool {
+    const ICER1: u32 = 0xe000_e184;
+    const ISPR1: u32 = 0xe000_e204;
+    let tick = RTC + 0x100;
+    io.write(ICER1, RTC_IRQ);
+    io.write(RTC + 0x308, 1 << 16); // INTENCLR.COMPARE0
+    io.write(RTC + 0x348, 1); // EVTENCLR.TICK
+    io.write(RTC + 4, 1);
+    io.read(COUNTER);
+    // STOP crosses to LFCLK in 15..46 us with stable LFXO.
+    io.wait_us(64);
+    io.write(tick, 0);
+    io.write(COMPARE, 0);
+    io.read(COMPARE);
+    io.write(ICPR1, RTC_IRQ);
+    io.read(RTC + 0x304) & (1 << 16) == 0
+        && io.read(RTC + 0x344) & 1 == 0
+        && io.read(tick) == 0
+        && io.read(COMPARE) == 0
+        && io.read(ISER1) & RTC_IRQ == 0
+        && io.read(ISPR1) & RTC_IRQ == 0
+        && io.read(super::adapter::CLOCK + 0x418) & 0x10003 == 0x10001
+}
+
 /// Sleep for one hour between complete rewrites of a static screen.
 /// The display inversion path stays armed independently. An early wake
 /// keeps the original deadline. Clock failure requires an external reset.

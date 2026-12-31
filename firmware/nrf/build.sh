@@ -5,10 +5,10 @@ target=thumbv7em-none-eabihf
 out=target/clock
 mkdir -p "$out"
 build() {
-  local name="$1" base="$2" limit="$3"
-  cargo rustc --release --locked -p w1-nrf --features bringup --bin w1-bringup --target "$target" -- \
+  local name="$1" base="$2" limit="$3" bin="${4:-w1-bringup}"
+  cargo rustc --release --locked -p w1-nrf --features bringup --bin "$bin" --target "$target" -- \
     -C "link-arg=--defsym=IMAGE=$base" -C "link-arg=--defsym=LIMIT=$limit"
-  local elf="${CARGO_TARGET_DIR:-target}/$target/release/w1-bringup"
+  local elf="${CARGO_TARGET_DIR:-target}/$target/release/$bin"
   arm-none-eabi-size "$elf"
   arm-none-eabi-objcopy -O binary "$elf" "$out/$name.bin"
   python3 - "$out/$name.bin" "$base" "$limit" <<'PY'
@@ -32,3 +32,5 @@ PY
 build a 0x40200 0x4fe00
 build b 0x90200 0x4fe00
 build standalone 0 0x100000
+# Isolated Unicorn test. Never bundle this as a clock or trial image.
+build lcd-probe 0 0x100000 w1-lcd-probe

@@ -153,9 +153,14 @@ def display_shutdown():
 
     clear = selected(2)
     line = selected(20)+8
-    budgets = dict(controls_low_only=30, ideal_clear_and_low=clear+30,
-                   finish_line_clear_and_low=line+clear+30,
-                   bsp_clear_min=30+clear+8+30)
+    # Keep DISP high for T7 (one SCLK period) after deselection.
+    # The planned path requests extra clear guards, RTC STOP and T6.
+    # Even this minimum excludes waiting for a fresh inversion tick.
+    t7 = 1 / .5
+    planned = 30 + clear + 8 + 30 + 64 + 35
+    budgets = dict(controls_low_only=30, ideal_clear_and_low=clear+t7+30,
+                   finish_line_clear_and_low=line+clear+t7+30,
+                   planned_after_tick_min=planned)
     cases = {}
     for name, duration in budgets.items():
         needed = cap_needed(a, prior+duration)
@@ -206,8 +211,10 @@ def check():
     assert 2.56 < shutdown['remaining_us'] < 2.57
     cases = shutdown['lower_bounds']
     assert all(c['insufficient'] for c in cases.values())
-    assert 77.21 < cases['ideal_clear_and_low']['effective_uF'] < 77.23
-    assert cases['finish_line_clear_and_low']['after_loss_us'] == 412
+    assert 78.46 < cases['ideal_clear_and_low']['effective_uF'] < 78.48
+    assert cases['ideal_clear_and_low']['after_loss_us'] == 75
+    assert cases['finish_line_clear_and_low']['after_loss_us'] == 414
+    assert cases['planned_after_tick_min']['after_loss_us'] == 210
     assert loaded(3.3, 0, 0.4) == 3.3
     assert loaded(3.3, 10, 0.4) is None
     for r in PATHS:

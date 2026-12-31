@@ -8,6 +8,7 @@ Laboratory nRF52840 adapter for [w1-bsp](../bsp/README.md) on [D2](../../studies
 cargo test --locked -p w1-nrf
 bash nrf/build.sh
 python3 nrf/emulate.py
+python3 nrf/shutdown.py
 cargo build --locked --release --lib -p w1-nrf --target thumbv7em-none-eabihf
 cargo doc --locked --no-deps -p w1-nrf --target thumbv7em-none-eabihf
 ```
@@ -130,6 +131,19 @@ The [Sharp LS013B7DH03 specification LD-2023X05](https://www.sharpsde.com/filead
 * **Transfer errors**. Verify END clears before START. A timeout requests STOP and releases SCS before waiting for STOPPED. A stale or missing STOPPED permanently reserves the static DMA buffer until reset. Poll limits bound loop iterations only. Dropping the adapter leaves inversion active after startup. The [host tests](src/probe.rs) inject stale events and broken routes. [Unicorn](emulate.py) checks a short clear, a short first line and a failed redraw on leaving the RGB test. Each fault signals three times and leaves D4 off. After a successful clear the inversion route stays armed while the CPU waits for reset. Renode treats the inversion registers as memory and supplies a synthetic first tick.
 
 **Bench gate.** Scope SCS, SCLK, SI, DISP after U2 and EXTCOMIN at J1. Check the 50 ns rise/fall limits, startup, idle levels, transfer failure, reset and brownout. A wedged CPU while selected, a stopped LFCLK, System OFF or an app reconfiguring the peripherals can defeat the timing above. D2 shares the LCD rail with the MCU. Pin pull-downs cannot perform Sharp’s power-off sequence (p. 23, §6-2), which requires clearing pixel memory and keeping the controls low for at least 30 µs before removing power. The [shutdown calculation](../../studies/W1D/power.md#display-shutdown-reserve) flags insufficient time even for the low interval alone in the stress case. Qualify reset with the rail still up separately from actual rail loss. Neither case is proven safe.
+
+### Planned shutdown
+
+[`Lcd::prepare_power_off`](src/adapter.rs) is for a controlled stop with stable supplies. End the display borrow and finish all transfers first. Hold PRIMASK and reserve IRQ 36 until reset. No watch button invokes this function. D2 has no MCU command to hold or disconnect V3.
+
+1. Check for an idle bus, low GPIO latches, correct inversion routing and a fresh RTC2 tick. The last step may take a full 7.8125 ms at nominal frequency.
+2. With DISP still high and inversion live, use the [BSP clear](../bsp/src/display.rs) for T5. Its 8 µs deselect and 30 µs trailing delay cover T7 (one SCLK period, 2 µs). Disconnect SPIM2 only after verified END, TX count and disable. Leave inversion running if this fails.
+3. Disable just PPI channel 0. Stop RTC2 and retire compare 0, including its NVIC wake. Keep LFCLK running. Request 64 µs to cover [RTC STOP](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/rtc.html) synchronization (15–46 µs), a [last PPI event](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/ppi.html) and the 2 µs minimum EXTCOMIN high pulse. Release [GPIOTE](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/gpiote.html) to the existing low GPIO latches, EXTCOMIN then DISP.
+4. Allow 35 µs for T6 after the last control goes low. Any error requires holding power and investigating before reset. Success establishes only the software sequence.
+
+The [2023 off diagram](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=25) and [earlier Fig. 6-2](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=21) show a two-byte clear. Fig. 6-6-4 labels the dummy field as more than 13 clocks, whereas two bytes leave exactly 13 after the three mode bits. Confirm the accepted length with the delivery specification before qualifying startup and shutdown.
+
+The [emulator-only image](src/bin/lcd_probe.rs) writes one pixel, sleeps to a compare wake and attempts shutdown. [Unicorn](shutdown.py) injects a final rising edge, unrelated enabled channels, a pending interrupt, stale or missing ticks, routing, GPIO and SPI faults, stuck flags and failed release. Delay-loop instruction counts guard against omissions. A CLR register readback cannot prove an output transition. Record the physical signals at J1 with a surrogate first.
 
 ### Static images
 

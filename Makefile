@@ -29,6 +29,7 @@ arm:
 simulate: arm
 	python3 firmware/ble/test_upload.py
 	python3 firmware/nrf/emulate.py
+	python3 firmware/nrf/shutdown.py
 	cd firmware && { rc=0; for test in device/{handoff,interactive,run}.py; do \
 		python3 "$$test" || rc=1; done; exit $$rc; }
 	python3 firmware/bsp/tests/scan.py

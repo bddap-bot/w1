@@ -140,10 +140,17 @@ pub(super) fn prepare_rtc(io: &mut Io, base: u32) -> Result<(), Error> {
     Ok(())
 }
 
+#[derive(PartialEq, Eq)]
+enum Phase {
+    Idle,
+    Failed,
+    Running,
+}
+
 /// Dedicated display adapter. Dropping it leaves the inversion clock running.
 pub struct Lcd {
     pub(super) io: Io,
-    started: bool,
+    phase: Phase,
     stalled: bool,
 }
 
@@ -192,18 +199,119 @@ impl Lcd {
         io.write(SPIM + 0x524, K500);
         io.write(SPIM + 0x554, 0);
         io.write(SPIM + 0x538, 0);
-        if io.read(SPIM + 0x524) != K500
+        Self::check_spi(&io)?;
+        Ok(Self {
+            io,
+            phase: Phase::Idle,
+            stalled: false,
+        })
+    }
+
+    fn check_spi(io: &Io) -> Result<(), Error> {
+        if io.read(ENABLE) != 0
+            || io.read(SPIM + 0x524) != K500
+            || io.read(SPIM + 0x538) != 0
             || io.read(SPIM + 0x554) != 0
             || io.read(SPIM + 0x508) & 0x8000_003f != LCD_SCLK.psel()
             || io.read(SPIM + 0x50c) & 0x8000_003f != LCD_SI.psel()
         {
             return Err(Error::Transfer);
         }
-        Ok(Self {
-            io,
-            started: false,
-            stalled: false,
-        })
+        Ok(())
+    }
+
+    fn route() -> [(u32, u32); 6] {
+        let toggle = 3 | (LCD_VCOM.psel() << 8) | (3 << 16);
+        let disp = 3 | (LCD_DISP.psel() << 8) | (1 << 16);
+        [
+            (GPIOTE + 0x510, toggle),
+            (GPIOTE + 0x514, disp),
+            (PPI + 0x510, TICK),
+            (PPI + 0x514, GPIOTE),
+            (PPI + 0x910, GPIOTE + 0x034),
+            (RTC + 0x508, 32768 / (2 * u32::from(VCOM_HZ)) - 1),
+        ]
+    }
+
+    fn armed(io: &Io) -> bool {
+        Self::route().iter().all(|&(reg, value)| io.read(reg) == value)
+            && io.read(PPI + 0x504) & 1 != 0
+            && io.read(RTC + 0x344) & 1 != 0
+            && io.read(CLOCK + 0x418) & 0x10003 == 0x10001
+    }
+
+    fn idle_latches(io: &Io) -> bool {
+        [LCD_SCS, LCD_SI, LCD_SCLK, LCD_VCOM, LCD_DISP]
+            .into_iter()
+            .all(|pin| {
+                let output = if pin == LCD_DISP { 0x303 } else { 3 };
+                io.read(config(pin)) == output && io.read(port(pin) + 0x504) & pin.mask() == 0
+            })
+    }
+
+    /// Finish a planned shutdown on stable supplies. Consumes the display.
+    /// This checks registers, never the actual glass or power rails. It does
+    /// not remove power. On any error withhold shutdown and require reset.
+    ///
+    /// # Safety
+    ///
+    /// With no transfers in progress, PRIMASK
+    /// set, stable power and the claim contract still in force. Also reserve
+    /// IRQ 36 exclusively. Keep the resources reserved until reset and both
+    /// supplies stable throughout. Never rely on this for sudden power loss.
+    pub unsafe fn prepare_power_off(mut self) -> Result<(), Error> {
+        if self.stalled {
+            return Err(Error::Stalled);
+        }
+        if self.phase != Phase::Running {
+            return Err(Error::Mode);
+        }
+        Self::check_spi(&self.io)?;
+        if !Self::idle_latches(&self.io) {
+            return Err(Error::Transfer);
+        }
+        let io = &mut self.io;
+        if !Self::armed(io) {
+            return Err(Error::Tick);
+        }
+        // Clear a stale TICK. Allow a genuine tick at the first write.
+        let cleared = (0..2).any(|_| {
+            io.write(TICK, 0);
+            io.read(TICK) == 0
+        });
+        if !cleared || !event(io, TICK, 1_000_000) {
+            return Err(Error::Tick);
+        }
+
+        // T5 with DISP high and inversion active. clear_memory also
+        // waits past T7 (one SCLK) after SCS falls. Keep the autonomous
+        // route intact on any clear, DMA or disconnect failure.
+        self.scrub()?;
+        let io = &mut self.io;
+        if !Self::armed(io) || !Self::idle_latches(io) {
+            return Err(Error::Tick);
+        }
+        io.write(PPI + 0x508, 1); // CHENCLR, channel 0 only
+        if io.read(PPI + 0x504) & 1 != 0 {
+            return Err(Error::Tick);
+        }
+
+        // Retain GPIOTE ownership while RTC2 stops and a last PPI task
+        // drains. Even a final high EXTCOMIN pulse must last >= 2 us.
+        let stopped = super::refresh::stop(io);
+        io.write(GPIOTE + 0x510, 0); // EXTCOMIN back to its low GPIO latch
+        io.read(GPIOTE + 0x510);
+        io.write(GPIOTE + 0x514, 0); // then DISP
+        let released = io.read(GPIOTE + 0x514) == 0
+            && io.read(GPIOTE + 0x510) == 0
+            && io.read(PPI + 0x504) & 1 == 0
+            && Self::idle_latches(io);
+        // T6 begins only after the last control has been driven low.
+        io.wait_us(35);
+        if !stopped || !released {
+            return Err(Error::Tick);
+        }
+        Ok(())
     }
 
     pub(super) fn scrub(&mut self) -> Result<(), Error> {
@@ -212,8 +320,8 @@ impl Lcd {
         if io.read(ENABLE) != 0 {
             return Err(Error::Transfer);
         }
-        // Disable DMA and disconnect SCK and MOSI. GPIO still holds all
-        // display inputs low. Discard ENDRX, END, ENDTX and STARTED.
+        // Disconnect SCK and MOSI to their idle low GPIO latches.
+        // Discard ENDRX, END, ENDTX and STARTED.
         for offset in [0x548, 0x544, 0x110, 0x118, 0x120, 0x14c] {
             io.write(SPIM + offset, 0);
             if io.read(SPIM + offset) != 0 {
@@ -293,33 +401,20 @@ impl Panel for Lcd {
         if self.stalled {
             return Err(Error::Stalled);
         }
-        if vcom_hz != VCOM_HZ || self.started {
+        if vcom_hz != VCOM_HZ || self.phase != Phase::Idle {
             return Err(Error::Mode);
         }
-        self.started = true;
+        self.phase = Phase::Failed;
         let io = &mut self.io;
         // The first tick raises both pins together. Repeated SET keeps DISP high.
-        let toggle = 3 | (LCD_VCOM.psel() << 8) | (3 << 16);
-        let disp = 3 | (LCD_DISP.psel() << 8) | (1 << 16);
-        let route = [
-            (GPIOTE + 0x510, toggle),
-            (GPIOTE + 0x514, disp),
-            (PPI + 0x510, TICK),
-            (PPI + 0x514, GPIOTE),
-            (PPI + 0x910, GPIOTE + 0x034),
-            (RTC + 0x508, 32768 / (2 * u32::from(vcom_hz)) - 1),
-        ];
-        for (register, value) in route {
+        for (register, value) in Self::route() {
             io.write(register, value);
         }
         io.write(PPI + 0x504, 1);
         io.write(TICK, 0);
         io.write(RTC + 0x344, 1);
         // Don't let a stale TICK or a missing toggle path enable DISP.
-        let armed = route.iter().all(|&(reg, value)| io.read(reg) == value)
-            && io.read(PPI + 0x504) & 1 != 0
-            && io.read(RTC + 0x344) & 1 != 0
-            && io.read(TICK) == 0;
+        let armed = Self::armed(io) && io.read(TICK) == 0;
         if armed {
             io.write(RTC, 1);
         }
@@ -330,6 +425,7 @@ impl Panel for Lcd {
             io.write(GPIOTE + 0x510, 0);
             return Err(Error::Tick);
         }
+        self.phase = Phase::Running;
         Ok(())
     }
 }

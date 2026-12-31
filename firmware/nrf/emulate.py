@@ -69,6 +69,9 @@ class Machine:
         return [name for port, bit, name in CATHODES
                 if self.read(port + 0x700 + bit*4) & 1 and not self.read(port + 0x504) & (1 << bit)]
 
+    def lcd_size(self):
+        return 20 if self.edges else 2
+
     def gpio(self, cpu, access, addr, size, mask, port):
         assert size == 4
         before = self.read(port + 0x504)
@@ -92,7 +95,7 @@ class Machine:
                 elif self.selected_at is not None:
                     # One clear or one line per SCS pulse. A timeout may
                     # release select without recording any data.
-                    assert len(self.wire) - self.selected_at in (0, 20 if self.edges else 2)
+                    assert len(self.wire) - self.selected_at in (0, self.lcd_size())
                     self.selected_at = None
         for bank, bit, name in CATHODES:
             if port == bank and before & ~output & (1 << bit):
@@ -125,7 +128,7 @@ class Machine:
             assert not self.read(P1 + 0x504) & (1 << 13)
             assert not self.rgb()  # shut off even before a failed exit transfer
             size = self.read(SPI + 0x548)
-            assert self.read(SPI + 0x500) == 7 and size == (20 if self.edges else 2)
+            assert self.read(SPI + 0x500) == 7 and size == self.lcd_size()
             assert self.read(SPI + 0x524) == 0x08000000 and self.read(SPI + 0x554) == 0
             assert self.selected_at == len(self.wire) and not self.read(SPI + 0x118)
             self.wire.extend(cpu.mem_read(self.read(SPI + 0x544), size))
