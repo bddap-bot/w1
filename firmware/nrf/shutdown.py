@@ -21,6 +21,7 @@ class Probe(Machine):
 
     def exercise(self, fault):
         self.fault = fault
+        self.release_attempts = 0
         self.stopped = False
         self.count = 0
         if fault is None:
@@ -134,8 +135,10 @@ class Probe(Machine):
                 self.release_at = self.count
             if self.fault == 'select' and addr == P0 + 0x508:
                 return
-            if self.fault == 'release' and addr == P0 + 0x50c:
-                return
+            if addr == P0 + 0x50c:
+                self.release_attempts += 1
+                if self.fault == 'release' or (self.fault == 'retry' and self.release_attempts == 1):
+                    return
         super().gpio(cpu, access, addr, size, mask, port)
 
     def write(self, cpu, access, addr, size, value, data):
@@ -188,7 +191,7 @@ def main():
                   late_frequency=TRANSFER, late_rx=TRANSFER, late_fork=CLOCK, late_latch=TRANSFER,
                   drift=TRANSFER, fork=CLOCK, latch=TRANSFER, frequency=TRANSFER, stale=CLOCK, frozen=CLOCK,
                   short=TRANSFER, timeout=TRANSFER, stalled=STALLED, disconnect=TRANSFER,
-                  select=TRANSFER, release=TRANSFER, ptr=TRANSFER, length=TRANSFER, shorts=TRANSFER,
+                  select=TRANSFER, release=STALLED, retry=TRANSFER, ptr=TRANSFER, length=TRANSFER, shorts=TRANSFER,
                   ppi=CLOCK, compare=CLOCK, pending=CLOCK, disp=CLOCK, stop=CLOCK)
     for fault, expected in faults.items():
         u = Probe(image, 0x5a)
@@ -196,6 +199,9 @@ def main():
         assert status == expected, (fault, hex(status), u.steps, u.wire, u.ticks_read,
                                     u.read(SPI + 0x548), u.read(SPI + 0x54c), u.selected_at)
         assert (u.selected_at is not None) == (fault == 'release')
+        if fault in ('release', 'retry'):
+            assert u.release_attempts == 2 and not u.read(SPI + 0x500)
+            assert u.wire == b'\x20\0' and CHENCLR not in u.steps
         if fault.startswith('late_') or fault in ('false_tick', 'counter_reset', 'fork', 'latch',
                                                   'frequency', 'stale', 'frozen', 'select',
                                                   'ptr', 'length', 'shorts'):

@@ -107,7 +107,7 @@ pub enum Error {
     Tick,
     /// SPIM2 configuration, completion or transfer length check failed.
     Transfer,
-    /// SPIM2 did not acknowledge STOP. Reset before reusing the DMA buffer.
+    /// SPIM2 did not stop or SCS stayed asserted. Reset before reuse.
     Stalled,
 }
 
@@ -392,15 +392,40 @@ impl Lcd {
 impl Panel for Lcd {
     type Error = Error;
 
-    fn select(&mut self, high: bool) {
-        let select = high && !self.stalled;
-        if select {
+    fn select(&mut self, high: bool) -> Result<(), Error> {
+        let asserted = |io: &Io| io.read(port(LCD_SCS) + 0x504) & LCD_SCS.mask() != 0;
+        if self.stalled {
+            if !high {
+                set(&mut self.io, LCD_SCS, false);
+            }
+            return Err(Error::Stalled);
+        }
+        if high {
+            Self::check_spi(&self.io)?;
+            if asserted(&self.io) {
+                return Err(Error::Transfer);
+            }
             self.io.write(ENABLE, 7);
+            set(&mut self.io, LCD_SCS, true);
+            return if asserted(&self.io) && self.io.read(ENABLE) == 7 {
+                Ok(())
+            } else {
+                Err(Error::Transfer)
+            };
         }
-        set(&mut self.io, LCD_SCS, select);
-        if !select && !self.stalled {
+
+        // Bound the retry to deassertion. A missed low interval can
+        // concatenate two lines, so even a successful retry invalidates
+        // the transaction. A persistent failure blocks further transfers.
+        for attempt in 0..2 {
+            set(&mut self.io, LCD_SCS, false);
             self.io.write(ENABLE, 0);
+            if !asserted(&self.io) && self.io.read(ENABLE) == 0 {
+                return if attempt == 0 { Ok(()) } else { Err(Error::Transfer) };
+            }
         }
+        self.stalled = true;
+        Err(Error::Stalled)
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<(), Error> {

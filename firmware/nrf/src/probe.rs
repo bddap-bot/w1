@@ -23,6 +23,7 @@ pub(super) struct Io {
     adc_stages: usize,
     adc_delay_us: u16,
     spi_fault: bool,
+    drop_release_on_line: usize,
     stuck_register: Option<(u32, u32)>,
     stop_fault: bool,
     rtc_fault: bool,
@@ -218,6 +219,12 @@ impl Io {
                         self.registers.insert(p + 0x504, before | value);
                     }
                     if addr == p + 0x50c {
+                        if p == P0 && value == 1 << 8 && self.sent.len() > 2
+                            && self.drop_release_on_line > 0
+                        {
+                            self.drop_release_on_line -= 1;
+                            return;
+                        }
                         self.registers.insert(p + 0x504, before & !value);
                     }
                 }
@@ -501,7 +508,7 @@ fn stale_stopped_quarantines_dma_but_leaves_inversion_running() {
     port.io.spi_fault = true;
     port.io.stop_fault = true;
     port.io.stuck_register = Some((SPI + 0x104, 1));
-    port.select(true);
+    port.select(true).unwrap();
     assert_eq!(port.write(&[0x80; 20]), Err(Error::Stalled));
     assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
     assert_eq!(port.io.read(SPI + 0x014), 1);
@@ -511,6 +518,32 @@ fn stale_stopped_quarantines_dma_but_leaves_inversion_running() {
         let previous = port.io.vcom;
         port.io.tick();
         assert!(port.io.disp && port.io.vcom != previous);
+    }
+}
+
+#[test]
+fn missed_scs_release_requires_repaint_or_reset() {
+    for drops in [1, 2] {
+        let mut port = Lcd::configure(Io {
+            drop_release_on_line: drops,
+            ..Io::default()
+        })
+        .unwrap();
+        let mut screen = Display::start(&mut port).unwrap();
+        screen.pixel(0, 0, Color::Black);
+        screen.pixel(1, 0, Color::Black);
+        if drops == 1 {
+            assert_eq!(screen.flush(), Err(Error::Transfer));
+            assert_eq!(screen.flush(), Ok(128));
+            assert_eq!(port.io.sent.len(), 2 + 20 + 128 * 20);
+        } else {
+            assert_eq!(screen.flush(), Err(Error::Stalled));
+            assert_eq!(screen.flush(), Err(Error::Stalled));
+            assert_eq!(port.io.sent.len(), 2 + 20);
+            assert_eq!(port.select(true), Err(Error::Stalled));
+        }
+        assert_eq!(port.io.read(SPI + 0x500), 0);
+        assert!(port.io.disp);
     }
 }
 
@@ -528,12 +561,13 @@ fn dma_retry_requires_stop_acknowledgement() {
         } else {
             Error::Transfer
         };
-        port.select(true);
+        port.select(true).unwrap();
         assert_eq!(port.write(&[0x20, 0]), Err(error));
-        port.select(false);
+        let ready = if stalled { Err(Error::Stalled) } else { Ok(()) };
+        assert_eq!(port.select(false), ready);
         assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
         port.io.spi_fault = false;
-        port.select(true);
+        assert_eq!(port.select(true), ready);
         if stalled {
             assert_eq!(port.write(&[0x80; 20]), Err(Error::Stalled));
             assert_eq!(port.io.staged, [0x20, 0]);

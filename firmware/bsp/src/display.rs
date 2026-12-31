@@ -26,8 +26,9 @@ pub enum Color {
 pub trait Panel {
     /// Transport or clock startup error.
     type Error;
-    /// Drive SCS directly. High selects the LCD.
-    fn select(&mut self, high: bool);
+    /// Drive SCS directly and report failure. High selects the LCD.
+    /// Low must be safe even after a failed selection or write.
+    fn select(&mut self, high: bool) -> Result<(), Self::Error>;
     /// Wait at least this long.
     fn delay_us(&mut self, micros: u16);
     /// Send MSB first, mode 0, 500 kHz. Wait for the last bit before returning.
@@ -50,13 +51,16 @@ pub struct Display<'a, P: Panel> {
 }
 
 fn transaction<P: Panel>(panel: &mut P, bytes: &[u8]) -> Result<(), P::Error> {
-    panel.select(true);
-    panel.delay_us(8);
-    let result = panel.write(bytes);
+    let result = panel.select(true).and_then(|()| {
+        panel.delay_us(8);
+        panel.write(bytes)
+    });
+    // A failed assertion might still have moved the pin. Always release
+    // it and retain the first error if cleanup fails too.
     panel.delay_us(3);
-    panel.select(false);
+    let released = panel.select(false);
     panel.delay_us(8);
-    result
+    result.and(released)
 }
 
 /// Clear memory on a stable supply with SCS idle. Hold DISP and EXTCOMIN

@@ -15,13 +15,14 @@ struct Probe {
     last_edge: usize,
     last_data: usize,
     fail_on: Option<usize>,
+    fail_release: Option<usize>,
     writes: usize,
 }
 
 impl Panel for Probe {
     type Error = &'static str;
 
-    fn select(&mut self, high: bool) {
+    fn select(&mut self, high: bool) -> Result<(), Self::Error> {
         assert_ne!(self.selected, high);
         if high {
             assert!(self.micros - self.last_edge >= 6);
@@ -39,6 +40,10 @@ impl Panel for Probe {
         }
         self.last_edge = self.micros;
         self.selected = high;
+        if !high && self.fail_release == Some(self.writes) {
+            return Err("release");
+        }
+        Ok(())
     }
 
     fn delay_us(&mut self, micros: u16) {
@@ -141,6 +146,33 @@ fn interrupted_clear_never_enables_the_panel() {
     };
     assert!(matches!(Display::start(&mut bus), Err("cable")));
     assert!(!bus.selected && !bus.enabled);
+}
+
+#[test]
+fn release_errors_abort_startup_and_invalidate_the_entire_frame() {
+    let mut bus = Probe {
+        fail_release: Some(1),
+        ..Probe::default()
+    };
+    assert!(matches!(Display::start(&mut bus), Err("release")));
+    assert!(!bus.selected && !bus.enabled);
+
+    for fail_on in [None, Some(2)] {
+        let mut bus = Probe {
+            fail_on,
+            fail_release: Some(2),
+            ..Probe::default()
+        };
+        let mut d = Display::start(&mut bus).unwrap();
+        d.pixel(2, 0, Black);
+        d.pixel(9, 0, Black);
+        let error = if fail_on.is_some() { "cable" } else { "release" };
+        assert_eq!(d.flush(), Err(error));
+        assert_eq!(d.flush(), Ok(128));
+        assert_eq!(d.flush(), Ok(0));
+        assert_eq!(bus.writes, 130);
+        assert!(!bus.selected);
+    }
 }
 
 #[test]

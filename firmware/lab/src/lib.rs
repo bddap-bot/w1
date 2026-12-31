@@ -29,7 +29,9 @@ struct Watch {
 struct Screen;
 impl Panel for Screen {
     type Error = Infallible;
-    fn select(&mut self, _: bool) {}
+    fn select(&mut self, _: bool) -> Result<(), Self::Error> {
+        Ok(())
+    }
     fn delay_us(&mut self, _: u16) {}
     fn write(&mut self, _: &[u8]) -> Result<(), Self::Error> {
         Ok(())
