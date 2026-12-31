@@ -47,11 +47,16 @@ pub(super) fn stop(io: &mut Io) -> bool {
     io.read(COUNTER);
     // STOP crosses to LFCLK in 15..46 us with stable LFXO.
     io.wait_us(64);
+    // PRESCALER was 255. Writes are ignored while RTC2 still runs.
+    // The display owns RTC2 until reset, so leave it at the reset value.
+    io.write(RTC + 0x508, 0);
+    let stopped = io.read(RTC + 0x508) == 0;
     io.write(tick, 0);
     io.write(COMPARE, 0);
     io.read(COMPARE);
     io.write(ICPR1, RTC_IRQ);
-    io.read(RTC + 0x304) & (1 << 16) == 0
+    stopped
+        && io.read(RTC + 0x304) & (1 << 16) == 0
         && io.read(RTC + 0x344) & 1 == 0
         && io.read(tick) == 0
         && io.read(COMPARE) == 0

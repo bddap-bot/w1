@@ -209,6 +209,7 @@ impl Lcd {
 
     fn check_spi(io: &Io) -> Result<(), Error> {
         if io.read(ENABLE) != 0
+            || io.read(SPIM + 0x200) != 0 // no END -> START shortcut
             || io.read(SPIM + 0x524) != K500
             || io.read(SPIM + 0x538) != 0
             || io.read(SPIM + 0x554) != 0
@@ -317,7 +318,7 @@ impl Lcd {
     pub(super) fn scrub(&mut self) -> Result<(), Error> {
         w1_bsp::display::clear_memory(self)?;
         let io = &mut self.io;
-        if io.read(ENABLE) != 0 {
+        if io.read(ENABLE) != 0 || !Self::idle_latches(io) {
             return Err(Error::Transfer);
         }
         // Disconnect SCK and MOSI to their idle low GPIO latches.
@@ -343,7 +344,12 @@ impl Lcd {
         io.write(SPIM + 0x544, address);
         io.write(SPIM + 0x548, chunk.len() as u32);
         io.write(END, 0);
-        if io.read(END) != 0 {
+        if io.read(END) != 0
+            || io.read(ENABLE) != 7
+            || io.read(port(LCD_SCS) + 0x504) & LCD_SCS.mask() == 0
+            || io.read(SPIM + 0x544) != address
+            || io.read(SPIM + 0x548) != chunk.len() as u32
+        {
             return Err(Error::Transfer);
         }
         io.write(SPIM + 0x010, 1);
@@ -406,6 +412,9 @@ impl Panel for Lcd {
         }
         self.phase = Phase::Failed;
         let io = &mut self.io;
+        if !Self::idle_latches(io) || io.read(ENABLE) != 0 {
+            return Err(Error::Transfer);
+        }
         // The first tick raises both pins together. Repeated SET keeps DISP high.
         for (register, value) in Self::route() {
             io.write(register, value);
