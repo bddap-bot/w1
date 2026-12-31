@@ -4,7 +4,7 @@ This library is a bench prototype. The only public hardware entry point is `unsa
 
 ## Bounds and ownership
 
-The loader must own NVMC and the mapped update region exclusively. Keep executing code, interrupt vectors and immutable data outside that region. Prevent concurrent flash access from apps, interrupts, DMA, the radio stack and debug tools. The caller remains responsible for valid supply voltage, reset and physical isolation. The Rust address checks cannot contain arbitrary privileged code.
+The loader must own the access control list (ACL), NVMC and the mapped update region exclusively. Keep executing code, interrupt vectors and immutable data outside that region. Prevent concurrent flash access from apps, interrupts, DMA, the radio stack and debug tools. The caller remains responsible for valid supply voltage, reset and physical isolation. The Rust address checks cannot contain arbitrary privileged code.
 
 | Action | Allowed range, end excluded | Constraint |
 | --- | --- | --- |
@@ -13,6 +13,22 @@ The loader must own NVMC and the mapped update region exclusively. Keep executin
 | Erase | 0x40000–0x100000 | One aligned 4 KiB page, including user pages during wipe |
 
 Only the recovery policy selects the inactive slot and authorizes erasure of user data. The adapter cannot write loader flash, FICR or UICR. It never uses chip erase. [Nordic's FICR specification](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/ficr.html) defines the three startup checks for part 0x52840, page size 4096 and page count 256.
+
+## Application write protection
+
+After the final journal write and before arming the watchdog or entering either slot, the loader consumes the adapter with `LoaderFlash::protect_for_app`. It uses the [nRF52840 ACL](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/acl.html) with permission 1 to allow execution and reads and block flash writes and page erases. Each region covers at most half the 1 MiB of flash. End addresses are exclusive.
+
+| Region | Start | End | Length | Application use |
+| --- | ---: | ---: | ---: | --- |
+| ACL 0 | 0x00000 | 0x80000 | 512 KiB | Read and execute |
+| ACL 1 | 0x80000 | 0xe3000 | 396 KiB | Read and execute |
+| User data | 0xe3000 | 0x100000 | 116 KiB | No loader ACL restriction |
+
+Check all eight entries for reset values before using flash. Write the start address even for the region at zero. Check both extents before enabling each permission and read both complete entries back before launch. Nordic specifies a two-cycle activation delay. The CPU performs barrier instructions and multiple volatile reads before dispatch. A failure leaves the app stopped until reset. A spent trial rolls back on the next healthy boot. Reapply the ACL on every handoff.
+
+The [Unicorn harness](../device/handoff.py) checks all six writes and the complete map before either clock runs. It injects stale state and missing nonzero fields, then checks rollback after the final permission fails. The Renode fixture models the register bank with RAM, clearing it when each boot consumes the simulator command. Neither proves physical write-once or fault behavior. A dropped write of address zero is indistinguishable from its reset value on readback.
+
+Verify the actual memory boundaries, reset sources, blocked write and erase behavior, and app storage on a dedicated engineering sample under an approved procedure. This check covers ordinary flash accesses. UICR, whole-chip erase, debug access, peripheral privileges and trusted confirmation still require separate qualification. A privileged application can still disrupt recovery.
 
 ## Before hardware integration
 

@@ -8,6 +8,7 @@ use w1_recovery::{boot, confirm, enroll, install, sign_header, Action, JOURNAL};
 struct Mock {
     memory: Vec<u8>,
     geometry: [u32; 3],
+    acl: [u32; 32],
     config: u32,
     busy: Cell<usize>,
     writes: Vec<(usize, u32)>,
@@ -20,6 +21,7 @@ impl Default for Mock {
         Self {
             memory: vec![0xff; FLASH_SIZE],
             geometry: [0x52840, 4096, 256],
+            acl: [0; 32],
             config: 0,
             busy: Cell::new(0),
             writes: Vec::new(),
@@ -36,6 +38,7 @@ impl Bus for Mock {
             PAGE_SIZE => self.geometry[1],
             PAGES => self.geometry[2],
             CONFIG => self.config,
+            _ if (ACL..ACL + 128).contains(&addr) => self.acl[(addr - ACL) / 4],
             READY => {
                 let busy = self.busy.get();
                 self.busy.set(busy.saturating_sub(1));
@@ -47,6 +50,27 @@ impl Bus for Mock {
 
     fn store(&mut self, addr: usize, value: u32) {
         assert_eq!(self.busy.get(), 0);
+        if (ACL..ACL + 128).contains(&addr) {
+            assert_eq!(self.config, READ);
+            assert!(!self.writes.iter().any(|&(a, _)| a == addr));
+            // Independent map. Reject wrong order, a skipped zero write,
+            // read blocking or changes beyond the reserved pages.
+            let expected = [
+                (0x4001_e800, 0),
+                (0x4001_e804, 0x8_0000),
+                (0x4001_e808, 1),
+                (0x4001_e810, 0x8_0000),
+                (0x4001_e814, 0x6_3000),
+                (0x4001_e818, 1),
+            ];
+            let i = self.writes.iter().filter(|(a, _)| *a >= ACL).count();
+            assert_eq!((addr, value), expected[i]);
+            self.writes.push((addr, value));
+            if self.ignore != Some(addr) {
+                self.acl[(addr - ACL) / 4] = value;
+            }
+            return;
+        }
         self.writes.push((addr, value));
         self.busy.set(2);
         if self.ignore == Some(addr) {
@@ -168,6 +192,35 @@ fn detect_ignored_program_erase_and_mode_changes() {
         assert_eq!(f.bus.config, READ);
         assert_eq!(f.read(START, 4), Err(Error::Flash));
     }
+}
+
+#[test]
+fn check_reset_acl_before_using_flash() {
+    for i in 0..8 {
+        for field in 0..3 {
+            let mut bus = Mock::default();
+            bus.acl[4 * i + field] = 1;
+            assert!(Controller::new(bus).is_err());
+        }
+    }
+}
+
+#[test]
+fn only_dispatch_with_the_complete_write_protected_map() {
+    let mut device = Controller::new(Mock::default()).unwrap();
+    device.program_word(START, 0x12345678).unwrap();
+    device.protect_for_app().unwrap();
+    for offset in [4, 8, 16, 20, 24] {
+        let bus = Mock {
+            ignore: Some(ACL + offset),
+            ..Mock::default()
+        };
+        let device = Controller::new(bus).unwrap();
+        assert_eq!(device.protect_for_app(), Err(Error::Flash));
+    }
+    let mut device = Controller::new(Mock::default()).unwrap();
+    device.bus.config = ERASE;
+    assert_eq!(device.protect_for_app(), Err(Error::Flash));
 }
 
 #[test]

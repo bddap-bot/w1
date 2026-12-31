@@ -6,6 +6,9 @@
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 mod driver;
 
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+pub use driver::LoaderFlash;
+
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 mod hardware;
 

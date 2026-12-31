@@ -10,6 +10,24 @@ const READ: u32 = 0;
 const WRITE: u32 = 1;
 const ERASE: u32 = 2;
 const START: usize = Slot::A.start();
+
+// nRF52840 PS, ACL. Entries reset with the processor and take addresses
+// and lengths in bytes. Each covers at most half of physical flash.
+const ACL: usize = 0x4001_e800;
+const WRITE_DISABLE: u32 = 1;
+const HALF: usize = FLASH_SIZE / 2;
+const REGIONS: [(usize, usize); 2] = [(0, HALF), (HALF, USER_DATA - HALF)];
+const _: () = {
+    assert!(HALF % PAGE == 0 && USER_DATA % PAGE == 0);
+    assert!(USER_DATA > HALF && USER_DATA < FLASH_SIZE);
+};
+
+/// Exclusive loader flash access that ends before application dispatch.
+pub trait LoaderFlash: Flash {
+    /// Protect firmware and recovery state against writes and page erases.
+    /// On failure, do not launch or retry until hardware reset.
+    fn protect_for_app(self) -> Result<(), Error>;
+}
 const POLLS: usize = if cfg!(test) { 8 } else { 8_000_000 };
 
 pub(crate) trait Bus {
@@ -33,6 +51,15 @@ impl<B: Bus> Controller<B> {
         }
         let device = Self { bus, failed: false };
         device.idle()?;
+        // A non-reset ACL may already block a read, write or erase.
+        // Refuse before accessing either journal or any application data.
+        for i in 0..8 {
+            for field in [0, 4, 8] {
+                if device.bus.load(ACL + 16 * i + field) != 0 {
+                    return Err(Error::Flash);
+                }
+            }
+        }
         Ok(device)
     }
 
@@ -80,6 +107,35 @@ impl<B: Bus> Controller<B> {
         }
         self.failed = false;
         Ok(())
+    }
+}
+
+impl<B: Bus> LoaderFlash for Controller<B> {
+    fn protect_for_app(mut self) -> Result<(), Error> {
+        self.idle()?;
+        for (i, (start, size)) in REGIONS.into_iter().enumerate() {
+            let base = ACL + i * 16;
+            // The address write is required even at zero. All three
+            // registers are write-once. Check the extent before enabling.
+            self.bus.store(base, start as u32);
+            self.bus.store(base + 4, size as u32);
+            if self.bus.load(base) != start as u32 || self.bus.load(base + 4) != size as u32 {
+                return Err(Error::Flash);
+            }
+            self.bus.store(base + 8, WRITE_DISABLE);
+        }
+        // MMIO stores include DSB and ISB. Re-read both entire regions
+        // after the final write, also covering the two-clock activation delay.
+        for (i, (start, size)) in REGIONS.into_iter().enumerate() {
+            let base = ACL + i * 16;
+            if self.bus.load(base) != start as u32
+                || self.bus.load(base + 4) != size as u32
+                || self.bus.load(base + 8) != WRITE_DISABLE
+            {
+                return Err(Error::Flash);
+            }
+        }
+        self.idle()
     }
 }
 

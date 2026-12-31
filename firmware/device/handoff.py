@@ -1,7 +1,7 @@
 """Exercise the signed clock, reset and fallback against scripted nRF registers."""
 import sys
 
-from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
+from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_EXEC, UC_PROT_READ
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC,
                                UC_ARM_REG_PRIMASK, UC_ARM_REG_R0)
 
@@ -18,6 +18,10 @@ ERASEPAGE = 0x4001e508
 VTOR = 0xe000ed08
 WDT = 0x40010000
 RUNSTATUS = WDT + 0x400
+ACL = 0x4001e800
+# Independent nRF52840 register map in programming order.
+LOCKS = ((ACL, 0), (ACL+4, 0x80000), (ACL+8, 1),
+         (ACL+16, 0x80000), (ACL+20, 0x63000), (ACL+24, 1))
 RTC1 = 0x40011000
 
 # Each pair is (exclusive end tick, active-low keys pressed as a bit mask).
@@ -44,6 +48,8 @@ class Board(Machine):
         self.rng = rng
         self.draws = 0
         self.lose_power_on_draw = None
+        self.acl_writes = []
+        self.acl_fault = None
         self.stall = stall
         self.watchdog_fault = watchdog_fault
         self.cut_after = cut_after
@@ -61,6 +67,8 @@ class Board(Machine):
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RNG, end=RNG + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=WDT, end=WDT + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.ready, begin=READY, end=READY)
+        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.acl_write, begin=ACL, end=ACL + 127)
+        self.cpu.hook_add(UC_HOOK_MEM_READ, self.acl_read, begin=ACL, end=ACL + 127)
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RTC1, end=RTC1 + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=RTC1 + 0x504, end=RTC1 + 0x504)
 
@@ -76,9 +84,27 @@ class Board(Machine):
                 # Suppressing DISP or resetting the MCU alone never does this.
                 self.screen[:] = [b'\xff'*16]*128
 
+    def acl_write(self, cpu, access, addr, size, value, data):
+        assert size == 4 and not self.entered and not self.read(RUNSTATUS)
+        assert self.read(CONFIG) == 0 and self.read(READY) == 1
+        assert (addr, value) == LOCKS[len(self.acl_writes)]
+        self.acl_writes.append((addr, value))
+
+    def acl_read(self, cpu, access, addr, size, value, data):
+        if addr == self.acl_fault and any(a == addr for a, _ in self.acl_writes):
+            self.set(addr, 0)
+
+    def check_acl(self):
+        assert tuple(self.acl_writes) == LOCKS
+        assert all(self.read(addr) == value for addr, value in LOCKS)
+
     def enter(self, cpu, addr, size, data):
         # Stop observing before the clock changes its own registers or RAM.
         cpu.hook_del(self.entry_hook)
+        self.check_acl()
+        # Enforce read/execute for the modeled app phase. User storage
+        # remains writable. This is a CPU mapping, not hardware ACL.
+        cpu.mem_protect(0x40000, 0xa3000, UC_PROT_READ | UC_PROT_EXEC)
         vectors = self.read(VTOR)
         assert vectors in VECTORS.values()
         assert addr | 1 == self.read(vectors + 4)
@@ -126,6 +152,7 @@ class Board(Machine):
     def write(self, cpu, access, addr, size, value, data):
         assert size == 4
         if addr < 0x100000:
+            assert not self.acl_writes
             assert 0x40000 <= addr < 0xe3000 and addr % 4 == 0
             assert self.read(CONFIG) == 1 and self.read(VTOR) == 0
             assert self.read(addr) == 0xffffffff
@@ -152,6 +179,7 @@ class Board(Machine):
                     if self.draws == self.lose_power_on_draw:
                         self.set(MAILBOX + 9*4, 0)
         elif WDT <= addr < WDT + 0x1000:
+            self.check_acl()
             assert self.read(VTOR) == self.read(CONFIG) == self.read(RUNSTATUS) == 0
             assert self.read(0x40000418) == 0x10001
             assert addr in (WDT, WDT + 0x504, WDT + 0x508, WDT + 0x50c)
@@ -361,6 +389,32 @@ def main():
 
     a = launch('a', 11, trial=True)
     launch('a', 11, confirmation=a)
+
+    # Refuse stale protection before dispatch or any other flash access.
+    stale = Board(flash)
+    stale.set(ACL + 7*16 + 8, 1)
+    assert stale.reset() == flash and stale.result == 0xee
+    assert not stale.entered and not stale.transfers and not stale.acl_writes
+    # Drop each nonzero field after programming, on an ordinary boot.
+    for addr, value in LOCKS:
+        if not value:
+            continue
+        refused = Board(flash)
+        refused.acl_fault = addr
+        assert refused.reset() == flash and refused.result == 0xeb
+        assert not refused.read(RUNSTATUS) and not refused.entered
+    # An ACL failure after spending a new trial must never run that app.
+    # Use a separate snapshot so the normal update tests keep their versions.
+    refused = Board(flash)
+    refused.acl_fault = ACL + 24
+    failed = refused.reset(2, update('b', 12, 13), 13)
+    assert refused.result == 0xeb and not refused.entered and not refused.read(RUNSTATUS)
+    assert refused.words and failed != flash
+    restored = Board(failed)
+    restored.reset()
+    restored.check_handoff('a', 11, False)
+    restored.health()
+    print('Verified write protection at app entry and rollback after failed ACL programming.')
 
     # Neither a fixture command nor a partial gesture can replace the owner.
     for cmd in (1, 4):

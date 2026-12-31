@@ -2,7 +2,7 @@
 
 This `no_std` Rust crate implements enrollment, signed installation, one trial boot, confirmation, rollback and physical reset. The default build uses no heap and forbids unsafe code. Implement [Flash](src/flash.rs) to supply memory-mapped reads, blocking page erase and aligned word writes. The `sim` feature supplies an in-memory model. The `signing` feature enables the [host signer](../cli/README.md).
 
-**Simulation only.** The board and storage protections are unbuilt. An adapter must keep recovery code, journals, wipe intent and signed slots out of application control. A privileged app that can write those regions or reconfigure reset could disable recovery. A signature identifies the owner's image and says nothing about how well it behaves.
+**Simulation only.** The [loader programs flash write protection](../nvm/README.md#application-write-protection) in simulation. The board and physical isolation remain unverified. An adapter must keep recovery code, journals, wipe intent and signed slots out of application control. A privileged app that can write those regions or reconfigure reset could disable recovery. A signature identifies the owner's image and says nothing about how well it behaves.
 
 ## Loader contract
 

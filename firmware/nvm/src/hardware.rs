@@ -1,20 +1,20 @@
 use core::marker::PhantomData;
 use core::ptr::{read_volatile, write_volatile};
 
-use w1_recovery::{Error, Flash};
+use w1_recovery::Error;
 
-use crate::driver::{Bus, Controller};
+use crate::driver::{Bus, Controller, LoaderFlash};
 
 struct Mmio(PhantomData<*mut ()>);
 
 impl Bus for Mmio {
     fn load(&self, addr: usize) -> u32 {
-        // SAFETY: The private controller supplies aligned FICR, NVMC or flash addresses.
+        // SAFETY: The private controller supplies aligned FICR, NVMC, ACL or flash addresses.
         unsafe { read_volatile(addr as *const u32) }
     }
 
     fn store(&mut self, addr: usize, value: u32) {
-        // SAFETY: Only CONFIG, ERASEPAGE or a checked recovery word can reach this point.
+        // SAFETY: Only CONFIG, ERASEPAGE, ACL or a checked recovery word can reach this point.
         unsafe {
             write_volatile(addr as *mut u32, value);
             core::arch::asm!("dsb", "isb", options(nostack, preserves_flags));
@@ -33,11 +33,11 @@ impl Bus for Mmio {
 /// # Safety
 ///
 /// Call from the privileged loader on an nRF52840 with exclusive control of
-/// NVMC and the contiguous mapped flash range 0x40000..0x100000. No aliases,
+/// ACL, NVMC and the contiguous mapped flash range 0x40000..0x100000. No aliases,
 /// interrupts, running application, DMA, debugger or radio stack may access
-/// that range or operate NVMC concurrently. Code and vectors must reside
+/// that range or operate ACL or NVMC concurrently. Code and vectors must reside
 /// outside the range. The caller must guarantee write power and ensure a
 /// hardware reset after a failed operation before handing off control.
-pub unsafe fn claim() -> Result<impl Flash, Error> {
+pub unsafe fn claim() -> Result<impl LoaderFlash, Error> {
     Controller::new(Mmio(PhantomData))
 }

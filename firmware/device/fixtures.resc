@@ -1,5 +1,14 @@
 # Deterministic bench stimuli for peripherals missing full EasyDMA, tick and
 # page erase emulation. Capture the clock's SPI traffic outside the app.
+# The NVMC fixture is persistent RAM. Model reset of the ACL register bank
+# when the loader consumes the boot mailbox, including after a watchdog
+# reset. This fixture does not implement hardware permission enforcement.
+sysbus AddWatchpointHook 0x60000000 DoubleWord Write """
+from System import Array, Byte
+if value == 0:
+    self.WriteBytes(Array[Byte]([0]*128), 0x4001e800)
+"""
+
 sysbus AddWatchpointHook 0x4001e508 DoubleWord Write """
 from System import Array, Byte
 if self.ReadDoubleWord(0x4001e504) == 2 and 0x40000 <= value < 0x100000 and value % 4096 == 0:

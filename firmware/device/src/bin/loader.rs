@@ -6,6 +6,7 @@
 use core::ptr::read_volatile;
 use w1_bsp::{display::Display, qr};
 use w1_device::{input, status, stop, INPUT, MAX_INPUT};
+use w1_nvm::LoaderFlash;
 use w1_recovery::{
     boot_if, confirm, enroll,
     gatt::{Gate, Receiver},
@@ -127,7 +128,12 @@ fn run() -> Result<(), Error> {
             if keys.is_some() {
                 return Err(Error::Format);
             }
-            // boot_if() has durably consumed the attempt. Only trials arm WDT.
+            // All loader writes, including the trial marker, have finished.
+            // Discard the adapter and verify protection before arming the WDT.
+            if flash.protect_for_app().is_err() {
+                status(2, 0xeb);
+                return Ok(());
+            }
             if app.trial && watchdog.arm().is_err() {
                 status(2, 0xef);
                 return Ok(());

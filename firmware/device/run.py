@@ -29,12 +29,19 @@ def physical_entry(lines, gesture):
     # Run the native Renode RTC1 at 1024 Hz and change the actual GPIO
     # levels over virtual time. Slow only CPU instruction throughput during
     # the busy poll so the test does not need hundreds of millions of reads.
-    lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.06"',
-                  'cpu PerformanceInMips 1', 'gpio1 OnGPIO 11 true',
-                  'emulation RunFor "0.06"'])
+    def observe():
+        if gesture == 'activate':
+            # Read the actual port and timer before each transition.
+            lines.extend(['sysbus ReadBytes 0x50000810 4', 'sysbus ReadBytes 0x40011504 4'])
+
+    lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.10"'])
+    observe()
+    lines.extend(['cpu PerformanceInMips 1', 'gpio1 OnGPIO 11 true', 'emulation RunFor "0.10"'])
+    observe()
     if gesture == 'activate':
-        lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "1.20"',
-                      'gpio1 OnGPIO 11 true'])
+        lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "2.00"'])
+        observe()
+        lines.append('gpio1 OnGPIO 11 true')
     elif gesture == 'wipe':
         lines.extend(['gpio1 OnGPIO 10 false', 'emulation RunFor "0.04"',
                       'gpio1 OnGPIO 12 false', 'emulation RunFor "5.20"',
@@ -109,6 +116,7 @@ def main():
             # Leave the CPU asleep in the failed trial. No reset command,
             # new mailbox inputs, timer injection or flash replacement.
             lines += ['emulation RunFor "5.20"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
+            lines.append('sysbus ReadBytes 0x4001e800 28')
             continue
         data = b''
         report = (0, 0)
@@ -140,6 +148,7 @@ def main():
         if name == 'stalled_a':
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
         lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
+        lines.append('sysbus ReadBytes 0x4001e800 28')
         if name in scans:
             lines += ['sysbus ReadBytes 0x60001000 4096']
     (OUT / 'run.resc').write_text('\n'.join(lines + ['quit', '']))
@@ -151,12 +160,23 @@ def main():
     responses = re.findall(rb'\[([\s0-9a-fA-Fx,]+)\]', clean)
     records = [bytes(int(x, 16) for x in re.findall(rb'0x([0-9a-fA-F]{2})', block))
                for block in responses]
-    if len(records) != len(cases) + len(scans):
+    if len(records) != 2*len(cases) + len(scans) + 6:
         raise ValueError(f'Unexpected Renode output. See {OUT}/raw.log')
     for name, _, _, expected, version in cases:
+        if name == 'enrollment':
+            observations = []
+            for _ in range(3):
+                level, tick = [int.from_bytes(records.pop(0), 'little') for _ in range(2)]
+                observations.append(((level >> 10) & 7, tick))
+            print('Activation GPIO levels and RTC1 ticks', observations)
+            assert [v for v, _ in observations] == [5, 7, 5]
+            assert observations[2][1] - observations[1][1] > 1024
         code, wake, count, stall, rev, addr = struct.unpack('<6I', records.pop(0))
         print(f'{name:20s} result {code:#x}  version {rev}  vectors {addr:#x}  LCD {count} bytes')
         assert (code, rev) == (expected, version), name
+        acl = struct.unpack('<7I', records.pop(0))
+        protected = (0, 0x80000, 1, 0, 0x80000, 0x63000, 1)
+        assert acl == (protected if version else (0,)*7), (name, acl)
         if name == 'stalled_a':
             assert addr == VECTORS['a'] and stall == 2 and wake == 0 and count == 2
             continue
