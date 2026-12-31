@@ -71,10 +71,11 @@ def inputs(pads, parts):
         if pad.ref=='C13':
             # Coarse targets in the USB corridor. detail_escapes moves
             # the neighbouring through-via clear of the full VIN5 land.
-            assert (pad.x,pad.w,pad.h)==(-15.095,1.13,1.42)
-            y = {'1':4.39,'2':1.89}[pad.pin]
-            assert abs(y-pad.y)+.075 <= pad.h/2
-            pad = replace(pad,y=y,w=1.20,h=1.20)
+            assert (pad.w,pad.h)==(1.13,1.42)
+            x,y = -15.095, {'1':4.39,'2':1.89}[pad.pin]
+            assert abs(round(x,1)-pad.x)+.075 <= pad.w/2
+            assert abs(round(y,1)-pad.y)+.075 <= pad.h/2
+            pad = replace(pad,x=x,y=y,w=1.20,h=1.20)
         if pad.ref == 'C33':
             # Negotiate two approach corridors south of U10. Use the
             # ground via to the east as a keepout for other signals, then
@@ -276,6 +277,10 @@ def detail_escapes(paths, pads, parts):
         'IR_TX In2 25 -55 12 -55': ['IR_TX In2 26 -55 12 -55'],
         'VBUS B -168 10 -155 10': ['VBUS B -168 10 -167 9','VBUS B -167 9 -154 9'],
         'VBUS B -155 10 -152 7': ['VBUS B -154 9 -152 7'],
+        # Keep the radio ground via out of the C13 ground land.
+        'GND V -147 9': ['GND V -147 8'],
+        'GND B -147 9 -148 8': ['GND B -147 8 -148 7'],
+        'GND B -148 8 -148 2': ['GND B -148 7 -148 2'],
         'SENS_EN V -156 34': ['SENS_EN V -157 31'],
         'SENS_EN F -156 41 -156 34': ['SENS_EN F -156 41 -156 32','SENS_EN F -156 32 -157 31'],
         'SENS_EN In2 -156 34 -155 33': ['SENS_EN In2 -157 31 -155 29'],
@@ -581,7 +586,7 @@ def connect(pads, parts, xy):
         x,y,*end = [int(v)/10 for v in coords]
         u,v = end or (x,y)
         if any(min(x,u)<=x2 and max(x,u)>=x1 and min(y,v)<=y2 and max(y,v)>=y1
-               for x1,y1,x2,y2 in ((-16.6,4.7,-13.5,7.9),(-8.1,7.4,-5.1,10.0))):
+               for x1,y1,x2,y2 in ((-16.6,0.5,-13.5,7.9),(-8.1,7.4,-5.1,10.0))):
             print('Buffer routing', trace)
     check_coil(pads, parts, paths)
     check_reference(paths)
@@ -615,8 +620,8 @@ def connect(pads, parts, xy):
         'GND B -140 -101 -146 -107',
         'GND B -139 -94 -141 -96',
         'GND B -141 -96 -146 -96',
-        'GND B -147 9 -148 8',
-        'GND B -148 8 -148 2',
+        'GND B -147 8 -148 7',
+        'GND B -148 7 -148 2',
         'GND B -47 -101 -53 -107',
         'GND B -152 -104 -149 -104',
         'GND B -149 -104 -146 -107',

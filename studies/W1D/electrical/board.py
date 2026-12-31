@@ -204,11 +204,11 @@ def assembly_gaps(pads, components, reservations, supports):
     # TI DBV0006A note 3. Up to 0.25 mm flash per molded edge.
     # The 3.00 mm lead span does not itself receive a flash allowance.
     # The extra projection participates in the ordinary pad screen below.
-    def envelope(x, y, w, h):
+    def envelope(x, y, w, h, shift=.025):
         # Bound each projection using |sin(theta)| <= |theta| in radians.
-        # Independent +/-25 um translation per axis and +/-1.5 degrees.
+        # Independent translations per axis and +/-1.5 degrees.
         angle = 1.5*pi/180
-        return rect(x,y,w+.05+h*angle,h+.05+w*angle)
+        return rect(x,y,w+2*shift+h*angle,h+2*shift+w*angle)
 
     dbv = ('U8','U15')
     mold = (1.75+2*.25,3.05+2*.25)
@@ -220,7 +220,7 @@ def assembly_gaps(pads, components, reservations, supports):
         trials[ref] = trials[ref].union(envelope(x,y,*mold))
     # Include both solar buffer parts and the close VINT/series-resistor
     # pair. A clean copper check does not bound the assembled body gap.
-    for ref in (*dbv, 'C14', 'C45', 'C15', 'R17'):
+    for ref in (*dbv, 'U17', 'C13', 'C14', 'C45', 'C15', 'R17'):
         side,area = bodies[ref]
         gap, other = min((area.distance(b),key) for key,(face,b) in bodies.items()
                          if key!=ref and face==side)
@@ -233,6 +233,28 @@ def assembly_gaps(pads, components, reservations, supports):
         category = 'DBV' if ref in dbv else 'charge circuit'
         print(f'{ref} {category} maximum outline: {other} {gap:.4f} mm, '
               f'placement screen {near} {stressed:.4f} mm, pad {land} {copper:.4f} mm')
+
+    # KEMET T2076 table 2, case A, density C. The courtyard extends
+    # beyond both ends of the pads. Screen foreign pads on the same net
+    # too, even if the copper rules would allow them to touch.
+    side,x,y,w,h = components['C13']
+    assert (side,w,h) == ('B',1.8,3.4)
+    yard = rect(x,y,2.04,4.06)
+    neighbors = [(area,ref) for ref,(face,area) in bodies.items() if face==side and ref!='C13']
+    neighbors += [(rect(p.x,p.y,p.w,p.h),p.ref+'.'+p.pin)
+                  for p in pads if p.side==side and p.ref!='C13']
+    gap,closest = min((yard.distance(area),ref) for area,ref in neighbors)
+    assert gap >= .010-1e-6, ('C13 courtyard',closest,gap)
+    print(f'C13 density C courtyard to {closest}: {gap:.4f} mm')
+
+    # Repeat the two crowded pairs with twice the independent offsets.
+    # C13 can foul the clock bypass C3 even with clear copper and mask.
+    for a,b in [('C13','C3'), ('C15','R17')]:
+        assert components[a][0] == components[b][0] == 'B'
+        first,second = (envelope(*components[ref][1:], shift=.050) for ref in (a,b))
+        gap = first.distance(second)
+        assert gap >= .020, (a,b,gap)
+        print(f'{a} to {b} at ±50 µm and ±1.5°: {gap:.4f} mm projected gap')
 
     for ref in components:
         side,area = bodies[ref]

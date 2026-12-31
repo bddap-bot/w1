@@ -27,7 +27,7 @@ def harvester(put):
         (-7.34,3.72),radius=.25,rotation=90)
     # GRM18 X7R as at C1. VINT lands directly on pin 28's approach.
     put('C15','C_GRM18_X7R',(1.,1.8),[(0,s*.775,.90,.75) for s in (1,-1)],
-        (-14.39,6.40),radius=.25,rotation=-90)
+        (-14.37,6.40),radius=.25,rotation=-90)
     # Same 0603 reel and reflow pattern as C43. C14 sits closer to U4.
     put('C45','C_0603_Input',(1.7,.9),[(s*.65,0,.60,.7) for s in (-1,1)],
         (-6.54,9.20),radius=.25)
@@ -65,7 +65,7 @@ def vias(parts,xy):
 HOLES = [('GND',-10.10,2.03), ('GND',-9.00,2.10),
          ('PV',-8.4,8.5), ('VIN5',-10.09,2.67), ('VIN5',-14.14,4.37),
          ('IMAX',-13.46,3.32), ('IMAX',-13.24,8.58),
-         ('GND',-14.39,6.40)]
+         ('GND',-14.37,6.40)]
 TRACKS = [
     ('GND','B',.15,(-10.75,2.43),(-10.60,2.43),(-10.20,2.03),(-10.10,2.03)),
     ('GND','B',.15,(-8.26,2.43),(-8.67,2.43),(-9.00,2.10)),
@@ -79,10 +79,10 @@ TRACKS = [
     ('STO','B',.22,(-9.63,2.95),(-7.41,2.95),(-7.34,3.02)),
     ('TH_REF','B',.15,(-9.10,8.485),(-9.10,9.15),(-9.29,9.34)),
     ('NTC','B',.15,(-9.90,8.485),(-9.90,8.93),(-10.31,9.34)),
-    ('VINT','B',.22,(-13.325,7.06),(-14.39,7.06)),
+    ('VINT','B',.22,(-13.325,7.06),(-14.37,7.06)),
     ('VIN5','B',.20,(-10.70,3.635),(-10.70,3.21),(-10.16,2.67),(-10.09,2.67)),
     ('VIN5','F',.36,(-10.09,2.67),(-13.69,2.67),(-14.14,3.12),(-14.14,4.37)),
-    ('VIN5','B',.36,(-14.14,4.37),(-14.46,4.69),(-15.36,4.69),(-15.36,5.425)),
+    ('VIN5','B',.36,(-14.14,4.37),(-14.46,4.69),(-15.36,4.69),(-15.36,5.43)),
     ('IMAX','B',.15,(-11.10,3.635),(-11.10,3.08),(-11.22,2.96),
         (-13.10,2.96),(-13.46,3.32)),
     ('IMAX','F',.15,(-13.46,3.32),(-13.46,7.80),(-13.24,8.02),(-13.24,8.58)),
@@ -91,7 +91,7 @@ TRACKS = [
     ('PVBUF','B',.30,(-7.22,7.90),(-7.22,9.20)),
     ('GND','B',.30,(-5.86,7.90),(-5.86,9.20)),
     # Tented return via at the midpoint of the 0.80 mm land gap.
-    ('GND','B',.22,(-14.39,5.625),(-14.39,6.40)),
+    ('GND','B',.22,(-14.37,5.625),(-14.37,6.40)),
 ]
 
 
@@ -103,7 +103,7 @@ def internal(pad):
 def obstacles():
     # Fixed tracks and via annuli. Use conservative rectangular bounds.
     for net,x,y in HOLES:
-        if (x,y) == (-14.39,6.40):
+        if (x,y) == (-14.37,6.40):
             continue  # C15 return belongs to the detailed fanout
         for layer in range(3):
             launch = net=='PV' and layer==1
@@ -111,7 +111,7 @@ def obstacles():
     for net,face,width,*points in TRACKS:
         # Keep the global routing masks aligned with the coarse launches.
         # The C45 bridge and C15 local return are added in the detail pass.
-        if points[0] in ((-7.22,7.90),(-5.86,7.90),(-14.39,5.625)):
+        if points[0] in ((-7.22,7.90),(-5.86,7.90),(-14.37,5.625)):
             continue
         if net == 'VINT':
             points = [points[0],(-13.96,7.06),(-14.27,6.75),(-14.27,6.60)]

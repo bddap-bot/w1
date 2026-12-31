@@ -616,10 +616,10 @@ For charging from a fixed voltage through a dissipative switch, reserve C × V²
 | STO | 56.00 mm | 179.86 | 5 | 160 mA | 37.57 mV |
 | VBUS | 17.42 mm | 105.56 | 0 | 70 mA | 9.24 mV |
 | VSAFE | 22.23 mm | 84.83 | 2 | 70 mA | 7.70 mV |
-| VLIM | 1.07 mm | 4.86 | 0 | 70 mA | 0.43 mV |
-| VIN5 | 8.83 mm | 27.33 | 2 | 70 mA | 2.67 mV |
+| VLIM | 1.07 mm | 4.86 | 0 | 70 mA | 0.42 mV |
+| VIN5 | 8.84 mm | 27.35 | 2 | 70 mA | 2.67 mV |
 
-The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The four USB nets alone consume about 20.04 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 160 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 53.57 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
+The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The four USB nets alone consume about 20.03 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 160 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 53.57 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
 
 The supervisor senses STO at a branch upstream of U6. With the same trial resistances at 160 mA, the 16.30 mm of 0.45 mm In3 copper downstream of this junction, one via and about 2.08 mm of 0.40 mm rear traces contribute about 8.6 mV before ground offsets. This estimate follows the path to the converter and is already covered in the all-branch sum above. Check the actual drop and ripple at both pins. C20 connects to In3 through a single via and a [0.90 mm rear path at 0.40 mm width](electrical/board.md#copper-and-stencil-reconstruction). Check current crowding and the return loop during startup and release.
 

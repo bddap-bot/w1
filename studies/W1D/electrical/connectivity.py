@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import find_objects, label, minimum_filter
+from scipy.ndimage import distance_transform_edt, find_objects, label, minimum_filter
 
 
 # 10 µm grid. Both plot and drill outputs use mm with negative Y.
@@ -338,6 +338,49 @@ def check_via_openings(image, vias, layer):
         raise AssertionError(('accepted opening over drill edge', layer, hole))
 
 
+def web_check(ids, names, layer):
+    """Measure opening separations even on the same net or split land."""
+    # All pixels outside an expanded bounding box are farther from
+    # that opening than the search radius.
+    halo = round(.40*SCALE)
+    nearest = halo
+    pair = None
+    for i,box in enumerate(find_objects(ids), 1):
+        crop = tuple(slice(max(0,b.start-halo), b.stop+halo) for b in box)
+        region = ids[crop]
+        rows, cols = np.nonzero(region > i)  # count each pair only once
+        if not len(rows):
+            continue
+        distances = distance_transform_edt(region != i)[rows, cols]
+        k = distances.argmin()
+        if distances[k] < nearest:
+            nearest = float(distances[k])
+            pair = names[i], names[region[rows[k],cols[k]]]
+    assert pair is not None, ('no nearby windows', layer)
+    gap = nearest/SCALE
+    assert gap >= .09, ('narrow web', layer, pair, gap)
+    print(layer, 'minimum sampled web', round(gap,4), 'mm at', *pair)
+
+
+def check_charge_web(ids, names, layer):
+    # The two VIN5 joints must remain distinct. Extend the top of C13.1
+    # by about 60 µm on the plot, leaving a narrow, still unbroken web to R17.2.
+    # Use only the gap and small portions of the two exposed terminals.
+    x,y = pixel(84.64, -94.93)
+    cut = ids[y-5:y+17,x-8:x+9]
+    assert (names[cut[0,8]], names[cut[-1,8]]) == ('C13.1','R17.2')
+    damaged = (cut != 0).copy()
+    damaged[5:12,6:11] = True
+    trial, count = label(damaged)
+    assert count == 2, (layer, 'expected two separate windows')
+    try:
+        web_check(trial, {1:'C13.1',2:'R17.2'}, layer)
+    except AssertionError as error:
+        assert error.args[0][:3] == ('narrow web', layer, ('C13.1','R17.2'))
+    else:
+        raise AssertionError(('accepted narrow VIN5 web', layer))
+
+
 def stencil(directory, side, pads, vias):
     """Assign every printed paste window to exactly one exposed land."""
     face = 'F' if side == 'Top' else 'B'
@@ -365,6 +408,7 @@ def stencil(directory, side, pads, vias):
             targets[pin] = 0 if no_paste else splits.get(pin, 1)
     assert 0 not in exposed and count == len(exposed) == len(targets), ('mask', side)
     printed, _ = label(np.asarray(paste))
+    printed_names = {}
     tally = dict.fromkeys(targets, 0)
     for i, box in enumerate(find_objects(printed), 1):
         coverage = ids[box]
@@ -373,7 +417,13 @@ def stencil(directory, side, pads, vias):
         assert len(lands) == 1 and 0 not in lands, ('paste outside mask', side, box)
         land, = lands
         tally[exposed[land]] += 1
+        printed_names[i] = exposed[land]
     assert tally == targets, ('paste', side, tally.items() ^ targets.items())
+    for image,names,kind in [(ids,exposed,'mask'), (printed,printed_names,'paste')]:
+        layer = side+' '+kind
+        web_check(image, names, layer)
+        if side == 'Bot':
+            check_charge_web(image, names, layer)
     print(side, count, 'mask openings and', sum(tally.values()), 'paste windows')
 
 
