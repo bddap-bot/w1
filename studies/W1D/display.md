@@ -62,7 +62,13 @@ Measure the narrowest opening, tool radius, burrs, neck and both cable edges. Re
 
 Treat ±0.10 mm as a proposed assembly target for the flex exit, including glass and bond variation. Measure it directly. Locating only the opposite glass edge adds outline error. These are illustrative extremes. Actual offset, skew, stiffener length, fold strain and springback remain unverified. Before committing to assembly, check full insertion, latch access and slot clearance on measured short and long samples without loading the glass bond. Never compensate for length with partial insertion.
 
+## Assembly materials
+
+Exclude polychloroprene (CR, also sold as neoprene) in contact with or near the LCD module. [Sharp p. 8, item 1](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=10) flags a risk to the panel connection. Verify the composition of mounting pads, adhesive, gaskets and temporary packing before approving substitutes.
+
 ## Electrical checks
+
+Check the logic levels at the flex with the actual return path included. [Sharp table 6-1-1, p. 19](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=21) puts stable SCLK, SI, SCS, DISP and EXTCOMIN highs within **100 mV below VDD** and lows within **100 mV above VSS**. EXTMODE must follow VDD in this design. Keep VDD at least as high as VDDA. Measure both supplies and the driver returns locally during simultaneous load changes and startup. Verify rise, fall, setup and hold separately. A shared net name cannot establish voltage at a remote pin. An isolated panel supply would need compatible output drivers during loss of MCU power as well as a [shutdown sequence](power.md#display-shutdown-reserve).
 
 [Capacitors #1](https://github.com/bddap-bot/w1/issues/1). Earlier Fig. 9-1 recommended 100 nF each on DISP and VDDA. Follow the 2023 Fig. 10-1 (p. 50) for new stock. Start with 560 pF from DISP to VSS and separate 1 µF ceramics on VDDA and VDD at the connector. Scope both DISP edges against the 50 ns limit. Even 560 pF implies about 41 Ω maximum effective drive resistance before parasitics in a first-order 10–90% model.
 

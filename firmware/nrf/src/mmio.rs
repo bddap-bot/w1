@@ -107,7 +107,6 @@ impl Io {
         }
     }
 
-    #[cfg(feature = "bringup")]
     pub fn sleep(&mut self) {
         unsafe { asm!("dsb", "wfi", "isb", options(nostack, preserves_flags)) };
     }
