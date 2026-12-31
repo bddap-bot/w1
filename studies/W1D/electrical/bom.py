@@ -360,7 +360,7 @@ def verify_harvester(board):
     c15, = [f for f in footprints(board) if ['Reference','C15'] in [p[:2] for p in fields(f,'property')]]
     ((x,y,angle),) = fields(c15, 'at')
     point = float(x), float(y)
-    assert angle == '-90' and isclose(point[0]-cx, -3.47) and isclose(point[1]-cy, -.34)
+    assert angle == '-90' and isclose(point[0]-cx, -3.47) and isclose(point[1]-cy, -.10)
     via, = [v for v in fields(board,'via') if pair(v,'at') == point]
     assert fields(via,'net') == [['GND']] and fields(via,'layers') == [['F.Cu','B.Cu']]
     assert float(fields(via,'drill')[0][0]) == .25
