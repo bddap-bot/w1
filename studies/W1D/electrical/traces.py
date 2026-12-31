@@ -36,14 +36,14 @@ def inputs(pads, parts):
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
         dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12,
-              'U2':.05, 'U15':-.02, 'R2':.035}.get(pad.ref)
+              'U2':.05, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
         # Keep the same approaches for the load switches, display buffer
         # and eFuse passives as their placement moves inside the grid.
         # Endpoints stay inside the shifted lands. Check actual copper after refill.
-        dy = {'U8':.15, 'U15':-.095, 'U2':-.02, 'C28':-.07, 'R49':-.02,
-              'R15':.020, 'C12':.030}.get(pad.ref)
+        dy = {'U8':.15, 'U15':-.115, 'U2':-.06, 'C28':-.12, 'R49':-.075,
+              'R15':.020, 'C12':.030, 'R3':.06, 'R32':.035, 'R33':.035, 'U14':.06}.get(pad.ref)
         if dy:
             assert abs(dy)+.05+.075 <= pad.h/2
             pad = replace(pad, y=round(pad.y+dy,6))
@@ -621,6 +621,13 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths = list(display_fanout(paths, pads))
     paths.append('GND B 101 72 105 72')
+    # List relevant coarse approaches for the detailed USB and IMAX pass.
+    for path in paths:
+        _,face,*coords = path.split()
+        if face in ('B','V') and any((-217<=x<=-148 and -108<=y<=63) or
+                                    (-145<=x<=-120 and 80<=y<=120)
+                                    for x,y in zip(map(int,coords[::2]),map(int,coords[1::2]))):
+            print('West approach',path)
     check_coil(pads, parts, paths)
     check_reference(paths)
     # Keep the complete crystal networks on the rear, including both

@@ -224,9 +224,13 @@ def assembly_spacing(pads, bodies, components):
     approximate = sorted(ref for ref in family if packages[ref] in proxies)
     flagged = []
     compared = 0
-    # Two capacitor/resistor pairs beside U3 and the corner of U4.
-    # Keep the body and land checks even when the pins have the same net.
-    protected = {('C11','R15'), ('C12','C43'), ('R2','U4')}
+    # Retain spacing at the eFuse, the charger corner, both load switches
+    # and the microphone buffers. Include lands even on the same net.
+    protected = {
+        ('C11','R15'), ('C12','C43'), ('R2','U4'), ('U13','U14'),
+        ('C28','U8'), ('R3','U8'), ('R49','U8'),
+        ('R32','U14'), ('R32','U15'), ('R33','U14'), ('R33','U15'),
+    }
     for a,b in combinations(family,2):
         if bodies[a][0] != bodies[b][0]:
             continue
@@ -234,7 +238,7 @@ def assembly_spacing(pads, bodies, components):
         gap = outline[a].distance(outline[b])
         target = recommended(family[a],family[b])
         if (a,b) in protected:
-            assert gap >= target, (a,b,gap,target)
+            assert gap >= target-1e-6, (a,b,gap,target)
             protected.remove((a,b))
             print(f'SMT guide {a}/{b}: {gap:.4f} mm, target {target:.2f} mm')
         if gap < target-1e-6:
@@ -247,6 +251,96 @@ def assembly_spacing(pads, bodies, components):
           sum(row['proxy'] for row in flagged), 'proxy comparisons')
     return dict(family=family, unclassified=unknown, proxy=approximate, pairs=compared,
                 below_guide=flagged, source='https://jlcpcb.com/help/article/minimum-spacing-for-smd-components')
+
+
+def placement_screen(pads, components, dbv=(), mold=None, *, report=True):
+    """Bound independent pick errors on both faces, including unclassified parts."""
+    from itertools import combinations, product
+    from math import cos, sin, radians
+    from shapely.geometry import MultiPoint, box
+
+    angles = tuple(range(-3,4))  # half degrees
+    shift = .050
+    samples = {}
+    swept = {}
+
+    def corners(w,h,t):
+        c,s = cos(t),sin(t)
+        for u,v in product((w/2,-w/2),(h/2,-h/2)):
+            yield u*c-v*s, u*s+v*c
+
+    def expanded(points, d):
+        return MultiPoint([(u+i,v+j) for u,v in points for i,j in product((-d,d), repeat=2)]).convex_hull
+
+    for ref,(_,x,y,w,h) in components.items():
+        # Keep the narrower flash region distinct from the lead envelope.
+        for size in [(w,h), *([mold] if ref in dbv else [])]:
+            positions = [[(x+u,y+v) for u,v in corners(*size,radians(i/2))] for i in angles]
+            # Between samples a corner follows an arc. Enclose the chord
+            # plus the maximum sagitta in either coordinate. Translation
+            # adds a square, not a disc. Convexification may overstate risk.
+            error = hypot(*size)/2*(1-cos(radians(.25)))
+            bound = expanded(sum(positions,[]),shift+error)
+            swept[ref] = swept[ref].union(bound) if ref in swept else bound
+            samples.setdefault(ref,[]).append(positions)
+
+    # Refine hits with independent angles. At any *one* angle the hull of
+    # a rectangle translated by four extreme offsets covers exactly the
+    # translations in the square. A positive intersection area is a witness
+    # of possible overlap for the modeled rectangles, not a measured defect.
+    from functools import lru_cache
+    @lru_cache(None)
+    def at(ref,i):
+        from shapely.ops import unary_union
+        return unary_union([expanded(group[i],shift) for group in samples[ref]])
+
+    hits = []
+    checked = Counter()
+    def compare(a,b,side,other,pin=None):
+        if components[a][0] != side:
+            return
+        kind = 'body' if pin is None else 'pad'
+        checked[kind] += 1
+        if swept[a].disjoint(other):
+            return
+        def witness():
+            order = sorted(range(len(angles)),key=lambda i:abs(angles[i]))
+            pairs = product(order,order if pin is None else [None])
+            for i,j in sorted(pairs,key=lambda p:max(abs(angles[k]) for k in p if k is not None)):
+                area = at(a,i).intersection(other if j is None else at(b,j)).area
+                if area > 1e-12:
+                    return [angles[k]/2 if k is not None else None for k in (i,j)]
+        hits.append(dict(refs=[a,b],kind=kind,pin=pin,angles_deg=witness()))
+
+    for a,b in combinations(sorted(components),2):
+        compare(a,b,components[b][0],swept[b])
+    for p in pads:
+        land = box(p.x-p.w/2,p.y-p.h/2,p.x+p.w/2,p.y+p.h/2)
+        for ref in sorted(components):
+            if p.ref!=ref:
+                compare(ref,p.ref,p.side,land,p.pin or 'anchor')
+    assert swept.keys()==components.keys()
+    assert checked['body'] and checked['pad']
+    if report:
+        print('Placement sensitivity:', len(components), 'bodies,', dict(checked),
+              'potential contacts', len(hits))
+        for row in hits:
+            print('Placement review', *row['refs'], row['kind'], row['pin'], row['angles_deg'])
+    return dict(translation_mm=shift, yaw_deg=max(angles)/2, checked=checked, contacts=hits)
+
+
+def test_placement_screen():
+    # Parallel at rest. Near the long end, translation alone clears both
+    # neighbors but combined translation and rotation can touch them.
+    parts = {'A':('B',0,0,1,10), 'B':('B',.78,4.5,.2,.2), 'C':('F',0,0,1,10)}
+    pads = [Pad('TP','1','GND',-.70,-4.5,.10,.20), Pad('A','1','GND',0,0,.5,.5)]
+    screen = placement_screen(pads,parts,report=False)
+    assert screen['checked'] == {'body':1,'pad':3}
+    assert [(row['refs'],row['kind']) for row in screen['contacts']] == [
+        (['A','B'],'body'), (['A','TP'],'pad')]
+    assert all(row['angles_deg'] and row['angles_deg'][0] for row in screen['contacts'])
+    parts['B'] = ('B',.90,4.5,.2,.2)
+    assert not placement_screen(pads[1:],parts,report=False)['contacts']
 
 
 def assembly_gaps(pads, components, reservations, supports):
@@ -347,7 +441,10 @@ def assembly_gaps(pads, components, reservations, supports):
         if distance < .20:
             key = p.ref+'.'+p.pin if p.pin else f'{p.ref} anchor {p.y}'
             result[key] = dict(nearest=other, gap_mm=round(distance,5))
-    return result, assembly_spacing(pads, bodies, components)
+    test_placement_screen()
+    spacing = assembly_spacing(pads, bodies, components)
+    spacing['placement'] = placement_screen(pads, components, dbv, mold)
+    return result, spacing
 
 
 def supply_copper(text, sto_ma):

@@ -226,7 +226,7 @@ def lands(design, xy):
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
     # NDKX01-00010-002 p. 4. Unpolarized crystal, 0.60 gap, 1.60 span.
     put('Y1','NX1610SA',(1.7,1.1),[(-.55,0,.5,1),(.55,0,.5,1)])
-    buffer('U2',1.75,5.62)
+    buffer('U2',1.75,5.660)
     # LIS3DH fig. 12 and TN0018 §3.7. Expand each terminal 50 µm per side.
     put('U7','LGA16_3x3',(3.15,3.15),
         [(1.225,1-.5*i,.45,.35) for i in range(5)] +
@@ -273,7 +273,7 @@ def lands(design, xy):
             [(sign*x,sign*y,1.05,1.4) for x in (-.725,.725) for y in (1.8,-1.8)],
             names=('1','1p','2','2p'), rotation=180 if i == 1 else 0)
     passive('R2',-14.635,9.65,'U')
-    passive('R3',15.52,-.10,'L')
+    passive('R3',15.52,-.160,'L')
     passive('R4',19.35,-9.64,'L')
     # PUI SMTB-0940-T-3V-R p. 3. Rear top view rotated 90° CCW.
     # Drawing left at six, drawing right at twelve. Unpolarized land numbering.
