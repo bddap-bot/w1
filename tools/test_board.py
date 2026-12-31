@@ -29,7 +29,9 @@ try {
   check(info.textContent.includes('TPS2553DRVR-1') && info.textContent.includes('CJZ'), 'U17 variant')
   openPart('C15','GRM188Z71A106KA73D')
   const nearby=info.querySelector('a[href="#assembly/U4"]')
-  check(nearby && nearby.textContent.includes('0.170 / 1.00'), 'C15 to U4 spacing')
+  // The 1.00 mm maximum C15 body overhangs the 0.90 mm lands.
+  check(nearby && nearby.textContent.includes('0.120 / 1.00'),
+        'C15 to U4 spacing '+(nearby?.textContent||'missing link'))
   nearby.click()
   select()
   check(selected==='U4' && info.querySelector('a[href="#assembly/C15"]'), 'reciprocal spacing link')
