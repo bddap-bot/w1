@@ -1,6 +1,6 @@
 # Build and publish W1 D2
 
-Start in the root of a clean checkout without spaces in the path. [shell.nix](shell.nix) pins the development tools. Use `nix-shell --run 'make check simulate verify'`. With individual tools, install Python 3.12, Bash, Make, a C++17 compiler, Node 24, npm, rustup, Arm GNU binutils, Renode 1.17.1 and KiCad CLI 10.0.9. The repository selects Rust and the Thumb and Wasm targets.
+Start in the root of a clean checkout without spaces in the path. [shell.nix](shell.nix) pins the development tools. Use `nix-shell --run 'make check simulate verify'`. With individual tools, install Python 3.12, Bash, Make, Node 24, npm, rustup, Arm GNU binutils, Renode 1.17.1 and KiCad CLI 10.0.9. The repository selects Rust and the Thumb and Wasm targets.
 
 ```sh
 python3 -m venv .venv

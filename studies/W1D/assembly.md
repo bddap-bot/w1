@@ -2,7 +2,7 @@
 
 **Fully functional without an enclosure.** With the display and protected pack attached, the watch must boot, display a QR code, update over BLE, recover from bad firmware, charge from either input and expose all supported I/O. The enclosure protects the watch and carries the strap. No electrical connection may depend on pressure from it. Use the bare version for dry bench tests only.
 
-**Fabrication hold.** The [LCD cable path](display.md#rear-cable-clearance) intersects populated parts. Resolve the interference before attempting assembly. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic and a [routed trial board](electrical/board.md). The layout, stencil, BOM and pack still need qualification.
+**Fabrication hold.** The [LCD cable path](display.md#rear-cable-clearance) has a clearance check in the board build. Confirm the complete insertion stroke, actuator travel and final seating on an inert sample. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic and a [routed trial board](electrical/board.md). The layout, stencil, BOM and pack still need qualification.
 
 All dimensions below are in mm. Look through the display with twelve up. X increases toward three and Y toward twelve. The Fit Lab origin is the board reference for both glass and slot. The PCB and case are centered at (+1, +1). The board spans X −21.95 to +23.95 and Y −14.70 to +16.70, with 0.80 corner radii. Its front is at Z = 0 and rear at Z = −0.80.
 

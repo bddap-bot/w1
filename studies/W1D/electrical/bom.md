@@ -22,7 +22,7 @@ The two rear footprints below cover 39 positions. The [Panasonic land drawing, p
 | `R_0402` | 38, including R11 | 0.50 × 0.55 | 0.52 | 1.52 |
 | `R_0402_CC` | R10 beside J2 | 0.45 × 0.46 | 0.50 | 1.40 |
 
-The router reserves a larger rectangle around each land. Its launch points at R10 sit 0.015 mm inward and 0.020 mm toward twelve o’clock relative to the pad centres. The maximum R10 body clears the USB-C body by 0.170 mm in the placement model. Confirm etch, mask and rounded corners with the assembler, particularly at the lower limits of the recommended range on R10. Check paste release and the [two-reflow limit](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL14.pdf).
+The maximum R10 body clears the USB-C body by 0.170 mm in the placement model. Confirm etch, mask and rounded corners with the assembler, particularly at the lower limits of the recommended range on R10. Check paste release and the [two-reflow limit](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL14.pdf).
 
 The candidate codes apply only to these footprints and the listed values. R12–R25 use the dedicated patterns below.
 

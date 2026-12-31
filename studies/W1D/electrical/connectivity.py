@@ -568,6 +568,17 @@ def plane_faults(image, vias, barrels, original):
     return damaged
 
 
+def unused_signal_vias(groups, barrels):
+    """A via used on only one layer can pass an ordinary open/short test."""
+    # Each group is a connected copper island on one layer. A via ring
+    # alone on that island does not go anywhere. Leave plane stitching
+    # and thermal reliefs to the separate power checks.
+    layers = Counter(hole for group in groups if len(group)>1
+                     for hole in group if hole in barrels)
+    return {hole:net for hole,net in barrels.items()
+            if net not in ('GND','V3') and layers[hole]<2}
+
+
 def check_front_buffers(pads, expected):
     """Probe exported positions independently of footprint rotations.
 
@@ -635,6 +646,20 @@ def verify(directory, schematic, copper_layers):
             check_faults(image, pads[layer], vias, groups, expected, barrels, side_groups)
         groups.extend(side_groups)
     islands = compare(groups, expected | barrels, pads[6])
+    unused = unused_signal_vias(groups, barrels)
+    assert not unused, ('unused signal vias', unused)
+    # Add a stub to a live AUX1 trace, isolated on the other five layers.
+    # The net still connects correctly, so only the layer check should fail.
+    stub = (0., 0.)
+    assert stub not in barrels
+    augmented = barrels | {stub:'AUX1'}
+    live = next(h for h,net in barrels.items() if net=='AUX1')
+    joined = next(group for group in groups if live in group and len(group)>1)
+    trial = [group+[stub] if group is joined else group for group in groups]
+    trial.extend([[stub] for _ in range(5)])
+    assert compare(trial, expected | augmented) == islands
+    assert unused_signal_vias(trial, augmented) == {stub:'AUX1'}
+    print('Verified signal via layer use and rejected a one-layer stub')
     assert coverage.keys() == planes.keys()
     assert compare(fault_groups, expected | barrels) == islands
     print('Verified individual plane returns', coverage, 'and rejected a hidden ground break and narrow neck')

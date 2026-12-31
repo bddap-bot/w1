@@ -35,7 +35,7 @@ Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of 
 
 ## Rear cable clearance
 
-**Fabrication hold.** Open [J1 on the rear of the PCB](https://bddap-bot.github.io/w1/board/#assembly/J1). Orange outlines identify the parts under the ribbon. The Fit Lab solids omit small devices, so a successful slot bend or enclosure check alone can miss a blocked cable.
+**Physical fit remains open.** Select [J1 on the rear of the PCB](https://bddap-bot.github.io/w1/board/#assembly/J1) to see the swept areas and closest neighboring parts. The board check includes the small components omitted from the mechanical solids.
 
 [Sharp LD-28410A p. 41](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=43) dimensions the end at 5.50 ± 0.05 wide for the last 4.5 mm. The wider neck is 9.47. Confirm the shoulder position, thickness and stiffener on a current sample. Until then the model reserves the full neck width from the reinforced end to the routed slot. The following flat gaps use the rear surface at Z = −0.80 and cable center at −1.30.
 
@@ -44,23 +44,23 @@ Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of 
 | Stiffener beyond J1 | +1.755 to +4.955 | 0.350 |
 | Folded tail to slot | +4.955 to +9.850 | 0.445 |
 
-The 0.30 tongue and 0.11 free cable leave too little height for the buffers. For example, U14 sits under the stiffener and its [DCK drawing](https://www.ti.com/lit/ds/symlink/sn74aup2g17.pdf#page=17) allows 1.10 mm before accounting for solder. A narrower shoulder would not solve the collision at U14. Preserve latch access and avoid compressing the tail against the parts.
+Reserve these areas even for parts without a qualified installed height. The 0.30 tongue and 0.11 free cable leave too little room for ordinary components. Preserve actuator access and keep pressure off the tail.
 
-[board.py](electrical/board.py) extracts both regions from the CAD mesh in PCB coordinates. It extends the stiffener shadow to X = +6.255 mm for the [last insertion stroke](#last-130-mm-of-insertion). Dashed regions can overlap because each includes the full stroke. The check covers [moving bodies](electrical/board.md#assembly-spacing) and fixed lands except the mating connector itself. It checks front parts against the sliding glass, front cable and microphone gasket as well. In the electrical archive see `layout.json` → `assembly_spacing.lcd_path` for projected overlap areas in mm². Any projected intersection blocks clearance even if installed height is unknown. This screen does not qualify actual tolerances, latch sweep, bend fatigue or assembly access. Relocate the affected circuits or redesign the connector stack, then repeat the bend, alignment and complete routed-board checks. After `make d2`, run `python3 studies/W1D/electrical/board.py --require-flex-clear`. It exits unsuccessfully while any projected intersection remains. The engineering preview remains available for reviewing the conflict.
+[board.py](electrical/board.py) reads both regions from the CAD mesh. The [insertion stroke](#last-130-mm-of-insertion) extends the stiffener sweep to X = +6.255. The rear check adds 0.14 in X for registration and skew and 0.25 in Y for registration and width. The dashed boxes overlap because different sections occupy the same region at different times. A projected overlap or contact with any [moving rear body](electrical/board.md#assembly-spacing) or fixed land outside J1 stops the board build. A separate check covers front parts under the sliding glass, front cable and microphone gasket. The model leaves 0.661 mm to C10 at the stiffener and just **0.076 mm to C17** at the folded tail. Check the latter on the real assembly. The electrical archive records distances in `layout.json` under `assembly_spacing.lcd_path`.
 
-### Relocation study
+### Placement around the cable
 
-The thirteen projected conflicts are U13–U15, C38–C41, R31–R35 and R37. Keep the existing connector and cable as the reference. A taller housing alone does not specify the mating height. Check the contact face, straight tongue, exposed length, overall bend and latch sweep before accepting any substitute.
+The microphone and IR buffers sit on the front strip between the solar panel and the right edge. The IR supply switch sits on the rear beside J3. Check clearance to the pack support, switch returns and optical target. The coordinates below use the front-view PCB datum in mm.
 
-One placement to route next uses the front strip between the solar panel and the right edge. Keep the front fixture seat, the copper exclusion over the NFC coil and the rear optics free. The starting coordinates below are in mm in the same front-view datum as the board. This is a geometric study only. The active copper still uses the obstructed positions.
+U13 pin 1 is at the lower left and U14 pin 1 at the upper right. The [export check](electrical/connectivity.py) compares the pad positions and supply nets to independent front-side expectations. Inspect the polarity marks, bypass returns, solar registration and clip access on a real board.
 
-| Face | Trial centers (X, Y) |
+| Face | Centers (X, Y) |
 | --- | --- |
 | Front | U13 (22.25, −1.00), C38 (22.25, 1.40), R31 (22.25, −3.50) |
-| Front | U14 (22.25, 7.20), C39 (22.25, 4.70), R32 (22.90, 10.20), R37 (21.60, 10.20), R33 (22.90, 3.05), R34 (21.60, 3.05) |
-| Rear | U15 (14.25, −8.925), C41 (17.23, −7.75), C40 (11.80, −9.72), R35 (10.99, −9.72) |
+| Front | U14 (22.25, 7.20), C39 (22.05, 4.70), R32 (22.90, 10.20), R37 (21.60, 10.20), R33 (22.90, 3.05), R34 (21.60, 3.05) |
+| Rear | U15 (14.25, −8.925), C41 (17.23, −7.75), C40 (11.80, −9.62), R35 (10.99, −9.62) |
 
-Mirror and rotate both DCK patterns onto the front. Transpose each rear land offset (dx, dy) to (dy, dx) and recheck numbering. Orient C38, R31, C39 and C41 with pad 2 to the right and the other passives with pad 2 up. The 2.65 mm molded width at U13 leaves 0.375 mm each side between X = 20.55 and 23.95, before tolerances. Check actual solar registration, board profile, polarity marks, clip access and switch returns. The rear group would use the spare capacitor area near J3. Check access, the pack support at X = 11.15, the fiducial and the IR3 path to U16. Require a new complete route, power analysis and mask and copper checks before adopting this arrangement.
+The 2.65 mm molded width at U13 leaves 0.375 mm on each side between X = 20.55 and 23.95 before tolerances. Check the board profile, shell and all exposed lead clearances after printing.
 
 ## Cable length tolerance
 
@@ -93,7 +93,11 @@ Treat ±0.10 mm as a proposed assembly target for the flex exit, including glass
 
 ### Last 1.30 mm of insertion
 
-**Inert fit trial only.** Use [Hirose EDC-159714-50-08 sheet 1, detail Q](https://www.hirose.com/en/product/p/CL0580-1251-5-50/documents?path=%2Fapi%2Fv1%2Fproducts%2FCL0580-1251-5-50%2Fdocuments%2Fdrawing_2d%2Fcontent%3Flang%3DEN) for the 1.30 mm reference distance. Verify full travel and the raised actuator on samples. Resolve the [rear component interference](#rear-cable-clearance) first.
+**Inert fit trial only.** Use [Hirose EDC-159714-50-08 sheet 1, detail Q](https://www.hirose.com/en/product/p/CL0580-1251-5-50/documents?path=%2Fapi%2Fv1%2Fproducts%2FCL0580-1251-5-50%2Fdocuments%2Fdrawing_2d%2Fcontent%3Flang%3DEN) for the 1.30 mm reference distance. Verify full travel and the raised actuator on samples. Keep the actuator open until the cable is fully inserted. Lock centrally before installing the battery support sheet.
+
+Use a trial alignment target of 0.20° relative to the PCB. An untwisted cable following J1 over 12.115 mm with ±0.05 mm lateral translation can move 0.0923 mm sideways at the far lip. The ordinary ±1.5° component placement screen would allow 0.367 mm, beyond the slot budget of 0.20 mm. The model checks the smaller angle. Verify actual J1 yaw, slot registration, flex play, glass edges and adhesive coverage independently. A compliant tail can twist.
+
+Photograph both sides of the stiffener at the socket mouth after insertion, after locking and after removing the liners. Compare each depth with a verified fully seated sample from the same lot. Resolve any retreat or skew before accepting the sequence. Across a 5.50 mm baseline, 0.20° corresponds to only 0.019 mm of depth difference. Record optical scale and uncertainty. Check all ten contacts after bonding and inspect the hinge for solder or flux.
 
 With the board bare and the tail already threaded, start the unbonded glass 1.30 mm toward nine o'clock and the reinforced tip at the socket mouth. As the tip travels toward nine, move the glass the same distance toward three. At each position the initial flat is longer by the remaining travel and the final flat is shorter by exactly that amount. The bend stays in the same place relative to the board, even on the short tilted profile. The material moves through the bend. With the glass held fixed the alternative two-arc profile on the longest sample intersects the inset slot wall.
 

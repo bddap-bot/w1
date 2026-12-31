@@ -189,8 +189,7 @@ def connect(pads, parts, xy):
         ('CC1',-157,-16):(-15.85,-1.42), ('CC1',-164,-14):(-16.38,-1.42),
         ('CC2',-157,5):(-15.85,.32), ('CC2',-164,4):(-16.48,.32),
         ('SENS_SDA',154,52):(15.40,5.24), ('SENS_SDA',126,52):(12.58,5.24),
-        # Center the DCK entries after reserving flash around each
-        # molded body. Drop the sensor bus south of the IR pull-downs.
+        # Land on the U2 pins and keep the bypass beside J1.
         ('DISP',22,55):(2.2,5.675),
         ('DISP',29,63):(2.9,6.45), ('DISP',29,62):(2.9,6.375),
         ('V3',29,50):(2.9,5.15), ('GND',7,63):(0.7,6.45),
@@ -199,7 +198,7 @@ def connect(pads, parts, xy):
         ('GND',7,80):(.68,7.35), ('GND',4,73):(.29,7.605),
         ('SENS_SDA',37,-28):(3.69,-3.05), ('SENS_SDA',18,-28):(1.96,-3.04),
         ('SENS_SDA',41,-24):(4.1,-2.64),
-        # Midway between the RUN and MIC_CLK barrels on In2.Cu.
+        # Preserve the diagonal IR_TX approach past RUN on In2.Cu.
         ('IR_TX',51,-29):(5.1,-2.945), ('IR_TX',38,-42):(3.8,-4.245),
         ('KEY1',-146,78):(-14.6,8.), ('KEY1',-145,77):key_via, ('KEY1',-146,76):(-14.6,7.74),
         ('BUZZ',-141,80):(-14.,7.90), ('BUZZ',-141,82):buzz_via,

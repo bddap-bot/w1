@@ -6,7 +6,7 @@
 
 | Check | Current D2 result |
 | --- | --- |
-| Board | 45.90 × 31.40 × 0.80 mm. From the display toward the wrist, F.Cu, In1 GND, In2 signals, In3 V3 with STO and a short RUN crossing, In4 GND and B.Cu. |
+| Board | 45.90 × 31.40 × 0.80 mm. From the display toward the wrist, F.Cu, In1 GND, In2 signals, In3 V3 with STO and signal crossings, In4 GND and B.Cu. |
 | Connectivity | 460 connected terminals on 97 nets. The 510 pads with identifiers also include 50 intentional opens. This count excludes unnumbered anchors and stencil apertures. |
 | Routing | Track and via counts are recorded in `layout.json`. KiCad checks the refilled copper and compares the board and schematic with the circuit. |
 | Coverage | 139 component positions and 14 fixture contacts. The [library](library.py) emits 52 distinct footprint definitions including board features. |

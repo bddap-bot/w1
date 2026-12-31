@@ -72,7 +72,7 @@ try {
   check(land.width>0 && body.height>0 && land.right<body.left+body.width/2 &&
         land.bottom<body.top+body.height/2, 'rear U7 pad 1 must be upper left')
   openPart('PV1','Positive at twelve')
-  check(!scene.querySelector('.cable'), 'rear conflict on front face')
+  check(!scene.querySelector('.cable'), 'rear cable visible on front face')
   check(mirror===1 && $('front').getAttribute('aria-pressed')==='true', 'front view')
   $('rear').click()
   select()
