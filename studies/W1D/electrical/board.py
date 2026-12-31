@@ -704,7 +704,7 @@ def verify(nets):
         cli('drc', '--format', 'json', '--refill-zones', '--save-board', '-o', 'report.json')
         report = json.loads((directory/'report.json').read_text())
         warnings = Counter(v['type'] for v in report['violations'])
-        for failure in (report['violations'] + report['unconnected_items'])[:12]:
+        for failure in (report['violations'] + report['unconnected_items'])[:50]:
             print(failure['description'], failure['items'])
         assert not warnings, warnings
         missing = Counter(re.search(r'\[([^]]+)\]',v['items'][0]['description'])[1]

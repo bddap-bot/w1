@@ -44,7 +44,7 @@ def drivers(put, passive, buffer):
 
     load_switch('U8',15.49,2.10)
     passive('C27',17.90,2.93,'D')
-    passive('C28',13.69,4.590,'L',True)
+    passive('C28',13.69,4.580,'L',True)
     passive('C26',13.07,1.34,'D')
     passive('R29',17.90,1.02,'D')
     switch('Q5',15.63,5.36,-1)

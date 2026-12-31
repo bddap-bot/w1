@@ -44,7 +44,7 @@ def inputs(pads, parts):
         # Keep the same approaches for the load switches, display buffer
         # and eFuse passives as their placement moves inside the grid.
         # Endpoints stay inside the shifted lands. Check actual copper after refill.
-        dy = {'U8':.15, 'U15':-.105, 'U2':-.06, 'C28':-.12, 'R49':-.065,
+        dy = {'U8':.15, 'U15':-.105, 'U2':-.06, 'C28':-.11, 'R49':-.065,
               'R15':.020, 'C12':.030, 'R3':.06, 'R32':.035, 'R33':.035, 'U14':.06}.get(pad.ref)
         if dy:
             assert abs(dy)+.05+.075 <= pad.h/2
@@ -389,7 +389,7 @@ def detail_escapes(paths, pads, parts):
     assert not edits, edits
     # Leave both return vias and the piezo signal barrel outside
     # the 2.10 mm maximum pressure sensor, including the via rings.
-    for net,old,new in [('GND','77 159','76 159'), ('GND','102 159','103 159'),
+    for net,old,new in [('GND','77 159','76 159'), ('GND','102 159','103 160'),
                         ('BUZZ','77 138','76 138')]:
         assert f'{net} V {old}' in final
         final = [line.replace(' '+old,' '+new) if line.startswith(net+' ') else line for line in final]
@@ -644,16 +644,6 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths = list(display_fanout(paths, pads))
     paths.append('GND B 101 72 105 72')
-    for path in paths:
-        _,face,*coords = path.split()
-        if any(66<=x<=111 and 125<=y<=170 for x,y in zip(map(int,coords[::2]),map(int,coords[1::2]))):
-            print('Barometer approach',path)
-    for path in paths:
-        _,face,*coords = path.split()
-        if face in ('B','V') and any((-12<=x<=105 and -46<=y<=83) or
-                                    (120<=x<=179 and 33<=y<=63)
-                                    for x,y in zip(map(int,coords[::2]),map(int,coords[1::2]))):
-            print('Buffer approach',path)
     check_coil(pads, parts, paths)
     check_reference(paths)
     # Keep the complete crystal networks on the rear, including both
@@ -703,13 +693,17 @@ def connect(pads, parts, xy):
     for other in [(-15.1,8.0),buzz_via]:
         assert dist(key_via, other) >= .630
     fine = {
+        # Keep the return clear of BUZZ while leaving room to the
+        # front KEY1 trace. Neither barrel moves under the barometer.
+        ('BUZZ',76,138):(7.60,13.82), ('GND',75,144):(7.50,14.45),
+        ('SENS',54,-62):(5.33,-6.2), ('SENS',54,-64):(5.33,-6.4),
         ('VBUS',-166,-22):(-16.52,-2.28), ('VBUS',-157,-22):(-15.85,-2.28),
         ('VBUS',-155,-20):(-15.57,-2.), ('GND',-157,-29):(-15.85,-2.72),
         ('GND',-157,-9):(-15.85,-.98), ('GND',-157,-3):(-15.85,-.12),
         ('CC1',-157,-16):(-15.85,-1.42), ('CC1',-164,-14):(-16.38,-1.42),
         ('CC2',-157,5):(-15.85,.32), ('CC2',-164,4):(-16.48,.32),
-        ('SENS_SDA',154,52):(15.40,5.25), ('SENS_SDA',126,52):(12.60,5.25),
-        ('DISP',22,55):(2.15,5.50), ('MIC_CLK',75,-16):(7.57,-1.60),
+        ('SENS_SDA',154,52):(15.40,5.24), ('SENS_SDA',126,52):(12.58,5.24),
+        ('DISP',22,55):(2.20,5.56), ('MIC_CLK',75,-16):(7.57,-1.60),
         ('KEY1',-146,78):(-14.6,8.), ('KEY1',-145,77):key_via, ('KEY1',-146,76):(-14.6,7.74),
         ('BUZZ',-141,80):(-14.,7.90), ('BUZZ',-141,82):buzz_via,
     }
