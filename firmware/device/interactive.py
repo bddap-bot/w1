@@ -87,7 +87,26 @@ async def main():
         reboot = Board(image)
         confirmed = reboot.reset(5, confirmation=observed)
         reboot.check_handoff(slot, version, False)
-        print(f'{peer.writes} acknowledged writes at {width} bytes, confirmed {slot.upper()} v{version}')
+
+        # Power-cycle the CPU and display. Carry only flash across this
+        # boundary, with no uploader, confirmation command or RNG fixture.
+        cold = Board(confirmed)
+        assert cold.reset(nonce=0) == confirmed
+        cold.check_handoff(slot, version, False)
+        assert cold.health() == observed  # includes a full minute wake and KEY2
+        cold.edge(0)  # KEY1 refreshes the diagnostic overview
+        assert cold.samples == 2 and cold.pixel(67, 110)
+        cold.edge(0)
+        assert not cold.pixel(67, 110)
+        cold.edge(2)  # KEY3 selects the full white panel
+        cold.edge(2)
+        assert cold.screen == [b'\xff'*16]*128
+        cold.edge(1)
+        cold.edge(1)
+        assert any(c != b'\xff'*16 for c in cold.screen) and not cold.pixel(2, 2)
+        assert not cold.words and not cold.pages and not cold.draws
+        print(f'{peer.writes} acknowledged writes at {width} bytes, '
+              f'confirmed {slot.upper()} v{version}, cold boot and all keys passed')
         return confirmed
 
     flash = await install(flash, first, 31, 1, 20, 'a')

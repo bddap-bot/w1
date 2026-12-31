@@ -22,7 +22,7 @@ const _: () = assert!(BAT_SENSE.psel() == 28);
 /// A complete, fresh ADC sample was unavailable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdcError {
-    /// START or END timed out or the sample count was incorrect.
+    /// An event failed to clear, START or END timed out, or the count was wrong.
     Transfer,
     /// STOP did not complete. Do not reuse the ADC or its RAM until reset.
     Stalled,
@@ -85,13 +85,17 @@ impl battery::Input for Sampler {
         io.write(ADC + 0x5f0, 2); // 12 bits
         io.write(ADC + 0x5f4, 0); // no oversampling
         io.write(ADC + 0x5f8, 0); // task mode
+        // An old END or STOPPED flag is not evidence about a new DMA
+        // operation. Refuse before handing the buffer to the peripheral.
+        for address in [STARTED, END, STOPPED] {
+            io.write(address, 0);
+            if io.read(address) != 0 {
+                return Err(AdcError::Transfer);
+            }
+        }
         let ptr = io.stage_adc();
         io.write(ADC + 0x62c, ptr);
         io.write(ADC + 0x630, 1); // 16-bit results, not bytes
-        for address in [STARTED, END, STOPPED] {
-            io.write(address, 0);
-            io.read(address);
-        }
         io.write(ENABLE, 1);
         io.write(ADC, 1);
         let complete = if event(io, STARTED, MAX_POLLS) {

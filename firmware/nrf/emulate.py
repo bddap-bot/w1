@@ -1,7 +1,7 @@
 """Run the D2 Thumb clock on a Cortex-M4 with scripted nRF52840 responses."""
 from pathlib import Path
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, UC_PROT_READ, UC_PROT_EXEC, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, UC_PROT_READ, UC_PROT_EXEC, Uc
 from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_CPU_ARM_CORTEX_M4
 
 
@@ -373,15 +373,15 @@ def main():
     u.compare()
     assert u.edges - before == 7680
     assert u.samples == 0
+    dash = [0, 0, 0, 31, 0, 0, 0]
+    zero = [14, 17, 17, 17, 17, 17, 14]
+    full = [[2, 6, 10, 18, 31, 2, 2], [14, 17, 1, 2, 4, 8, 31], zero, zero]
     for fitted in [True, False]:
         u = boot(255, fitted)
         assert u.pixel(2, 2) != fitted
         for _ in range(3):
             u.edge(1)
         assert [u.pixel(13 + k*18, 110) for k in range(6)] == [fitted, True, fitted, False, True, False]
-        dash = [0, 0, 0, 31, 0, 0, 0]
-        zero = [14, 17, 17, 17, 17, 17, 14]
-        full = [[2, 6, 10, 18, 31, 2, 2], [14, 17, 1, 2, 4, 8, 31], zero, zero]
         assert u.samples == 1 and u.voltage_glyphs() == (full if fitted else [dash]*4)
         u.edge(1)  # release the middle button
         u.compare()  # ordinary minute wake
@@ -391,6 +391,27 @@ def main():
         assert u.samples == 2 and u.voltage_glyphs() == ([dash]*4 if fitted else full)
         u.edge(0)
         assert u.samples == 2
+
+    def stale(cpu, access, addr, size, value, data):
+        cpu.mem_write(addr, (1).to_bytes(4, 'little'))
+
+    # Reuse the same overview. A refresh with any stale event must
+    # remove the previous voltage without starting another sample.
+    u = boot(0xa5)
+    for _ in range(4):
+        u.edge(1)
+    for addr in (ADC + 0x100, ADC + 0x104, ADC + 0x114):
+        before = u.samples
+        assert u.voltage_glyphs() == full
+        hook = u.cpu.hook_add(UC_HOOK_MEM_READ, stale, begin=addr, end=addr+3)
+        u.edge(0)
+        u.edge(0)
+        u.cpu.hook_del(hook)
+        assert u.samples == before and u.voltage_glyphs() == [dash]*4
+        u.edge(0)
+        u.edge(0)
+        assert u.samples == before + 1 and u.voltage_glyphs() == full
+    print('Stale ADC flags suppressed prior voltage and allowed a clean retry.')
     check_factory_pages(boot(0xa5), boot(0x5a))
     check_rgb(boot(0xa5), 1)
     check_rgb(boot(0x5a), 2, short_spi=True)

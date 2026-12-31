@@ -23,7 +23,7 @@ pub(super) struct Io {
     adc_stages: usize,
     adc_delay_us: u16,
     spi_fault: bool,
-    lcd_stuck: Option<(u32, u32)>,
+    stuck_register: Option<(u32, u32)>,
     stop_fault: bool,
     rtc_fault: bool,
     keys: &'static [(u32, u32)],
@@ -69,7 +69,7 @@ impl Io {
 
     pub fn write(&mut self, addr: u32, value: u32) {
         self.registers.insert(addr, value);
-        if let Some((target, stuck)) = self.lcd_stuck {
+        if let Some((target, stuck)) = self.stuck_register {
             if addr == target {
                 self.registers.insert(addr, stuck);
             }
@@ -393,13 +393,13 @@ fn unsafe_spi_settings_and_stale_end_prevent_panel_start() {
         (SPI + 0x50c, 0),
     ] {
         let io = Io {
-            lcd_stuck: Some(fault),
+            stuck_register: Some(fault),
             ..Io::default()
         };
         assert!(matches!(Lcd::configure(io), Err(Error::Transfer)));
     }
     let mut port = Lcd::configure(Io {
-        lcd_stuck: Some((SPI + 0x118, 1)),
+        stuck_register: Some((SPI + 0x118, 1)),
         ..Io::default()
     })
     .unwrap();
@@ -424,7 +424,7 @@ fn incomplete_route_or_stale_tick_never_starts_rtc2() {
         (0x4002_4100, 1),
     ] {
         let mut port = Lcd::configure(Io {
-            lcd_stuck: Some(fault),
+            stuck_register: Some(fault),
             ..Io::default()
         })
         .unwrap();
@@ -444,7 +444,7 @@ fn stale_stopped_quarantines_dma_but_leaves_inversion_running() {
     Display::start(&mut port).unwrap();
     port.io.spi_fault = true;
     port.io.stop_fault = true;
-    port.io.lcd_stuck = Some((SPI + 0x104, 1));
+    port.io.stuck_register = Some((SPI + 0x104, 1));
     port.select(true);
     assert_eq!(port.write(&[0x80; 20]), Err(Error::Stalled));
     assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
@@ -632,6 +632,16 @@ fn battery_releases_divider_and_rejects_stale_dma() {
     off(&meter.0.io);
     assert_eq!(meter.millivolts(), Ok(4200));
     off(&meter.0.io);
+    // A real prior result remains in the model. Never reuse it when
+    // the next conversion cannot start from cleared events.
+    for flag in [0x4000_7100, 0x4000_7104, 0x4000_7114] {
+        meter.0.io.stuck_register = Some((flag, 1));
+        assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Transfer)));
+        assert_eq!(meter.0.io.adc_stages, 1);
+        assert_eq!(meter.0.io.read(0x4000_7500), 0);
+        off(&meter.0.io);
+    }
+    meter.0.io.stuck_register = None;
     // Reuse the same instance to leave old event flags and data behind.
     for fault in 0..3 {
         meter.0.io.adc_start_fault = fault == 0;
