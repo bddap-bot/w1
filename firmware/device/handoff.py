@@ -1,11 +1,12 @@
 """Exercise the signed clock, reset and fallback against scripted nRF registers."""
+import subprocess
 import sys
 
 from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC,
                                UC_ARM_REG_PRIMASK, UC_ARM_REG_R0)
 
-from fixture import (CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, VECTORS,
+from fixture import (CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, TARGET, VECTORS,
                      blank, inputs, unowned_snapshot, update)
 
 sys.path.insert(0, str(ROOT / 'nrf'))
@@ -212,7 +213,12 @@ class Board(Machine):
             pc = self.cpu.reg_read(UC_ARM_REG_PC)
             print('Failed boot', hex(pc), 'state', self.read(MAILBOX + 8),
                   'entry', self.entered, 'ACL writes', self.acl_writes,
-                  'WDT', self.read(RUNSTATUS), 'VTOR', self.read(VTOR), flush=True)
+                  'WDT', self.read(RUNSTATUS), 'VTOR', self.read(VTOR),
+                  'LR', hex(self.cpu.reg_read(UC_ARM_REG_LR)), flush=True)
+            if 0 <= pc < 0x40000:
+                subprocess.run(['arm-none-eabi-objdump', '-d', f'--start-address={max(0, pc-48)}',
+                                f'--stop-address={pc+48}',
+                                TARGET / 'thumbv7em-none-eabihf/release/loader'], check=False)
             raise
         assert self.read(CONFIG) == 0 and not self.running
         if self.rng is not None:
