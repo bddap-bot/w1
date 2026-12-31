@@ -829,7 +829,7 @@ def verify(nets):
             '--disable-aperture-macros', '--layers', ','.join(layers), '-o', 'plots')
         cli('export', 'drill', '-o', 'plots/')
         cli('export', 'ipcd356', '-o', 'plots/pads.d356')
-        connectivity.verify(directory/'plots', OUT/'nets.xml', COPPER)
+        layout['copper_dc'] = connectivity.verify(directory/'plots', OUT/'nets.xml', COPPER)
 
         landing = {}
         for fp in saved.split('(footprint "')[1:]:
@@ -856,6 +856,7 @@ def verify(nets):
             assert '(layers "B.Cu" "B.Mask")' in feature
             actual[ref] = re.search(r'\(net "([^"]+)"\)',feature)[1], point
         assert actual == nets
+        (OUT/'layout.json').write_text(json.dumps(layout, indent=2)+'\n')
 
 
 def main():

@@ -4,6 +4,8 @@ Only the KiCad 10 plot subset exercised here is supported. Reject new constructs
 No source trace, zone, footprint net or IPC-D-356 net name joins any copper.
 """
 from collections import Counter, defaultdict
+
+from distribution import Distribution
 from math import atan2, cos, hypot, pi, sin
 import re
 from xml.etree import ElementTree
@@ -234,7 +236,7 @@ def orientation(pads):
     print('Verified U7 rear orientation and rejected 31 alternate pad orders')
 
 
-def components(image, pads, vias):
+def components(image, pads, vias, distribution=None):
     """Drill the image, then identify islands by four-neighbour flood fill."""
     draw = ImageDraw.Draw(image)
     for x, y in vias:
@@ -263,6 +265,8 @@ def components(image, pads, vias):
         assert len(ring) == 1 and 0 not in ring, ('broken annulus', hole)
         groups[ring.pop()].append(hole)
     assert len(groups) == count, ('unprobed copper islands', count-len(groups))
+    if distribution is not None:
+        distribution.add(ids, groups, pads)
     return list(groups.values())
 
 
@@ -629,6 +633,8 @@ def verify(directory, schematic, copper_layers):
     vias = holes(directory/'W1D.drl')
     pads, expected, barrels = contacts(directory/'pads.d356', schematic, vias)
     check_front_buffers(pads, expected)
+    assert SCALE == 100 and len(copper_layers) == 6
+    distribution = Distribution(expected, barrels, pixel)
     orientation(pads)
     groups, fault_groups = [], []
     planes = {'In1.Cu':'GND', 'In3.Cu':'V3', 'In4.Cu':'GND'}
@@ -660,7 +666,7 @@ def verify(directory, schematic, copper_layers):
                 print('Verified solar boost clearance and rejected a nearby In2 trace')
         if layer in (1, 6):
             stencil(directory, side, pads[layer], vias)
-        side_groups = components(image, pads[layer], vias)
+        side_groups = components(image, pads[layer], vias, distribution)
         if name in planes:
             coverage[name] = plane(image, name, planes[name], barrels)
         if name == 'In1.Cu':
@@ -690,3 +696,4 @@ def verify(directory, schematic, copper_layers):
     print('Verified individual plane returns', coverage, 'and rejected a hidden ground break and narrow neck')
     print('Reconstructed', islands, 'copper groups from six plots,',
           len(vias), 'plated drills and', len(expected), 'schematic pads')
+    return distribution.report()
