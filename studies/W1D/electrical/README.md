@@ -1,15 +1,15 @@
 # D2 electrical study
 
-**Routed and unbuilt.** The [KiCad layout](board.md) covers all 152 circuit references. Release still requires independent footprint and pin review, a qualified [parts list](bom.md), a confirmed stackup and stencil process, and [bench and fit tests](../review.md). No physical measurements are available.
+**Routed and unbuilt.** The [KiCad layout](board.md) covers all 153 circuit references. Release still requires independent footprint and pin review, a qualified [parts list](bom.md), a confirmed stackup and stencil process, and [bench and fit tests](../review.md). No physical measurements are available.
 
 **Display hold.** Discard electrical previews that show SCLK on J1.1. The [folded panel](../display.md#glass-flex-and-seat) requires SCLK on J1.10. Check the delivered glass and all ten connections before applying power.
 
 | Check | Current D2 result |
 | --- | --- |
 | Board | 45.90 × 31.40 × 0.80 mm. From the display toward the wrist, F.Cu, In1 GND, In2 signals, In3 V3 with STO and a short RUN crossing, In4 GND and B.Cu. |
-| Connectivity | 458 connected terminals on 97 nets. The 508 pads with identifiers also include 50 intentional opens. This count excludes unnumbered anchors and stencil apertures. |
-| Routing | 1,971 track segments and 317 through vias. KiCad checks the refilled copper and compares the board and schematic with the circuit. |
-| Coverage | 138 component positions and 14 fixture contacts. The [library](library.py) emits 53 distinct footprint definitions including board features. |
+| Connectivity | 460 connected terminals on 97 nets. The 510 pads with identifiers also include 50 intentional opens. This count excludes unnumbered anchors and stencil apertures. |
+| Routing | Track and via counts are recorded in `layout.json`. KiCad checks the refilled copper and compares the board and schematic with the circuit. |
+| Coverage | 139 component positions and 14 fixture contacts. The [library](library.py) emits 53 distinct footprint definitions including board features. |
 
 From the repository root, with the [build dependencies](../../../RELEASING.md) installed, run the following.
 

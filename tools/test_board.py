@@ -21,7 +21,7 @@ function openPart(ref, code) {
   check(!scene.querySelector('.track,.via'), 'copper overlay')
 }
 try {
-  check(Object.keys(assembly).length===138, 'assembly count')
+  check(Object.keys(assembly).length===139, 'assembly count')
   check($('component').value==='U17' && !inspecting, 'initial hash')
   $('assembly').click()
   select()

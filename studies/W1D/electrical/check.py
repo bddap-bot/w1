@@ -203,11 +203,11 @@ def audit(pins, parts):
     only('VINT', 'U4.28 C15.1')
     net('PV1', 'POS NEG', 'PV GND')
     only('PV', 'PV1.POS U4.2')
-    only('PVBUF', 'U4.3 L2.1 C14.1')
+    only('PVBUF', 'U4.3 L2.1 C14.1 C45.1')
     only('PVSW', 'U4.4 L2.2')
     only('TH_REF', 'U4.40 R19.1')
     for ref, val, node in [('C14','4u7','PVBUF'),('C15','10u','VINT'),('C16','47u','STO'),
-                           ('R18','1k5','IMAX')]:
+                           ('C45','2u2 X7R 10V','PVBUF'), ('R18','1k5','IMAX')]:
         assert parts[ref].value == val
         net(ref,'1 2',node+' GND')
     assert parts['U4'].value == '10AEM13920J0001' and parts['L2'].value == '33uH'
@@ -434,17 +434,21 @@ def interrupted_rail(output, delays):
 def solar_buffer(parts):
     """AEM13920 Table 10. Check effective extremes, including the upper limit."""
     caps = rail.direct_caps(parts, 'PVBUF')
-    assert caps == {'C14': 4.7}
+    assert caps == {'C14': 4.7, 'C45': 2.2}
     nominal = sum(caps.values())
     # Sensitivity only. Murata's temperature test uses half the rated voltage.
     low = nominal*.90*.85
     high = nominal*1.10*1.15
     required = 3.3/low
-    assert high < 10 and .90 < required < .94
+    assert high < 10 and .62 < required < .63
     # Treat bias, ageing and excitation together as a retained fraction.
     samples = [dict(retention=f, low_uF=round(low*f, 4), hold=low*f < 3.3)
-               for f in (1., .94, .90, .75)]
-    assert [s['hold'] for s in samples] == [False, False, True, True]
+               for f in (1., .90, .75, .60)]
+    assert [s['hold'] for s in samples] == [False, False, False, True]
+    # Missing either reel loses the lower guard. Doubling C14 instead
+    # fails the upper guard at low bias.
+    assert max(caps.values())*.9*.85*.90 < 3.3 < low*.75
+    assert 2*caps['C14']*1.10*1.15 > 10
     # Single ideal discontinuous boost pulse. The inductor's minimum
     # rating is a stress example, not a forecast of switching current.
     assert parts['L2'].value == '33uH'
@@ -709,7 +713,7 @@ def negative_tests(pins, parts):
               ('R8','1','GND'), ('R9','1','GND'), ('R8','1','RESET'), ('R9','1','LCD_DISP'),
               ('R13','2','GND'), ('R15','2','V3'), ('R16','2','V3'), ('U3','3','VSAFE'),
               ('U3','4','GND'), ('U3','10','GND'),
-              ('C16','1','V3'), ('R18','2','STO'), ('U4','38','GND'), ('U7','7','GND'),
+              ('C45','1','PV'), ('C16','1','V3'), ('R18','2','STO'), ('U4','38','GND'), ('U7','7','GND'),
               ('U10','5','SENS'), ('U10','6','-'), ('U10','8','V3'), ('U10','10','V3'),
               ('C31','1','V3'), ('C32','2','-'), ('C33','1','SENS'), ('C33','2','SENS'),
               ('U11','1','V3'), ('U11','3','-'), ('U11','5','SENS'), ('U11','6','GND'),

@@ -383,7 +383,7 @@ TWO_PAD = {
     **dict.fromkeys(('R12','R13','R15','R16'), ('ERA2A',.475,.45,.46)),
     **dict.fromkeys(('R18','R19','R20'), ('ERA2A_PMIC',.51,.50,.52)),
     'R14': ('CPF0402',.50,.50,.55),
-    **dict.fromkeys(('C11','C43'), ('C_0603_Input',.65,.60,.70)),
+    **dict.fromkeys(('C11','C43','C45'), ('C_0603_Input',.65,.60,.70)),
     **dict.fromkeys(('C22','C44'), ('C1005_X7R',.4,.4,.55)),
     'C12': ('C_GRM15_C0G',.4,.4,.55),
 }
@@ -428,7 +428,7 @@ CANDIDATES = {
     'R24': ('2k 0.1%', 'TNPW0402', 'Vishay', 'TNPW04022K00BEED'),
     'R25': ('10k', 'TNPW0402', 'Vishay', 'TNPW040210K0BEED'),
     'C3 C4': ('13p trial', 'C_0402_Xtal', 'Murata', 'GRM1555C1H130JA01D'),
-    'C43': ('2u2 X7R 10V', 'C_0603_Input', 'TDK', 'C1608X7R1A225K080AC'),
+    'C43 C45': ('2u2 X7R 10V', 'C_0603_Input', 'TDK', 'C1608X7R1A225K080AC'),
     'C11': ('4u7 X5R 16V', 'C_0603_Input', 'TDK', 'C1608X5R1C475K080AC'),
     'C12': ('3n9', 'C_GRM15_C0G', 'Murata', 'GRM1555C1H392JE01D'),
     'C13': ('T520A476M010ATE045', 'T520_A', 'KEMET', 'T520A476M010ATE045'),
@@ -669,7 +669,7 @@ def requirements(ref, value, package):
             spec = 'X5R / 35 V / 10% / verify effective capacitance and temperature range'
         elif ref == 'C22':
             spec = 'X7R / 50 V / 10%'
-        elif ref in ('C17','C33','C42','C43','C44'):
+        elif ref in ('C17','C33','C42','C43','C44','C45'):
             spec = 'X7R / 10 V / 10%'
         elif value == '100n':
             spec = 'X7R / 16 V / 10%'
@@ -719,7 +719,8 @@ NOTES = {
     'C26 C40': 'Check ramp and sensor inrush on both gates.',
     'C37': 'Verify height, solder and vibration.',
     'C43': 'Low ESR, above 1 µF effective on VSAFE before R17.',
-    'C14': 'Require 3.3–10 µF effective on BUFSRC1 and ripple <10% of target voltage. Same reel as C28.',
+    'C14': 'Require 3.3–10 µF effective with C45 on BUFSRC1. Check ripple below 10%. Same reel as C28.',
+    'C45': 'Parallel to C14. Verify 2.2 µF C43 reel and short return to C14.2.',
     'C15': 'Require ≥5 µF effective on VINT including cold start. Hold substitutions, including ME15.',
     'C16': 'Verify ≥5 µF effective on STO including highest charging voltage.',
     'L2': 'Verify ≥9.9 µH effective, 135 mA peak and 10 MHz operation.',
@@ -842,7 +843,8 @@ def verify_candidates(filename, parts, actual):
     assert seen['U1'][1] == 'MD-240A3-007'
     assert seen['Y1'] == ('NDK', 'NX1610SA 32.768kHz STD-MUD-3', 'unverified candidate')
     assert seen['C14'] == seen['C28']
-    assert len(rc) == 93
+    assert seen['C45'] == seen['C43'] and groups['C45'] == groups['C43']
+    assert len(rc) == 94
     passives.audit(rc)
     check_power_swaps(parts, seen)
     assert seen['R17'] == ('Vishay', 'CRCW06034R30FKEAHP', 'unverified candidate')

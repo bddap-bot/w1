@@ -76,7 +76,7 @@ def read_watch():
             z = (-2.30,0)
         parts[ref] = (-x1,-x0,-y1,-y0,*z)
         bodies.add(ref)
-    assert len(bodies) == 138 and {'C21','U1','U11','J2','J3'} <= bodies
+    assert len(bodies) == 139 and {'C45','C21','U1','U11','J2','J3'} <= bodies
     expected = {f'TP{i+1}': (round(1.1-1.27*(i%7),2), (11.88,13.15)[i//7]) for i in range(14)}
     assert points == expected, 'Check the rear view and pad order against the board'
     return parts, points, pcb['outline']['body'][4]

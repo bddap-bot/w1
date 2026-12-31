@@ -27,6 +27,9 @@ def harvester(put):
         (-7.34,3.72),radius=.25,rotation=90)
     put('C15','C_GRM15',(.7,1.2),[(0,s*.475,.60,.45) for s in (1,-1)],
         (-14.27,6.125),radius=.25,rotation=-90)
+    # Same 0603 reel and reflow pattern as C43. C14 sits closer to U4.
+    put('C45','C_0603_Input',(1.7,.9),[(s*.65,0,.60,.7) for s in (-1,1)],
+        (-6.54,9.20),radius=.25)
     # Panasonic ERA2A. Maximum body, 0.52 gap, 1.52 outer span.
     put('R18','ERA2A_PMIC',(.6,1.1),[(0,s*.51,.52,.50) for s in (-1,1)],
         (-13.76,9.58),radius=.25,rotation=90)
@@ -82,11 +85,14 @@ TRACKS = [
         (-13.10,2.96),(-13.46,3.32)),
     ('IMAX','F',.15,(-13.46,3.32),(-13.46,7.80),(-13.24,8.02),(-13.24,8.58)),
     ('IMAX','B',.15,(-13.24,8.58),(-13.24,8.80),(-13.51,9.07),(-13.76,9.07)),
+    # Parallel PVBUF return. The pad centres differ by 0.05 mm on each side.
+    ('PVBUF','B',.30,(-7.22,7.90),(-7.22,9.20)),
+    ('GND','B',.30,(-5.86,7.90),(-5.86,9.20)),
 ]
 
 
 def internal(pad):
-    return (pad.ref in ('U4','L2') or (pad.ref,pad.pin)==('R19','1') or pad.net in ('VIN5','IMAX','VINT','PVBUF')
+    return (pad.ref in ('U4','L2','C45') or (pad.ref,pad.pin)==('R19','1') or pad.net in ('VIN5','IMAX','VINT','PVBUF')
             or (pad.ref in ('C2','C4','C16') and pad.pin=='2'))
 
 
@@ -107,6 +113,11 @@ def obstacles():
             if net=='NTC' and a < -10.04:
                 assert (x,y,a,b)==(-9.90,8.93,-10.31,9.34)
                 a,b=-10.04,9.07
+            # The two pads already reserve the ends. Keep C14.2 available
+            # for the plane escape and reserve the bridge between the lands.
+            if net == 'GND' and x == a == -5.86:
+                assert (y, b) == (7.90, 9.20)
+                y, b = 8.35, 8.85
             yield '-',int(face=='F'),(x+a)/2,(y+b)/2,abs(a-x)+width,abs(b-y)+width,.205,.38
 
 

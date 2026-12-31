@@ -227,6 +227,6 @@ def inspect(root, copper, layout):
             module_lands(module,layer,shapes)
             rear_clearance(layer,shapes,baseline)
             local_returns(layer)
-    # 508 numbered pads plus exposed fiducials and unnumbered contacts.
+    # 510 numbered pads plus exposed fiducials and unnumbered contacts.
     assert counts == {'lands':518,'lines':layout['segments'],'In1.Cu':1,'In3.Cu':1,'In4.Cu':1}
     return clear
