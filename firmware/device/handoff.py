@@ -9,7 +9,7 @@ from fixture import (CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, VECTORS,
                      blank, inputs, unowned_snapshot, update)
 
 sys.path.insert(0, str(ROOT / 'nrf'))
-from emulate import KEYS, Machine, SPI, RTC
+from emulate import KEYS, Machine, P0, P1, PPI, SPI, RTC
 
 
 READY = 0x4001e400
@@ -32,10 +32,14 @@ class PowerCut(Exception):
 
 
 class Board(Machine):
-    """Fresh CPU, RAM and registers each boot. Only flash survives a reset."""
+    """Reset CPU, RAM and registers. External LCD pixels can outlive the MCU."""
 
-    def __init__(self, flash, *, stall=False, cut_after=None, watchdog_fault=False, rng=None):
+    def __init__(self, flash, *, stall=False, cut_after=None, watchdog_fault=False,
+                 rng=None, pixels=None, stall_clear=False):
         super().__init__(flash, 0xa5)
+        if pixels is not None:
+            self.screen = pixels.copy()
+        self.stall_clear = stall_clear
         self.rng = rng
         self.draws = 0
         self.stall = stall
@@ -58,6 +62,18 @@ class Board(Machine):
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RTC1, end=RTC1 + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=RTC1 + 0x504, end=RTC1 + 0x504)
 
+    def gpio(self, cpu, access, addr, size, mask, port):
+        start = self.selected_at
+        super().gpio(cpu, access, addr, size, mask, port)
+        if self.entered is None and not self.edges:
+            assert not self.read(P0 + 0x504) & (1 << 25)
+            assert not self.read(P1 + 0x504) & (1 << 9)
+        if start is not None and self.selected_at is None:
+            if self.wire[start:] == b'\x20\0' and not self.short_spi:
+                # Model the glass accepting a complete clear on SCS falling.
+                # Suppressing DISP or resetting the MCU alone never does this.
+                self.screen[:] = [b'\xff'*16]*128
+
     def enter(self, cpu, addr, size, data):
         # Stop observing before the clock changes its own registers or RAM.
         cpu.hook_del(self.entry_hook)
@@ -71,6 +87,13 @@ class Board(Machine):
         # Machine starts with 0xa5 in every byte. No carve-out for the loader
         # stack, .bss, simulated QR pixels, or the signed upload buffer.
         assert cpu.mem_read(0x20000000, 0x40000) == bytes(0x40000)
+        # Observe before the very first instruction of the application.
+        assert self.transfers == 1 and self.wire == b'\x20\0'
+        assert self.selected_at is None and self.screen == [b'\xff'*16]*128
+        assert not self.edges and not self.read(PPI + 0x504)
+        assert all(self.read(SPI + k) == 0 for k in (0x500, 0x544, 0x548, 0x118))
+        assert all(self.read(SPI + k) & (1 << 31) for k in (0x508, 0x50c))
+        self.wire.clear()  # Start a fresh record for the clock's own display init.
         self.entered = vectors
 
     def sample(self, cpu, access, addr, size, value, data):
@@ -136,7 +159,8 @@ class Board(Machine):
                     self.set(RUNSTATUS, 1)
         elif addr == SPI + 0x10:
             self.transfers += 1
-            if self.stall:
+            scrub = self.entered is None and not self.draws
+            if (scrub and self.stall_clear) or (not scrub and self.stall):
                 return  # neither END nor STOPPED will arrive
         super().write(cpu, access, addr, size, value, data)
 
@@ -252,6 +276,30 @@ def main():
     assert not u.unowned()
     print('Unowned snapshot rejected unseen enrollment, ordinary enrollment and physical wipe.')
 
+    # Carry actual enrollment pixels through MCU resets. The no-app path
+    # leaves the panel dark, but the pixel memory still contains the QR.
+    u.receive_lcd()
+    pixels = u.screen.copy()
+    assert 0 < u.dirty <= 128 and pixels != [b'\xff'*16]*128
+    dark = Board(flash, pixels=pixels)
+    assert dark.reset() == flash and dark.result == 1 and dark.screen == pixels
+    assert not dark.transfers and not dark.edges
+
+    # A failed scrub must never enter an app or consume a staged trial.
+    blocked = Board(flash, pixels=dark.screen, stall_clear=True)
+    staged = blocked.reset(2, update('a', 9, 10), 10)
+    assert blocked.result == 1 and blocked.entered is None and blocked.transfers == 1
+    assert not blocked.read(RUNSTATUS) and blocked.screen == pixels and not blocked.edges
+    short = Board(staged, pixels=blocked.screen)
+    short.short_spi = True
+    assert short.reset() == staged and short.result == 1 and short.entered is None
+    assert not short.read(RUNSTATUS) and short.transfers == 1 and short.screen == pixels
+    retry = Board(staged, pixels=short.screen)
+    retry.reset()
+    retry.check_handoff('a', 9, True)
+    retry.health()
+    print('Preserved the staged trial across stalled and short pre-launch LCD clears.')
+
     def launch(slot, version, trial=False, stall=False, confirmation=None):
         nonlocal flash
         u = Board(flash, stall=stall)
@@ -269,7 +317,7 @@ def main():
         print(f'Clock {slot.upper()} v{version} at {u.vectors:#x}, '
               f'{len(u.pages)} erases, {u.words} programmed words')
         if stall:
-            assert u.transfers == 1 and not u.edges and not u.read(RTC + 0x540)
+            assert u.transfers == 2 and not u.edges and not u.read(RTC + 0x540)
             return None
         return u.health()
 
@@ -282,7 +330,7 @@ def main():
     # Failure to arm consumes a trial, but never reaches app code.
     broken = Board(flash, watchdog_fault=True)
     spent = broken.reset(2, update('a', 10, 11), 11)
-    assert broken.result == 0xef and not broken.vectors and not broken.transfers
+    assert broken.result == 0xef and not broken.vectors and broken.transfers == 1
     recovery = Board(spent)
     flash = recovery.reset()
     assert recovery.result == 1 and not recovery.vectors

@@ -386,7 +386,12 @@ fn conflicting_clock_and_no_tick_fail_closed() {
 
 #[test]
 fn unsafe_spi_settings_and_stale_end_prevent_panel_start() {
-    for fault in [(SPI + 0x524, 0x1000_0000), (SPI + 0x554, 2)] {
+    for fault in [
+        (SPI + 0x524, 0x1000_0000),
+        (SPI + 0x554, 2),
+        (SPI + 0x508, 0),
+        (SPI + 0x50c, 0),
+    ] {
         let io = Io {
             lcd_stuck: Some(fault),
             ..Io::default()
@@ -937,4 +942,23 @@ fn wipe_refuses_clock_faults_stalls_skips_and_rollover() {
         assert_eq!(crate::RecoveryKeys::measure(&mut io), Err(Error::Tick));
         assert_eq!(io.read(0x4001_1004), 1);
     }
+}
+
+#[test]
+fn loader_scrub_releases_spi_without_starting_inversion() {
+    let mut panel = Lcd::transport(Io::default()).unwrap();
+    panel.scrub().unwrap();
+    let io = panel.io;
+    assert_eq!(io.sent, [0x20, 0]);
+    for offset in [0x500, 0x544, 0x548, 0x118] {
+        assert_eq!(io.read(SPI + offset), 0);
+    }
+    assert_eq!(io.read(SPI + 0x508), 1 << 31);
+    assert_eq!(io.read(SPI + 0x50c), 1 << 31);
+    assert_eq!(io.read(0x4000_0008), 0);
+    assert_eq!(io.read(0x4002_4000), 0);
+    assert!(!io.disp && !io.vcom);
+    let mut app = Lcd::configure(io).unwrap();
+    Display::start(&mut app).unwrap();
+    assert!(app.io.disp && app.io.vcom);
 }

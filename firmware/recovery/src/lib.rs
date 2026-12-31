@@ -222,6 +222,17 @@ fn stored(f: &impl Flash, j: &Journal, slot: Slot, version: u32) -> Result<Boot,
 /// Physical recovery cancels an unconfirmed trial. Latch a deliberate control
 /// at reset release. The chip cannot sample keys while nRESET is asserted.
 pub fn boot(f: &mut impl Flash, physical_recovery: bool) -> Result<Action, Error> {
+    boot_if(f, physical_recovery, || true)
+}
+
+/// As in [`boot`], with a final board check before dispatch. Called only for
+/// a verified app. A refusal selects recovery without spending a staged
+/// trial. Rollback of a previous attempt still takes effect.
+pub fn boot_if(
+    f: &mut impl Flash,
+    physical_recovery: bool,
+    prepare: impl FnOnce() -> bool,
+) -> Result<Action, Error> {
     let mut j = match Journal::load(f) {
         Err(Error::Wiping) => return Ok(Action::ResumeWipe),
         Ok(Some(j)) => j,
@@ -232,6 +243,9 @@ pub fn boot(f: &mut impl Flash, physical_recovery: bool) -> Result<Action, Error
     if !physical_recovery && j.phase == Phase::Staged {
         match stored(f, &j, j.next_slot(), j.floor) {
             Ok(mut app) => {
+                if !prepare() {
+                    return Ok(Action::Recover);
+                }
                 j.phase = Phase::Trying;
                 j.save(f)?;
                 app.trial = true;
@@ -252,7 +266,11 @@ pub fn boot(f: &mut impl Flash, physical_recovery: bool) -> Result<Action, Error
         return Ok(Action::Recover);
     };
     match stored(f, &j, slot, j.version) {
-        Ok(app) => Ok(Action::Boot(app)),
+        Ok(app) => Ok(if prepare() {
+            Action::Boot(app)
+        } else {
+            Action::Recover
+        }),
         Err(Error::Flash) => Err(Error::Flash),
         Err(_) => Ok(Action::Recover),
     }

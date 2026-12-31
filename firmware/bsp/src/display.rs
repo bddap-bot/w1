@@ -59,13 +59,20 @@ fn transaction<P: Panel>(panel: &mut P, bytes: &[u8]) -> Result<(), P::Error> {
     result
 }
 
+/// Request a clear with DISP and EXTCOMIN held low. Call only on a
+/// stable, idle panel. SPI completion cannot prove the glass received it.
+pub fn clear_memory<P: Panel>(panel: &mut P) -> Result<(), P::Error> {
+    panel.delay_us(30);
+    transaction(panel, &[0x20, 0])?;
+    panel.delay_us(30);
+    Ok(())
+}
+
 impl<'a, P: Panel> Display<'a, P> {
     /// Clear the panel, start EXTCOMIN and DISP, and return a white canvas.
     /// Call once per power-up, after satisfying the [`Panel`] preconditions.
     pub fn start(panel: &'a mut P) -> Result<Self, P::Error> {
-        panel.delay_us(30);
-        transaction(panel, &[0x20, 0])?;
-        panel.delay_us(30);
+        clear_memory(panel)?;
         panel.enable(VCOM_HZ)?;
         panel.delay_us(60);
         Ok(Self {

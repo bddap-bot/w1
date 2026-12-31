@@ -7,7 +7,7 @@ use core::ptr::read_volatile;
 use w1_bsp::{display::Display, qr};
 use w1_device::{input, status, stop, INPUT, MAX_INPUT};
 use w1_recovery::{
-    boot, confirm, enroll,
+    boot_if, confirm, enroll,
     gatt::{Gate, Receiver},
     request_wipe, Action, Confirmation, Error, Flash, Slot, HEADER,
 };
@@ -118,12 +118,16 @@ fn run() -> Result<(), Error> {
         _ => return Err(Error::Format),
     }
     // Blank or wiping flash still needs enrollment when recovery is held.
-    match boot(&mut flash, keys.is_some())? {
+    match boot_if(&mut flash, keys.is_some(), || {
+        // SAFETY: Cold simulated D2, stable rails, no other LCD owner.
+        // A failed transfer blocks dispatch until reset, preserving DMA RAM.
+        unsafe { w1_nrf::Lcd::clear_before_handoff() }.is_ok()
+    })? {
         Action::Boot(app) => {
             if keys.is_some() {
                 return Err(Error::Format);
             }
-            // boot() has durably consumed the attempt. Only trials arm WDT.
+            // boot_if() has durably consumed the attempt. Only trials arm WDT.
             if app.trial && watchdog.arm().is_err() {
                 status(2, 0xef);
                 return Ok(());

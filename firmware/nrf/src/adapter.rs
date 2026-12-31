@@ -91,8 +91,9 @@ impl Lcd {
     ///
     /// # Safety
     ///
-    /// Call once on a cold nRF52840 D2 with stable LCD power and reset-state
-    /// SPIM2, RTC2, GPIOTE 0/1, PPI 0 and LCD GPIOs. Reserve those resources
+    /// Call on D2 with stable LCD power and reset-state RTC2, GPIOTE 0/1,
+    /// PPI 0, SPIM2 and LCD GPIOs. SPIM2 and LCD pins may instead be idle
+    /// after a successful loader clear. Reserve those resources
     /// exclusively, including from interrupts. Own LFCLK startup if stopped.
     /// No conflicting PPI endpoints, BLE stack, RAM reclamation or second claim.
     #[cfg(not(test))]
@@ -100,11 +101,29 @@ impl Lcd {
         Self::configure(Io)
     }
 
-    pub(super) fn configure(mut io: Io) -> Result<Self, Error> {
+    /// Request a clear of retained panel pixels before entering an app.
+    /// Successful SPI completion cannot establish the physical pixel state.
+    ///
+    /// # Safety
+    ///
+    /// Only on a cold D2 with stable LCD power, reset-state SPIM2 and LCD
+    /// pins, exclusive ownership and no conflicting tasks or interrupts.
+    /// On error keep DMA memory reserved and do not launch until reset.
+    #[cfg(not(test))]
+    pub unsafe fn clear_before_handoff() -> Result<(), Error> {
+        Self::transport(Io)?.scrub()
+    }
+
+    pub(super) fn configure(io: Io) -> Result<Self, Error> {
+        let mut panel = Self::transport(io)?;
+        start_lfxo(&mut panel.io)?;
+        Ok(panel)
+    }
+
+    pub(super) fn transport(mut io: Io) -> Result<Self, Error> {
         for pin in [LCD_SCS, LCD_SI, LCD_SCLK, LCD_VCOM, LCD_DISP] {
             output(&mut io, pin, false);
         }
-        start_lfxo(&mut io)?;
         io.write(SPIM + 0x508, LCD_SCLK.psel());
         io.write(SPIM + 0x50c, LCD_SI.psel());
         io.write(SPIM + 0x510, 1 << 31);
@@ -112,7 +131,11 @@ impl Lcd {
         io.write(SPIM + 0x524, K500);
         io.write(SPIM + 0x554, 0);
         io.write(SPIM + 0x538, 0);
-        if io.read(SPIM + 0x524) != K500 || io.read(SPIM + 0x554) != 0 {
+        if io.read(SPIM + 0x524) != K500
+            || io.read(SPIM + 0x554) != 0
+            || io.read(SPIM + 0x508) & 0x8000_003f != LCD_SCLK.psel()
+            || io.read(SPIM + 0x50c) & 0x8000_003f != LCD_SI.psel()
+        {
             return Err(Error::Transfer);
         }
         Ok(Self {
@@ -120,6 +143,29 @@ impl Lcd {
             started: false,
             stalled: false,
         })
+    }
+
+    pub(super) fn scrub(&mut self) -> Result<(), Error> {
+        w1_bsp::display::clear_memory(self)?;
+        let io = &mut self.io;
+        if io.read(ENABLE) != 0 {
+            return Err(Error::Transfer);
+        }
+        // Disable DMA and disconnect SCK and MOSI. GPIO still holds all
+        // display inputs low. Discard ENDRX, END, ENDTX and STARTED.
+        for offset in [0x548, 0x544, 0x110, 0x118, 0x120, 0x14c] {
+            io.write(SPIM + offset, 0);
+            if io.read(SPIM + offset) != 0 {
+                return Err(Error::Transfer);
+            }
+        }
+        for offset in [0x508, 0x50c] {
+            io.write(SPIM + offset, 1 << 31);
+            if io.read(SPIM + offset) & (1 << 31) == 0 {
+                return Err(Error::Transfer);
+            }
+        }
+        Ok(())
     }
 
     fn send(&mut self, chunk: &[u8]) -> Result<(), Error> {

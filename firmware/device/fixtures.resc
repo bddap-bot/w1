@@ -10,9 +10,9 @@ sysbus AddWatchpointHook 0x40023010 DoubleWord Write """
 n = self.ReadDoubleWord(0x40023548)
 src = self.ReadDoubleWord(0x40023544)
 pos = self.ReadDoubleWord(0x60000010)
-# Drop the first SPI completion for the watchdog trial. The app will
-# time out, panic and sleep. Leave the bus responsive for the next boot.
-if self.ReadDoubleWord(0x60000014) == 1:
+# Allow the loader clear. Drop the first app transfer for the watchdog
+# trial, leaving the bus responsive for the next boot.
+if self.ReadDoubleWord(0x60000014) == 1 and pos == 2:
     self.WriteDoubleWord(0x60000014, 2)
 elif (self.ReadDoubleWord(0x40023500) == 7 and n in (2, 20)
         and self.ReadDoubleWord(0x40023524) == 0x08000000 and self.ReadDoubleWord(0x40023554) == 0

@@ -147,7 +147,7 @@ def main():
         print(f'{name:20s} result {code:#x}  version {rev}  vectors {addr:#x}  LCD {count} bytes')
         assert (code, rev) == (expected, version), name
         if name == 'stalled_a':
-            assert addr == VECTORS['a'] and stall == 2 and wake == count == 0
+            assert addr == VECTORS['a'] and stall == 2 and wake == 0 and count == 2
             continue
         now = 128 * (10*3600 + 8*60 + 32)
         if name == 'watchdog_reset':
@@ -162,7 +162,12 @@ def main():
             assert addr == VECTORS['a' if rev == 1 else 'b']
             assert 0 < count <= 4096
         if name in scans:
-            image = screen(records.pop(0)[:count])
+            trace = records.pop(0)[:count]
+            if version:
+                # Loader clear then a separate app clear before the first line.
+                assert trace[:4] == b'\x20\0\x20\0'
+                trace = trace[2:]
+            image = screen(trace)
             cv2.imwrite(str(OUT / (name + '.png')), image)
             if version:
                 expected_image = cv2.imread(str(OUT / 'reference.pbm'), 0)

@@ -559,3 +559,22 @@ fn erase_only_pages_reached_even_across_a_partial_word() {
         assert_boot(&mut f, Slot::A, 1, false);
     }
 }
+
+#[test]
+fn dispatch_check_preserves_trial_and_skips_recovery() {
+    let mut f = stable();
+    install(&mut f, &package(&KEY, Slot::B, 2, 15)).unwrap();
+    let staged = f.clone();
+    assert_eq!(boot_if(&mut f, false, || false), Ok(Action::Recover));
+    assert_eq!(f.bytes(), staged.bytes());
+    assert_boot(&mut f, Slot::B, 2, true);
+    // A failed clear on the fallback path must still retire the trial.
+    assert_eq!(boot_if(&mut f, false, || false), Ok(Action::Recover));
+    assert_eq!(confirm(&mut f, Slot::B, 2), Err(Error::NoTrial));
+    assert_boot(&mut f, Slot::A, 1, false);
+    let mut f = staged;
+    let skip = || -> bool { panic!("no app dispatch") };
+    assert_eq!(boot_if(&mut f, true, skip), Ok(Action::Recover));
+    request_wipe(&mut f, gesture()).unwrap();
+    assert_eq!(boot_if(&mut f, false, skip), Ok(Action::ResumeWipe));
+}
