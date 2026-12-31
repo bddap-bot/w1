@@ -9,7 +9,7 @@ Run `python3 studies/W1D/electrical/bom.py` after the [circuit and board checks]
 | `BOM-review.csv` | Each row groups positions sharing a category, value or design ID, draft footprint and proposed criteria. The quantity includes untuned parts. `Manufacturer` and `Manufacturer part number` give one candidate shared by the group. `Qualification status` is `unverified candidate` or `unresolved` with both fields blank. |
 | `placement-audit.csv` | Each row identifies one reference, its group, fitted side, footprint, nets and checks. A CAD reservation identifies a space allowance. Resolve the individual checks before consolidating a group. |
 
-The [audit](bom.py) compares the circuit, `design.json`, `layout.json` and the emitted KiCad board. It checks the reference partition, values, paths, identified pad nets and selected manufacturer land patterns. TP1–14 explain the difference between 152 electrical references and 138 component positions. These contacts, fiducials and H1 (microphone drill) stay out of the BOM. Stencil openings and unnumbered mechanical anchors add no electrical terminals. The audit also reads back each CSV group, checks the candidate against the design value and package and rejects mismatches such as an unlatching U17, swapped divider values or misplaced R14. A design ID alone does not establish an order code. Check [routing and assembly clearance](board.md) separately.
+The [audit](bom.py) compares the circuit, `design.json`, `layout.json` and the emitted KiCad board. It checks the reference partition, values, paths, identified pad nets and selected manufacturer land patterns. TP1–14 explain the difference between 152 electrical references and 138 component positions. These contacts, fiducials and H1 (microphone drill) stay out of the BOM. Stencil openings and unnumbered mechanical anchors add no electrical terminals. The audit reads both CSVs back. It checks that each reference maps to a single BOM group, matches the board side and footprint and retains its design value, net list and inspection notes. A fault test assigns C11 to C43’s group while leaving its copper unchanged. A design ID alone does not establish an order code. Check [routing and assembly clearance](board.md) separately.
 
 ## General-purpose 0402 resistors
 
@@ -122,6 +122,19 @@ The design IDs include package families. The following candidates clarify ambigu
 | D3 | [CUW Y3SH.B2-GFJD-5J6T-Z242-Z](https://ams-osram.com/products/leds/white-leds/osram-micro-sideled-3806-cuw-y3sh-b2), ordering code Q65113A2530, is one bin to evaluate. Measure brightness at the much lower D2 current. |
 | M1 | [Syntiant SPH0641LU4H-1](https://www.digikey.com/en/products/detail/syntiant/SPH0641LU4H-1/5332438) appears under Knowles in the [drawing](https://www.mouser.com/catalog/specsheets/know-s-a0010889928-1.pdf). Confirm the current bottom-port drawing, H1 alignment and cleaning constraints. |
 | BZ1 | [PUI SMTB-0940-T-3V-R](https://puiaudio.com/file/specs-SMTB-0940-T-3V-R.pdf) needs external drive. Check MSL 4 handling, reflow profile and the top aperture facing the caseback. Verify sound with R45 installed. |
+
+## Power part identification
+
+Before power, match the reel labels and feeder log to the BOM and both board photos. Verify orientation separately. These marks are a cross-check from TI’s package addenda. Allow for trace codes and recheck the applicable lot documentation. Hold any discrepancy for review.
+
+| Reference | Order code | TI device mark | Inspection concern |
+| --- | --- | --- | --- |
+| U3 | [TPS259474LRPWR](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=68) | 2ACH | The automatic-retry A variant carries 2ADH. D2 expects latch-off. |
+| U17 | [TPS2553DRVR-1](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=30) | CJZ | CHT identifies the constant-current version without the latch-off suffix. |
+| U5 | [TPS3840PL33DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf#page=35) | PL33 | Verify the threshold and output variant. |
+| U6 | [TPS63900DSKR](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=33) | 639 | Verify the CFG resistors and SEL connection independently. |
+
+The audit compares the exported U3, U4, U5, U6 and U17 codes directly to the schematic. It checks both latch-off variants and R14 separately, then decodes all seven Panasonic ERA2A order codes back to ohms without the candidate lookup. Tests change only the manufacturer code, including swapping R16 and R20. With SEL grounded, [TI table 7-3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=15) assigns **2.6 V** to 6.49 kΩ at CFG3. R20 must be **13.3 kΩ** for **3.0 V**. Confirm the actual rail during [staged acceptance](first-article.md#staged-checks). Software checks cannot identify an unmarked part loaded from the wrong reel.
 
 ## Power and assembly gates
 

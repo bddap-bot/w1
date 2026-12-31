@@ -743,13 +743,64 @@ def natural(ref):
     return match[1], int(match[2])
 
 
+def verify_power_codes(parts, codes):
+    """Check the exported order codes without consulting the candidate table."""
+    for ref in ('U3', 'U4', 'U5', 'U6', 'U17'):
+        maker = 'e-peas' if ref == 'U4' else 'Texas Instruments'
+        assert codes[ref] == (maker, parts[ref]['value']), (ref, codes[ref])
+    # These suffixes select the latch-off variants. A package match is insufficient.
+    assert codes['U3'][1] == 'TPS259474LRPWR' and codes['U17'][1] == 'TPS2553DRVR-1'
+    assert codes['R14'] == ('TE Connectivity', 'CPF0402B133KE1') and parts['R14']['value'] == '133k'
+    for ref in ('R12', 'R13', 'R15', 'R16', 'R18', 'R19', 'R20'):
+        maker, code = codes[ref]
+        # Panasonic uses two significant digits for these E24 orders,
+        # three for the others. The final digit is the decimal exponent.
+        match = re.fullmatch(r'ERA2AEB([1-9][0-9]{2,3})X', code)
+        assert maker == 'Panasonic' and match, (ref, maker, code)
+        digits = match[1]
+        assert len(digits) == (3 if ref in ('R13', 'R18') else 4), (ref, code)
+        ohms = int(digits[:-1]) * 10**int(digits[-1])
+        # Read the circuit's 680R, 1k5, 13k3, etc. as integer ohms.
+        label = parts[ref]['value'].split()[0]
+        value = re.fullmatch(r'([0-9]+)(?:R|k([0-9]{1,3}))', label)
+        assert value, (ref, label)
+        target = int(value[1] + (value[2].ljust(3, '0') if value[2] else ''))
+        assert ohms == target, (ref, code, ohms, label)
+
+
+def check_power_swaps(parts, seen):
+    codes = {ref: row[:2] for ref, row in seen.items()}
+    verify_power_codes(parts, codes)
+    # Inject order-code faults alone. Preserve all schematic and footprint fields.
+    faults = [
+        {'U17': ('Texas Instruments', 'TPS2553DRVR')},
+        {'U3': ('Texas Instruments', 'TPS259474ARPWR')},
+        {'U5': ('Texas Instruments', 'TPS3840PL30DBVR')},
+        {'R14': ('TE Connectivity', 'CPF0402B113KE1')},
+        {'R16': codes['R20'], 'R20': codes['R16']},
+        {'R20': codes['R16']},
+        {'R13': codes['R12']},
+        {'R18': codes['R19'], 'R19': codes['R18']},
+    ]
+    for fault in faults:
+        try:
+            verify_power_codes(parts, codes | fault)
+        except AssertionError:
+            continue
+        raise AssertionError(('Accepted mismatched power part', fault))
+    print('Decoded seven ERA2A settings and rejected', len(faults), 'power order-code faults')
+
+
 def verify_candidates(filename, parts, actual):
     """Read the generated file as a downstream reviewer would."""
     pending = parts.keys() - CONTACTS
     assert BY_REF.keys() <= pending
-    seen = {}
+    seen, groups, group_ids = {}, {}, set()
     with filename.open(encoding='utf-8', newline='') as stream:
         for row in csv.DictReader(stream):
+            group = row['Group']
+            assert re.fullmatch(r'G[0-9]{3}', group) and group not in group_ids, group
+            group_ids.add(group)
             members = row['References'].split()
             assert len(members) == int(row['Qty']) > 0
             result = row['Manufacturer'], row['Manufacturer part number'], row['Qualification status']
@@ -757,7 +808,11 @@ def verify_candidates(filename, parts, actual):
                 pending.remove(ref)
                 package = actual[ref][0]
                 assert row['Draft footprint'] == package
-                assert result == candidate(ref, parts[ref]['value'], package), ref
+                value = parts[ref]['value']
+                fields = row['Type'], row['Value or design ID'], row['Proposed criteria only']
+                assert fields == requirements(ref, value, package), ref
+                assert result == candidate(ref, value, package), ref
+                groups[ref] = group
                 seen[ref] = result
     assert not pending
     assert seen['C5'] == seen['C6'] == ('', '', 'unresolved')
@@ -768,10 +823,7 @@ def verify_candidates(filename, parts, actual):
     assert seen['C8'] == seen['C9'] == seen['C27'] == seen['C41']
     assert seen['U1'][1] == 'MD-240A3-007'
     assert seen['Y1'] == ('NDK', 'NX1610SA 32.768kHz STD-MUD-3', 'unverified candidate')
-    # Panasonic's E24 code 681 means 680 ohms, not 681 ohms.
-    assert seen['R13'][1] == 'ERA2AEB681X' and seen['R18'][1] == 'ERA2AEB152X'
-    assert seen['R19'][1] == 'ERA2AEB2262X'
-    assert seen['R15'] == ('Panasonic', 'ERA2AEB2211X', 'unverified candidate')
+    check_power_swaps(parts, seen)
     assert seen['R17'] == ('Vishay', 'CRCW06034R30FKEAHP', 'unverified candidate')
     assert seen['R10'] == seen['R11'] == ('Panasonic', 'ERJ2RKF5101X', 'unverified candidate')
     assert seen['C17'] == seen['C44'] and seen['C17'] != seen['C18']
@@ -789,6 +841,35 @@ def verify_candidates(filename, parts, actual):
         except AssertionError:
             continue
         raise AssertionError(('Accepted stale BOM entry',ref,value,package))
+    return groups
+
+
+def verify_placements(filename, parts, actual, groups, notes):
+    """Join the two serialized tables by reference and verify each placement."""
+    with filename.open(encoding='utf-8', newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    assert Counter(row['Reference'] for row in rows) == Counter(groups.keys())
+
+    def check(row):
+        ref = row['Reference']
+        part = parts[ref]
+        assert row['Group'] == groups[ref] and row['Design entry'] == part['value'], ref
+        assert (row['Draft footprint'], row['Side']) == actual[ref], ref
+        assert row['CAD reservation'] == part['cad'] and row['Status'] == 'draft footprint', ref
+        assert row['Nets'].split() == sorted(set(part['nets'].values()) - {'-'}), ref
+        assert row['Specific checks'] == notes.get(ref, ''), ref
+
+    for row in rows:
+        check(row)
+    # Identical C11/C43 copper cannot detect a join to the wrong reel.
+    sample, = [row for row in rows if row['Reference'] == 'C11']
+    for change in ({'Group': groups['C43']}, {'Side': ''}, {'Nets': 'GND VSAFE'}):
+        try:
+            check(sample | change)
+        except AssertionError:
+            continue
+        raise AssertionError(('Accepted stale placement', change))
+    print('Verified BOM group, side, nets and identity for', len(rows), 'placement rows')
 
 
 def report(folder):
@@ -836,10 +917,11 @@ def report(folder):
     write('BOM-review.csv', ['Group', 'Qty', 'References', 'Type', 'Value or design ID',
                              'Draft footprint', 'Proposed criteria only', 'Manufacturer',
                              'Manufacturer part number', 'Qualification status'], bom)
-    verify_candidates(folder/'BOM-review.csv', parts, actual)
+    membership = verify_candidates(folder/'BOM-review.csv', parts, actual)
     write('placement-audit.csv', ['Reference', 'Design entry', 'Group', 'Status', 'Side',
                                   'Draft footprint', 'CAD reservation', 'Nets', 'Specific checks'],
           sorted(audit, key=lambda row: natural(row[0])))
+    verify_placements(folder/'placement-audit.csv', parts, actual, membership, notes)
     named = sum(row[1] for row in bom if row[-2])
     print(f'{len(bom)} review groups / {len(refs)} component positions / '
           f'{named} with unverified codes / '

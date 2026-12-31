@@ -11,7 +11,7 @@ Keep the exact CSV, JSON output, standard error and exit code together. Each JSO
 ## Before a batch
 
 1. **Freeze one build.** Before fabrication require pack and charge-profile approval, independent schematic and [layout](board.md) review, and agreed lands, stencil, two-sided process and [solar attachment](../assembly.md#solar-assembly). Resolve the [BOM](bom.md), substitutions and rotations. Specify the C5/C6 tuning plan and qualify final values before a batch. The review CSVs are unsuitable for ordering.
-2. **Hold the remaining assembly.** Inspect one unit made with the intended process. Retain the bare-board electrical test against the approved netlist, both-face photos, paste inspection, reflow profiles and X-rays of hidden joints. Trace reel labels to placements, especially unmarked passives. Requalify after relevant changes.
+2. **Hold the remaining assembly.** Inspect one unit made with the intended process. Retain the bare-board electrical test against the approved netlist, both-face photos, paste inspection, reflow profiles and X-rays of hidden joints. Trace reel labels to placements, especially unmarked passives. Compare the [power device markings and regulator settings](bom.md#power-part-identification) to the lot documentation before applying power. Requalify after relevant changes.
 3. **Qualify the bench.** Prove probe mapping, seating interlock and rejection of reversed seating on a coupon. Require ESD controls and no force on glass, panel or keys. Approve measurement uncertainty, current and thermal trips, source limits and shutdown procedure before powered tests.
 
 ## Staged checks
