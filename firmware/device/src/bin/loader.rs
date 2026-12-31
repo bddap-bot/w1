@@ -204,6 +204,16 @@ fn run() -> Result<(), Error> {
     if input(9) != 1 {
         return Err(Error::Flash);
     }
+    // A resumed wipe may be the first code to need LFCLK on this boot.
+    // SAFETY: cold LCD and exclusive LFCLK after consuming any key token.
+    // No dispatch on this path. Keep DMA storage reserved through reset.
+    let Ok(mut panel) = (unsafe { w1_nrf::Lcd::claim() }) else {
+        status(2, 0xea);
+        return Ok(());
+    };
+    if input(9) != 1 {
+        return Err(Error::Flash);
+    }
     // SAFETY: exclusive RNG after reset. No radio stack, PPI or IRQs.
     // Even a resumed wipe needs fresh bytes. Leave the durable intent
     // intact on failure and never fall back to a default credential.
@@ -211,18 +221,21 @@ fn run() -> Result<(), Error> {
     if input(9) != 1 {
         return Err(Error::Flash);
     }
+    // Require a completed clear and an inversion tick before committing
+    // ownership. RTC2 and PPI keep the blank panel inverting during flash
+    // operations. A pending wipe remains pending on startup failure.
+    let Ok(mut lcd) = Display::start(&mut panel) else {
+        status(2, 0xea);
+        return Ok(());
+    };
+    if input(9) != 1 {
+        return Err(Error::Flash);
+    }
     enroll(&mut flash, seed.as_bytes())?;
-    // SAFETY: cold, exclusive simulated peripherals. This branch
-    // halts after enrollment and never jumps to a running clock.
-    let shown = unsafe { w1_nrf::Lcd::claim() }.and_then(|mut panel| {
-        let mut lcd = Display::start(&mut panel)?;
-        qr::draw(&mut lcd, seed.as_bytes());
-        drop(seed);
-        lcd.flush()
-    });
-    // The owner is already durable. On display failure drop the
-    // credential normally. Require a new physical wipe to replace it.
-    status(2, if shown.is_ok() { 4 } else { 0xed });
+    // Never send even one credential line until the new owner is durable.
+    qr::draw(&mut lcd, seed.as_bytes());
+    drop(seed);
+    status(2, if lcd.flush().is_ok() { 4 } else { 0xed });
     Ok(())
 }
 

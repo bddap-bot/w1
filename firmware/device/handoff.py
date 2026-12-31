@@ -46,6 +46,9 @@ class Board(Machine):
         if pixels is not None:
             self.screen = pixels.copy()
         self.stall_clear = stall_clear
+        self.stall_qr = False
+        self.missing_tick = False
+        self.lose_power_on_tick = False
         self.rng = rng
         self.draws = 0
         self.lose_power_on_draw = None
@@ -143,6 +146,8 @@ class Board(Machine):
         if page:
             assert 0x40000 <= page < 0x100000 and page % 4096 == 0
             assert self.read(CONFIG) == 2 and self.read(VTOR) == 0
+            if self.draws:
+                assert self.edges and self.transfers == 1 and not self.wire
             cpu.mem_write(page, b'\xff'*4096)
             self.set(ERASEPAGE, 0)
             self.pages.append(page)
@@ -150,6 +155,8 @@ class Board(Machine):
     def write(self, cpu, access, addr, size, value, data):
         assert size == 4
         if addr < 0x100000:
+            if self.draws:
+                assert self.edges and self.transfers == 1 and not self.wire
             assert not self.acl_writes
             assert 0x40000 <= addr < 0xe3000 and addr % 4 == 0
             assert self.read(CONFIG) == 1 and self.read(VTOR) == 0
@@ -187,8 +194,17 @@ class Board(Machine):
                 assert self.read(WDT + 0x508) == self.read(WDT + 0x50c) == 1
                 if not self.watchdog_fault:
                     self.set(RUNSTATUS, 1)
+        elif addr == RTC and self.draws:
+            if self.missing_tick:
+                return
+            if self.lose_power_on_tick:
+                self.set(MAILBOX + 9*4, 0)
         elif addr == SPI + 0x10:
             self.transfers += 1
+            if self.draws and self.edges:
+                assert self.words and self.read(CONFIG) == 0
+                if self.stall_qr:
+                    return
             scrub = self.entered is None and not self.draws
             if (scrub and self.stall_clear) or (not scrub and self.stall):
                 return  # neither END nor STOPPED will arrive
@@ -318,12 +334,24 @@ def main():
         fault.set(RNG + 0x100, 1)  # stale ready flag
         assert fault.reset(keys=ACTIVATE_KEYS) == flash and fault.result == 0xee
         assert not fault.pages and not fault.words and not fault.transfers
-    # A valid activation on a blank board commissions the owner.
-    # A display error after that commit must neither panic nor expose a
-    # credential on the next boot. Only another wipe can replace it.
-    dark = Board(flash, stall=True, rng=SECOND)
+    # Do not claim a watch if the initial clear, the first inversion
+    # tick or the final power check failed. Each retry still needs consent.
+    for fault, expected in [('stall', 0xea), ('short_spi', 0xea),
+                            ('missing_tick', 0xea), ('lose_power_on_tick', 0xee)]:
+        blocked = Board(flash, rng=SECOND)
+        setattr(blocked, fault, True)
+        assert blocked.reset(keys=ACTIVATE_KEYS) == flash and blocked.result == expected, fault
+        assert blocked.unowned() and blocked.transfers == 1
+        assert not blocked.words and not blocked.pages and not blocked.entered
+        assert Board(flash).reset() == flash
+    print('LCD startup faults and power loss at the first tick left the watch unowned.')
+
+    # A QR transfer error after commit must never expose the credential
+    # on the next boot. Only another physical wipe can replace it.
+    dark = Board(flash, rng=SECOND)
+    dark.stall_qr = True
     unseen = dark.reset(keys=ACTIVATE_KEYS)
-    assert dark.result == 0xed and dark.transfers == 1 and unseen != flash
+    assert dark.result == 0xed and dark.transfers == 2 and unseen != flash
     assert not dark.unowned()
     locked = Board(unseen)
     assert locked.reset() == unseen and locked.result == 1 and not locked.transfers

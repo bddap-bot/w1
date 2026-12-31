@@ -139,9 +139,20 @@ async def main():
     pending = failed.reset(keys=WIPE_KEYS)
     assert pending != flash and failed.result == 0xee and failed.draws == 7
     assert not failed.transfers and not failed.vectors
+    # Pending authorization survives a wrong LFCLK source, a failed
+    # LCD clear, and a dropout as the inversion clock comes up.
+    wrong_clock = Board(pending)
+    wrong_clock.set(0x40000418, 0x10000)
+    assert wrong_clock.reset() == pending and wrong_clock.result == 0xea
+    assert not wrong_clock.transfers and not wrong_clock.draws and not wrong_clock.vectors
+    for fault, expected in [('stall', 0xea), ('lose_power_on_tick', 0xee)]:
+        blocked = Board(pending, rng=THIRD)
+        setattr(blocked, fault, True)
+        assert blocked.reset() == pending and blocked.result == expected
+        assert blocked.transfers == 1 and not blocked.pages and not blocked.words
     repeated = Board(pending, rng=SECOND)
     assert repeated.reset() == pending and repeated.result == 0xee
-    assert not repeated.transfers and not repeated.vectors
+    assert repeated.transfers == 1 and not repeated.wire and not repeated.vectors
     flash, third = enroll(pending, THIRD, keys=())
     assert len({first, second, third}) == 3
     await revoked(flash, first, 38)

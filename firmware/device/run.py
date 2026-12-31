@@ -84,6 +84,7 @@ def main():
     cases = [
         ('incidental_power', 0, b'', 8, 0),
         ('short_activation', 0, b'', 8, 0),
+        ('blocked_activation', 0, b'', 0xea, 0),
         ('enrollment', 0, b'', 4, 0),
         ('await_owner', 0, b'', 1, 0),
         ('trial_a', 2, a, 2, 1),
@@ -109,12 +110,14 @@ def main():
         ('revoked_owner', 2, a, 0xee, 0),
         ('empty_after_wipe', 0, b'', 1, 0),
         ('rng_timeout', 0, b'', 0xee, 0),
+        ('blocked_resume', 0, b'', 0xea, 0),
         ('repeat_owner', 0, b'', 0xee, 0),
         ('resume_wipe', 0, b'', 4, 0),
     ]
     lines = ['mach create', f'machine LoadPlatformDescription @{repl}', f'sysbus LoadBinary @{rom} 0',
              (ROOT / 'device/fixtures.resc').read_text()]
-    samples = {'enrollment': SEED, 'factory_reset': SECOND, 'rng_timeout': THIRD[:7],
+    samples = {'blocked_activation': THIRD, 'blocked_resume': SEED,
+               'enrollment': SEED, 'factory_reset': SECOND, 'rng_timeout': THIRD[:7],
                'repeat_owner': SECOND, 'resume_wipe': THIRD}
     scans = {'enrollment', 'trial_a', 'trial_b', 'factory_reset', 'resume_wipe'}
     for nonce, (name, cmd, app, _, _) in enumerate(cases, 1):
@@ -147,8 +150,10 @@ def main():
             physical_entry(lines, 'cancel')
         if name in ('factory_reset', 'rng_timeout'):
             physical_entry(lines, 'wipe')
-        if name == 'enrollment':
+        if name in ('blocked_activation', 'enrollment'):
             physical_entry(lines, 'activate')
+        if name in ('blocked_activation', 'blocked_resume'):
+            lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 3')
         if name == 'resume_wipe':
             lines.append('gpio1 OnGPIO 11 false')
         if name == 'stalled_a':
@@ -166,7 +171,7 @@ def main():
     responses = re.findall(rb'\[([\s0-9a-fA-Fx,]+)\]', clean)
     records = [bytes(int(x, 16) for x in re.findall(rb'0x([0-9a-fA-F]{2})', block))
                for block in responses]
-    observed = {'short_activation', 'enrollment', 'hard_recovery'}
+    observed = {'short_activation', 'blocked_activation', 'enrollment', 'hard_recovery'}
     if len(records) != 2*len(cases) + len(scans) + 3*len(observed):
         print('Renode record count', len(records))
         for message in r.stdout.splitlines():
@@ -184,7 +189,7 @@ def main():
             assert [v for v, _ in observations] == [5, 7, 5]
             first, released, pressed = [t for _, t in observations]
             assert first >= 32 and released - first >= 32
-            if name == 'enrollment':
+            if name in ('blocked_activation', 'enrollment'):
                 assert pressed - released > 1024 + 22
             elif name == 'short_activation':
                 assert 22 < pressed - released < 1024
@@ -194,6 +199,9 @@ def main():
         acl = struct.unpack('<7I', records.pop(0))
         protected = (0, 0x80000, 1, 0, 0x80000, 0x63000, 1)
         assert acl == (protected if version else (0,)*7), (name, acl)
+        if name in ('blocked_activation', 'blocked_resume'):
+            assert stall == 4 and addr == count == wake == 0
+            continue
         if name == 'stalled_a':
             assert addr == VECTORS['a'] and stall == 2 and wake == 0 and count == 2
             continue
@@ -204,8 +212,10 @@ def main():
             assert stall == 2 and wake in (now + 4, now + 128), name
         else:
             assert wake == (now + 128 if version else 0) and stall == 0, name
-        if expected == 8 or name in ('no_command_wipe', 'rng_timeout', 'repeat_owner'):
+        if expected == 8 or name in ('no_command_wipe', 'rng_timeout'):
             assert addr == count == 0, name
+        if name == 'repeat_owner':
+            assert addr == 0 and count == 2  # initial clear only
         if version:
             assert addr == VECTORS['a' if rev == 1 else 'b']
             assert 0 < count <= 4096

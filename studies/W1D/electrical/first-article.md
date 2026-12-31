@@ -28,7 +28,7 @@ Advance only on documented PASS. Missing evidence or an undefined limit means HO
 
 ## Private first boot
 
-**Hold after a successful wipe.** The [loader](../../../firmware/device/src/bin/loader.rs) saves an owner before driving the write-only LCD. Even a blank screen can mean an enrolled watch. A normal wipe immediately creates another key. Neither condition establishes a private first boot.
+**Hold after a successful wipe.** The [loader](../../../firmware/device/src/bin/loader.rs) checks display startup before saving an owner, then sends the QR to the write-only LCD. Verify that a failed initial clear leaves the unit unclaimed or the wipe pending. Fail the first QR line separately. The owner may already be durable despite a blank screen. A completed wipe creates another key. Neither condition establishes a private first boot.
 
 Require a separately qualified manufacturing process after the disposable tests. Keep the processor halted. Require evidence of the approved loader in place of any diagnostics, erased app slots, journals, wipe intent and user storage, both reset selections and the approved protection configuration. Verify independently against the approved build. Retain a pass record without retaining raw memory. The [simulation](../../../firmware/device/handoff.py) compares a snapshot with a clean image and checks reset selections. It cannot qualify programming, readback, protections or power isolation.
 
