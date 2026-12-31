@@ -528,7 +528,7 @@ def flex_room(parts, components, swept, pads):
     from shapely.geometry import box
 
     rear = min(z for _,_,z in parts['Board']['vertices'])
-    left, bottom, _, top, _ = FLEX_SLOT
+    left, bottom, right, top, _ = FLEX_SLOT
     sections = {}
     for name in ('Stiffener','Folded tail'):
         points = [(x,y,z) for x,y,z in parts[name]['vertices'] if z < rear]
