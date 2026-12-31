@@ -326,6 +326,31 @@ def check_coil(pads, parts, paths):
             assert region.distance(LineString([(x,y),end])) > .075, route
 
 
+def check_reference(paths):
+    """Report neighbouring routes around TH_REF in 0.1 mm router units."""
+    from shapely.geometry import box, LineString, Point
+
+    region = box(*harvester.TH_REF_BOUNDS)
+    # Include the fixed charger and paddle vias when screening drills.
+    holes = [(x,y) for _,x,y in harvester.HOLES]
+    holes.extend((-10.9+x,6.06+y) for x,y in harvester.VIA_GRID)
+    for path in paths:
+        net, layer, *coords = path.split()
+        x,y,*end = (int(n)/10 for n in coords)
+        if layer == 'V':
+            holes.append((x,y))
+        elif layer in ('F','In2'):
+            distance = region.distance(LineString([(x,y),end]))-.075
+            if distance < 1:
+                print('TH_REF neighbour', path, 'edge gap mm', round(max(distance,0), 4))
+            if layer == 'F':
+                assert distance > 0, path
+    nearby = sorted((region.distance(Point(x,y))-.25,x,y) for x,y in holes)
+    assert nearby[0][0] > 0, nearby[0]
+    print('TH_REF nearby via edges (gap, x, y) mm',
+          [(round(g,4),x,y) for g,x,y in nearby if g < 1])
+
+
 def battery(paths):
     # Keep the converter and charger escapes. Replace both negotiated
     # approaches to J3.2 with a short B.Cu connection to the In3 trunk.
@@ -439,6 +464,7 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths.append('GND B 101 72 105 72')
     check_coil(pads, parts, paths)
+    check_reference(paths)
     # Keep the complete crystal networks on the rear, including both
     # capacitor branches. The plot reconstruction checks every terminal.
     from math import dist
