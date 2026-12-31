@@ -25,7 +25,7 @@ def inputs(pads, parts):
     def approach(pad):
         # Set coarse approaches for the three DCK buffers. Keep both
         # ends of C38 aligned before expanding the routing rectangle.
-        offset = {'C38':-.30, 'R31':.14, 'U14':.29, 'R34':.46,
+        offset = {'C38':-.30, 'R31':.14, 'U14':.29, 'R34':.45,
                   'R37':.46, 'R6':-.305, 'U2':-.20}.get(pad.ref)
         if offset:
             return replace(pad,y=round(pad.y+offset,6))
@@ -43,7 +43,7 @@ def inputs(pads, parts):
         # Hold the negotiated approaches on the east side of the IR
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
-        dx = {'BZ1':.33, 'D2':.38, 'Q3':.025, 'R38':.285, 'R40':.135, 'C37':.12,
+        dx = {'BZ1':.33, 'D2':.38, 'Q3':.025, 'R34':.04, 'R38':.285, 'R40':.135, 'C37':.12,
               'U11':.03, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
