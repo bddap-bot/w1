@@ -6,7 +6,7 @@ use super::probe::Io;
 use super::{Controls, MotionBus};
 use w1_bsp::{
     buttons::{Buttons, Key},
-    display::{Color, Display, Panel},
+    display::{Color, Display, Panel, SIDE},
     face,
     motion::{Motion, Rate},
     pins::*,
@@ -86,6 +86,10 @@ enum Mode {
     Seconds,
     Minutes,
     Diagnostic,
+    White,
+    Black,
+    Checker,
+    Inverse,
 }
 
 #[derive(Default)]
@@ -115,21 +119,32 @@ impl Watch {
         self.uptime += u64::from(delta);
         let now_ms = (self.uptime * 1000 / u64::from(HZ)) as u32;
         let changed = self.buttons.sample(now_ms, down);
-        if changed.pressed(Key::Two) {
+        let center = changed.pressed(Key::Two);
+        let refresh = self.mode == Mode::Diagnostic && changed.pressed(Key::One);
+        if center {
             self.mode = match self.mode {
                 Mode::Seconds => Mode::Minutes,
                 Mode::Minutes => Mode::Diagnostic,
-                Mode::Diagnostic => Mode::Seconds,
-            }
+                _ => Mode::Seconds,
+            };
+        } else if changed.pressed(Key::Three) {
+            self.mode = match self.mode {
+                Mode::Diagnostic => Mode::White,
+                Mode::White => Mode::Black,
+                Mode::Black => Mode::Checker,
+                Mode::Checker => Mode::Inverse,
+                Mode::Inverse => Mode::Diagnostic,
+                clock => clock,
+            };
         }
-        // One diagnostic sample on entry or a new upper-key press.
-        // Do not leave the divider on while sleeping or auto-repeat it.
-        if self.mode == Mode::Diagnostic && (changed.pressed(Key::Two) || changed.pressed(Key::One))
-        {
+        // Keep the snapshot while inspecting the display. The divider only
+        // runs on entry from the clock or a fresh upper press on the overview.
+        if self.mode == Mode::Diagnostic && (center || refresh) {
             self.pack_mv = read_pack();
         }
+        let clock = matches!(self.mode, Mode::Seconds | Mode::Minutes);
         for (key, repeat) in [Key::One, Key::Three].into_iter().zip(&mut self.repeat) {
-            if self.mode == Mode::Diagnostic || !self.buttons.held(key) {
+            if !clock || center || !self.buttons.held(key) {
                 *repeat = None;
                 continue;
             }
@@ -153,20 +168,54 @@ impl Watch {
         } else {
             MINUTE
         };
-        let value = if self.mode == Mode::Diagnostic {
-            held.into_iter()
-                .fold(0, |bits, k| (bits << 1) | u32::from(k))
-        } else {
-            self.day / interval
+        let value = match self.mode {
+            Mode::Seconds | Mode::Minutes => self.day / interval,
+            Mode::Diagnostic => held
+                .into_iter()
+                .fold(0, |bits, k| (bits << 1) | u32::from(k)),
+            _ => 0,
         };
         if self.shown != Some((self.mode, value)) {
-            if self.shown.map(|p| p.0) != Some(self.mode) {
-                lcd.fill(Color::White);
+            self.draw(lcd, checks, held);
+            lcd.flush()?;
+            self.shown = Some((self.mode, value));
+        }
+        let mut delay = interval - self.day % interval;
+        for next in self.repeat.iter().flatten() {
+            delay = delay.min((*next - self.uptime) as u32);
+        }
+        Ok(if held == down { delay } else { delay.min(4) })
+    }
+
+    fn draw<P: Panel>(&self, lcd: &mut Display<P>, checks: [bool; 3], held: [bool; 3]) {
+        match self.mode {
+            Mode::White => lcd.fill(Color::White),
+            Mode::Black => lcd.fill(Color::Black),
+            Mode::Checker | Mode::Inverse => {
+                let phase = i16::from(self.mode == Mode::Inverse);
+                pattern(lcd, |x, y| (x + y) % 2 == phase);
             }
-            if self.mode == Mode::Diagnostic {
-                pattern(lcd, checks, held);
+            Mode::Diagnostic => {
+                pattern(lcd, |x, y| match (x, y) {
+                    (8..=119, 8..=39) => (x / 4 + y / 4) % 2 == 0,
+                    (8..=119, 40..=71) => x % 2 == 0,
+                    (8..=119, 72..=103) => y % 2 == 0,
+                    (12..=115, 108..=113) if (x - 12) % 18 < 14 => {
+                        let i = ((x - 12) / 18) as usize;
+                        if i < 3 {
+                            checks[i]
+                        } else {
+                            held[i - 3]
+                        }
+                    }
+                    _ => x == 0 || x == 127 || y == 0 || y == 127,
+                });
                 face::draw_voltage(lcd, self.pack_mv);
-            } else {
+            }
+            Mode::Seconds | Mode::Minutes => {
+                if self.shown.map(|p| p.0) != Some(self.mode) {
+                    lcd.fill(Color::White);
+                }
                 let time = self.day / HZ;
                 let h = (time / 3600) as u8;
                 let m = (time / 60 % 60) as u8;
@@ -183,35 +232,15 @@ impl Watch {
                     }
                 }
             }
-            lcd.flush()?;
-            self.shown = Some((self.mode, value));
         }
-        let mut delay = interval - self.day % interval;
-        for next in self.repeat.iter().flatten() {
-            delay = delay.min((*next - self.uptime) as u32);
-        }
-        Ok(if held == down { delay } else { delay.min(4) })
     }
 }
 
-fn pattern<P: Panel>(lcd: &mut Display<P>, checks: [bool; 3], held: [bool; 3]) {
-    for x in 0..128 {
-        for y in 0..128 {
-            let black = match (x, y) {
-                (8..=119, 8..=39) => (x / 4 + y / 4) % 2 == 0,
-                (8..=119, 40..=71) => x % 2 == 0,
-                (8..=119, 72..=103) => y % 2 == 0,
-                (12..=115, 108..=113) if (x - 12) % 18 < 14 => {
-                    let i = ((x - 12) / 18) as usize;
-                    if i < 3 {
-                        checks[i]
-                    } else {
-                        held[i - 3]
-                    }
-                }
-                _ => x == 0 || x == 127 || y == 0 || y == 127,
-            };
-            lcd.pixel(x, y, if black { Color::Black } else { Color::White });
+fn pattern<P: Panel>(lcd: &mut Display<P>, black: impl Fn(i16, i16) -> bool) {
+    for x in 0..SIDE as i16 {
+        for y in 0..SIDE as i16 {
+            let dark = black(x, y);
+            lcd.pixel(x, y, if dark { Color::Black } else { Color::White });
         }
     }
 }
@@ -289,6 +318,70 @@ mod tests {
         assert_eq!(step(118, false), 4);
         assert_eq!(step(122, false), 122);
         assert_eq!(watch.day, MINUTE + 6);
+    }
+
+    fn advance(watch: &mut Watch, lcd: &mut Display<Lcd>, ticks: u32, keys: [bool; 3]) -> u32 {
+        let now = watch.last + ticks;
+        watch
+            .step(lcd, now, keys, [true, false, true], || unreachable!())
+            .unwrap()
+    }
+
+    #[test]
+    fn fresh_lower_presses_test_every_pixel_and_restore_the_snapshot() {
+        let mut lcd = Lcd::configure(Io::default()).unwrap();
+        let mut lcd = Display::start(&mut lcd).unwrap();
+        let mut watch = Watch {
+            mode: Mode::Diagnostic,
+            pack_mv: Some(4200),
+            ..Watch::default()
+        };
+        let lower = [false, false, true];
+        let idle = [false; 3];
+        for page in 0..4 {
+            assert_eq!(advance(&mut watch, &mut lcd, 1, lower), 4);
+            let delay = advance(&mut watch, &mut lcd, 4, lower);
+            assert!(delay > HZ);
+            assert_eq!(advance(&mut watch, &mut lcd, MINUTE, lower), delay);
+            assert_eq!(advance(&mut watch, &mut lcd, 1, idle), 4);
+            advance(&mut watch, &mut lcd, 4, idle);
+            for x in 0..128 {
+                for y in 0..128 {
+                    let even = (x ^ y) & 1 == 0;
+                    let black = [false, true, even, !even][page];
+                    assert_eq!(lcd.get(x, y) == Some(Color::Black), black);
+                }
+            }
+        }
+        advance(&mut watch, &mut lcd, 1, lower);
+        advance(&mut watch, &mut lcd, 4, lower);
+        assert_eq!(watch.mode, Mode::Diagnostic);
+        assert_eq!(watch.day, 4 * MINUTE + 45);
+        assert_eq!(lcd.get(103, 110), Some(Color::Black)); // lower key
+        assert_eq!(lcd.get(48, 117), Some(Color::Black)); // cached 4 in 4200 mV
+        assert_eq!(lcd.get(0, 0), Some(Color::Black)); // restored border
+        assert_eq!(lcd.get(31, 110), Some(Color::White)); // missing crystal
+    }
+
+    #[test]
+    fn center_wins_on_every_page_without_setting_time_or_starting_repeat() {
+        for mode in [Mode::White, Mode::Black, Mode::Checker, Mode::Inverse] {
+            let mut lcd = Lcd::configure(Io::default()).unwrap();
+            let mut lcd = Display::start(&mut lcd).unwrap();
+            let mut watch = Watch {
+                mode,
+                ..Watch::default()
+            };
+            let chord = [false, true, true];
+            advance(&mut watch, &mut lcd, 0, chord);
+            advance(&mut watch, &mut lcd, 4, chord);
+            advance(&mut watch, &mut lcd, HZ, chord);
+            assert_eq!(watch.shown, Some((Mode::Seconds, 1)));
+            assert_eq!(watch.day, HZ + 4);
+            assert_eq!(watch.repeat, [None; 2]);
+            assert_eq!(lcd.get(0, 0), Some(Color::White));
+            assert_eq!(lcd.get(3, 3), Some(Color::Black)); // clock fault mark
+        }
     }
 
     #[test]

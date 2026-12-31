@@ -20,13 +20,17 @@ Host tests run the same register setup and transfer logic against a [register mo
 
 The [bench loop](src/bench.rs) starts at midnight. It keeps time only while running. A restart clears the setting.
 
-| Key | Function |
-| --- | --- |
-| Upper | Add one hour |
-| Center | Cycle through seconds, minutes and the diagnostic pattern |
-| Lower | Add one minute and reset seconds without changing the hour |
+| Key | Clock | Diagnostics |
+| --- | --- | --- |
+| Upper | Add one hour | Refresh voltage on the overview |
+| Center | Switch from seconds to minutes, then open the diagnostic overview | Return to seconds from any page |
+| Lower | Add one minute and reset seconds without changing the hour | Advance one LCD test per press |
 
-Hold the upper or lower key for 750 ms to repeat at 8 steps per second. In diagnostic mode the upper key also refreshes a voltage reading. Holding it does not repeat the measurement. Check the full perimeter, checkerboard and one-pixel horizontal and vertical stripes. Six marks below the test pattern show, from left to right, reset routing, high-frequency crystal startup, accelerometer check, and the three debounced keys. Black means a check passed or a key is down. A black square in the upper-left corner of the time display signals at least one failed check.
+On the clock, hold the upper or lower key for 750 ms to repeat at 8 steps per second. A black square in the upper-left corner signals at least one failed check. Time keeps running during diagnostics, with no key repeat.
+
+On the diagnostic overview, check the full perimeter, checkerboard and one-pixel horizontal and vertical stripes. Six marks below the pattern show, from left to right, reset routing, high-frequency crystal startup, accelerometer check, and the three debounced keys. Black means a check passed or a key is down.
+
+For the [first-article display check](../../studies/W1D/electrical/first-article.md), press and release the lower key to step through **white, black, one-pixel checkerboard, inverse checkerboard**, then back to the overview. The first checkerboard has a black upper-left pixel. Each pattern covers the entire panel, with no status overlay. Hold the fifth press to inspect the lower-key mark on the restored overview. The voltage snapshot stays unchanged throughout the sequence.
 
 - Startup holds the auxiliary outputs and switched rails off. It reads both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html), requests the [32 MHz crystal](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html), checks the source and releases it. The clock never writes UICR or flash. Physical reset still depends on provisioning P0.18. A successful readback cannot prove switch continuity.
 - Entering diagnostics requests a single [STO voltage sample](../bsp/README.md#pack-voltage). A new upper-key press repeats it. The bottom line shows millivolts or four dashes if the measurement failed. It is a snapshot under load. A minute tick and the two normal clock modes never turn on the divider.

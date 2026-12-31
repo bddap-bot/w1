@@ -18,22 +18,26 @@ def ohms(part):
     return 1000 * float(value.replace('k', '.'))
 
 
-def clamp_us(peak, rate, delay, series, cap, esr, limit, trigger, demand, dt=2):
+def clamp_us(peak, rate, delay, series, cap, esr, limit, trigger, demand, dt=2,
+             *, initial_us=0, initial_A=0):
     """Longest continuous U17 current limit, ignoring latch-off."""
-    # Connect at the high UVLO threshold + delay with C13 empty. Apply a
-    # constant sink from its first crossing, even if VIN5 subsequently dips.
-    vc = load = duration = longest = 0
+    # Connect at the high UVLO threshold + delay with C13 empty. Apply the
+    # sink from its first crossing, even if VIN5 subsequently dips.
+    vc = duration = longest = 0
+    onset = None
     end = max(0, (peak-2.45)*1000/rate-delay) + 5000
     for n in range(ceil(end/dt)):
         safe = min(peak, 2.45 + (delay+n*dt)*rate/1000)
+        if onset is None and vc+esr*min(limit, (safe-vc)/(series+esr)) >= trigger:
+            onset = n*dt
+        load = 0
+        if onset is not None:
+            load = initial_A if n*dt-onset < initial_us else demand
         current = min(limit, (safe-vc+esr*load)/(series+esr))
-        if not load and vc+esr*current >= trigger:
-            load = demand
-            current = min(limit, (safe-vc+esr*load)/(series+esr))
         duration = duration + dt if current == limit else 0
         longest = max(longest, duration)
         vc += (current-load)*dt/cap
-    assert duration == 0 and load > 0  # simulation ran through the transient
+    assert duration == 0 and onset is not None and n*dt-onset >= initial_us
     return longest
 
 
@@ -80,6 +84,49 @@ def startup_screen(peak, rlo, rhi, caps, imin, imax):
     boundary = imin - cmax*cutoff/EARLIEST_TRIP_US
     return dict(c13_sweep_uF=[round(c, 2) for c in caps], samples=results,
                 immediate_trip_boundary_mA=round(boundary*1000, 3))
+
+
+def cold_start(parts, peak, series, cap, limit):
+    """How much extra VIN5 charge fits during one continuous U17 clamp?"""
+    # VINT is internal to U4. A constant, high-tolerance C15 to the typical
+    # cold-start threshold provides a scale only, not a USB load model.
+    assert parts['C15'].value == '10u' and parts['C15'].nets['1'] == 'VINT'
+    reference = 10*1.20*2.30  # µC
+    cutoff = peak-series*limit
+    rows = []
+    for trigger in (0, 3.60):
+        onset = cap*trigger/limit
+        remaining = cap*(cutoff-trigger)
+        net = limit-INPUT_TEST
+        budget = (EARLIEST_TRIP_US-onset)*net-remaining
+        assert budget > 0
+        # Bracket the charge boundary with a 1 ms pulse entirely inside
+        # the current-limited interval. Resolve the 1% margin at 0.5 µs.
+        for scale in (.99, 1.01):
+            width = 1000
+            current = INPUT_TEST+scale*budget/width
+            assert current < limit and (limit-current)*width < remaining
+            step = clamp_us(peak, 1, 20000, series, cap, 0, limit, trigger,
+                            INPUT_TEST, .5, initial_us=width, initial_A=current)
+            assert (step >= EARLIEST_TRIP_US) == (scale > 1)
+        cases = []
+        for q, width, concurrent in product((reference, 2*reference), (500, 2000), (False, True)):
+            # Either delay the 45 mA load until the pulse ends (allow
+            # 4 mA other draw) or superimpose the pulse on the full load.
+            current = q/width + (INPUT_TEST if concurrent else .004)
+            assert 0 < current < limit
+            first = min(width, remaining/(limit-current))
+            exact = onset+first+max(0, remaining-first*(limit-current))/net
+            for dt in (2, .5):
+                step = clamp_us(peak, 1, 20000, series, cap, 0, limit, trigger,
+                                INPUT_TEST, dt, initial_us=width, initial_A=current)
+                assert abs(exact-step) <= 1.01*dt
+            cases.append(dict(extra_uC=round(q, 2), duration_us=width, concurrent=concurrent,
+                              clamp_us=round(exact, 2), reaches_3ms=exact >= EARLIEST_TRIP_US))
+        rows.append(dict(onset_V=trigger, extra_before_trip_uC=round(budget, 3), cases=cases))
+    assert sum(case['reaches_3ms'] for case in rows[0]['cases']) == 5
+    assert not any(case['reaches_3ms'] for case in rows[1]['cases'])
+    return dict(reference_uC=round(reference, 2), c13_uF=round(cap, 2), screens=rows)
 
 
 def charge_gain(r, esr, reservoir, upstream):
@@ -308,6 +355,7 @@ def usb_limits(parts):
                 ov_pin_4p75_to_6p50_V=[round(v,5) for v in (min(ov),max(ov))],
                 u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
                 u17_startup=transient, u17_startup_humidity=humid, vin5_step=pulse,
+                u17_cold=cold_start(parts, peak, rlo, humidity[1], imin/1000),
                 usb_stress_max_charge_mA=round(max_charge*1000,2),
                 u17_regulated_11ms_mJ=round(peak*imax*.011,3),
                 downstream_subtrip_W=round(fault,3),

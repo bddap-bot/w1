@@ -143,10 +143,13 @@ class Machine:
         """Update the panel from LCD serial bytes in either boot mode."""
         self.dirty = 0
         if self.wire:
-            assert self.wire[0] == 128 and self.wire[-1] == 0 and len(self.wire) % 18 == 2
+            assert self.wire[0] == 128 and self.wire[-1] == 0
+            assert len(self.wire) >= 20 and len(self.wire) % 18 == 2
+            previous = -1
             for i in range(1, len(self.wire)-1, 18):
                 x = int(f'{self.wire[i]:08b}'[::-1], 2) - 1
-                assert 0 <= x < 128 and self.wire[i + 17] == 0
+                assert previous < x < 128 and self.wire[i + 17] == 0
+                previous = x
                 self.screen[x] = bytes(self.wire[i+1:i+17])
                 self.dirty += 1
             self.wire.clear()
@@ -164,15 +167,66 @@ class Machine:
         self.set(RTC + 0x140, 1)
         self.resume()
 
-    def edge(self, key):
+    def raw_edge(self, key):
         mask = 1 << (10 + key)
         value = self.read(KEYS) ^ mask
         assert self.read(0x50000a28 + 4*key) >> 16 == (2 if value & mask else 3)
         self.set(KEYS, value)
         self.set(GPIOTE + 0x17c, 1)
         self.resume()
+
+    def edge(self, key):
+        self.raw_edge(key)
         assert self.delay == 4
         self.compare()
+
+
+def check_factory_pages(u, clock):
+    """Exit each page after a minute and compare to a second clock with no diagnostics."""
+    # On the rotated panel one transmitted line is an upright column.
+    # A black top-left pixel clears bit zero of the first column's last byte.
+    white, black = b'\xff'*16, bytes(16)
+    even, odd = b'\xaa'*16, b'\x55'*16
+    pages = ([white]*128, [black]*128, [even, odd]*64, [odd, even]*64)
+    for index, expected in enumerate((*pages, None)):
+        for _ in range(4):  # two center taps
+            u.edge(1)
+        assert u.samples == index + 1
+        diagnostic = u.screen.copy()
+        if index == 0:
+            u.raw_edge(2)
+            assert u.dirty == 0 and u.delay == 4
+            u.advance(2)  # release at 15.625 ms, before the 20 ms debounce threshold
+            u.raw_edge(2)
+            assert u.dirty == 0 and u.delay == 7680 - u.edges
+
+        for _ in range(index):
+            u.edge(2)
+            u.edge(2)
+            assert u.dirty == 0  # releasing on a static page sends nothing
+        u.raw_edge(2)
+        assert u.delay == 4 and u.dirty == 0
+        u.compare()
+        assert u.dirty == 128 and u.delay == 7680 - u.edges % 7680
+        if expected is None:
+            assert u.pixel(103, 110)  # back on diagnostics, lower key still down
+        else:
+            assert u.screen == expected, f'factory page {index + 1}'
+        u.compare()  # hold through a regular minute wake, with no auto-repeat
+        assert u.delay == 7680 and u.dirty == 0 and u.samples == index + 1
+        if expected is None:
+            u.edge(2)
+            assert u.screen == diagnostic  # including the cached voltage
+
+        u.edge(1)  # leave static pages while still holding the lower key
+        u.edge(1)
+        if expected is not None:
+            u.edge(2)
+        clock.edge(2)  # increment the reference minute in normal time-setting mode
+        clock.edge(2)
+        assert u.screen == clock.screen and u.delay == 128 - u.edges % 128
+        u.compare()
+        assert u.delay == 128 and u.pixel(4, 111) and u.samples == index + 1
 
 
 def main():
@@ -222,7 +276,9 @@ def main():
         assert u.samples == 2 and u.voltage_glyphs() == ([dash]*4 if fitted else full)
         u.edge(0)
         assert u.samples == 2
-    print('Standalone Thumb image passed cold boot, key wake, clock, sleep plan, switched ADC and missing-device cases.')
+    check_factory_pages(boot(0xa5), boot(0x5a))
+    print('Standalone Thumb image passed cold boot, key wake, clock, sleep plan, switched ADC, '
+          'factory LCD pages and missing-device cases.')
 
 
 if __name__ == '__main__':

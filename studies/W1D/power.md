@@ -108,6 +108,29 @@ The first sweep uses the 22 µF PMIC floor and 67.68 µF high sensitivity. The s
 
 Each count covers 576 simulated cases. The 45 mA load is the [programmed-current sensitivity](#charge-rate-and-use-while-plugged-in). The two higher demands are stress tests. Reaching [TI’s minimum 3 ms deglitch interval](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=7) indicates a possible latch. The model continues current limiting for the full interval. At 171.93 mA current limit and low R17 the ideal step reaches 3 ms at **80.45 µF** with 45 mA immediate demand. Raising C13 from 67.68 to 76.14 µF lowers the immediate demand boundary from 65.15 to 51.80 mA. Verify actual current draw before and after the PMIC detects USB, including cold attach and warm replug. The model's 150 µs regression margin is a design target. Silicon timing and current still require qualification.
 
+#### Cold-start charge budget
+
+**A short extra load can use up the 160 µs margin.** [U4 starts its internal VINT supply](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=28) before reading its configuration and sensing STO. Wired power can feed that start. C15 is behind U4. Adding it directly in parallel with C13 or assuming the normal battery charge current flows throughout reset would misrepresent the circuit.
+
+Keep the [recommended 10 µF nominal](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=17) for C15. Verify ≥5 µF effective, including at the typical 2.30 V startup threshold, and check leakage under weak illumination. If tolerance, temperature and ageing retain 80%, 85% and 95% respectively, bias must retain at least 77.4%. These independent factors are a screen. Obtain combined limits or measurements on the actual parts.
+
+Take the high-capacitance hard step above with zero ESR. The charge available for **extra** VIN5 draw before the first possible latch in a single continuous clamp is
+
+`Qextra = (Ilimit − Iload) × (3 ms − ton) − C13 × (Vcut − Von)`
+
+Here `ton = C13 × Von / Ilimit` and `Vcut = VSAFE − R17 × Ilimit`. This assumes no load before Von. At 76.14 µF, 5.411 V, 171.93 mA limit and 45 mA baseline, the budget is **20.39 µC** for immediate onset or **92.14 µC** at 3.60 V. This counts only the extra charge drawn during current limiting. A long pulse may continue after limiting ends.
+
+Use 27.6 µC (12 µF × 2.30 V) and twice that as synthetic VIN5 pulses. The first is an illustrative VINT charge scale. Neither is a prediction or bound on charge at VIN5. Compare 4 mA during the pulse followed by 45 mA with the deliberate stress of a full 45 mA throughout. The [model](electrical/input_power.py) checks 16 cases against a piecewise solution and brackets both charge boundaries to ±1%.
+
+| Onset | Extra charge over 500 µs | 45 mA after pulse | 45 mA throughout |
+| --- | --- | --- | --- |
+| Immediate | 27.6 µC | 2.895 ms | **3.057 ms** |
+| Immediate | 55.2 µC | **3.113 ms** | **3.274 ms** |
+| 3.60 V | 27.6 µC | 2.330 ms | 2.492 ms |
+| 3.60 V | 55.2 µC | 2.548 ms | 2.709 ms |
+
+The 2 ms pulses also cross 3 ms for both immediate, concurrent cases. All eight 3.60 V cases stay below. Check cold starts and warm replugs with dark and lit PV1. Measure the current through R17 from the differential voltage and measured resistance, together with VIN5, VSAFE and STO. Correlate with VINT only if the probe loading has been qualified. Separate U4 input current from C13 charging current before comparing extra charge. Require margin on the actual uninterrupted current-limit interval, including timing uncertainty. Check for failed starts, stale latch state and repeated resets under the complete [power test](#tests-still-required).
+
 #### Charge remaining after overvoltage cutoff
 Start at either high trip and force VSAFE to 6 or 6.5 V for 1.2 or 3 µs before opening U3. [TI specifies 1.2 µs typical to the start of output decay](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=11). The actual time to isolation remains unknown. Assume no load, U17 held on with zero loss, no current limiting, R17 at 3.942 Ω and C13 ESR of 0, 45, 90 or 200 mΩ. These synthetic pulses impose a voltage downstream of U3. Cable, source, clamp, switch and parasitic behavior still need characterization. The 6.5 V case is already at the recommended maximum of U17 IN and EN. Do not use the simulated faults as bench stimuli.
 
