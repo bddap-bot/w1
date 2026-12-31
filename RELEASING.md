@@ -14,6 +14,7 @@ python3 -m http.server --directory dist/pages
 
 - `make check` runs Rust host tests. `make simulate` builds for Cortex-M4 and runs [the Renode and Unicorn suites](firmware/README.md) and synthetic QR checks. Set `W1_RENODE_MODEL` to the absolute path of Renode’s nrf52840.repl if necessary.
 - `make preview` builds CAD, electrical files, print models and both offline labs. Check the output with `(cd dist/preview && sha256sum -c SHA256SUMS.txt)`. Archives can differ between builds. The manifest belongs to that specific build.
+- Both fit and electrical archives carry the [first-article checks](studies/W1D/electrical/first-article.md), [pack wiring and pinout](studies/W1D/assembly.md#j3-and-the-pack-lead) and related hardware notes. Extract the entire archive to follow links offline. Links to code open the source revision used for that build.
 - `make verify` also runs KiCad ERC, compares the exported terminals, checks every PCB reference, copper layer and filled plane and stages the site. Generated reports and the schematic PDF are under `dist/W1D/electrical/`. The board check rejects open connections and DRC warnings. Pages staging compares the packaged board, rules, schematic, libraries, design data and BOM against the generated files. Running `make verify` repeats that comparison after the independent KiCad pass. The electrical archive includes `checks.json` and, for verified builds, the ERC report and schematic PDF. This is an engineering preview. Do not fabricate electronics, fit a live cell or program hardware from it.
 
 ## Publication

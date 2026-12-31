@@ -3,14 +3,14 @@
 Only the KiCad 10 plot subset exercised here is supported. Reject new constructs.
 No source trace, zone, footprint net or IPC-D-356 net name joins any copper.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 from math import atan2, cos, hypot, pi, sin
 import re
 from xml.etree import ElementTree
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import find_objects, label
+from scipy.ndimage import find_objects, label, minimum_filter
 
 
 # 10 µm grid. Both plot and drill outputs use mm with negative Y.
@@ -316,11 +316,63 @@ def check_faults(image, pads, vias, inner, expected, barrels, side_groups):
     print('Rejected a copper bridge, an isolated SWD contact and a missing via barrel')
 
 
+def plane(image, name, net, barrels):
+    """Require each plane to reach every one of its via rings on its own."""
+    # Erode the drilled copper with a square of 30 µm radius. Probe four
+    # points on each annulus without using the other layers as shortcuts.
+    radius = round(.03*SCALE)
+    offset = round(.18*SCALE)
+    assert 0 < radius < offset
+    ids, _ = label(minimum_filter(np.asarray(image), 2*radius+1))
+    probes = {}
+    for hole, signal in barrels.items():
+        if signal == net:
+            x,y = pixel(*hole)
+            rings = {ids[y,x-offset], ids[y,x+offset], ids[y-offset,x], ids[y+offset,x]}
+            assert len(rings) == 1 and 0 not in rings, (name, 'lost annulus', hole)
+            probes[hole] = rings.pop()
+    assert len(probes) > 1
+    island, _ = Counter(probes.values()).most_common(1)[0]
+    isolated = [hole for hole, group in probes.items() if group != island]
+    assert not isolated, (name, 'split plane', isolated)
+    return len(probes)
+
+
+def plane_faults(image, vias, barrels, original):
+    # Isolate the centre via of U4's paddle on In1 only. Other ground
+    # connections still satisfy the full netlist, as checked in verify().
+    hole = (89.10, -93.94)
+    assert barrels[hole] == 'GND'
+    x,y = pixel(*hole)
+    r = round(.36*SCALE)
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((x-r,y-r,x+r,y+r), outline=0, width=round(.08*SCALE))
+    damaged = components(image, [], vias)
+    assert [hole] in damaged
+
+    # Restore a 40 µm neck. Even single-layer connectivity now passes,
+    # but the narrow connection must disappear under the erosion test.
+    for fault in ('isolated return', 'narrow neck'):
+        if fault == 'narrow neck':
+            draw.line((x+r//2,y,x+r+2,y), fill=1, width=round(.04*SCALE))
+            repaired = components(image, [], vias)
+            assert set(map(frozenset, repaired)) == set(map(frozenset, original))
+        try:
+            plane(image, 'In1.Cu', 'GND', barrels)
+        except AssertionError as error:
+            assert error.args[0] == ('In1.Cu', 'split plane', [hole])
+        else:
+            raise AssertionError('undetected '+fault)
+    return damaged
+
+
 def verify(directory, schematic, copper_layers):
     vias = holes(directory/'W1D.drl')
     pads, expected, barrels = contacts(directory/'pads.d356', schematic, vias)
     orientation(pads)
-    groups = []
+    groups, fault_groups = [], []
+    planes = {'In1.Cu':'GND', 'In3.Cu':'V3', 'In4.Cu':'GND'}
+    coverage = {}
     for layer, name in enumerate(copper_layers, 1):
         path = directory/('W1D-'+name.replace('.', '_')+'.gbr')
         side = {1:"Top", 6:"Bot"}.get(layer, "Inr")
@@ -328,9 +380,18 @@ def verify(directory, schematic, copper_layers):
         if layer in (1, 6):
             stencil(directory, side, pads[layer], vias)
         side_groups = components(image, pads[layer], vias)
+        if name in planes:
+            coverage[name] = plane(image, name, planes[name], barrels)
+        if name == 'In1.Cu':
+            fault_groups.extend(plane_faults(image, vias, barrels, side_groups))
+        else:
+            fault_groups.extend(side_groups)
         if layer == 6:
             check_faults(image, pads[layer], vias, groups, expected, barrels, side_groups)
         groups.extend(side_groups)
     islands = compare(groups, expected | barrels)
+    assert coverage.keys() == planes.keys()
+    assert compare(fault_groups, expected | barrels) == islands
+    print('Verified individual plane returns', coverage, 'and rejected a hidden ground break and narrow neck')
     print('Reconstructed', islands, 'copper groups from six plots,',
           len(vias), 'plated drills and', len(expected), 'schematic pads')

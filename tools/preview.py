@@ -4,17 +4,48 @@ from gzip import decompress
 from hashlib import sha256
 import json
 from pathlib import Path
+import posixpath
 import re
 from shutil import copyfile
 import subprocess
 import sys
 from zipfile import ZipFile, ZIP_DEFLATED
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist/W1D'
 DEST = ROOT / 'dist/preview'
 MEDIA = ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Print.zip', 'W1D-Virtual-Watch.html']
 CAD = ['D2.step', 'D2-board.step', 'D2.json', 'rail.txt', 'D2-fixture.zip']
+
+
+def notes(archive, rev, *, electrical=False):
+    """Keep the checks and harness pinout together in either download."""
+    study = ROOT / 'studies/W1D'
+    docs = {study / name: 'notes/'+name for name in (
+        'README.md', 'assembly.md', 'display.md', 'enclosure.md', 'power.md', 'print.md', 'review.md')}
+    for name in ('README.md', 'board.md', 'bom.md', 'fixture.md', 'first-article.md', 'pins.csv'):
+        docs[study / 'electrical' / name] = name if electrical else 'notes/electrical/'+name
+
+    def link(match):
+        href = match[1]
+        if href.startswith(('https://', 'http://', '#')):
+            return href
+        path, mark, anchor = href.partition('#')
+        target = (source.parent / path).resolve(strict=True)
+        if target in docs:
+            dest = posixpath.relpath(docs[target], posixpath.dirname(member) or '.')
+        else:
+            # Source files outside the document set stay on the exact revision.
+            kind = 'tree' if target.is_dir() else 'blob'
+            dest = f'https://github.com/bddap-bot/w1/{kind}/{rev}/'+quote(target.relative_to(ROOT).as_posix())
+        return dest+mark+anchor
+
+    for source, member in docs.items():
+        if source.suffix == '.md':
+            archive.writestr(member, re.sub(r'(?<=\]\()([^\s)]+)(?=\))', link, source.read_text()))
+        else:
+            archive.write(source, member)
 
 
 def electrical_inputs():
@@ -57,8 +88,7 @@ def package():
             z.write(OUT / name, name)
         for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
             z.write(ROOT / name, name)
-        for name in ['README.md', 'assembly.md', 'display.md', 'enclosure.md', 'power.md', 'review.md', 'electrical/fixture.md']:
-            z.write(ROOT / 'studies/W1D' / name, 'notes/' + name)
+        notes(z, rev)
         z.writestr('READ-ME.txt', f"""W1 D2 · unbuilt fit study · {' × '.join(map(str, dims))} mm
 https://github.com/bddap-bot/w1/tree/{rev}/studies/W1D
 
@@ -79,8 +109,7 @@ Do not fabricate, fit a live cell or flash firmware from this study.
         if json.loads((OUT / 'electrical/checks.json').read_text())['kicad']:
             for name in ('erc.txt', 'W1D-Schematic.pdf'):
                 z.write(OUT / 'electrical' / name, name)
-        for name in ['README.md', 'board.md', 'bom.md', 'fixture.md', 'first-article.md', 'pins.csv']:
-            z.write(ROOT / 'studies/W1D/electrical' / name, name)
+        notes(z, rev, electrical=True)
         for name in ['LICENSE-MIT', 'LICENSE-APACHE']:
             z.write(ROOT / name, name)
         inspector = ROOT / 'studies/W1D/electrical/inspector.py'

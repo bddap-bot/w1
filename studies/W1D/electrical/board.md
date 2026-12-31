@@ -26,7 +26,11 @@ The 152 references include 14 test contacts and 138 physical component positions
 
 The probe geometry also checks the side, contact order and pitch of the display socket, pack socket, polarized reservoir and solar strip. It also checks that the mounting tabs of J1 and J3 lie 2.50 and 1.40 mm to the right of their respective signal rows in the front view. A left-right mirror of either connector would otherwise preserve pin order. Confirm marking, rotation and actual mating direction during assembly.
 
-The 157 groups comprise 97 connected nets, 50 isolated numbered lands and ten isolated anchors or fiducials. The check exercises three defects in memory, bridging the SWD lines, isolating TP1 and leaving one AUX1 hole unplated. Each must fail for its expected reason. All 319 via rings are sampled on all six layers. U4's central thermal via requires four offset pad probes.
+The 157 groups comprise 97 connected nets, 50 isolated numbered lands and ten isolated anchors or fiducials. The net comparison rejects three simulated defects. These bridge the SWD lines, isolate TP1 or leave one AUX1 hole unplated. All 319 via rings are sampled on all six layers. U4's central thermal via requires four offset pad probes.
+
+**Check each plane independently.** A second ground layer can hide a broken return. Starting with the drilled image, shrink the copper by 30 µm along each axis with a 7 × 7 pixel minimum filter. Probe each via ring 0.18 mm from its centre in four directions. Require all 105 ground vias to reach the same continuous region on In1 and independently on In4. All 29 V3 vias must do the same on In3. The filter tests sensitivity to narrow connections. It does not establish process capability, return impedance or current capacity.
+
+Two additional faults exercise the plane check. Isolating U4's centre thermal via on In1 still passes the full six-layer net comparison. Restoring a 40 µm neck also restores the original connectivity on In1 alone. Both modified plots must fail the per-plane check at that via. The faults exist only in test memory.
 
 The mask and stencil check accounts for 535 mask openings and 518 paste windows. It requires separate mask openings, mask over via centres for tenting, no paste at PV1, test points or fiducials, and the split windows on the microphone, charger and power devices. The two mask plots must expose H1 without paste. Every plotted paste window must lie within a single mask opening on the check grid.
 
