@@ -63,7 +63,7 @@ def drivers(put, passive, buffer):
         [(-1.1,y,.90,.4) for y in (-.65,0,.65)],(4.30,-.750),radius=.125)
     passive('C39',2.21,-.52,'D')
     passive('R37',5.1,-2.46,'R')
-    passive('R34',3.07,-2.46,'R')
+    passive('R34',3.03,-2.45,'R')
     passive('R33',3.05,.955,'R')
     passive('R32',5.11,.955,'R')
     buffer('U13',7.835,-1.26)
