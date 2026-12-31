@@ -363,20 +363,29 @@ def web_check(ids, names, layer):
 
 
 def check_charge_web(ids, names, layer):
-    # The two VIN5 joints must remain distinct. Extend the top of C13.1
-    # by about 60 µm on the plot, leaving a narrow, still unbroken web to R17.2.
-    # Use only the gap and small portions of the two exposed terminals.
-    x,y = pixel(84.64, -94.93)
-    cut = ids[y-5:y+17,x-8:x+9]
-    assert (names[cut[0,8]], names[cut[-1,8]]) == ('C13.1','R17.2')
-    damaged = (cut != 0).copy()
-    damaged[5:12,6:11] = True
+    # Rows increase toward six o'clock. Locate the facing edges in the
+    # actual plot along the VIN5 trace, independently of the CAD offsets.
+    x,_ = pixel(84.64, -95.00)
+    edges = {}
+    for pin in ('R17.2','C13.1'):
+        key, = [i for i,name in names.items() if name == pin]
+        edges[pin] = np.flatnonzero(ids[:,x] == key)
+    north = int(edges['R17.2'].max())
+    south = int(edges['C13.1'].min())
+    assert .12 <= (south-north)/SCALE <= .14, (layer, north, south)
+    cut = ids[north-5:south+6,x-8:x+9]
+    assert names[cut[0,8]] == 'R17.2' and names[cut[-1,8]] == 'C13.1'
+    # Extend C13.1 by 60 µm. The openings must remain separate so that
+    # counting windows alone would miss the defect.
+    damaged = cut != 0
+    damaged[-12:-6,6:11] = True
     trial, count = label(damaged)
     assert count == 2, (layer, 'expected two separate windows')
     try:
-        web_check(trial, {1:'C13.1',2:'R17.2'}, layer)
+        web_check(trial, {1:'R17.2',2:'C13.1'}, layer)
     except AssertionError as error:
-        assert error.args[0][:3] == ('narrow web', layer, ('C13.1','R17.2'))
+        assert error.args[0][:3] == ('narrow web', layer, ('R17.2','C13.1'))
+        print(layer, 'VIN5 web', (south-north)/SCALE, 'mm, rejected 60 µm intrusion')
     else:
         raise AssertionError(('accepted narrow VIN5 web', layer))
 
