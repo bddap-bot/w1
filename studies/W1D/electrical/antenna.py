@@ -227,6 +227,10 @@ def inspect(root, copper, layout):
             module_lands(module,layer,shapes)
             rear_clearance(layer,shapes,baseline)
             local_returns(layer)
-    # 510 numbered pads plus exposed fiducials and unnumbered contacts.
-    assert counts == {'lands':518,'lines':layout['segments'],'In1.Cu':1,'In3.Cu':1,'In4.Cu':1}
+    # Include intentional opens. J1 and J3 each add two mechanical
+    # lands. The three optical targets per face are also exposed copper.
+    numbered = sum(len(pins) for pins in layout['land_nets'].values())
+    assert numbered == 510, ('D2 numbered lands', numbered)
+    assert counts == {'lands':numbered+4+6, 'lines':layout['segments'],
+                      'In1.Cu':1, 'In3.Cu':1, 'In4.Cu':1}, counts
     return clear
