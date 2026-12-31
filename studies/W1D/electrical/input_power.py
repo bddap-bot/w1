@@ -469,6 +469,77 @@ def inrush_step(bus, cap, r, limit, load):
                 tail_us=round(tail, 3), excess_uC=round(total, 3))
 
 
+def fault_restart(uv_on, uv_off, bypass, limits):
+    """Can U3 remove the fault before U17 finishes detecting it?
+
+    Two independent scenarios, not a prediction of retry frequency. Time
+    in µs, capacitance in µF. See power.md for the assumptions and limits.
+    """
+    low, high = limits
+    # Routed order. Already on, direct short at U17 OUT. The source has
+    # enough DC voltage for the normal charge screen but droops at ILIM.
+    supply, rs, overhead, c11 = 5., 6.5, .001, 10.
+    idle = supply-rs*overhead
+    loaded = idle-rs*high
+    assert idle-rs*INPUT_TEST > 4.67
+    assert loaded < min(uv_off) < max(uv_off) < idle-rs*low < min(uv_on)
+    assert max(uv_on) < idle
+    tau = rs*(c11+bypass)
+    rows = []
+    for threshold in uv_off:
+        onset = tau*log((idle-loaded)/(threshold-loaded))
+        # A hypothetical 50 µs from crossing until ideal isolation. Give
+        # U17 even the entire bypass charge down to 0 V at full current.
+        delay = 50.
+        at_open = loaded+(threshold-loaded)*exp(-delay/tau)
+        tail = bypass*at_open/high
+        total = onset+delay+tail
+        recharge = c11*rs*log((idle-at_open)/(idle-max(uv_on)))
+        assert total < EARLIEST_TRIP_US/9 and 0 < recharge < 40
+        # Independently integrate both sides of U3. Check the crossing
+        # and voltage after the assumed delay as well as source recovery.
+        dt = .01
+        bus = idle
+        for n in range(40000):
+            if bus <= threshold:
+                break
+            bus += dt*((supply-bus)/rs-overhead-high)/(c11+bypass)
+        assert abs(n*dt-onset) < .03
+        for _ in range(round(delay/dt)):
+            bus += dt*((supply-bus)/rs-overhead-high)/(c11+bypass)
+        assert abs(bus-at_open) < .0001
+        for n in range(5000):
+            if bus >= max(uv_on):
+                break
+            bus += dt*((supply-bus)/rs-overhead)/c11
+        assert abs(n*dt-recharge) < .03
+        rows.append(dict(uv_fall_V=round(threshold, 6),
+                         critical_source_ohm=round((supply-threshold)/(high+overhead), 4),
+                         until_uv_us=round(onset, 3), until_empty_us=round(total, 3),
+                         source_recovery_us=round(recharge, 3)))
+
+    # Reversed switch order in an unpopulated regulator trial. A short at
+    # VIN5 draws s*t/r during a controlled U3 ramp. Once U17 limits, its
+    # output capacitor supplies only the growing deficit, s*dt/r.
+    slope = 2000/8200/1000
+    r = hp_limits(2.7)[0]
+    cap = 2.2*1.10*1.15
+    before = low*r/slope
+    fall_us = (2*r*cap*(5.-min(uv_off))/slope)**.5
+    last = low+slope*fall_us/r
+    assert fall_us < EARLIEST_TRIP_US/10 and last < .21
+    assert last*r < min(uv_off)  # ample input to track in the ideal model
+    v = 5.
+    for n in range(40000):
+        if v <= min(uv_off):
+            break
+        v -= dt*((before+n*dt)*slope/r-low)/cap
+    assert abs(n*dt-fall_us) < .02
+    return dict(routed_high_limit=rows, loaded_V=round(loaded, 4),
+                reversed_order=dict(before_limit_us=round(before, 3),
+                                    until_uv_us=round(fall_us, 3), end_mA=round(1000*last, 3)))
+
+
 def regulator_trial(uv, ov, release, limit, cap, fast, installed_high):
     """Unpopulated ADP7105-5 after U17, with R14 unchanged. See power.md."""
     assert uv[1] < 4.75 and 5.50 < ov[0] < ov[1] < 6.5 and release[0] > 5.
@@ -604,6 +675,8 @@ def usb_limits(parts):
     pulse = overshoot_screen(limits['ovlo_static_V'][1], peak, rlo, cmin, fast)
     candidate = usb_filter.screen(peak, fast, ESR, INPUT_TEST, (rlo, rhi), hp_limits(2.7),
                                   current_limit(124)[0]/1000, humidity[1])
+    restart = fault_restart(limits['uvlo_stress_V'], trips(fall, False, stress),
+                            max(fast), (imin/1000, imax/1000))
     trial = regulator_trial(trips(rise, False, stress, 7680), trips(rise, True, stress, 7680),
                             trips(fall, True, stress, 7680), imin/1000, humidity[1], fast, rhi)
     inrush = [inrush_step(4.75, humidity[1], rlo, imin/1000, load) for load in (0, INPUT_TEST)]
@@ -615,7 +688,8 @@ def usb_limits(parts):
                 ladder_at_5V_uA=round(5e6/sum(ladder),2), ovlo_loading=loading,
                 ov_pin_4p75_to_6p50_V=[round(v,5) for v in (min(ov),max(ov))],
                 u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
-                u17_inrush=inrush, unpopulated_adp7105=trial, unpopulated_usb_filter=candidate,
+                usb_fault_restart=restart, u17_inrush=inrush,
+                unpopulated_adp7105=trial, unpopulated_usb_filter=candidate,
                 u17_startup=transient, u17_startup_humidity=humid, vin5_step=pulse,
                 u17_cold=cold_start(parts, peak, rlo, humidity[1], imin/1000),
                 usb_stress_max_charge_mA=round(max_charge*1000,2),

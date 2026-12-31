@@ -63,7 +63,10 @@ def review(lines, rails, error_ma, unseen_ma):
     require(max(a for _, a in data) > margin, 'no resolved current, verify attach and probe')
     nominal = regions(data, 0.)
     guarded = regions(data, margin)
-    first = max([0.] + [s[0]['start_us'] for s in (nominal, guarded) if s])
+    # Require 100 ms after the first high sample, not merely after the
+    # preceding endpoint that begins its integration interval.
+    first = max(next((t for t, a in data if a+delta > THRESHOLD), 0.)
+                for delta in (0., margin))
     require(data[-1][0] >= first+100000, 'need 100 ms after attach and first event')
     worst = max((r['excess_uC'] for r in guarded), default=0.)
     # Fail closed at the charge boundary, including floating point ties.
@@ -98,16 +101,24 @@ def self_test():
     assert passed['below_project_target'] and isclose(passed['worst_guarded_uC'], 39.9)
     assert not review(capture(399), *settings)['below_project_target']
     assert not review(capture(0), *settings)['guarded_regions']
-    for bad in (capture(10, 100000), capture(500, 550),
-                [HEADER, '-100,0,0', '0,0,0', '1,0,0'],
-                [HEADER, '-1,0,0', '0,0,0', '1,nan,0'],
-                [HEADER, '-1,0,0', '0,0,0', '1,.2,1'],
-                [HEADER, '-1,0,0', '0,0,0', '1,1,0']):
+    def reject(reason, lines):
         try:
-            review(bad, *settings)
-        except ValueError:
-            continue
-        raise AssertionError('invalid J2 trace accepted')
+            review(lines, *settings)
+        except ValueError as exc:
+            require(reason in str(exc), f'unexpected inrush rejection: {exc}')
+            return
+        raise AssertionError(f'expected inrush rejection: {reason}')
+
+    reject('100 ms', capture(10, 100009))
+    reject('after last region', capture(500, 550))
+    reject('gap', [HEADER, '-100,0,0', '0,0,0', '1,0,0'])
+    reject('non-finite', [HEADER, '-1,0,0', '0,0,0', '1,nan,0'])
+    reject('clipped', [HEADER, '-1,0,0', '0,0,0', '1,.2,1'])
+    reject('scope rails', [HEADER, '-1,0,0', '0,0,0', '1,1,0'])
+    reject('pretrigger', [HEADER, '-1,0,0', '0,.2,0', '1,0,0'])
+    reject('no resolved', [HEADER]+[f'{t},0,0' for t in range(-100, 2)])
+    reject('current zero', [HEADER]+[f'{t},.01,0' for t in range(-100, 2)])
+    print('J2 inrush regions, charge boundary and 9 invalid records verified.')
 
 
 def main():

@@ -238,6 +238,27 @@ The multipliers apply to both bypass capacitors. Assume the same 5.411 to 6.5 V 
 
 **Shrinking C43 alone cannot provide a 50 mV reserve.** With 22 µF and the 1.2 µs pulse, the 5.45 V screen requires Cs below 0.5033 µF, incompatible with [more than 1 µF at U3 OUT](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=61) and ≥0.1 µF at U17 IN. Verify capacitance under bias and capture the complete voltage tail with margin.
 
+#### Fault restart
+
+**A short can disappear from view before the latch operates.** [U17 §§8.3, 9.1.1](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=14) only latches after the overcurrent deglitch interval and resets on a power cycle or enable toggle. [U3 table 7-3 and §8.3](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=60) distinguish undervoltage recovery from a latched breaker trip. The source should support more than the programmed U3 current limit to avoid fault droop.
+
+**Routed order, weak source.** The [restart model](electrical/input_power.py) deliberately stresses the source with 5 V behind 6.5 Ω, 1 mA background, 10 µF at J2 and 3.0613 µF at VSAFE. Treat both switches as ideal until isolation. At 45 mA additional draw the connector still reaches 4.701 V, above the modeled 4.666 V charging minimum. Start unloaded at 4.9935 V and short U17 OUT in the model. Ignore the initial surge. At the 236.14 mA high limit the steady source voltage would be 3.459 V, below both 3.585–3.773 V falling UV corners. At 171.93 mA the corresponding 3.876 V stays above both. This is a source sensitivity, not a cable rating.
+
+| At the higher U17 current | Low UV corner | High UV corner |
+| --- | ---: | ---: |
+| Source resistance at DC crossing | 5.965 Ω | 5.174 Ω |
+| Time to UV threshold | 211.7 µs | 134.6 µs |
+| Time from short to empty VSAFE in the model | 307.4 µs | 231.7 µs |
+| J2 recovery to highest rising UV threshold after isolation | 34.7 µs | 29.9 µs |
+
+The source time constant is 6.5 Ω × (10 + 3.0613) µF before isolation and 6.5 Ω × 10 µF afterwards. Assume 50 µs from UV crossing to isolation, then allow U17 the full remaining VSAFE charge at constant limit current all the way to zero. Even this extrapolation cannot sustain 3 ms. Actual turnoff, residual charge, early recovery and retries depend on the devices. Source recovery does not give the time to re-enable.
+
+**Reversing the switches also has a failure mode.** Consider J2 → ADP7105 → U17 → U3 → 2.70 Ω → VIN5, returning the original divider to U3 IN. This restores independent steady-state overvoltage protection at U4, while moving cable exposure and early shorts ahead of both switches. It also removes the divider bleed from J2. The U17 limit is far below the 514 mA nominal U3 setting, in conflict with TI's source guidance.
+
+On a shorted VIN5, assume U3 ramps at 0.244 V/ms with 8.2 nF per [equation 4](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=30). At 2.438 Ω the resistive current alone reaches the minimum U17 limit after 1.719 ms. For slope `s`, the input capacitor then supplies the growing deficit `s × elapsed / R17`. Even with 2.783 µF initially at 5 V the integrated deficit reaches the low UV corner after another **281 µs**, with only 200 mA demanded. This example ignores bias and output capacitance, assumes an ideal tracking ramp and uses no guaranteed UV response time. It cannot establish a latch or a retry rate. Do not credit the programmed slew on fast-trip or reverse recovery.
+
+**Acceptance.** With a protected surrogate and approved fault setup, compare stiff and current-limited sources, both U17 current extremes and hot replug. Observe the source, both switches, EN and fault current synchronously. Retain long records beyond the first pulse and first thermal recovery. Bound repetitive energy, temperatures and restart behavior at persistent faults. A quiet gap alone cannot demonstrate latch-off. Reject uncontrolled cycling. No live cell or wearable tests at this stage.
+
 #### Connector inrush
 
 A switch can avoid latching and still disturb a USB port. [Type-C R2.4 §4.6.2.1](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/USB-Type_2D00_C-Spec-R2.4-_2D00_-October-2024.pdf#page=226) applies the USB 2.0 inrush requirement to a power-sinking device taking up to 500 mA on default Rp. Use the [USB-IF procedure](https://compliance.usb.org/index.asp?Format=Standard&UpdateFile=Electrical) and official USBET results for qualification. Count charge **above** 100 mA by region. The largest region matters. Do not average over the entire attach.
