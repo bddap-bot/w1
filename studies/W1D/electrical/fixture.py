@@ -55,7 +55,7 @@ def read_watch():
     assert parts['Board'] == (-23.95,21.95,-14.7,16.7,0,.8)
     assert parts.pop('SWD and GPIO') == (-6.995,1.575,11.405,13.625,.8,PAD)
     pcb = geometry(OUT)
-    assert pcb['outline']['body'] == [-21.95,-14.7,23.95,16.7,1.2] and pcb['thickness'] == .8
+    assert pcb['outline']['body'] == [-21.95,-14.7,23.95,16.7,.8] and pcb['thickness'] == .8
     points, bodies = {}, set()
     # Board inspector coordinates are X right, Y down as viewed through the LCD.
     for ref,f in pcb['features'].items():
@@ -79,7 +79,7 @@ def read_watch():
     assert len(bodies) == 138 and {'C21','U1','U11','J2','J3'} <= bodies
     expected = {f'TP{i+1}': (round(1.1-1.27*(i%7),2), (11.88,13.15)[i//7]) for i in range(14)}
     assert points == expected, 'Check the rear view and pad order against the board'
-    return parts, points
+    return parts, points, pcb['outline']['body'][4]
 
 
 def nest(parts):
@@ -123,8 +123,8 @@ def bridge(points):
     return drilled
 
 
-def stand_in(parts, points):
-    board = cq.Workplane('XY').newObject([box(*parts['Board'])]).edges('|Z').fillet(1.2).val()
+def stand_in(parts, points, radius):
+    board = cq.Workplane('XY').newObject([box(*parts['Board'])]).edges('|Z').fillet(radius).val()
     # Include the nearest capacitor, the module and the full mated J3 keep-out.
     keys = [name for name in parts if name.endswith((' body',' stem'))]
     blocks = ['USB-C shell','U1','C21','Barometer','Sounder allowance','J3',
@@ -195,9 +195,9 @@ def check(parts, points, base, plate, dummy, front):
 
 
 def build():
-    parts, points = read_watch()
+    parts, points, radius = read_watch()
     base, plate = nest(parts), bridge(points)
-    dummy, front = stand_in(parts, points)
+    dummy, front = stand_in(parts, points, radius)
     checks = check(parts, points, base, plate, dummy, front)
     assembly = cq.Assembly(name='D2 fixture study')
     with TemporaryDirectory() as work:

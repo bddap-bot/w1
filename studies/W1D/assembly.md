@@ -4,7 +4,7 @@
 
 This is a CAD feasibility study. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic and a [routed trial board](electrical/board.md). The layout, stencil, BOM and pack still need qualification.
 
-All dimensions below are in mm. Look through the display with twelve up. X increases toward three and Y toward twelve. The Fit Lab origin is the board reference for both glass and slot. The PCB and case are centered at (+1, +1). The board spans X −21.95 to +23.95 and Y −14.70 to +16.70, with 1.20 corner radii. Its front is at Z = 0 and rear at Z = −0.80.
+All dimensions below are in mm. Look through the display with twelve up. X increases toward three and Y toward twelve. The Fit Lab origin is the board reference for both glass and slot. The PCB and case are centered at (+1, +1). The board spans X −21.95 to +23.95 and Y −14.70 to +16.70, with 0.80 corner radii. Its front is at Z = 0 and rear at Z = −0.80.
 
 ## Separate factory work from final assembly
 
@@ -82,7 +82,7 @@ Mount BZ1 on the rear at (18.87, 11.15). Viewed from the rear with twelve up, ro
 
 The 4.40 × 2.10 lands are centered at X = 18.87 and Y = 7.20 (PIEZO) and 15.10 (GND). The upper land stops 0.55 short of the board edge. Centered on a land, each nominal 3.40 wide contact leaves 0.50 of copper on either side. The nominal 6.40 contact gap against a 5.80 land gap leaves 0.30 at each heel. Verify solder coverage and registration with the assembler.
 
-The maximum 9.30 square body, 2.30 tall plus 0.10 for solder, clears the rounded PCB edge by 0.374. The fit check expands that square for ±0.10 per placement axis and ±0.25° yaw, checks containment and measures distance to every routed edge. Allowing 0.20 inward contour error leaves just 0.016. Treat those limits as assumptions until the fabricator and assembler confirm them. Reject larger errors or panel breakaway features in this area pending a fresh check.
+The maximum 9.30 square body, 2.30 tall plus 0.10 for solder, clears the PCB edge by 0.430. The 0.80 corner radius keeps material under the sounder without moving its lands. The fit check expands that square for ±0.10 per placement axis and ±0.25° yaw, checks containment and measures distance to every routed edge. Allowing 0.20 inward contour error leaves 0.109. The design check requires at least 0.10 after these allowances. Treat those limits as assumptions until the fabricator and assembler confirm them. Reject larger errors or panel breakaway features in this area pending a fresh check.
 
 Check the joints separately. The maximum body comes within 0.17 of the IR anode land. The drawing's general ±0.50 tolerance applied to the contact gap would reduce the centered heel margin to 0.05 before placement. Inspect heel wetting, rotation and contact registration on both ends.
 

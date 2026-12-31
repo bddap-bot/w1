@@ -12,7 +12,7 @@ Keep the body close to the combined size of the display module and solar panel. 
 | --- | --- |
 | Cased watch, including controls, without cable or band | **48.7 × 34.2 × 13.2 mm** |
 | Bare assembly with USB-C receptacle, button stems and nominal pack | 47.22 × 31.54 × 9.40 mm |
-| PCB | 45.9 × 31.4 × 0.8 mm, 1.2 mm corner radius |
+| PCB | 45.9 × 31.4 × 0.8 mm, 0.8 mm corner radius |
 | [Sharp LCD](display.md) | 30.30 × 26.60 mm glass with 128 × 128 pixels in a 23.04 mm square |
 | Solar strip | 8 × 23 mm |
 

@@ -67,7 +67,7 @@ function start() {
   const catalog = {
     'LCD module': ['front', 'Sharp LS013B7DH03 · Always-visible 128 × 128 monochrome display. The active area measures 23.04 mm square.'],
     'SolarBIT': ['front', 'ANYSOLAR KXOB25-05X3F · Supplements USB-C charging. The end pads allow access for soldering.'],
-    'Board': ['front', 'Six-layer board, 45.9 × 31.4 × 0.8 mm with 1.2 mm corner radii. The radio sits at six o’clock, opposite the three optical devices.'],
+    'Board': ['front', 'Six-layer board, 45.9 × 31.4 × 0.8 mm with 0.8 mm corner radii. The radio sits at six o’clock, opposite the three optical devices.'],
     'Ambient light': ['front', 'Vishay VEML3328 · Clear, RGB and infrared. Check for reflections from the status LED.'],
     'RGB status': ['front', 'Kingbright RGB LED · Test brightness on the 3 V rail, especially blue and green.'],
     'Mic inlet': ['front', 'A 0.60 mm hole feeds the rear microphone. With the shell fitted, a 0.90 mm gasket bore leads to a 1.20 mm cover vent.'],

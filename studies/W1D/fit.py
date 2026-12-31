@@ -18,7 +18,7 @@ BORDER = 2.8
 DATUM_X = 11.8  # Right end of the mounting area in model coordinates.
 SOLAR_W, SOLAR_H = 8, 23
 EXTENSION = 2.0  # Keep the existing electrical datum and grow north and east.
-PCB_RADIUS = 1.2
+PCB_RADIUS = .80
 J3_FACE = -.8-4.15  # Rear board face minus the mated JST SUH height.
 
 
@@ -145,8 +145,10 @@ def model():
 
     print('Building', code, flush=True)
     body = block(width, height, -8.7, lens, bx, by, 2.6)
-    cavity = block(width-2, height-2, -9, .35, bx, by, 1.65)
-    rebate = block(width-1.6, height-1.6, .30, lens+1, bx, by, 1.16)
+    # Offset the board outline for the cavity and the outer case for
+    # the bezel. Independent radii can pinch the wall at 45 degrees.
+    cavity = block(width-2, height-2, -9, .35, bx, by, PCB_RADIUS+.40)
+    rebate = block(width-1.6, height-1.6, .30, lens+1, bx, by, 1.80)
     shell = body.cut(cavity).cut(rebate)
     # Move port and opening together to clear the four-pad reset switch.
     usb_y = -.5
@@ -217,6 +219,23 @@ def model():
     add('Frame', 'case', DARK, shell, 2)
     cover = block(width-.06, height-.06, lens, top, bx, by, 2.6)
     pcb = block(bw, bh, -.8, 0, bx, by, PCB_RADIUS)
+
+    # Compare complete CAD profiles, including all four arcs. These
+    # are the uncut sections, before local reliefs, stops and windows.
+    def planar_rim(shape):
+        top_face = max(shape.Faces(), key=lambda f: f.Center().z)
+        return top_face.outerWire().translate((0, 0, -top_face.Center().z))
+
+    case_rim, cavity_rim, bezel_rim, board_rim = map(planar_rim, (body, cavity, rebate, pcb))
+    for label, outside, inside, limit in [
+        ('PCB to plain cavity', cavity_rim, board_rim, .40),
+        ('PCB through bezel', bezel_rim, board_rim, .40),
+        ('plain cavity wall', case_rim, cavity_rim, .80),
+        ('plain bezel wall', case_rim, bezel_rim, .80),
+    ]:
+        gap = outside.distance(inside)
+        tests[label+' mm'] = round(gap, 4)
+        assert gap >= limit-1e-6, (label, gap)
     slot_w = flex.SLOT_RIGHT-flex.SLOT_LEFT
     flex_slot = block(slot_w, 2*flex.SLOT_HALF, -2, 1, flex.SLOT_LEFT+slot_w/2, 0, flex.SLOT_RADIUS)
     aisle = (DATUM_X+sun_x-4)/2
@@ -360,7 +379,7 @@ def model():
     remaining = rim_gap(sweep)-.20
     tests['sounder to routed edge mm'] = dict(nominal=round(nominal,4), xy_each=.10,
                                               yaw_deg=.25, edge=.20, remaining=round(remaining,4))
-    assert remaining >= .01, tests['sounder to routed edge mm']
+    assert remaining >= .10, tests['sounder to routed edge mm']
     hole = cq.Solid.makeCylinder(.25, .30, (port_x, port_y, -3.30))
     add('Sounder allowance', 'io', BLACK, piezo.cut(hole), -4)
     for label, x, y, w, h in [('Accelerometer', 2.6, -6.5, 3.15, 3.15), ('Magnetometer', 6.1, -6.5, 2.4, 2.4)]:

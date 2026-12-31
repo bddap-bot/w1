@@ -140,10 +140,10 @@ def inspect(root, copper, layout):
     shapes = {n.attrib['id']:n[0] for n in root.iter('EntryStandard')}
     layers = list(root.iter('LayerFeature'))
     edge, = [n for n in layers if n.get('layerRef') == 'Edge.Cuts']
-    # Left and right corner radii eat 1.2 mm each at the straight edge.
+    # Check the full straight lower edge between the two R0.80 corners.
     baseline, = [float(l.get('startY')) for l in edge.iter('Line')
                  if l.get('startY') == l.get('endY')
-                 and isclose(abs(float(l.get('endX'))-float(l.get('startX'))),43.5)
+                 and isclose(abs(float(l.get('endX'))-float(l.get('startX'))),45.9-2*.80)
                  and float(l.get('startY')) < -100]
     assert isclose(baseline,-114.7)
     counts = Counter()

@@ -32,6 +32,8 @@ Keep the two key lengths in separate trays. The 0.15 version is 0.10 shorter on 
 
 The nominal body measures 48.70 × 34.20 × 13.20 including the window and back. The bezel sets the cover height directly. Two stops near the bottom corners leave 0.20 to the PCB edge. Slide the board against both stops and check the radio clears the recessed 0.55 wall. Check that assembly variations cannot transfer side loads to the antenna. The clearance estimate assumes a centered module and 0.20 outline allowance. Reject a missing perimeter in the slicer or a wall that can flex into the antenna. Allow for skew, corner radii and actual placement scatter before relying on it.
 
+The board has 0.80 corner radii. The tray cavity follows it at 0.40 nominal clearance. The upper bezel follows the outside of the frame, leaving 0.80 of wall at the corners. The [CAD checks](fit.py) measure the entire profiles before local recesses, stops and openings. Measure both diagonals and check the print for corner lift or binding.
+
 The inert board includes a 0.75 growth allowance and a rear sounder block at maximum body size with 0.10 for solder. Check that the block clears the recessed wall and the three adjacent key caps slide independently. The three key centers are 5.80 apart and the ears have 0.25 nominal separation along the edge. The gauge rounds the estimated maximum glass stack up to 1.50 and the solar stack up to 2.30.
 
 `checks.json` records vertical insertion sweeps, hard stops, strap and lid clearance and example tolerance budgets. The budgets add selected errors in the same adverse direction. They are hypotheses for testing. The print, adhesive, stack and deflection values are unmeasured. Positive residuals do not establish a process capability.
@@ -43,7 +45,7 @@ The inert board includes a 0.75 growth allowance and a rear sounder block at max
 | Pouch to back | 1.25 | 0.05 including growth |
 | Pouch to strap pocket wall | 0.975 | 0.225 |
 | Sounder to frame | ≥1.10 | ≥0.329 after 0.20 print error, 0.40 board float, ±0.10 per axis and 0.029 for yaw |
-| Sounder to PCB outline | 0.374 | 0.016 after ±0.10 per axis, ±0.25° yaw and 0.20 contour error |
+| Sounder to PCB outline | 0.430 | 0.109 after ±0.10 per axis, ±0.25° yaw and 0.20 contour error |
 | Maximum radio to frame | 0.75 | 0.05 after 0.20 board travel, 0.20 differential print error, 0.20 outline and 0.10 placement |
 | Solar to window | 0.90 | 0.15 after 0.20 depth, 0.10 board thickness, 0.10 window deflection, 0.30 cell and 0.05 solder |
 
