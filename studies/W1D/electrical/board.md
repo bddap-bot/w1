@@ -18,7 +18,7 @@ Open `dist/W1D/electrical/W1D.kicad_pro`. **Refill zones with B** in the board e
 
 KiCad 10.0.9 reread 508 identified pads including intentional opens. Their references, schematic paths and net assignments matched the design. The separate ERC check compared all 458 connected schematic terminals with the Python circuit. Agreement with a shared source can still preserve a wrong assignment.
 
-The 152 references include 14 test contacts and 138 physical component positions in 77 [BOM review groups](bom.md). KiCad reported zero open connections, zero DRC errors and zero warnings after refilling all three planes. There are 1959 trace segments, 319 through vias and 53 project footprint definitions. The six fiducials and acoustic bore add seven board-only features. Repeat schematic parity and DRC after every change. Solderability, optical performance and physical fit remain unverified.
+The 152 references include 14 test contacts and 138 physical component positions in 77 [BOM review groups](bom.md). KiCad reported zero open connections, zero DRC errors and zero warnings after refilling all three planes. There are 1958 trace segments, 319 through vias and 53 project footprint definitions. The six fiducials and acoustic bore add seven board-only features. Repeat schematic parity and DRC after every change. Solderability, optical performance and physical fit remain unverified.
 
 ### Copper and stencil reconstruction
 
@@ -30,7 +30,7 @@ The 157 groups comprise 97 connected nets, 50 isolated numbered lands and ten is
 
 **Check the six power connections at the rear vias.** The main battery path from J3.2, the C19 and C20 supply and ground connections and the C21 ground return use 0.40 mm traces to the vias. Verify the land centres and via nets independently, then look for continuous copper over a 0.36 mm wide, 0.06 mm long rectangle in each gap. The plot test also narrows C20's V3 trace to roughly 0.15 mm. This still passes the six-layer net comparison and fails the local width check. These sampled rectangles do not certify etching, via plating or the minimum width along an entire route.
 
-**Check each plane independently.** A second ground layer can hide a broken return. Starting with the drilled image, shrink the copper by 30 µm along each axis with a 7 × 7 pixel minimum filter. Probe each via ring 0.18 mm from its centre in four directions. Require all 105 ground vias to reach the same continuous region on In1 and independently on In4. All 29 V3 vias must do the same on In3. The filter tests sensitivity to narrow connections. It does not establish process capability, return impedance or current capacity.
+**Check each plane independently.** A second ground layer can hide a broken return. Starting with the drilled image, shrink the copper by 30 µm along each axis with a 7 × 7 pixel minimum filter. Probe each via ring 0.18 mm from its centre in four directions. Require all 106 ground vias to reach the same continuous region on In1 and independently on In4. All 29 V3 vias must do the same on In3. The filter tests sensitivity to narrow connections. It does not establish process capability, return impedance or current capacity.
 
 Two additional faults exercise the plane check. Isolating U4's centre thermal via on In1 still passes the full six-layer net comparison. Restoring a 40 µm neck also restores the original connectivity on In1 alone. Both modified plots must fail the per-plane check at that via. The faults exist only in test memory.
 
@@ -54,14 +54,19 @@ The six-layer stack is a cost tradeoff. A four-layer trial left 17 V3 groups dis
 
 ## Antenna clearance
 
-[Raytac §2.3, pp. 13–14](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=13) shows a full-width 3.80 mm strip free of ground on each layer. D2 reserves the strip against all copper. In addition to checking KiCad's keepout definitions, [antenna.py](antenna.py) reads a temporary IPC-2581 export of the board after zone refill. It measures the minimum distance from the straight six-o’clock edge to the copper across the **entire width**, including both corners. It accounts for pad rotation, track width, via annuli and filled plane outlines. The export is discarded after the check.
+[Raytac K pp. 9–14](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=9) places a 3.80 mm exclusion at the module antenna and illustrates extending it across the board on every layer. D2 aligns the nominal module and board edges at six o’clock. The full strip excludes all copper. The additional 1.60 × 1.20 mm matching exclusion on the module side starts 2.95 mm from the left edge of the package in Raytac’s drawing.
+
+[antenna.py](antenna.py) checks the orientation and all 61 land centres and sizes in the drawing’s coordinate system, independently of the PCB generator. It reads KiCad’s temporary IPC-2581 export after refill, including the track widths, via rings, pad rotation and plane outlines across the full board width. The five layers away from the module have a 4.00 mm exclusion.
 
 | Layer | Nearest nominal copper from edge | Margin to 3.80 mm |
 | --- | --- | --- |
-| F.Cu and In1 through In4 | 3.85 mm | 0.05 mm |
+| F.Cu and In2.Cu | 4.025 mm | 0.225 mm |
+| In1, In3 and In4 | 4.00 mm | 0.20 mm |
 | B.Cu | 3.80 mm at U1 lands 1 and 55 | 0.00 mm |
 
 The last row leaves **no allowance for edge, placement or copper tolerance**. Check module registration, the matching clearance, ground stitching and nearby metal in an independent RF review. Measure range and packet loss on a wrist with the final display, pouch, enclosure and strap. Nominal CAD clearance cannot establish either range or production yield.
+
+**Check the local returns separately.** Raytac recommends ground vias at all four corners. Each ground pin (1, 2, 15, 33 and 55) now has at least one 0.32 mm wide route to a local ground via within 1.20 mm of path length. Pin 1 reaches two. These are design checks. Plane continuity is tested separately. Moving IR_TX and KEY3 clear of the antenna edge and removing one NFC2 via makes room for the extra ground connection with no change in drill count. Recheck NFC tuning and BLE performance together. The verifier must reject a via leaving only 3.90 mm on F.Cu, a 0.05 mm displacement of pad 15 and a narrowed return at pad 55, each applied separately to the temporary export.
 
 ## Fabrication checks
 

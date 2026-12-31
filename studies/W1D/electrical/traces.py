@@ -186,6 +186,48 @@ def detail_escapes(paths, pads, parts):
         'SENS_EN In2 -156 34 -155 33': ['SENS_EN In2 -157 31 -155 29'],
         'SENS_EN In2 -155 33 -155 7': ['SENS_EN In2 -155 29 -155 7'],
     }
+    # Move the last vias off the antenna edge and return U12 above
+    # KEY3. Folding NFC2 off F.Cu saves one via and frees the IR_TX
+    # crossing. Replace whole runs between fixed routing anchors.
+    edits.update({
+        'GND V 108 -104': ['GND V 110 -104'],
+        'GND V -164 -105': ['GND V -164 -104'],
+        'GND F 108 -104 108 -95': ['GND F 110 -104 110 -99', 'GND F 110 -99 108 -97',
+                                    'GND F 108 -97 108 -95'],
+        'GND B -164 -105 -157 -105': ['GND B -164 -104 -163 -105', 'GND B -163 -105 -157 -105'],
+        'KEY3 V 102 -106': ['KEY3 V 103 -104'],
+        'KEY3 V -60 -106': ['KEY3 V -90 -100'],
+        'IR_TX V -77 -106': ['IR_TX V -74 -97'],
+        'NFC2 V -69 -100': ['NFC2 V -79 -101'],
+        'NFC2 V -83 -101': [],
+    })
+    paths = list(paths)
+    for net, start, end, sections in [
+        ('KEY3', (110,-95), (72,-104),
+         [('In2', [(103,-102),(103,-104)]), ('F', [(72,-104)])]),
+        ('KEY3', (23,-99), (-96,-87),
+         [('F', [(16,-106),(-84,-106),(-90,-100)]), ('In2', [(-90,-93),(-96,-87)])]),
+        ('IR_TX', (-48,-86), (-75,-60),
+         [('F', [(-50,-86),(-61,-97),(-74,-97)]), ('B', [(-74,-61),(-75,-60)])]),
+        ('NFC2', (-62,-100), (-162,-86),
+         [('B', [(-68,-100),(-70,-102),(-78,-102),(-79,-101)]),
+          ('In2', [(-84,-106),(-142,-106),(-162,-86)])]),
+    ]:
+        point = start
+        while point != end:
+            x, y = point
+            old, = [p for p in paths if p.startswith(net+' ') and p.split()[2:4]==[str(x),str(y)]
+                    and p.split()[1]!='V']
+            paths.remove(old)
+            point = tuple(map(int, old.split()[4:]))
+        x,y = start
+        for layer, points in sections:
+            for u,v in points:
+                paths.append(f'{net} {layer} {x} {y} {u} {v}')
+                x,y = u,v
+        assert (x,y)==end
+    # Extra return beside the antenna end of the radio, outside R16.
+    paths.extend(['GND V -152 -104', 'GND B -152 -104 -149 -107', 'GND B -149 -107 -146 -107'])
     final = []
     for route in paths:
         final.extend(edits.pop(route, [route]))
@@ -354,6 +396,19 @@ def connect(pads, parts, xy):
         'GND B -7 57 -7 49', 'GND B -51 41 -51 49',   # C19 and C20
         'GND B -9 103 -18 103',                        # C21
     }
+    # Raytac §2.3. Widen all five ground escapes to their local vias.
+    returns = {
+        'GND B -140 -101 -146 -107',
+        'GND B -139 -94 -141 -96',
+        'GND B -141 -96 -146 -96',
+        'GND B -147 9 -148 8',
+        'GND B -148 8 -148 2',
+        'GND B -47 -101 -53 -107',
+        'GND B -152 -104 -149 -107',
+        'GND B -149 -107 -146 -107',
+        'GND B -52 2 -53 2',
+        'GND B -53 2 -60 -5',
+    }
     lines = []
     for i,route in enumerate(paths):
         net,kind,*coords = route.split()
@@ -363,13 +418,16 @@ def connect(pads, parts, xy):
             lines.append(f'(via (at {start})(size .5)(drill .25)(layers "F.Cu" "B.Cu"){key}')
         else:
             end = xy(*(int(d)/10 for d in coords[2:]))
-            if route in power:
+            if route in returns:
+                returns.remove(route)
+                width = .32
+            elif route in power:
                 power.remove(route)
                 width = .40
             else:
                 width = {'STO':.45, 'RUN':.15}[net] if kind=='In3' else .15
             lines.append(f'(segment (start {start})(end {end})(width {width})(layer "{kind}.Cu"){key}')
-    assert not power, power
+    assert not power and not returns, (power, returns)
     lines.extend(compass_loop(pads,xy))
     lines.extend(harvester.copper(pads,xy))
     lines.extend(buck.copper(parts,xy))

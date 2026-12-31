@@ -11,6 +11,7 @@ import sys
 from design import HERE, OUT, design
 from input_power import ohms, usb_limits
 import schematic
+import usb_capture
 
 sys.path.insert(0, str(HERE.parent))
 import rail
@@ -583,6 +584,7 @@ def main():
                 peripherals=RESOURCES, cad_reservations=locations)
     schematic.draw(parts)
     if args.kicad:
+        usb_capture.self_test()
         schematic.verify(parts)
     for name, obj in [('design', data), ('checks', summary)]:
         (OUT / (name+'.json')).write_text(json.dumps(obj, indent=2)+'\n')

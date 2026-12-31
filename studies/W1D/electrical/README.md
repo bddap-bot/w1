@@ -6,7 +6,7 @@
 | --- | --- |
 | Board | 45.90 × 31.40 × 0.80 mm. From the display toward the wrist, F.Cu, In1 GND, In2 signals, In3 V3 with STO and a short RUN crossing, In4 GND and B.Cu. |
 | Connectivity | 458 connected terminals on 97 nets. The 508 pads with identifiers also include 50 intentional opens. This count excludes unnumbered anchors and stencil apertures. |
-| Routing | 1,959 track segments and 319 through vias. KiCad checks the refilled copper and compares the board and schematic with the circuit. |
+| Routing | 1,958 track segments and 319 through vias. KiCad checks the refilled copper and compares the board and schematic with the circuit. |
 | Coverage | 138 component positions and 14 fixture contacts. The [library](library.py) emits 53 distinct footprint definitions including board features. |
 
 From the repository root, with the [build dependencies](../../../RELEASING.md) installed, run the following.

@@ -73,6 +73,7 @@ def xy(x,y):
 def exclusions():
     # Raytac §2.2 also reserves a smaller area on the module side.
     yield 'BLE antenna', COPPER, (-21.95,-14.7,23.95,-10.9)
+    yield 'BLE margin', COPPER[:-1], (-21.95,-14.7,23.95,-10.7)
     yield 'RF matching', ('B.Cu',), (-12.25,-10.9,-10.65,-9.7)
     yield 'Solar boost switch', COPPER[:-1], PVSW_BOUNDS
     yield 'NFC coil', COPPER[:-1], (-19.55,10.4,-14.85,16.7)
@@ -297,7 +298,7 @@ def render(scene, design):
         assert [round(v,5) for v in ((x1+x2)/2,(y1+y2)/2,x2-x1,y2-y1)] == [p.x,p.y,p.w,p.h]
         assert min(y1-base, top-y2) >= .60-1e-6
     for layer,net in [('In1.Cu','GND'), ('In3.Cu','V3'), ('In4.Cu','GND')]:
-        margin = [(left,top),(left,base+.1),(right,base+.1),(right,top),
+        margin = [(left,top),(left,base+.2),(right,base+.2),(right,top),
                   (-14.85,top),(-14.85,10.4),(-19.55,10.4),(-19.55,top)]
         points = ''.join(f'(xy {xy(x,y)})' for x,y in margin)
         lines.append(f'(zone (net "{net}")(layer "{layer}")(uuid "{uid("board/"+layer)}")'

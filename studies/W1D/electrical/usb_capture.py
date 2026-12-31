@@ -1,0 +1,248 @@
+"""Review one synchronized, lightly loaded USB cutoff trace offline.
+
+CSV header: time_us,VBUS_V,VSAFE_V,VIN5_V,clipped
+Use raw samples, VIN5 at U4.15. Set clipped to 1 on overload of any
+channel, 0 only if known clear. Normalize one sample to exactly 0 us.
+For source, mark the last driven sample before generator removal. For u3,
+mark loss of drive independently established e.g. from U3 output current.
+Rail voltages alone cannot establish isolation. Do not resample or smooth.
+
+Require at least 5 us of steady baseline, a single resolved rise and at
+least 250 us after cutoff including a settled final 50 us. Use uniform
+sampling at 100 MS/s or faster. These are trace selection rules, not
+instructions for applying faults. Exit 0 covers this trace only, 1 means
+insufficient voltage margin, 2 means invalid or incomplete evidence.
+"""
+import argparse
+import csv
+from decimal import Decimal
+import json
+from math import isfinite
+import sys
+
+
+HEADER = 'time_us,VBUS_V,VSAFE_V,VIN5_V,clipped'
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def review(lines, cutoff, rails, error_mv, unseen_mv):
+    """Both uncertainty terms are positive absolute bounds, added linearly."""
+    require(cutoff in ('source', 'u3'), 'select source or u3 cutoff')
+    require(all(isfinite(v) and v > 0 for v in (error_mv, unseen_mv)),
+            'supply finite positive measurement and unseen peak bounds in mV')
+    low, high = rails
+    require(isfinite(low) and isfinite(high) and low < high, 'invalid scope rails, give low then high')
+    margin = (error_mv+unseen_mv)/1000
+    rows = csv.reader(lines, strict=True)
+    require(next(rows, None) == HEADER.split(','), f'expected header {HEADER}')
+    samples = []
+    for n, row in enumerate(rows, 2):
+        require(len(row) == 5, f'row {n}: expected exactly five fields')
+        require(row[4] == '0', f'row {n}: clipped or unknown overload status')
+        try:
+            t, bus, safe, pin = map(float, row[:4])
+        except ValueError:
+            raise ValueError(f'row {n}: missing or invalid time or voltage') from None
+        require(isfinite(t), f'row {n}: non-finite time')
+        for name, v in (('VBUS', bus), ('VSAFE', safe), ('VIN5', pin)):
+            require(isfinite(v), f'row {n}: non-finite {name}')
+            require(low+margin < v < high-margin, f'row {n}: {name} too close to or beyond scope rails')
+        samples.append((t, bus, safe, pin))
+
+    require(len(samples) >= 3, 'empty or incomplete capture')
+    time, bus, safe, pin = zip(*samples)
+    steps = [b-a for a, b in zip(time, time[1:])]
+    require(min(steps) > 0, 'time must increase strictly')
+    require(max(steps) <= .010000001, 'gap or undersampling, require at least 100 MS/s')
+    require(max(steps) <= 1.05*min(steps), 'sample cadence varies by over 5%, check for missing rows')
+    require(0 in time, 'mark the last driven sample at exactly time_us=0')
+    k = time.index(0)
+    require(time[0] < -5 and time[-1] >= 250, 'need 5 us baseline and 250 us post-cutoff')
+    start = next(i for i, t in enumerate(time) if t >= time[0]+5)
+    end = next(i for i, t in enumerate(time) if t >= time[-1]-50)
+    # Reject partially attached, loaded or mismatched probes at the start.
+    initial = [channel[:start] for channel in (bus, safe, pin)]
+    floor, ceiling = min(map(min, initial)), max(map(max, initial))
+    require(4.75 <= floor <= ceiling <= 5.42 and ceiling-floor <= .050 and
+            all(max(v)-min(v) <= .020 for v in initial), 'bad baseline, need stable matched 5 V rails')
+    swing = .050 + 2*error_mv/1000
+    for name, v in (('VBUS', bus), ('VSAFE', safe)):
+        require(time[k-1]-time[start] >= .1 and min(v[k-2:k+1]) > ceiling+swing,
+                f'no resolved {name} rise at cutoff, check trigger and baseline')
+        peak = floor
+        for x in v[start:k+1]:
+            peak = max(peak, x)
+            require(peak-x <= .050, f'{name} fell before marker, check timing or multiple events')
+    # A retained VSAFE reservoir may feed VIN5 even as VSAFE falls.
+    require(max(s for t, _, s, _ in samples[k:] if t >= 50) < safe[k]-swing,
+            'no clear VSAFE decay by 50 us after cutoff')
+
+    def check_decay(v, name):
+        bottom = v[k]
+        for x in v[k+1:]:
+            bottom = min(bottom, x)
+            require(x-bottom <= .050, f'{name} rose again, check cutoff timing or retries')
+
+    check_decay(safe, 'VSAFE')
+    if cutoff == 'source':
+        check_decay(bus, 'VBUS')
+        require(all(b < bus[k]-swing and (b < .5 or b+swing < s)
+                    for t, b, s, _ in samples[k:] if t >= 1),
+                'source removal unclear, VBUS must drop within 1 us and stay below VSAFE or off')
+    else:
+        require(min(bus[k:]) > 5.412+error_mv/1000 and min(bus[k:])-max(safe[end:]) > swing,
+                'U3 cutoff unclear, VBUS must stay high and separate from falling VSAFE')
+    for name, v in (('VBUS', bus), ('VSAFE', safe), ('VIN5', pin)):
+        tail = v[end:]
+        w = len(tail)//5
+        require(max(tail)-min(tail) <= .020 and abs(sum(tail[:w])-sum(tail[-w:]))/w <= .002,
+                f'{name} not settled in final 50 us, capture longer')
+    require(max(safe[end:])-min(pin[end:]) <= .025,
+            'VSAFE still above VIN5, capture the remaining charge transfer')
+
+    # This is a light-load test. A flat or disconnected VIN5 channel
+    # and an input collapse cannot substantiate charge sharing.
+    require(min(pin) >= floor-.05 and max(pin) > max(initial[2])+2*error_mv/1000,
+            'need a resolved VIN5 response without rail collapse')
+
+    def peak_info(a, b):
+        i = max(range(a, b), key=pin.__getitem__)
+        # Decimal comparison preserves strict rejection at either limit.
+        upper = Decimal(str(pin[i])) + (Decimal(str(error_mv))+Decimal(str(unseen_mv)))/1000
+        return dict(sample_V=pin[i], time_us=time[i], upper_V=float(upper),
+                    below_target=upper < Decimal('5.45'), below_absolute=upper < Decimal('5.50'))
+
+    return dict(scope='Single capture only. Hardware qualification remains open.',
+                cutoff=cutoff, samples=len(samples), max_step_ns=round(1000*max(steps), 6),
+                post_us=time[-1], rails_V=rails, error_mV=error_mv, unseen_mV=unseen_mv,
+                target_V=5.45, absolute_V=5.50, through_cutoff=peak_info(0, k+1),
+                after_cutoff=peak_info(k+1, len(samples)), overall=peak_info(0, len(samples)))
+
+
+def self_test():
+    """Synthetic traces test the reviewer only. No device model or bench data."""
+    def trace(source=False, peak=5.31, rise_v=.8, fall_v=.5, shift=0):
+        yield HEADER
+        for i in range(-700, 25001):
+            rise = min(1, max(0, (i+90)/60))
+            fall = min(1, max(0, i/5000))
+            bus = 5+rise
+            if source and i > 0:
+                bus = .2
+            safe = 5+rise_v*rise-fall_v*fall
+            bump = max(0, 1-abs(i-5000)/1000)
+            pin = 5+.02*rise+.28*fall+(peak-5.30)*bump
+            yield f'{(i+shift)/100},{bus:.6f},{safe:.6f},{pin:.6f},0'
+
+    def check(data, mode='u3', rails=(-1, 8), error=5, unseen=5):
+        return review(data, mode, rails, error, unseen)
+
+    good = list(trace())
+    require(check(good)['overall']['below_target'], 'synthetic baseline failed')
+    removed = list(trace(True))
+    require(check(removed, 'source')['overall']['below_target'], 'source mode failed')
+    early = check(good[:701]+['0,6,5.8,5.49,0']+good[702:])
+    require(early['after_cutoff']['below_target'] and not early['overall']['below_absolute'],
+            'missed voltage risk at cutoff')
+    for v, absolute in ((5.44, True), (5.49, False), (5.51, False)):
+        result = check(trace(peak=v))
+        require(result['through_cutoff']['below_target'] and not result['overall']['below_target']
+                and result['after_cutoff']['below_absolute'] == absolute, 'missed delayed voltage risk')
+
+    def reject(reason, data, **kwargs):
+        try:
+            check(data, **kwargs)
+        except ValueError as exc:
+            require(reason in str(exc), f'unexpected rejection: {exc}')
+            return
+        raise ValueError(f'missed invalid synthetic capture: {reason}')
+
+    reject('header', good[1:])
+    reject('five fields', good[:-1]+['250,6,5,5'])
+    reject('non-finite', good[:-1]+['250,6,5,nan,0'])
+    reject('clipped', good[:-1]+['250,6,5,5,1'])
+    reject('rails', good, rails=(6, 4))
+    reject('scope rails', good, rails=(0, 6))
+    reject('select source', good, mode='bad')
+    reject('positive', good, error=0)
+    reject('positive', good, error=float('nan'))
+    reject('positive', good, unseen=float('inf'))
+    reject('undersampling', good[:1]+good[1::2])
+    reject('gap', good[:700]+good[701:])
+    reject('increase', good[:700]+good[699:])
+    reject('post-cutoff', good[:-1])
+    reject('baseline', [good[0], '-7,5,5,4,0']+good[2:])
+    reject('exactly time_us=0', trace(shift=.5))
+    reject('no resolved VSAFE', trace(rise_v=0))
+    reject('no clear VSAFE', trace(fall_v=0))
+    reject('no resolved VBUS', trace(shift=100))
+    reject('source removal', good, mode='source')
+    reject('VBUS rose again', removed[:-1]+['250,5,5.3,5.3,0'], mode='source')
+    reject('U3 cutoff', trace(True))
+    reject('not settled', good[:-1]+['250,6,5.3,5.4,0'])
+    reject('VIN5 response', good[:701]+['0,6,5.8,0,0']+good[702:])
+    reject('VIN5 response', (','.join(row.split(',')[:3]+['5','0']) if i else row
+                             for i,row in enumerate(trace(fall_v=.8))), mode='u3')
+
+    # Sample the documented no-load charge-sharing example independently
+    # of its analytic solution. 10 ns steps, ideal U3 drive and cutoff.
+    from input_power import pulse_response
+    base, r, esr, cs = 5.411013, 3.942, .045, 1.72
+
+    def sharing(c13):
+        yield HEADER
+        slow = fast = base
+        for i in range(-700, 25001):
+            if -120 <= i < 0:
+                fast = 6.5
+            amps = (fast-slow)/(r+esr)
+            bus = 6.5 if i >= -120 else base
+            yield f'{i/100},{bus},{fast},{slow+amps*esr},0'
+            if i >= 0:
+                fast -= amps*.01/cs
+            slow += amps*.01/c13
+
+    for c13 in (22, 30.08, 47, 76.14):
+        model = pulse_response(base, 6.5, 1.2, r, esr, c13, cs)
+        result = check(sharing(c13))
+        pre, post = result['through_cutoff'], result['after_cutoff']
+        require(abs(pre['sample_V']-model['pin_at_cutoff_V']) < .00001 and
+                abs(post['sample_V']-model['equilibrium_V']) < .00001 and
+                pre['below_target'] and post['below_target'] == (c13 == 76.14) and
+                post['below_absolute'] != model['reaches_abs_max'], 'USB model mismatch')
+    print('Synthetic USB capture checks passed. No hardware evidence.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('csv', nargs='?')
+    parser.add_argument('--cutoff', choices=['source', 'u3'])
+    parser.add_argument('--rails-v', type=float, nargs=2, metavar=('LOW', 'HIGH'),
+                        help='common usable voltage range of all three scope channels')
+    parser.add_argument('--error-mv', type=float, help='positive calibrated probe and scope error bound')
+    parser.add_argument('--unseen-mv', type=float, help='positive allowance for bandwidth and intersample peaks')
+    parser.add_argument('--self-test', action='store_true')
+    args = parser.parse_args()
+    required = (args.csv, args.cutoff, args.rails_v, args.error_mv, args.unseen_mv)
+    if args.self_test:
+        if any(x is not None for x in required):
+            parser.error('run --self-test alone')
+        self_test()
+        return 0
+    if None in required:
+        parser.error('supply CSV, --cutoff, --rails-v, --error-mv and --unseen-mv')
+    try:
+        with open(args.csv, encoding='utf-8-sig', newline='') as stream:
+            result = review(stream, *required[1:])
+        print(json.dumps(result, indent=2, allow_nan=False))
+        return 0 if result['overall']['below_target'] else 1
+    except (OSError, ValueError, csv.Error) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == '__main__':
+    sys.exit(main())

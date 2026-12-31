@@ -190,6 +190,29 @@ These rounded examples use 22 µF, 1.10 µF and 3.942 Ω. The 50 mV reserve is i
 
 **Release requires physical fault testing.** Use a protected bench fixture and a battery simulator. Include a sustained resistive short, a hard short at attach and during charging, and incomplete input power cycles. Record charger voltage, connector current, R17 voltage and local temperatures on the bare board and inside the enclosure. Check that reset, replug and the thermal response are safe before using a cell.
 
+#### Review a USB cutoff capture
+
+**Keep the board unpowered.** [usb_capture.py](electrical/usb_capture.py) reviews one previously acquired, lightly loaded event. An approved bench procedure and independent current instrumentation are still needed. Review the raw waveforms as well, including any excluded or failed captures. A source removal cannot demonstrate U3 isolation.
+
+Export synchronized raw samples with exactly the header `time_us,VBUS_V,VSAFE_V,VIN5_V,clipped`. Measure VIN5 at U4.15 against local ground. Use 0 only for samples known clear of overload on all channels and 1 if clipped. Use the common usable range of the probes and scope. Preserve the original acquisition. Do not interpolate, smooth, or omit samples. Normalize the time origin at an existing sample and preserve the trigger and deskew evidence.
+
+- For `--cutoff u3`, mark loss of drive from an independent observation such as the U3 output current. VBUS must remain above the worst-case trip and separate from the declining VSAFE.
+- For `--cutoff source`, mark the last driven sample before generator removal. VBUS must drop below VSAFE or switch off within 1 µs and stay down.
+- Supply positive bounds in mV for measurement error and unseen peaks. Include calibration, loading, offset, gain, timing skew, bandwidth and intersample excursions. Without defensible bounds the capture cannot establish margin.
+- The selection rules require at least 100 MS/s, 5 µs of steady matched baseline, a resolved rise, VSAFE decay and 250 µs or more after cutoff with a settled final 50 µs. They only select traces for this analysis. Longer records, greater bandwidth and a higher sample rate may be necessary. A loaded or ringing event outside these rules requires separate review.
+
+Run from the repository root, substituting measured parameters.
+
+```sh
+python3 studies/W1D/electrical/usb_capture.py capture.csv --cutoff u3 \
+  --rails-v "$LOW_V" "$HIGH_V" --error-mv "$ERROR_MV" --unseen-mv "$UNSEEN_MV"
+```
+
+The JSON report separates the peak through the marker, the later peak and the maximum over the whole record. It adds both allowances to each maximum. Exit 0 requires an upper bound strictly below the 5.45 V design target on this record. Exit 1 flags insufficient margin, including possible violations of the [5.50 V absolute maximum](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13). Exit 2 rejects invalid or incomplete evidence. None authorizes release.
+
+Run `python3 studies/W1D/electrical/usb_capture.py --self-test` to exercise both trigger modes, missing samples, flat inputs, clipping, incomplete tails, exact threshold equality and independently sampled versions of the charge-sharing model. The first example above clears 5.45 V through cutoff even with 10 mV uncertainty and exceeds 5.50 V afterward. This is synthetic data.
+
+
 ### Charge rate and use while plugged in
 
 - [R18 at 1.50 kΩ](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB152X) on 5V_IMAX programs [50 / 1500 A](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=36) or 33.33 mA nominal, about 0.22 C at 150 mAh. Require pack approval for this current and for the pulse taper. The 6.75 mA wired overdischarge value in table 7 is typical. Verify recovery from each source separately, especially solar with a depleted or protection-tripped pack.
