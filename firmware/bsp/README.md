@@ -64,6 +64,8 @@ Supply logical pressed levels and a monotonic wrapping millisecond counter. Each
 
 [Motion](src/motion.rs) uses a caller-supplied I²C bus on the always-on rail. Start with `Motion::start(&mut bus, Rate::Hz10)`, read `sample()` when ready, and call `power_down()` when finished. Startup first verifies the identity. It clears inherited FIFO and activity settings before selecting the sample rate. A configuration failure attempts a verified shutdown. Check the result of `power_down()` even after an application error. Dropping the handle alone keeps U7 active. Readings use native sensor axes until the mounting rotation is verified.
 
+On a stationary board, call `Motion::self_test(&mut bus, delay_ms)?` before starting normal sampling. The callback must wait at least the specified number of milliseconds. Inspect all three results from `within_reference()`. The [bench clock](../nrf/README.md#accelerometer-self-test) shows each axis separately. The call replaces the prior configuration and requests power-down even on a failed conversion.
+
 [Compass and barometer](src/sensors.rs) share the 100 kHz **switched sensor bus** with the light sensor. Use a fresh SENS power cycle. For LPS22HB reset, VDD must fall below 0.2 V for at least 10 ms. Allow 20 ms after the rail settles for the LIS2MDL to boot. Use an adapter with bounded transfers and a sleep callback in milliseconds. Release the bank and cycle its supply after an error so late data cannot masquerade as a new reading.
 
 - `sensors::compass(&mut bus, sleep_ms)` returns one low-power XYZ sample. Use `.nanoteslas()` for nominal field units. Heading needs axis mapping and calibration with the final hardware.

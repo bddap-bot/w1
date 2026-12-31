@@ -34,6 +34,7 @@ class Machine:
         self.motion = bytearray(64)
         self.motion[0x0f] = 0x33
         self.motion_fault = None
+        self.converter = None
         self.motion_writes = []
         self.motion_reads = []
         self.edges = 0
@@ -155,7 +156,7 @@ class Machine:
             assert (len(tx) <= 2 and count <= 1) or tx[0] & 0x80
             rx = b''
             if n > 1:
-                assert not count and reg in (0x1f, 0x20, 0x2e, 0x3e)
+                assert not count and reg in (0x1f, 0x20, 0x23, 0x2e, 0x3e)
                 stopping = reg == 0x1f and self.motion[0x20] == 0x1f
                 self.motion_writes.append(reg)
                 if reg == 0x20:
@@ -165,15 +166,21 @@ class Machine:
                     if fault == 'ignore once':
                         self.motion_fault = None
                 elif not (reg == 0x3e and fault == 'automatic'):
-                    self.motion[reg:reg+n-1] = tx[1:]
+                    if self.converter is None or self.converter.write(tx):
+                        self.motion[reg:reg+n-1] = tx[1:]
                 if reg == 0x20 and fault == 'lost ack':
                     # U7 enabled sampling even though TWIM reports failure.
                     self.set(TWIM + 0x124, 1)
                     return
             else:
-                assert count == {0x0f:1, 0x1f:8, 0x28:6, 0x2e:1, 0x3e:1}[reg]
+                assert count == {0x0f:1, 0x1f:8, 0x27:1, 0x28:6, 0x2e:1, 0x3e:1}[reg]
                 self.motion_reads.append(reg)
                 rx = bytes(self.motion[reg:reg+count])
+                if self.converter is not None:
+                    rig = self.converter
+                    rx = rig.read(reg, rx)
+                    if reg == 0x28 and rig.fault == 'short sample' and rig.count[1] == 2:
+                        count -= 1
                 if reg == 0x1f and rx[1] == 0x1f:
                     if fault == 'adc':
                         rx = bytes([0x80]) + rx[1:]
@@ -344,6 +351,126 @@ class SensorRig:
         self.busy = False
 
 
+def check_glyph(u, x, y, key):
+    font = {'0': '0e11111111110e', '1': '040c040404040e', '2': '0e11010204081f',
+        '4': '02060a121f0202', '8': '0e11110e11110e', 'B': '1e11111e11111e',
+        'E': '1f10101e10101f', '3': '1e01010e01011e', '5': '1f10101e01011e',
+        '6': '0e10101e11110e', '7': '1f010204080808', '9': '0e11110f01010e',
+        'X': '11110a040a1111', 'y': '11110a04040404', 'Z': '1f01020408101f',
+        ' ': '00000000000000', '-': '0000001f000000',
+        'Y': '00010102121408', 'N': '11110a040a1111'}
+    for r, bits in enumerate(bytes.fromhex(font[key])):
+        for col in range(5):
+            for dx in range(2):
+                for dy in range(2):
+                    assert u.pixel(x+2*col+dx, y+2*r+dy) == bool(bits & (16 >> col))
+
+
+class MotionRig:
+    """Synthetic normal-mode converter. Never infer physical timing from this."""
+    def __init__(self, machine, fault):
+        self.u = machine
+        self.fault = fault
+        self.count = [0, 0]
+        self.status = 0
+        self.closed = 0
+        self.polls = 0
+        machine.converter = self
+
+    def write(self, tx):
+        reg = tx[0] & 0x7f
+        if reg == 0x20:
+            assert tx[1:] == b'\x47'
+        if reg == 0x23:
+            assert self.count == [6, 0] and tx[1:] == b'\x82'
+            assert self.u.motion[0x20:0x24] == bytes([0x47, 0, 0, 0x80])
+        if reg == 0x1f and not any(tx[1:]):
+            self.closed += 1
+            if self.fault == 'shutdown' and self.closed == 1:
+                return False
+        return True
+
+    def read(self, reg, rx):
+        active = self.u.motion[0x23] == 0x82
+        if reg == 0x1f and active and self.fault == 'lost mode' and self.count[1] == 6:
+            return rx[:4] + b'\x80' + rx[5:]
+        if reg not in (0x27, 0x28) or self.u.motion[0x20] != 0x47:
+            return rx
+        slot = self.count[active]
+        assert self.u.motion[0x20:0x24] == bytes([0x47, 0, 0, 0x82 if active else 0x80])
+        if reg == 0x27:
+            self.polls += 1
+            if active and self.fault == 'timeout':
+                return b'\x00'
+            if self.status < 0:
+                self.status += 1
+                return b'\x08' if active and self.fault == 'stale' else b'\x00'
+            assert not self.status and slot < 6
+            self.status = 1
+            return b'\x88' if not slot or (active and self.fault == 'overrun') else b'\x08'
+        assert self.status == 1
+        self.status = -2
+        self.count[active] += 1
+        sample = [-100, 200, -250] if not active else [-83, -160, 0]
+        if self.fault == 'limits' and active:
+            sample = [-83 - (slot == 4), -160 - (slot == 3), -250]
+        if self.fault == 'extremes':
+            sample = [511, -512, 40] if active else [-512, 511, 5]
+        if slot == 0:
+            sample = [-512, 511, 511] if active else [511, -512, -512]
+        return b''.join((v << 6).to_bytes(2, 'little', signed=True) for v in sample)
+
+
+def check_motion_test(u):
+    for key in (1, 1, 2, 2, 2):
+        u.edge(key)
+        u.edge(key)
+    assert u.screen == [b'\xaa'*16, b'\x55'*16]*64
+    good = ['  170Y', ' 3600Y', ' 2500Y']
+    missing = ['-----N'] * 3
+    for fault, labels in [
+        (None, good), ('limits', ['  168N', ' 3602N', '   00N']),
+        ('extremes', ['10230N', '10230N', '  350Y']),
+        ('timeout', missing), ('stale', missing), ('overrun', missing),
+        ('short sample', missing), ('lost mode', missing), ('shutdown', missing),
+        ('identity', missing), (None, good),
+    ]:
+        rig = MotionRig(u, fault)
+        u.motion[0x0f] = 0x32 if fault == 'identity' else 0x33
+        u.motion_writes.clear()
+        u.motion_reads.clear()
+        u.edge(0)
+        u.compare()  # holding the key through a minute does not start U7
+        u.edge(0)
+        assert u.delay == 128 and not u.motion_reads and not u.motion_writes
+        u.advance(u.delay)
+        u.set(RTC + 0x140, 1)
+        u.execute(limit=42_000_000)
+        u.check_clock()
+        assert not u.read(TWIM + 0x500)
+        assert not any(u.motion[0x1f:0x26]) and u.samples == 1 and not u.rgb_events
+        if fault == 'identity':
+            assert not u.motion_writes and u.motion_reads == [0x0f]
+        else:
+            assert rig.closed == 1 + (fault == 'shutdown')
+            assert u.motion_reads[-1] == 0x1f
+            assert rig.count[0] == 6 and rig.polls < 60
+            assert rig.count[1] == {'timeout':0, 'stale':1, 'overrun':1,
+                                    'short sample':2}.get(fault, 6)
+        for row, label in enumerate(labels):
+            y = 38 + row * 32
+            check_glyph(u, 10, y, 'XyZ'[row])
+            for x, key in zip((32, 44, 56, 68, 84, 106), label, strict=True):
+                check_glyph(u, x, y, key)
+            assert u.pixel(80, y+12) == (labels != missing)
+        previous = u.motion_reads.copy()
+        u.compare()
+        assert previous == u.motion_reads and not u.dirty
+    u.edge(2)
+    u.edge(2)
+    assert u.screen == [b'\x55'*16, b'\xaa'*16]*64
+
+
 def check_sensors(u, stall=False):
     for key in (1, 1, 2, 2):  # diagnostics, white, then black
         u.edge(key)
@@ -367,18 +494,10 @@ def check_sensors(u, stall=False):
         assert not u.read(P1 + 0x504) & (1 << 13)
         assert rig.probes == probes and rig.stops == stops
         # Decode the ID pairs, reference suffix and pass/fail marks from SPI.
-        font = {'0': '0e11111111110e', '1': '040c040404040e', '2': '0e11010204081f',
-                '4': '02060a121f0202', '8': '0e11110e11110e', 'B': '1e11111e11111e',
-                'E': '1f10101e10101f', '-': '0000001f000000',
-                'Y': '00010102121408', 'N': '11110a040a1111'}
         for row, label in enumerate(labels):
             y = 38 + row * 32
             for x, key in zip((33, 59, 71, 102), str(row) + label, strict=True):
-                for r, bits in enumerate(bytes.fromhex(font[key])):
-                    for col in range(5):
-                        for dx in range(2):
-                            for dy in range(2):
-                                assert u.pixel(x+2*col+dx, y+2*r+dy) == bool(bits & (16 >> col))
+                check_glyph(u, x, y, key)
         u.compare()  # held through a minute boundary
         assert not u.dirty
         u.edge(0)
@@ -625,6 +744,8 @@ def main():
         u.edge(0)
         assert u.samples == before + 1 and u.voltage_glyphs() == full
     print('Stale ADC flags suppressed prior voltage and allowed a clean retry.')
+    check_motion_test(boot(0xa5))
+    print('U7 self-test passed 11 synthetic conversions and faults with LCD readback.')
     check_sensors(boot(0xa5))
     check_sensors(boot(0x5a), stall=True)
     print('Switched IDs, missing or wrong parts, bus errors, power loss and stuck STOP passed.')

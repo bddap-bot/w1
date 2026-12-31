@@ -211,7 +211,26 @@ def orientation(pads):
             for (y, x), sign in zip(tabs, (-1, 1)):
                 assert abs(x-row[0][0]-dx*SCALE) <= 1, (ref, 'anchor side', x)
                 assert abs(y-mid-sign*dy*SCALE) <= 1, (ref, 'anchor pitch', y)
+    # ST LIS3DH figs. 2, 12. Looking directly at the rear, pin 1 is at
+    # upper left, numbering down that side. Plot X runs the opposite way.
+    rear = dict(pads[6])
+    ring = [rear[f'U7.{i}'] for i in range(1, 17)]
+    expected = ([(-1.225, y) for y in (1, .5, 0, -.5, -1)] +
+                [(x, -1.225) for x in (-.5, 0, .5)] +
+                [(1.225, y) for y in (-1, -.5, 0, .5, 1)] +
+                [(x, 1.225) for x in (.5, 0, -.5)])
+
+    def aligned(points):
+        cx, cy = (sum(col)/16 for col in zip(*points))
+        return all(abs(cx-x-dx*SCALE) <= 1 and abs(cy-y-dy*SCALE) <= 1
+                   for (x,y), (dx,dy) in zip(points, expected, strict=True))
+
+    assert aligned(ring), ('U7 pin 1, numbering or pitch', ring)
+    for direction in (ring, ring[::-1]):
+        for start in range(16):
+            assert aligned(direction[start:]+direction[:start]) == (direction is ring and start == 0)
     print('Verified J1, J3, C13, PV1 and both connector anchor pairs')
+    print('Verified U7 rear orientation and rejected 31 alternate pad orders')
 
 
 def components(image, pads, vias):

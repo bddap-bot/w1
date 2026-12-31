@@ -8,7 +8,7 @@ use w1_bsp::{
     buttons::{Buttons, Key},
     display::{Color, Display, Panel, SIDE},
     face,
-    motion::{Motion, Rate},
+    motion::{Motion, Rate, SelfTest},
     pins::*,
 };
 
@@ -91,6 +91,8 @@ enum Mode {
     Checker,
     Inverse,
     Sensors,
+    Still,
+    Motion,
 }
 
 #[derive(Default)]
@@ -105,6 +107,8 @@ struct Watch {
     pack_mv: Option<u16>,
     rgb_start: Option<u32>,
     ids: [Option<u8>; 3],
+    settle_until: Option<u64>,
+    motion_test: Option<SelfTest>,
 }
 
 impl Watch {
@@ -136,6 +140,7 @@ impl Watch {
         read_pack: impl FnOnce() -> Option<u16>,
         set_rgb: impl FnOnce(bool, bool, bool),
         scan: impl FnOnce() -> [Option<u8>; 3],
+        measure_motion: impl FnOnce() -> Option<SelfTest>,
     ) -> Result<u32, P::Error> {
         let delta = elapsed(counter, self.last);
         self.last = counter;
@@ -156,7 +161,7 @@ impl Watch {
                 Mode::Diagnostic => Mode::White,
                 Mode::White => Mode::Black,
                 Mode::Black | Mode::Sensors => Mode::Checker,
-                Mode::Checker => Mode::Inverse,
+                Mode::Checker | Mode::Still | Mode::Motion => Mode::Inverse,
                 Mode::Inverse => Mode::Diagnostic,
                 clock => clock,
             };
@@ -173,6 +178,26 @@ impl Watch {
             self.ids = scan();
             self.mode = Mode::Sensors;
             self.shown = None;
+        }
+        // Let go of the board before comparing gravity with self-test.
+        // Any raw button activity restarts the quiet period. Leaving the
+        // page cancels it, including a key edge exactly at the deadline.
+        if trigger
+            && matches!(self.mode, Mode::Checker | Mode::Motion)
+            && self.shown == Some((self.mode, 0))
+        {
+            self.motion_test = None;
+            self.mode = Mode::Still;
+        }
+        if self.mode != Mode::Still || held != [false; 3] || down != held {
+            self.settle_until = None;
+        } else {
+            let deadline = *self.settle_until.get_or_insert(self.uptime + u64::from(HZ));
+            if self.uptime >= deadline {
+                self.settle_until = None;
+                self.motion_test = measure_motion();
+                self.mode = Mode::Motion;
+            }
         }
         // Keep the snapshot while inspecting the display. The divider only
         // runs on entry from the clock or a fresh upper press on the overview.
@@ -220,7 +245,7 @@ impl Watch {
         if let Some(ticks) = next_rgb {
             delay = delay.min(ticks);
         }
-        for next in self.repeat.iter().flatten() {
+        for next in self.repeat.iter().flatten().chain(self.settle_until.iter()) {
             delay = delay.min((*next - self.uptime) as u32);
         }
         Ok(if held == down { delay } else { delay.min(4) })
@@ -231,6 +256,8 @@ impl Watch {
             Mode::White => lcd.fill(Color::White),
             Mode::Black => lcd.fill(Color::Black),
             Mode::Sensors => face::draw_sensor_ids(lcd, self.ids),
+            Mode::Still => face::draw_motion_wait(lcd),
+            Mode::Motion => face::draw_motion_test(lcd, self.motion_test),
             Mode::Checker | Mode::Inverse => {
                 let phase = i16::from(self.mode == Mode::Inverse);
                 pattern(lcd, |x, y| (x + y) % 2 == phase);
@@ -329,6 +356,14 @@ pub unsafe fn run_bench() -> ! {
                     Ok(mut bus) => w1_bsp::sensors::read_ids(&mut bus),
                     Err(_) => [None; 3],
                 },
+                || {
+                    Motion::self_test(&mut bus, |ms| {
+                        for _ in 0..ms {
+                            Io.wait_us(1000);
+                        }
+                    })
+                    .ok()
+                },
             )
             .unwrap_or_else(|e| stop_on_fault(&mut controls, e));
         wait(&mut controls, raw, now, delay);
@@ -339,6 +374,10 @@ pub unsafe fn run_bench() -> ! {
 mod tests {
     use super::*;
     use crate::Lcd;
+
+    fn no_motion() -> Option<SelfTest> {
+        panic!("unexpected U7 test");
+    }
 
     fn no_scan() -> [Option<u8>; 3] {
         panic!("unexpected sensor scan");
@@ -359,7 +398,7 @@ mod tests {
         };
         let mut update = |now| {
             watch
-                .step(&mut lcd, now, [false; 3], [true; 3], || None, no_rgb, no_scan)
+                .step(&mut lcd, now, [false; 3], [true; 3], || None, no_rgb, no_scan, no_motion)
                 .unwrap()
         };
         assert_eq!(update(MASK), 65);
@@ -380,7 +419,7 @@ mod tests {
         let mut step = |now, held| {
             let keys = [false, false, held];
             watch
-                .step(&mut lcd, now, keys, [true; 3], || None, no_rgb, no_scan)
+                .step(&mut lcd, now, keys, [true; 3], || None, no_rgb, no_scan, no_motion)
                 .unwrap()
         };
         assert_eq!(step(0, true), 4);
@@ -396,7 +435,7 @@ mod tests {
         let now = watch.last + ticks;
         let checks = [true, false, true];
         watch
-            .step(lcd, now, keys, checks, || unreachable!(), no_rgb, no_scan)
+            .step(lcd, now, keys, checks, || unreachable!(), no_rgb, no_scan, no_motion)
             .unwrap()
     }
 
@@ -435,6 +474,39 @@ mod tests {
     }
 
     #[test]
+    fn quiet_period_requires_release_and_cancels_on_a_raw_edge_at_deadline() {
+        let mut lcd = Lcd::configure(Io::default()).unwrap();
+        let mut lcd = Display::start(&mut lcd).unwrap();
+        let mut watch = Watch {
+            mode: Mode::Black,
+            ..Watch::default()
+        };
+        let chord = [true, false, true];
+        let upper = [true, false, false];
+        let idle = [false; 3];
+        for keys in [chord, upper, idle] {
+            advance(&mut watch, &mut lcd, 1, keys);
+            advance(&mut watch, &mut lcd, 4, keys);
+            assert_eq!(watch.mode, Mode::Checker);
+        }
+        advance(&mut watch, &mut lcd, 1, upper);
+        advance(&mut watch, &mut lcd, 4, upper);
+        advance(&mut watch, &mut lcd, 2 * HZ, upper);
+        assert_eq!(watch.mode, Mode::Still);
+        assert_eq!(watch.settle_until, None);
+        advance(&mut watch, &mut lcd, 1, idle);
+        assert_eq!(advance(&mut watch, &mut lcd, 4, idle), HZ);
+        assert_eq!(advance(&mut watch, &mut lcd, HZ, upper), 4);
+        assert_eq!(advance(&mut watch, &mut lcd, 1, idle), HZ);
+        let lower = [false, false, true];
+        advance(&mut watch, &mut lcd, HZ, lower);
+        advance(&mut watch, &mut lcd, 4, lower);
+        advance(&mut watch, &mut lcd, HZ, lower);
+        assert_eq!(watch.mode, Mode::Inverse);
+        assert_eq!(watch.settle_until, None);
+    }
+
+    #[test]
     fn rgb_deadlines_survive_minute_and_rtc_wrap_and_skip_missed_slots() {
         let mut lcd = Lcd::configure(Io::default()).unwrap();
         let mut lcd = Display::start(&mut lcd).unwrap();
@@ -449,7 +521,7 @@ mod tests {
             let mut color = None;
             let set = |r, g, b| color = Some([r, g, b]);
             let delay = watch
-                .step(&mut lcd, now, keys, [true; 3], || unreachable!(), set, no_scan)
+                .step(&mut lcd, now, keys, [true; 3], || unreachable!(), set, no_scan, no_motion)
                 .unwrap();
             (color, delay)
         };
@@ -515,7 +587,7 @@ mod tests {
 
     #[test]
     fn center_wins_on_every_page_without_setting_time_or_starting_repeat() {
-        for mode in [Mode::White, Mode::Black, Mode::Checker, Mode::Inverse, Mode::Sensors] {
+        for mode in [Mode::White, Mode::Black, Mode::Checker, Mode::Inverse, Mode::Sensors, Mode::Still, Mode::Motion] {
             let mut lcd = Lcd::configure(Io::default()).unwrap();
             let mut lcd = Display::start(&mut lcd).unwrap();
             let mut watch = Watch {
@@ -541,7 +613,7 @@ mod tests {
         let mut watch = Watch::default();
         let mut update = |now, keys| {
             watch
-                .step(&mut lcd, now, keys, [true, false, true], || None, no_rgb, no_scan)
+                .step(&mut lcd, now, keys, [true, false, true], || None, no_rgb, no_scan, no_motion)
                 .unwrap()
         };
         let idle = [false; 3];
@@ -572,7 +644,7 @@ mod tests {
         }
         for now in [200, 204] {
             watch
-                .step(&mut lcd, now, mode, [true, false, true], || None, no_rgb, no_scan)
+                .step(&mut lcd, now, mode, [true, false, true], || None, no_rgb, no_scan, no_motion)
                 .unwrap();
         }
         assert_eq!(lcd.get(1, 0), Some(Color::Black));
@@ -587,7 +659,7 @@ mod tests {
         }
         for (now, keys) in [(208, idle), (212, idle), (216, mode), (220, mode)] {
             watch
-                .step(&mut lcd, now, keys, [true, false, true], || None, no_rgb, no_scan)
+                .step(&mut lcd, now, keys, [true, false, true], || None, no_rgb, no_scan, no_motion)
                 .unwrap();
         }
         assert_eq!(watch.shown, Some((Mode::Seconds, 3660)));

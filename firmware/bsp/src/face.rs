@@ -36,6 +36,54 @@ fn glyph<P: Panel>(screen: &mut Display<P>, left: i16, top: i16, scale: i16, row
     }
 }
 
+const CHECK: [u8; 7] = [0, 1, 1, 2, 18, 20, 8];
+const CROSS: [u8; 7] = [17, 17, 10, 4, 10, 17, 17];
+
+/// Draw a stationary U7 prompt with an hourglass while the board settles.
+pub fn draw_motion_wait<P: Panel>(screen: &mut Display<P>) {
+    motion_header(screen);
+    glyph(screen, 49, 47, 6, [31, 17, 10, 4, 10, 17, 31]);
+}
+
+fn motion_header<P: Panel>(screen: &mut Display<P>) {
+    screen.fill(Color::White);
+    glyph(screen, 53, 9, 2, [17, 17, 17, 17, 17, 17, 14]); // U7
+    glyph(screen, 65, 9, 2, DIGITS[7]);
+}
+
+/// Show U7 changes in mean output to one decimal place, in 10-bit
+/// counts. Dashes indicate an acquisition or shutdown error.
+pub fn draw_motion_test<P: Panel>(screen: &mut Display<P>, test: Option<crate::motion::SelfTest>) {
+    motion_header(screen);
+    let passes = test.map(|t| t.within_reference()).unwrap_or([false; 3]);
+    let axes = [
+        [17, 17, 10, 4, 10, 17, 17],
+        [17, 17, 10, 4, 4, 4, 4],
+        [31, 1, 2, 4, 8, 16, 31],
+    ];
+    for (i, axis) in axes.into_iter().enumerate() {
+        let y = 38 + i as i16 * 32;
+        glyph(screen, 10, y, 2, axis);
+        let tenths = test.map(|t| u32::from(t.delta_fifths[i]) * 2);
+        for (x, divisor) in [(32, 10000), (44, 1000), (56, 100), (68, 10), (84, 1)] {
+            let rows = match tenths {
+                None => [0, 0, 0, 31, 0, 0, 0],
+                Some(v) if v < divisor && divisor > 10 => [0; 7],
+                Some(v) => DIGITS[(v / divisor % 10) as usize],
+            };
+            glyph(screen, x, y, 2, rows);
+        }
+        if test.is_some() {
+            for x in 80..82 {
+                for dy in 12..14 {
+                    screen.pixel(x, y + dy, Color::Black);
+                }
+            }
+        }
+        glyph(screen, 106, y, 2, if passes[i] { CHECK } else { CROSS });
+    }
+}
+
 /// Draw the switched-bank diagnostic in physical reference order. Each
 /// row shows a part reference, the observed hexadecimal ID (or dashes)
 /// and a check mark only for an exact match. See [crate::sensors::read_ids].
@@ -48,8 +96,6 @@ pub fn draw_sensor_ids<P: Panel>(screen: &mut Display<P>, ids: [Option<u8>; 3]) 
         [31, 16, 16, 30, 16, 16, 31],
         [31, 16, 16, 30, 16, 16, 16],
     ];
-    const CHECK: [u8; 7] = [0, 1, 1, 2, 18, 20, 8];
-    const CROSS: [u8; 7] = [17, 17, 10, 4, 10, 17, 17];
     screen.fill(Color::White);
     glyph(screen, 47, 9, 2, [31, 4, 4, 4, 4, 4, 31]); // I2C
     glyph(screen, 59, 9, 2, DIGITS[2]);

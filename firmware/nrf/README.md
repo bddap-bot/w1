@@ -22,7 +22,7 @@ The [bench loop](src/bench.rs) starts at midnight. It keeps time only while runn
 
 | Key | Clock | Diagnostics |
 | --- | --- | --- |
-| Upper | Add one hour | Refresh voltage on the overview, test RGB on white, scan sensor IDs on black |
+| Upper | Add one hour | Refresh voltage on the overview, test RGB on white, scan sensor IDs on black, test U7 on the first checkerboard |
 | Center | Switch from seconds to minutes, then open the diagnostic overview | Return to seconds from any page |
 | Lower | Add one minute and reset seconds without changing the hour | Advance one LCD test per press |
 
@@ -31,6 +31,16 @@ On the clock, hold the upper or lower key for 750 ms to repeat at 8 steps per se
 On the diagnostic overview, check the full perimeter, checkerboard and one-pixel horizontal and vertical stripes. Six marks below the pattern show, from left to right, reset routing, high-frequency crystal startup, accelerometer check, and the three debounced keys. Black means a check passed or a key is down.
 
 For the [first-article display check](../../studies/W1D/electrical/first-article.md), press and release the lower key to step through **white, black, one-pixel checkerboard, inverse checkerboard**, then back to the overview. The first checkerboard has a black upper-left pixel. Each pattern covers the entire panel, with no status overlay. Hold the fifth press to inspect the lower-key mark on the restored overview. The voltage snapshot stays unchanged throughout the sequence.
+
+### Accelerometer self-test
+
+Lay the board still on a firm support. On the first checkerboard (black upper left), tap upper and release. The hourglass waits for one second of quiet keys. Leave the board still until three readings appear. Upper repeats, lower continues to the inverse pattern and center returns to the clock. Leaving the page while settling cancels the test.
+
+The rows show X, Y and Z in **sensor axes**. Each number is the absolute change in mean output in 10-bit counts. A check means 17.0 through 360.0 inclusive. A cross with a number means the axis missed that range. Dashes on all rows mean acquisition or verified shutdown failed. Check power and bus activity before retrying. A broken bus can leave U7 sampling.
+
+The [BSP](../bsp/src/motion.rs) follows [ST AN3308 §12, figure 35](https://www.st.com/resource/en/application_note/cd00290365-lis3dh-mems-digital-output-motion-sensor-ultralowpower-highperformance-3axis-nano-accelerometer-stmicroelectronics.pdf#page=57). At 50 Hz in ±2 g normal mode it settles for at least 90 ms, discards one conversion and accumulates five fresh readings. It repeats with electrostatic excitation, then requests power-down with excitation disabled. The limits in [table 4](https://www.st.com/resource/en/datasheet/lis3dh.pdf#page=11) apply at 2.5 V and 25 °C. Treat them as a screening reference on D2's 3 V rail. Record actual results over supply and temperature and check gravity response by rotating the board on all six faces.
+
+The [Thumb emulator](emulate.py) reads back the displayed differences and marks from SPI. It supplies synthetic signed conversions and faults. It cannot verify excitation, timing on the bus or the sensor's physical orientation.
 
 ### Sensor IDs
 
@@ -69,7 +79,7 @@ The loader also uses these signals if the clear before launch or the final enrol
 
 - Startup holds the auxiliary outputs and switched rails off. It reads both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html), requests the [32 MHz crystal](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html), checks the source and releases it. The clock never writes UICR or flash. Physical reset still depends on provisioning P0.18. A successful readback cannot prove switch continuity.
 - Entering diagnostics requests a single [STO voltage sample](../bsp/README.md#pack-voltage). A new upper-key press repeats it. The bottom line shows millivolts or four dashes if the measurement failed. It is a snapshot under load. A minute tick and the two normal clock modes never turn on the divider.
-- The LIS3DH check uses [TWIM0](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/twim.html) to verify identity and configuration at 0x19, then reads back power-down including ADC and interrupt controls. D2 straps SA0 high. A failed start after identification also requests shutdown. A power-down failure gets one retry, and still flags a failed check. A reset or persistent fault can leave the sensor running. This checks register access only. Verify actual conversion, wake and idle current on hardware.
+- The LIS3DH check uses [TWIM0](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/twim.html) to verify identity and configuration at 0x19, then reads back power-down including ADC and interrupt controls. D2 straps SA0 high. A failed start after identification also requests shutdown. A power-down failure gets one retry, and still flags a failed check. A reset or persistent fault can leave the sensor running. This startup check covers register access only. Use the separate [stationary test](#accelerometer-self-test) for conversion screening. Verify actual conversion, wake and idle current on hardware.
 - RTC2 ticks at 128 Hz. The CPU wakes on compare 0 or a GPIO PORT event. Key SENSE is armed for the opposite level. A pending press or release schedules a debounce check about 31 ms later. RTC2 continues to drive inversion throughout. Time comes from wrapping counter differences, so extra wakeups do not advance the clock incorrectly. The bench loop must sample more often than once per 24-bit wrap, about 36 hours.
 - The reset handler masks exception delivery using PRIMASK. Enabled interrupts can wake WFI, and the loop acknowledges them synchronously. This polling loop belongs to the bench clock. A radio stack needs its own interrupt ownership and scheduling. The [integration tests](../README.md) exercise recovery with simulated flash. Provisioning, BLE, persistent time and application isolation remain open.
 
