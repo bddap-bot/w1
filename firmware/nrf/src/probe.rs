@@ -962,46 +962,46 @@ fn check_rng_idle(io: &Io, starts: usize) {
 }
 
 #[test]
-fn enrollment_requests_one_fresh_corrected_byte_at_a_time() {
+fn rng_requests_one_fresh_corrected_byte_at_a_time() {
     let mut io = rng_fixture();
-    let seed = crate::EnrollmentSeed::collect(&mut io).unwrap();
+    let seed = crate::RandomBlock::collect(&mut io).unwrap();
     assert_eq!(seed.as_bytes().as_slice(), io.rng_bytes.as_slice());
     check_rng_idle(&io, 32);
 }
 
 #[test]
-fn enrollment_stops_after_configuration_stale_and_timeout_faults() {
-    use crate::{EnrollmentSeed, RngError};
+fn rng_stops_after_configuration_stale_and_timeout_faults() {
+    use crate::{RandomBlock, RngError};
     for address in [0x4000_d304, 0x4000_d200, 0x4000_d504] {
         let mut io = rng_fixture();
         io.rng_bad_register = Some(address);
         assert_eq!(
-            EnrollmentSeed::collect(&mut io).err(),
+            RandomBlock::collect(&mut io).err(),
             Some(RngError::Configuration)
         );
         check_rng_idle(&io, 0);
     }
     let mut io = rng_fixture();
     io.rng_stale_after = Some(7);
-    assert_eq!(EnrollmentSeed::collect(&mut io).err(), Some(RngError::Stale));
+    assert_eq!(RandomBlock::collect(&mut io).err(), Some(RngError::Stale));
     check_rng_idle(&io, 7);
 
     let mut io = rng_fixture();
     io.rng_bytes.truncate(31);
     assert_eq!(
-        EnrollmentSeed::collect(&mut io).err(),
+        RandomBlock::collect(&mut io).err(),
         Some(RngError::Timeout)
     );
     check_rng_idle(&io, 32);
 }
 
 #[test]
-fn enrollment_rejects_a_stuck_rng_even_at_nonzero_values() {
+fn rng_rejects_a_stuck_source_even_at_nonzero_values() {
     for value in [0, 0x5a, 0xff] {
         let mut io = rng_fixture();
         io.rng_bytes.fill(value);
         assert_eq!(
-            crate::EnrollmentSeed::collect(&mut io).err(),
+            crate::RandomBlock::collect(&mut io).err(),
             Some(crate::RngError::Constant)
         );
         check_rng_idle(&io, 32);

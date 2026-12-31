@@ -7,7 +7,7 @@ from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC,
                                UC_ARM_REG_PRIMASK, UC_ARM_REG_R0)
 
 from fixture import (CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, TARGET, VECTORS,
-                     blank, inputs, unowned_snapshot, update)
+                     blank, inputs, link_samples, unowned_snapshot, update)
 
 sys.path.insert(0, str(ROOT / 'nrf'))
 from emulate import KEYS, Machine, P0, P1, PPI, SPI, RTC
@@ -58,6 +58,7 @@ class Board(Machine):
         self.lose_power_on_page = None
         self.lose_power_on_word = None
         self.rng = rng
+        self.link_rng = False
         self.draws = 0
         self.lose_power_on_draw = None
         self.acl_writes = []
@@ -201,7 +202,7 @@ class Board(Machine):
         if page:
             assert 0x40000 <= page < 0x100000 and page % 4096 == 0
             assert self.read(CONFIG) == 2 and self.read(VTOR) == 0
-            if self.draws:
+            if self.enrolling:
                 assert self.edges and self.transfers == 1 and not self.wire
             cpu.mem_write(page, b'\xff'*4096)
             self.set(ERASEPAGE, 0)
@@ -212,7 +213,7 @@ class Board(Machine):
     def write(self, cpu, access, addr, size, value, data):
         assert size == 4
         if addr < 0x100000:
-            if self.draws:
+            if self.enrolling:
                 assert self.edges and self.transfers == 1 and not self.wire
             assert not self.acl_writes
             assert 0x40000 <= addr < 0xe3000 and addr % 4 == 0
@@ -258,18 +259,18 @@ class Board(Machine):
                 assert self.read(WDT + 0x508) == self.read(WDT + 0x50c) == 1
                 if not self.watchdog_fault:
                     self.set(RUNSTATUS, 1)
-        elif addr == RTC and self.draws:
+        elif addr == RTC and self.enrolling:
             if self.missing_tick:
                 return
             if self.lose_power_on_tick:
                 self.set(MAILBOX + 9*4, 0)
         elif addr == SPI + 0x10:
             self.transfers += 1
-            if self.draws and self.edges:
+            if self.enrolling and self.edges:
                 assert self.words and self.read(CONFIG) == 0
                 if self.stall_qr:
                     return
-            scrub = self.entered is None and not self.draws
+            scrub = self.entered is None and not self.enrolling
             if scrub and self.pof_at_scrub:
                 self.set(self.pof_at_scrub, 1)
             if scrub and self.lose_power_on_scrub:
@@ -278,12 +279,20 @@ class Board(Machine):
                 return  # neither END nor STOPPED will arrive
         super().write(cpu, access, addr, size, value, data)
 
-    def reset(self, cmd=0, data=b'', nonce=1, confirmation=(0, 0), *,
+    @property
+    def enrolling(self):
+        return self.draws != 0 and not self.link_rng
+
+    def reset(self, cmd=0, data=b'', link_stream=None, confirmation=(0, 0), *,
               wrong_id=False, reset_pin=None, keys=(), lose_power_at=None, power=True):
+        if link_stream is not None:
+            assert self.rng is None and cmd in (2, 3, 6)
+            self.rng = link_stream
+            self.link_rng = True
         self.gesture = keys
         self.lose_power_at = lose_power_at
         self.set_keys()
-        for addr, value in inputs(cmd, data, nonce, power=power, confirmation=confirmation).items():
+        for addr, value in inputs(cmd, data, power=power, confirmation=confirmation).items():
             self.set(addr, value)
         if reset_pin is not None:
             self.set(0x10001204, reset_pin)
@@ -502,7 +511,7 @@ def main():
 
     # A failed scrub must never enter an app or consume a staged trial.
     blocked = Board(flash, pixels=dark.screen, stall_clear=True)
-    staged = blocked.reset(2, update('a', 9, 10), 10)
+    staged = blocked.reset(2, update('a', 9, 10), link_samples(10))
     assert blocked.result == 1 and blocked.entered is None and blocked.transfers == 1
     assert not blocked.read(RUNSTATUS) and blocked.screen == pixels and not blocked.edges
     assert blocked.rgb_events == [(0, 'red')]*3 and not blocked.rgb()
@@ -552,9 +561,10 @@ def main():
         u = Board(flash, stall=stall)
         if trial:
             # Sign with a new public fixture challenge per transfer.
-            nonce = version + 1
-            data = update(slot, version, nonce)
-            flash = u.reset(2, data, nonce)
+            index = version + 1
+            data = update(slot, version, index)
+            flash = u.reset(2, data, link_samples(index))
+            assert u.draws == 32
             assert VECTORS[slot] - 512 in u.pages and u.words > 0
         elif confirmation:
             flash = u.reset(5, confirmation=confirmation)
@@ -576,7 +586,7 @@ def main():
 
     # Failure to arm consumes a trial, but never reaches app code.
     broken = Board(flash, watchdog_fault=True)
-    spent = broken.reset(2, update('a', 10, 11), 11)
+    spent = broken.reset(2, update('a', 10, 11), link_samples(11))
     assert broken.result == 0xef and not broken.vectors and broken.transfers == 1
     recovery = Board(spent)
     flash = recovery.reset()
@@ -609,7 +619,7 @@ def main():
     # Use a separate snapshot so the normal update tests keep their versions.
     refused = Board(flash)
     refused.acl_fault = ACL + 24
-    failed = refused.reset(2, update('b', 12, 13), 13)
+    failed = refused.reset(2, update('b', 12, 13), link_samples(13))
     assert refused.result == 0xeb and not refused.entered and not refused.read(RUNSTATUS)
     assert refused.words and failed != flash
     restored = Board(failed)
@@ -679,7 +689,7 @@ def main():
     # has restored read mode. Retain only flash, never CPU or register state.
     cut = Board(flash, cut_after=1100)
     try:
-        cut.reset(2, update('a', 15, 16), 16)
+        cut.reset(2, update('a', 15, 16), link_samples(16))
     except PowerCut:
         assert cut.pages == [0x40000, 0x41000]
         partial = bytes(cut.cpu.mem_read(0, 0x100000))

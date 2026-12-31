@@ -9,6 +9,19 @@ use sha2::{Digest, Sha256};
 /// first group’s final digit with 1 (nonce), 2 (status) and 3 (write).
 pub const SERVICE: &str = "e78304a0-6724-4f1a-8c3d-257e6ac05694";
 
+/// Derive the public connection challenge without publishing raw RNG bytes.
+/// Each call needs an independent block, separate from any enrollment seed.
+/// Repeating the input also repeats the challenge, including across resets.
+pub fn challenge(entropy: &[u8; 32]) -> [u8; 16] {
+    let digest = Sha256::new()
+        .chain_update(b"W1D-CHALLENGE-1\0")
+        .chain_update(entropy)
+        .finalize();
+    let mut out = [0; 16];
+    out.copy_from_slice(&digest[..16]);
+    out
+}
+
 fn transcript(challenge: &[u8; 16], header: &[u8; HEADER]) -> [u8; 32] {
     Sha256::new()
         .chain_update(b"W1D-GATT-1\0")

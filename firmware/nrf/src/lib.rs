@@ -68,7 +68,7 @@ pub use watchdog::{TrialWatchdog, WatchdogError};
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 mod entropy;
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-pub use entropy::{EnrollmentSeed, RngError};
+pub use entropy::{RandomBlock, RngError};
 
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 mod recovery;

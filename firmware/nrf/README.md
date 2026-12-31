@@ -95,7 +95,7 @@ Only trusted board startup code on the exact target may call the unsafe claim fu
 | Owner | Reservations | Operation |
 | --- | --- | --- |
 | `reset_pins()` | D2 GPIO on both ports, exclusive after reset | Restore idle levels before any claim or boot decision, including after System OFF. |
-| `EnrollmentSeed::generate()` | RNG, including its interrupt and shortcuts | One bias-corrected seed per enrollment. Never share this peripheral with another owner. |
+| `RandomBlock::generate()` | RNG, including its interrupt and shortcuts | One bias-corrected block per enrollment or simulated upload. Never share this peripheral with another owner. |
 | `TrialWatchdog::claim()` | WDT and LFCLK startup during `arm` | The loader checks for a retained timer before flash access. Only a trial starts the watchdog. |
 | `RecoveryKeys::sample()` | KEY1–3 at reset, RTC1 and LFCLK startup for first use and wipe | A single GPIO read latches KEY2 alone. The subsequent hold is timed only inside physical recovery. |
 | `Controls::claim()` | KEY1–3, FLASH, RGB_R/G/B | External key pull-ups, active-high flashlight and active-low RGB. Only the low state of each RGB output uses high drive (H0S1). Pass `pressed()` directly to the BSP's debouncer. |
@@ -199,6 +199,8 @@ Only after the journal has spent the trial does [the adapter](src/watchdog.rs) s
 Four seconds is a test window. A healthy trial also expires unless the fixture observes its health and supplies a confirmation on a new cold boot. [Renode](../device/run.py) exercises a real timer expiry in its model, but models CONFIG as a dummy register. [Unicorn](../device/handoff.py) checks register order and failure handling without modeling elapsed watchdog time. Neither provides a production confirmation service. A privileged application could reload RR0 or overwrite the journal. Protect both before running untrusted apps. Bench-test sleep, lockup, timeout accuracy, reset sources, panel behavior and power loss on hardware after qualification.
 
 ## Enrollment entropy
+
+Use separate blocks for owner credentials and [link challenges](../ble/README.md#bind-the-service). The simulated connection requests its own block before opening the gate, releases the guard and rechecks write power. Never expose RNG samples on the link.
 
 The [adapter](src/entropy.rs) requests 32 bytes from the [nRF52840 RNG](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/rng.html). It disables the RNG interrupt, enables DERCEN bias correction and uses the VALRDY → STOP shortcut to hold each byte until the CPU reads it. Configuration readback and a verified clear before each START guard against stale output. The time per byte is unpredictable. A 640,000-poll limit per byte bounds software work. Check actual latency across supply, temperature and concurrent loads before selecting a production limit.
 

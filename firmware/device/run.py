@@ -9,7 +9,7 @@ import subprocess
 import cv2
 import numpy as np
 
-from fixture import INPUT, MAILBOX, OUT, RNG, ROOT, SECOND, SEED, THIRD, VECTORS, blank, inputs, update
+from fixture import INPUT, MAILBOX, OUT, RNG, ROOT, SECOND, SEED, THIRD, VECTORS, blank, inputs, link_samples, update
 
 
 def screen(trace):
@@ -122,7 +122,7 @@ def main():
                'repeat_owner': SECOND, 'resume_wipe': THIRD}
     scans = {'enrollment', 'trial_a', 'trial_b', 'factory_reset', 'resume_wipe'}
     state = ['sysbus ReadBytes 0x4001e800 28', 'sysbus ReadBytes 0x40023500 4']
-    for nonce, (name, cmd, app, _, _) in enumerate(cases, 1):
+    for index, (name, cmd, app, _, _) in enumerate(cases, 1):
         if cmd is None:
             # Leave the CPU asleep in the failed trial. No reset command,
             # new mailbox inputs, timer injection or flash replacement.
@@ -132,7 +132,7 @@ def main():
         data = b''
         report = (0, 0)
         if cmd in (2, 3):
-            data = update(*app, nonce - 1 if name == 'stale_proof' else nonce,
+            data = update(*app, index - 1 if name == 'stale_proof' else index,
                           interrupt=cmd == 3, corrupt=name == 'corrupt_chunk')
         elif cmd == 5:
             report = VECTORS[app[0]], app[1]
@@ -140,11 +140,11 @@ def main():
         if data:
             (OUT / f'{name}.bin').write_bytes(data)
             lines += [f'sysbus LoadBinary @{OUT}/{name}.bin {INPUT:#x}']
-        for address, value in inputs(cmd, data, nonce, name != 'under_voltage', report).items():
+        for address, value in inputs(cmd, data, name != 'under_voltage', report).items():
             lines.append(f'sysbus WriteDoubleWord {address:#x} {value:#x}')
         # The simulated peripheral consumes the stream one VALRDY at a
         # time. Keep its fixture state separate from the command mailbox.
-        stream = samples.get(name, b'')
+        stream = link_samples(index) if cmd in (2, 3) else samples.get(name, b'')
         lines += ['sysbus WriteDoubleWord 0x60002000 0',
                   f'sysbus WriteDoubleWord 0x60002004 {len(stream)}']
         lines += [f'sysbus WriteDoubleWord {0x60002008 + 4*i:#x} {b}' for i, b in enumerate(stream)]

@@ -17,7 +17,7 @@ const CONFIG: u32 = RNG + 0x504;
 const VALUE: u32 = RNG + 0x508;
 const BYTE_POLLS: u32 = 640_000;
 
-/// Enrollment must stop before committing an owner if any check fails.
+/// Abort enrollment or connection setup if any check fails.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RngError {
     /// Interrupts, bias correction or automatic stop did not read back.
@@ -30,12 +30,12 @@ pub enum RngError {
     Constant,
 }
 
-/// Short-lived owner credential. No formatting or implicit copies.
+/// Short-lived entropy for one purpose. No formatting or implicit copies.
 /// Drop wipes this buffer, but cannot erase copies, moves or the LCD.
-pub struct EnrollmentSeed([u8; 32]);
+pub struct RandomBlock([u8; 32]);
 
-impl EnrollmentSeed {
-    /// Sample a fresh seed. Never supply a fallback on failure.
+impl RandomBlock {
+    /// Sample a new block. Never supply a fallback on failure.
     ///
     /// # Safety
     ///
@@ -47,7 +47,7 @@ impl EnrollmentSeed {
         Self::collect(&mut Io)
     }
 
-    /// Borrow the secret only for local enrollment and QR rendering.
+    /// Use a separate block for each owner seed and each session challenge.
     pub fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
@@ -57,14 +57,14 @@ impl EnrollmentSeed {
         io.write(INTENCLR, 1);
         io.write(SHORTS, 1); // VALRDY_STOP
         io.write(CONFIG, 1); // DERCEN
-        let mut seed = Self([0; 32]);
-        let result = seed.fill(io);
+        let mut block = Self([0; 32]);
+        let result = block.fill(io);
         // A timeout can leave the peripheral running despite the shortcut.
         io.write(STOP, 1);
         io.write(SHORTS, 0);
         io.write(VALRDY, 0);
         result?;
-        Ok(seed)
+        Ok(block)
     }
 
     fn fill(&mut self, io: &mut Io) -> Result<(), RngError> {
@@ -89,10 +89,10 @@ impl EnrollmentSeed {
     }
 }
 
-impl Drop for EnrollmentSeed {
+impl Drop for RandomBlock {
     fn drop(&mut self) {
         for byte in &mut self.0 {
-            // SAFETY: unique, live byte inside this seed. Keep each overwrite.
+            // SAFETY: unique, live byte inside this block. Keep each overwrite.
             unsafe { core::ptr::write_volatile(byte, 0) };
         }
         compiler_fence(Ordering::SeqCst);

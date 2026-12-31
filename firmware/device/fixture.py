@@ -1,4 +1,5 @@
 """Common inputs to the two Cortex-M4 simulators. No device connection."""
+import hashlib
 import os
 from pathlib import Path
 import struct
@@ -52,8 +53,17 @@ def unowned_snapshot(flash, reset_selections):
     return reset_selections == (18, 18) and flash == blank()
 
 
-def update(slot, version, nonce, *, corrupt=False, interrupt=False):
-    wire = package(bytes([nonce]*16), slot, version, CLOCK / f'{slot}.bin',
+def link_samples(index):
+    """Public deterministic test bytes for one simulated connection."""
+    return hashlib.sha256(b'fixture/link/' + bytes([index])).digest()
+
+
+def challenge(stream):
+    return hashlib.sha256(b'W1D-CHALLENGE-1\0' + stream).digest()[:16]
+
+
+def update(slot, version, index, *, corrupt=False, interrupt=False):
+    wire = package(challenge(link_samples(index)), slot, version, CLOCK / f'{slot}.bin',
                    b'w1d:' + SEED.hex().encode() + b'\n', TARGET / 'release/w1')
     if corrupt:
         wire = wire[:-1] + bytes([wire[-1] ^ 1])
@@ -66,6 +76,6 @@ def update(slot, version, nonce, *, corrupt=False, interrupt=False):
     return data
 
 
-def inputs(cmd, data=b'', nonce=1, power=True, confirmation=(0, 0)):
-    words = [cmd, len(data)] + [0]*6 + [nonce, int(power), *confirmation]
+def inputs(cmd, data=b'', power=True, confirmation=(0, 0)):
+    words = [cmd, len(data)] + [0]*7 + [int(power), *confirmation]
     return REGISTERS | {MAILBOX + i*4: word for i, word in enumerate(words)}

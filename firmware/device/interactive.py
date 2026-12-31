@@ -4,7 +4,7 @@ import asyncio
 import cv2
 import numpy as np
 
-from fixture import CLOCK, INPUT, MAILBOX, SECOND, SEED, THIRD, blank
+from fixture import CLOCK, INPUT, MAILBOX, SECOND, SEED, THIRD, blank, challenge, link_samples
 from handoff import ACTIVATE_KEYS, Board, WIPE_KEYS
 import upload
 
@@ -33,8 +33,10 @@ class Connection:
 
     def __init__(self, flash, nonce, *, fault=None):
         self.device = Board(flash)
-        self.device.reset(6, nonce=nonce)
-        assert self.device.result == 6
+        stream = link_samples(nonce)
+        self.device.reset(6, link_stream=stream)
+        assert self.device.result == 6 and self.device.draws == 32
+        assert self.device.cpu.mem_read(MAILBOX + 12, 16) == challenge(stream)
         self.writes = 0
         self.fault = fault
 
@@ -91,7 +93,7 @@ async def main():
         # Power-cycle the CPU and display. Carry only flash across this
         # boundary, with no uploader, confirmation command or RNG fixture.
         cold = Board(confirmed)
-        assert cold.reset(nonce=0) == confirmed
+        assert cold.reset() == confirmed
         cold.check_handoff(slot, version, False)
         assert cold.health() == observed  # includes a full minute wake and KEY2
         cold.edge(0)  # KEY1 refreshes the diagnostic overview
@@ -110,6 +112,30 @@ async def main():
         return confirmed
 
     flash = await install(flash, first, 31, 1, 20, 'a')
+    # Refuse before publishing a challenge or touching the inactive slot.
+    for stream, drop_at in [(SEED[:7], None), (bytes([71])*32, None), (link_samples(43), 32)]:
+        refused = Board(flash)
+        refused.lose_power_on_draw = drop_at
+        assert refused.reset(6, link_stream=stream) == flash and refused.result == 0xee
+        assert refused.draws == len(stream) and not refused.words and not refused.pages
+        assert refused.cpu.mem_read(MAILBOX + 12, 16) == bytes(16)
+        assert not refused.entered and not refused.transfers
+
+    # A package authorized on the previous boot must fail before any erase.
+    old = Connection(flash, 44)
+    nonce = await old.read_gatt_char(upload.NONCE)
+    stale = upload.package(nonce, 'b', 2, APPS['b'], first)
+    new = Connection(flash, 45)
+    assert await new.read_gatt_char(upload.NONCE) != nonce
+    try:
+        for frame in upload.frames(stale, 244):
+            await new.write_gatt_char(upload.WRITE, frame, response=True)
+    except Refused:
+        assert new.snapshot() == flash and not new.device.words and not new.device.pages
+    else:
+        raise AssertionError('A stale upload proof survived a new RNG stream')
+    print('RNG timeout, constant samples, power loss and stale proof left flash untouched.')
+
     for nonce, fault in [(32, 'power'), (33, 'idle'), (41, 'word')]:
         peer = Connection(flash, nonce, fault=fault)
         if fault == 'word':

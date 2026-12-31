@@ -98,10 +98,18 @@ fn run() -> Result<(), Error> {
     };
     match request {
         2 | 3 | 6 => {
-            // Public fixture challenge, time and power supplied by the emulator.
+            // One simulated connection per reset. Never use the mailbox
+            // as an entropy source. Enrollment follows a separate boot path.
+            // SAFETY: exclusive reset-state RNG, no radio, PPI or interrupt user.
+            let random = unsafe { w1_nrf::RandomBlock::generate() }.map_err(|_| Error::Seed)?;
+            let challenge = w1_recovery::gatt::challenge(random.as_bytes());
+            drop(random);
+            if !write_power() {
+                return Err(Error::Flash);
+            }
             let mut gate = Gate::default();
             let mut rx = gate
-                .open(&mut flash, [input(8) as u8; 16], 0)
+                .open(&mut flash, challenge, 0)
                 .map_err(|_| Error::Format)?;
             if command == 6 {
                 return interactive(rx);
@@ -261,7 +269,7 @@ fn run() -> Result<(), Error> {
     // SAFETY: exclusive RNG after reset. No radio stack, PPI or IRQs.
     // Even a resumed wipe needs fresh bytes. Leave the durable intent
     // intact on failure and never fall back to a default credential.
-    let seed = unsafe { w1_nrf::EnrollmentSeed::generate() }.map_err(|_| Error::Seed)?;
+    let seed = unsafe { w1_nrf::RandomBlock::generate() }.map_err(|_| Error::Seed)?;
     if !write_power() {
         return Err(Error::Flash);
     }

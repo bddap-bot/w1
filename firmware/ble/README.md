@@ -20,11 +20,13 @@ Default to 20-byte acknowledged writes. Increase `--write-size` only after valid
 
 After `make arm`, run `python3 firmware/device/interactive.py` from the project root. The test scans the simulated LCD and uses the ordinary uploader. The simulator pauses the Cortex-M4 after each receiver step. A mailbox supplies the characteristic values and transports each write. The client gets its inactive slot, version floor, challenge and receipt from the embedded receiver. Losing the last acknowledgement leaves the client uncertain even when a trial is already staged. The test boots that trial and checks rollback after an unconfirmed reset.
 
-All test credentials are public fixtures. The simulator supplies time, power, challenge inputs and reset events. This test has no radio, pairing, camera optics or physical power detection.
+All test credentials are public fixtures. The simulator supplies time, power, RNG peripheral responses and reset events. The embedded loader derives each challenge. The test independently calculates the expected bytes and checks that a proof from a different boot with a different stream fails before any flash erase. This test has no radio, pairing, camera optics or physical power detection.
 
 ## Bind the service
 
 Expose the service only from trusted recovery. A single [Gate](../recovery/src/gatt.rs) persists across connections. On each accepted connection create a new 16-byte challenge from a trusted local CSPRNG. Pass that challenge and monotonic milliseconds to `open`. Never reuse challenges across resets. Reject other connections while a receiver exists, and discard it on disconnect, error, timeout or loss of power qualification.
+
+The simulator handles one connection per boot. It uses the first 16 bytes of SHA-256 over ASCII `W1D-CHALLENGE-1`, one zero byte and a new 32-byte block from the RNG adapter. These inputs are separate from enrollment. A repeated RNG stream after reset would repeat the challenge. Verify the hardware entropy source and radio coexistence before relying on this path.
 
 The service UUID is `e78304a0-6724-4f1a-8c3d-257e6ac05694`. Replace the last digit of the first group with 1, 2 or 3 for the corresponding characteristic.
 
