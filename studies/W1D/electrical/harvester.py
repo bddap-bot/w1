@@ -27,7 +27,7 @@ def harvester(put):
         (-7.34,3.72),radius=.25,rotation=90)
     # GRM18 X7R as at C1. VINT lands directly on pin 28's approach.
     put('C15','C_GRM18_X7R',(1.,1.8),[(0,s*.775,.90,.75) for s in (1,-1)],
-        (-14.37,6.205),radius=.25,rotation=-90)
+        (-14.37,6.325),radius=.25,rotation=-90)
     # Same 0603 reel and reflow pattern as C43. C14 sits closer to U4.
     put('C45','C_0603_Input',(1.7,.9),[(s*.65,0,.60,.7) for s in (-1,1)],
         (-6.95,9.05),radius=.25)
@@ -65,7 +65,7 @@ def vias(parts,xy):
 HOLES = [('GND',-10.10,2.03), ('GND',-9.00,2.10),
          ('PV',-8.4,8.5), ('VIN5',-10.09,2.67), ('VIN5',-14.14,4.37),
          ('IMAX',-13.46,3.32), ('IMAX',-13.24,8.58),
-         ('GND',-14.37,6.205)]
+         ('GND',-14.37,6.325)]
 TRACKS = [
     ('GND','B',.15,(-10.75,2.43),(-10.60,2.43),(-10.20,2.03),(-10.10,2.03)),
     ('GND','B',.15,(-8.26,2.43),(-8.67,2.43),(-9.00,2.10)),
@@ -88,10 +88,10 @@ TRACKS = [
     ('IMAX','F',.15,(-13.46,3.32),(-13.46,7.80),(-13.24,8.02),(-13.24,8.58)),
     ('IMAX','B',.15,(-13.24,8.58),(-13.24,8.80),(-13.51,9.07),(-13.76,9.07)),
     # Parallel PVBUF return. Offset C45 west to clear the IR control via.
-    ('PVBUF','B',.30,(-7.24,7.90),(-7.60,8.26),(-7.60,9.05)),
+    ('PVBUF','B',.30,(-7.24,7.90),(-7.24,8.20),(-7.60,8.56),(-7.60,9.05)),
     ('GND','B',.30,(-5.84,7.90),(-6.30,8.36),(-6.30,9.05)),
     # Tented return via at the midpoint of the 0.80 mm land gap.
-    ('GND','B',.22,(-14.37,5.43),(-14.37,6.205)),
+    ('GND','B',.22,(-14.37,5.55),(-14.37,6.325)),
 ]
 
 
@@ -103,7 +103,7 @@ def internal(pad):
 def obstacles():
     # Fixed tracks and via annuli. Use conservative rectangular bounds.
     for net,x,y in HOLES:
-        if (x,y) == (-14.37,6.205):
+        if (x,y) == (-14.37,6.325):
             continue  # C15 return belongs to the detailed fanout
         for layer in range(3):
             launch = net=='PV' and layer==1
@@ -111,7 +111,7 @@ def obstacles():
     for net,face,width,*points in TRACKS:
         # Keep the global routing masks aligned with the coarse launches.
         # The C45 bridge and C15 local return are added in the detail pass.
-        if points[0] in ((-7.24,7.90),(-5.84,7.90),(-14.37,5.43)):
+        if points[0] in ((-7.24,7.90),(-5.84,7.90),(-14.37,5.55)):
             continue
         if net == 'VINT':
             points = [points[0],(-13.96,7.06),(-14.27,6.75),(-14.27,6.60)]
