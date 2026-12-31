@@ -102,9 +102,29 @@ struct Watch {
     mode: Mode,
     shown: Option<(Mode, u32)>,
     pack_mv: Option<u16>,
+    rgb_start: Option<u32>,
 }
 
 impl Watch {
+    // Use the original RTC deadline even after late or spurious wakes.
+    // A page change turns D4 off before any fallible display transfer.
+    fn rgb(&mut self, start: bool, set: impl FnOnce(bool, bool, bool)) -> Option<u32> {
+        const SLOT: u32 = HZ / 4;
+        let white = self.mode == Mode::White && self.shown == Some((Mode::White, 0));
+        if white && start && self.rgb_start.is_none() {
+            self.rgb_start = Some(self.last);
+        }
+        let age = elapsed(self.last, self.rgb_start?);
+        if !white || age >= 3 * SLOT {
+            self.rgb_start = None;
+            set(false, false, false);
+            return None;
+        }
+        let channel = age / SLOT;
+        set(channel == 0, channel == 1, channel == 2);
+        Some(SLOT - age % SLOT)
+    }
+
     fn step<P: Panel>(
         &mut self,
         lcd: &mut Display<P>,
@@ -112,6 +132,7 @@ impl Watch {
         down: [bool; 3],
         checks: [bool; 3],
         read_pack: impl FnOnce() -> Option<u16>,
+        set_rgb: impl FnOnce(bool, bool, bool),
     ) -> Result<u32, P::Error> {
         let delta = elapsed(counter, self.last);
         self.last = counter;
@@ -137,6 +158,9 @@ impl Watch {
                 clock => clock,
             };
         }
+        let held = [Key::One, Key::Two, Key::Three].map(|key| self.buttons.held(key));
+        let trigger = changed.pressed(Key::One) && held == [true, false, false] && held == down;
+        let next_rgb = self.rgb(trigger, set_rgb);
         // Keep the snapshot while inspecting the display. The divider only
         // runs on entry from the clock or a fresh upper press on the overview.
         if self.mode == Mode::Diagnostic && (center || refresh) {
@@ -162,7 +186,6 @@ impl Watch {
                 self.day = (self.day / (60 * MINUTE) * 60 + minute) * MINUTE;
             }
         }
-        let held = [Key::One, Key::Two, Key::Three].map(|key| self.buttons.held(key));
         let interval = if self.mode == Mode::Seconds {
             HZ
         } else {
@@ -181,6 +204,9 @@ impl Watch {
             self.shown = Some((self.mode, value));
         }
         let mut delay = interval - self.day % interval;
+        if let Some(ticks) = next_rgb {
+            delay = delay.min(ticks);
+        }
         for next in self.repeat.iter().flatten() {
             delay = delay.min((*next - self.uptime) as u32);
         }
@@ -266,7 +292,14 @@ pub unsafe fn run_bench() -> ! {
         let raw = controls.pressed();
         let now = controls.0.read(COUNTER);
         let delay = watch
-            .step(&mut lcd, now, raw, checks, || battery.millivolts().ok())
+            .step(
+                &mut lcd,
+                now,
+                raw,
+                checks,
+                || battery.millivolts().ok(),
+                |r, g, b| controls.rgb(r, g, b),
+            )
             .expect("SPI");
         wait(&mut controls, raw, now, delay);
     }
@@ -276,6 +309,10 @@ pub unsafe fn run_bench() -> ! {
 mod tests {
     use super::*;
     use crate::Lcd;
+
+    fn no_rgb(_: bool, _: bool, _: bool) {
+        panic!("unexpected RGB test");
+    }
 
     #[test]
     fn clock_rollover_including_rtc_wrap_and_dropped_wakes() {
@@ -288,7 +325,7 @@ mod tests {
         };
         let mut update = |now| {
             watch
-                .step(&mut lcd, now, [false; 3], [true; 3], || None)
+                .step(&mut lcd, now, [false; 3], [true; 3], || None, no_rgb)
                 .unwrap()
         };
         assert_eq!(update(MASK), 65);
@@ -307,8 +344,9 @@ mod tests {
             ..Watch::default()
         };
         let mut step = |now, held| {
+            let keys = [false, false, held];
             watch
-                .step(&mut lcd, now, [false, false, held], [true; 3], || None)
+                .step(&mut lcd, now, keys, [true; 3], || None, no_rgb)
                 .unwrap()
         };
         assert_eq!(step(0, true), 4);
@@ -322,9 +360,71 @@ mod tests {
 
     fn advance(watch: &mut Watch, lcd: &mut Display<Lcd>, ticks: u32, keys: [bool; 3]) -> u32 {
         let now = watch.last + ticks;
+        let checks = [true, false, true];
         watch
-            .step(lcd, now, keys, [true, false, true], || unreachable!())
+            .step(lcd, now, keys, checks, || unreachable!(), no_rgb)
             .unwrap()
+    }
+
+    #[test]
+    fn entering_white_with_upper_held_never_starts_rgb() {
+        let mut lcd = Lcd::configure(Io::default()).unwrap();
+        let mut lcd = Display::start(&mut lcd).unwrap();
+        let mut watch = Watch {
+            mode: Mode::Diagnostic,
+            ..Watch::default()
+        };
+        // The helper rejects both an unexpected ADC sample and any D4 drive.
+        for keys in [[true, false, true], [true, false, false], [false; 3]] {
+            advance(&mut watch, &mut lcd, 1, keys);
+            advance(&mut watch, &mut lcd, 4, keys);
+            advance(&mut watch, &mut lcd, HZ, keys);
+            assert_eq!(watch.mode, Mode::White);
+            assert_eq!(watch.rgb_start, None);
+        }
+    }
+
+    #[test]
+    fn rgb_deadlines_survive_minute_and_rtc_wrap_and_skip_missed_slots() {
+        let mut lcd = Lcd::configure(Io::default()).unwrap();
+        let mut lcd = Display::start(&mut lcd).unwrap();
+        let mut watch = Watch {
+            mode: Mode::White,
+            last: MASK - 11,
+            day: MINUTE - 10,
+            ..Watch::default()
+        };
+        let mut update = |now, upper| {
+            let keys = [upper, false, false];
+            let mut color = None;
+            let set = |r, g, b| color = Some([r, g, b]);
+            let delay = watch
+                .step(&mut lcd, now, keys, [true; 3], || unreachable!(), set)
+                .unwrap();
+            (color, delay)
+        };
+        let red = Some([true, false, false]);
+        let green = Some([false, true, false]);
+        let blue = Some([false, false, true]);
+        let off = Some([false; 3]);
+        assert_eq!(update(MASK - 11, true), (None, 4));
+        assert_eq!(update(MASK - 7, true), (red, 6));
+        assert_eq!(update(MASK - 1, true), (red, 26));
+        assert_eq!(update(24, true), (green, 32));
+        // A second press must not restart the sequence.
+        update(28, false);
+        update(32, false);
+        update(36, true);
+        assert_eq!(update(40, true), (green, 16));
+        assert_eq!(update(76, true), (blue, 12));
+        assert_eq!(update(88, true), (off, MINUTE - 90));
+        assert_eq!(update(128, true), (None, MINUTE - 130));
+        update(130, false);
+        update(134, false);
+        update(138, true);
+        assert_eq!(update(142, true), (red, 32));
+        assert_eq!(update(642, true), (off, MINUTE - 644));
+        assert_eq!(watch.repeat, [None; 2]);
     }
 
     #[test]
@@ -391,7 +491,7 @@ mod tests {
         let mut watch = Watch::default();
         let mut update = |now, keys| {
             watch
-                .step(&mut lcd, now, keys, [true, false, true], || None)
+                .step(&mut lcd, now, keys, [true, false, true], || None, no_rgb)
                 .unwrap()
         };
         let idle = [false; 3];
@@ -422,7 +522,7 @@ mod tests {
         }
         for now in [200, 204] {
             watch
-                .step(&mut lcd, now, mode, [true, false, true], || None)
+                .step(&mut lcd, now, mode, [true, false, true], || None, no_rgb)
                 .unwrap();
         }
         assert_eq!(lcd.get(1, 0), Some(Color::Black));
@@ -437,7 +537,7 @@ mod tests {
         }
         for (now, keys) in [(208, idle), (212, idle), (216, mode), (220, mode)] {
             watch
-                .step(&mut lcd, now, keys, [true, false, true], || None)
+                .step(&mut lcd, now, keys, [true, false, true], || None, no_rgb)
                 .unwrap();
         }
         assert_eq!(watch.shown, Some((Mode::Seconds, 3660)));

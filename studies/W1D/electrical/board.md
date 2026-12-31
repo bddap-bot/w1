@@ -86,7 +86,7 @@ All dimensions are millimeters. Viewed through the display side, the board cente
 | Feature | Geometry |
 | --- | --- |
 | Board | 45.90 × 31.40 × 0.80, R1.20 corners. X −21.95 to +23.95 and Y −14.70 to +16.70 |
-| Flex opening | 1.78 × 10.92, R0.45 corners, centered at (+10.74, 0) |
+| Flex opening | 1.98 × 10.92, R0.45 corners, centered at (+10.84, 0) |
 | Acoustic inlet H1 | Ø0.60 unplated bore at (+11.15, +7.15). Keep this drill separate from the ground ring on M1 and register their centers. |
 | Radio | No pads, vias, tracks or copper pours across the full width from Y = −14.70 to −10.90 on all six layers. Additional B.Cu exclusion from X = −12.25 to −10.65 and Y = −10.90 to −9.70. |
 | Edge optics | D1, D2 and D3 use dedicated rear lands. The U16 centre paddle has a separate routing restriction. Confirm polarity looking at the actual underside of the assembled board. |

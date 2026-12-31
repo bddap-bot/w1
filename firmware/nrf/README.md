@@ -22,7 +22,7 @@ The [bench loop](src/bench.rs) starts at midnight. It keeps time only while runn
 
 | Key | Clock | Diagnostics |
 | --- | --- | --- |
-| Upper | Add one hour | Refresh voltage on the overview |
+| Upper | Add one hour | Refresh voltage on the overview, or start the RGB check on white |
 | Center | Switch from seconds to minutes, then open the diagnostic overview | Return to seconds from any page |
 | Lower | Add one minute and reset seconds without changing the hour | Advance one LCD test per press |
 
@@ -31,6 +31,16 @@ On the clock, hold the upper or lower key for 750 ms to repeat at 8 steps per se
 On the diagnostic overview, check the full perimeter, checkerboard and one-pixel horizontal and vertical stripes. Six marks below the pattern show, from left to right, reset routing, high-frequency crystal startup, accelerometer check, and the three debounced keys. Black means a check passed or a key is down.
 
 For the [first-article display check](../../studies/W1D/electrical/first-article.md), press and release the lower key to step through **white, black, one-pixel checkerboard, inverse checkerboard**, then back to the overview. The first checkerboard has a black upper-left pixel. Each pattern covers the entire panel, with no status overlay. Hold the fifth press to inspect the lower-key mark on the restored overview. The voltage snapshot stays unchanged throughout the sequence.
+
+### RGB check
+
+On the all-white LCD page, release all keys and press the upper key once. D4 should show **red, green, blue, then off**. Each color gets 32 RTC2 ticks (250 ms nominal). Holding or tapping again during the sequence cannot extend it. Center or lower cancels the check before the LCD changes. The flashlight and IR outputs stay off.
+
+The [D2 cathodes](../../studies/W1D/electrical/check.py) sink current through separate 2.2 kΩ resistors. Check red at D4 pin 2 (P0.24), green at pin 4 (P1.00) and blue at pin 3 (P1.08). [Unicorn](emulate.py) checks GPIO writes, wake deadlines and cancellation even when the first LCD transfer on exit fails. Verify actual current, visibility at low rail voltage and interference with the light sensor on hardware.
+
+RTC2 keeps LCD inversion running independently. Software turns off the LED. Late wakes skip elapsed colors, but a halted CPU or clock could leave one channel on until reset.
+
+### Startup and timing
 
 - Startup holds the auxiliary outputs and switched rails off. It reads both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html), requests the [32 MHz crystal](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html), checks the source and releases it. The clock never writes UICR or flash. Physical reset still depends on provisioning P0.18. A successful readback cannot prove switch continuity.
 - Entering diagnostics requests a single [STO voltage sample](../bsp/README.md#pack-voltage). A new upper-key press repeats it. The bottom line shows millivolts or four dashes if the measurement failed. It is a snapshot under load. A minute tick and the two normal clock modes never turn on the divider.

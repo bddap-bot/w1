@@ -261,7 +261,7 @@ def render(scene, design):
     outer, slot, bore = sorted(rims(board,0), key=lambda p: bounds(p)[2]-bounds(p)[0], reverse=True)
     body, cutout = profile(outer), profile(slot)
     assert body == (-21.95,-14.7,23.95,16.7,1.2)
-    assert cutout == (9.85,-5.46,11.63,5.46,.45)
+    assert cutout == (9.85,-5.46,11.83,5.46,.45)
     a,b,c,d = bounds(bore)
     center = (round((a+c)/2,3),round((b+d)/2,3))
     assert center == (11.15,7.15)
@@ -393,7 +393,7 @@ def verify(nets):
         board = stats['board']
         assert board['has_outline']
         assert [float(board[k].split()[0]) for k in ('width','height','board_thickness')] == [45.9,31.4,.8]
-        area = 45.9*31.4 - 1.78*10.92 - (4-pi)*(1.2**2-.45**2) - pi*.3**2
+        area = 45.9*31.4 - 1.98*10.92 - (4-pi)*(1.2**2-.45**2) - pi*.3**2
         layout = json.loads((OUT/'layout.json').read_text())
         assert stats['vias']['through'] == layout['vias']
         area -= layout['vias']*pi*.125**2

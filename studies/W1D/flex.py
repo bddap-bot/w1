@@ -1,10 +1,11 @@
 """Inextensible LCD flex centreline through the D2 slot, mm in the XZ plane."""
 from dataclasses import dataclass
-from math import atan2, cos, degrees, hypot, isclose, pi, sin
+from math import atan2, cos, degrees, hypot, isclose, pi, sin, sqrt
 
 # See display.md for the source drawings and the limitations of this model.
 EXIT_X = 11.45
-SLOT_LEFT, SLOT_RIGHT = 11.90, 13.68
+SLOT_LEFT, SLOT_RIGHT = 11.90, 13.88
+SLOT_HALF, SLOT_RADIUS = 5.46, .45
 START_Z, END_Z = .55, -1.30
 RADIUS = .60
 HALF_THICKNESS = .055
@@ -64,16 +65,25 @@ def sweep(nominal):
     return {lengths[0]: forms[0], lengths[-1]: forms[-1]}
 
 
-def slot_margin(nominal, registration):
-    """Worst sampled XZ margin with both slot walls 0.10 mm inward."""
+def corner_inset(half_span, half_slot, radius):
+    """Loss of X clearance at the farthest occupied Y in a rounded slot."""
+    assert 0 < radius < half_slot and 0 <= half_span < half_slot
+    run = max(0, half_span-(half_slot-radius))
+    return radius-sqrt(radius**2-run**2)
+
+
+def slot_margin(nominal, registration, *, inset=0):
+    """Worst sampled XZ margin with inward walls and optional edge allowance."""
     from itertools import product
     from shapely.geometry import LineString, box
 
     gaps = []
+    left, right = SLOT_LEFT+.1+inset, SLOT_RIGHT-.1-inset
+    assert SLOT_LEFT < left < right < SLOT_RIGHT
     for x, pad, tip, board in product((-registration, registration), (-.1, .1),
                                       (-.05, .05), (-.08, .08)):
         # The rear connector moves down as PCB thickness increases.
-        edges = (box(0, -.8-board, SLOT_LEFT+.1, 0), box(SLOT_RIGHT-.1, -.8-board, 20, 0))
+        edges = (box(0, -.8-board, left, 0), box(right, -.8-board, 20, 0))
         for i in range(81):
             fold = path(nominal-.4+i*.01, exit_x=EXIT_X+x, tip_x=TIP_X+tip,
                         start_z=START_Z+pad, end_z=END_Z-board)

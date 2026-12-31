@@ -213,7 +213,7 @@ def model():
     cover = block(width-.06, height-.06, lens, top, bx, by, 2.6)
     pcb = block(bw, bh, -.8, 0, bx, by, PCB_RADIUS)
     slot_w = flex.SLOT_RIGHT-flex.SLOT_LEFT
-    flex_slot = block(slot_w, lcd.neck+1.45, -2, 1, flex.SLOT_LEFT+slot_w/2, 0, .45)
+    flex_slot = block(slot_w, 2*flex.SLOT_HALF, -2, 1, flex.SLOT_LEFT+slot_w/2, 0, flex.SLOT_RADIUS)
     aisle = (DATUM_X+sun_x-4)/2
 
     def mic_bore(radius, z, length):
@@ -401,8 +401,19 @@ def model():
     for tolerance in (.10, .20):
         gap = flex.slot_margin(lcd.tail, tolerance)
         tests[f'Flex slot margin at ±{tolerance:.2f} mm exit error'] = round(gap, 4)
-        if tolerance == .10:
-            assert gap > .03, gap
+        assert gap > (.23 if tolerance == .10 else .18), gap
+    # Bound the edge of the full neck, including a 50 µm Y guard. If the
+    # XZ clearance in that whole band also exceeds 50 µm, no wall of the
+    # rounded slot can approach within 50 µm in 3D for these sampled folds.
+    guard = .05
+    span = (lcd.neck+.10)/2 + .20 + guard
+    relief = flex.corner_inset(span, flex.SLOT_HALF-.10, flex.SLOT_RADIUS+.05)
+    assert .031 < relief < .032
+    inset = relief + .09  # additional X skew at either edge
+    margin = flex.slot_margin(lcd.tail, .20, inset=inset)
+    assert margin > guard, margin
+    tests['Flex XZ margin with skew and rounded ends mm'] = round(margin, 4)
+    tests['Flex 3D clearance screen mm'] = guard
     for key, stroke, probe, stem in travel:
         skip = [key, key+' stem', key+' body']
         assert probe.distance(stem) < 1e-6 and probe.intersect(stem).Volume() < 1e-6

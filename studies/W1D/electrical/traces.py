@@ -124,7 +124,11 @@ def inputs(pads, parts):
     for layer,side in enumerate(('B','F','In2')):
         for x,y in TARGETS.get(side,[]):
             yield '-',layer,x,y,2,2,.23,.405
-        for x,y,w,h in [(10.74,0,1.78,10.92),(11.15,7.15,.6,.6)]:
+        # Give negotiation 0.20 mm on the solar side for the provisional
+        # STO and C26 escapes. Both move in the detail pass. KiCad checks
+        # the full 1.98 mm routed slot on every layer after zone fill.
+        coarse = round(1.98-.20, 2)
+        for x,y,w,h in [(round(9.85+coarse/2,2),0,coarse,10.92),(11.15,7.15,.6,.6)]:
             yield '-',layer,x,y,w,h,.49,.66
     # Preserve the SCL escape between the accelerometer and compass.
     yield '-',0,2.6,-6.9,.7,.7,0,.42
@@ -143,6 +147,9 @@ def detail_escapes(paths, pads, parts):
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
+        # Keep the 0.8 mm C26 return, heading south instead of west.
+        'GND V 123 9': ['GND V 131 1'],
+        'GND B 123 9 131 9': ['GND B 131 1 131 9'],
         # The compass capacitor returns directly to pin 6. Remove the
         # coarse approaches and redundant via before adding the two legs.
         'MAGREF B 33 -85 43 -75': [],

@@ -13,12 +13,17 @@ PPI = 0x4001f000
 GPIOTE = 0x40006000
 KEYS = 0x50000810
 MASK = 0xffffff
+P0, P1 = 0x50000000, 0x50000300
+# Physical D4 cathodes in package pin order (2, 3, 4).
+CATHODES = [(P0, 24, 'red'), (P1, 8, 'blue'), (P1, 0, 'green')]
 
 
 class Machine:
     def __init__(self, image, poison, fitted=True):
         self.fitted = fitted
         self.divider = False
+        self.short_spi = False
+        self.rgb_events = []
         self.samples = 0
         self.adc_code = 1792 if fitted else 0
         self.screen = [bytes([255]*16)]*128
@@ -40,7 +45,8 @@ class Machine:
         self.set(KEYS, 7 << 10)
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x40000000, end=TWIM + 0xfff)
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=ADC, end=ADC + 0xfff)
-        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x50000808, end=0x5000080f)
+        for port in (P0, P1):
+            u.hook_add(UC_HOOK_MEM_WRITE, self.gpio, port, begin=port + 0x508, end=port + 0x50f)
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=SPI, end=RTC + 0xfff)
         u.reg_write(UC_ARM_REG_SP, self.read(0))
 
@@ -49,6 +55,25 @@ class Machine:
 
     def set(self, addr, value):
         self.cpu.mem_write(addr, value.to_bytes(4, 'little'))
+
+    def rgb(self):
+        return [name for port, bit, name in CATHODES
+                if self.read(port + 0x700 + bit*4) & 1 and not self.read(port + 0x504) & (1 << bit)]
+
+    def gpio(self, cpu, access, addr, size, mask, port):
+        assert size == 4
+        before = self.read(port + 0x504)
+        output = before | mask if addr == port + 0x508 else before & ~mask
+        self.set(port + 0x504, output)
+        if port == P1:
+            self.divider = bool(output & (1 << 15))
+            assert not output & (1 << 14)  # IR receiver enable
+        else:
+            assert not output & ((1 << 21) | (1 << 23))  # IR TX and flashlight
+        for bank, bit, name in CATHODES:
+            if port == bank and before & ~output & (1 << bit):
+                assert self.rgb() == [name]  # old cathode released first
+                self.rgb_events.append((self.edges, name))
 
     def write(self, cpu, access, addr, size, value, data):
         assert size == 4
@@ -64,13 +89,12 @@ class Machine:
             self.wire.clear()
             self.advance(1)
         elif addr == SPI + 0x10:
+            assert not self.rgb()  # shut off even before a failed exit transfer
             size = self.read(SPI + 0x548)
             assert self.read(SPI + 0x500) == 7 and 1 <= size <= 18
             self.wire.extend(cpu.mem_read(self.read(SPI + 0x544), size))
-            self.set(SPI + 0x54c, size)
+            self.set(SPI + 0x54c, size - int(self.short_spi))
             self.set(SPI + 0x118, 1)
-        elif addr in (0x50000808, 0x5000080c) and value & (1 << 15):
-            self.divider = addr == 0x50000808
         elif addr == ADC:
             assert self.divider and self.read(0x50000770) == 2
             assert self.read(ADC + 0x500) == 1
@@ -132,6 +156,7 @@ class Machine:
 
     def check_clock(self):
         assert not self.divider and self.read(ADC + 0x500) == 0
+        assert all(self.read(port + 0x700 + bit*4) == 0x103 for port, bit, _ in CATHODES)
         assert self.read(0xe000e100) == 1 << 6 and self.read(0xe000e104) == 1 << 4
         assert self.read(RTC + 0x304) == 1 << 16 and self.read(GPIOTE + 0x304) == 1 << 31
         assert self.read(RTC + 0x140) == self.read(GPIOTE + 0x17c) == 0
@@ -229,6 +254,46 @@ def check_factory_pages(u, clock):
         assert u.delay == 128 and u.pixel(4, 111) and u.samples == index + 1
 
 
+def check_rgb(u, exit_key, short_spi=False):
+    for _ in range(4):
+        u.edge(1)
+    u.edge(0)  # voltage refresh on overview
+    u.edge(2)  # keep upper held on entry to white
+    u.edge(2)
+    u.edge(0)
+    assert not u.rgb_events and not u.rgb() and u.samples == 2
+    assert u.screen == [b'\xff'*16]*128
+
+    u.edge(0)
+    start = u.edges
+    for color in ('red', 'green', 'blue'):
+        assert u.rgb() == [color] and u.delay == 32 and not u.dirty
+        u.compare()
+    assert u.rgb_events == [(start, 'red'), (start + 32, 'green'), (start + 64, 'blue')]
+    assert not u.rgb() and not u.dirty and u.delay == 7680 - u.edges
+    u.compare()  # held until the next minute, no repeat
+    assert not u.rgb() and not u.dirty and len(u.rgb_events) == 3
+    u.edge(0)  # release
+
+    u.edge(0)
+    u.edge(0)
+    u.edge(0)  # second tap while active cannot extend the deadline
+    assert u.rgb() == ['red'] and u.delay == 24
+    u.compare()
+    assert u.rgb() == ['green']
+    if short_spi:
+        u.raw_edge(exit_key)
+        u.advance(u.delay)
+        u.set(RTC + 0x140, 1)
+        u.short_spi = True
+        u.execute()  # short DMA count on first command, then panic WFI
+        assert u.wire == b'\x80' and u.read(SPI + 0x500) == 0
+    else:
+        u.edge(exit_key)
+        assert u.dirty and u.delay == 128 - u.edges % 128
+    assert not u.rgb() and u.samples == 2 and len(u.rgb_events) == 5
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     image = (root / 'target/clock/standalone.bin').read_bytes()
@@ -277,8 +342,10 @@ def main():
         u.edge(0)
         assert u.samples == 2
     check_factory_pages(boot(0xa5), boot(0x5a))
+    check_rgb(boot(0xa5), 1)
+    check_rgb(boot(0x5a), 2, short_spi=True)
     print('Standalone Thumb image passed cold boot, key wake, clock, sleep plan, switched ADC, '
-          'factory LCD pages and missing-device cases.')
+          'factory LCD and RGB checks, early exit, short DMA and missing-device cases.')
 
 
 if __name__ == '__main__':
