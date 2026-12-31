@@ -12,17 +12,18 @@ BARREL = 2.0  # trial mΩ from top to bottom
 NETS = {'STO', 'GND', 'V3', 'SENS', 'IR3', 'IR_FILT', 'VBUS', 'VSAFE', 'VLIM', 'VIN5'}
 
 
-def sheet(mask, pitch, rings):
+def sheet(mask, pitch, rings, plane=None):
     """Tile a 10 µm plot. Coalesce only solid squares in plane interiors."""
     h, w = mask.shape
     rows, cols = h//pitch, w//pitch
     tiles = mask.reshape(rows, pitch, cols, pitch)
     occupied = tiles.any(axis=(1, 3))
-    solid = tiles.all(axis=(1, 3))
+    if plane is not None:
+        solid = plane.reshape(tiles.shape).all(axis=(1, 3))
     node = np.arange(occupied.size).reshape(occupied.shape)
     size = np.ones_like(node)
     # Keep the first row of tiles around voids fine for contacts and necks.
-    for step in (2, 4, 8):
+    for step in (() if plane is None else (2, 4, 8)):
         nr, nc = rows//step, cols//step
         if not nr or not nc:
             break
@@ -110,6 +111,14 @@ def check_solver():
             v, = solve(2*n, graph, pins, dict.fromkeys(pins, 'test'), [[('hi', 'lo', 100)]])
             exact = .1*(2*SHEET*(640-pitch)/width + BARREL)
             assert isclose(v['hi']-v['lo'], exact, abs_tol=1e-9)
+            if width == 40:
+                # Artificially coarsen even this narrow strip. Bound the
+                # resulting bias on this coupon only, not on the PCB.
+                plane, mixed = sheet(mask, pitch, terminals, plane=mask)
+                taps = {'hi': plane[0, 0], 'lo': plane[0, -1]}
+                u, = solve(plane.max()+1, mixed, taps, dict.fromkeys(taps, 'test'), [[('hi', 'lo', 100)]])
+                ratio = (u['hi']-u['lo']) / (.1*SHEET*(640-pitch)/width)
+                assert .96 < ratio < 1, ratio
             try:
                 solve(2*n, graph[:-1], pins, dict.fromkeys(pins, 'test'), [[('hi', 'lo', 100)]])
             except AssertionError as error:
@@ -159,8 +168,9 @@ def scenarios():
     for side in 'AB':
         # Separate path stress and a running watch with 33 mA of USB assist.
         yield 'port_'+side, usb(side, 70)
-        yield 'assist_'+side, (demand('pack') + usb(side, 45)
-                                + [('U4.13', 'J3.2', 33), ('J3.4', 'U4.36', 33)])
+        charge = usb(side, 45) + [('U4.13', 'J3.2', 33), ('J3.4', 'U4.36', 33)]
+        yield 'charge_'+side, charge
+        yield 'assist_'+side, demand('pack') + charge
 
 
 def measurements(case, v):
@@ -173,7 +183,7 @@ def measurements(case, v):
 
     result = {}
     kind, suffix = case.split('_')
-    if kind in ('port', 'assist'):
+    if kind in ('port', 'charge', 'assist'):
         ground = 'J2.'+suffix+'12'
         copper = (d('J2.'+suffix+'9', 'U3.5')+d('U3.6', 'U17.6')
                   +d('U17.1', 'R17.1')+d('R17.2', 'U4.15'))
@@ -181,12 +191,16 @@ def measurements(case, v):
                       usb_total=copper+d('U4.36', ground))
         if kind == 'port':
             return result
+        result.update(u4_minus_pack=drop('U4.13', 'U4.36', 'J3.2', 'J3.4'))
+    if kind in ('pack', 'assist', 'charge'):
+        result.update(ntc_return_minus_u4=d('J3.1', 'U4.36'))
+    if kind == 'charge':
+        return result
     if kind in ('pack', 'assist'):
         feed, ground = 'U6.6', 'U6.8'
         result.update(pack_supply=d('J3.2', 'U6.10'), pack_return=d(ground, 'J3.4'),
                       pack_total=drop('J3.2', 'J3.4', 'U6.10', ground),
-                      u5_minus_u6=drop('U5.2', 'U5.3', 'U6.10', ground),
-                      ntc_return_minus_u4=d('J3.1', 'U4.36'))
+                      u5_minus_u6=drop('U5.2', 'U5.3', 'U6.10', ground))
     else:
         feed, ground = kind+'.1', kind+'.2'
     radio, ret = ('U1.30', 'U1.1') if suffix == 'far' else ('U1.28', 'U1.32')
@@ -207,8 +221,8 @@ class Mesh:
         self.pins = {}
         self.barrels = None
 
-    def add(self, mask, points, rings):
-        grid, edges = sheet(mask, self.pitch, rings)
+    def add(self, mask, points, rings, plane):
+        grid, edges = sheet(mask, self.pitch, rings, plane)
         self.edges.extend((a+self.count, b+self.count, g) for a, b, g in edges)
         for pin, (x, y) in points.items():
             node = grid[y//self.pitch, x//self.pitch]
@@ -241,16 +255,24 @@ class Distribution:
                 self.rings.append((y+np.rint(15*np.sin(phi)).astype(int),
                                    x+np.rint(15*np.cos(phi)).astype(int)))
 
-    def add(self, ids, groups, pads):
+    def add(self, ids, groups, pads, plane_net):
         keep = np.zeros(len(groups)+1, dtype=bool)
         for island, members in groups.items():
             keep[island] = self.names.get(members[0]) in NETS
         mask = keep[ids]
+        plane = None
+        if plane_net is not None:
+            # A hierarchy of unequal squares introduces transverse current
+            # across fine/coarse boundaries. Keep all traces uniform, even
+            # those on the V3 layer. Coarsen only the continuous plane.
+            main = max((k for k in groups if self.names.get(groups[k][0]) == plane_net),
+                       key=lambda k: len(groups[k]))
+            plane = ids == main
         # Ignore the package centre over the drilled thermal via. Pin 36
         # alone is the U4 ground probe. The whole paddle still conducts.
         points = {pin: xy for pin, xy in pads if pin in self.expected}
         for mesh in self.meshes:
-            mesh.add(mask, points, self.rings)
+            mesh.add(mask, points, self.rings, plane)
 
     def report(self):
         fine, coarse = (mesh.run(self.expected) for mesh in self.meshes)

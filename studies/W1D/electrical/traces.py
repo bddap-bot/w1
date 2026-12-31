@@ -157,6 +157,19 @@ def connect(pads, parts, xy):
         'GND B -7 57 -7 49', 'GND B -51 41 -51 49',   # C19 and C20
         'GND B -9 103 -18 103',                        # C21
     }
+    # Expand the main pack feed on In3 between via fields. Keep the
+    # 0.45 mm diagonal through the LCD and ground via gap at C19.
+    trunk = {
+        'STO In3 -9 75 -9 68': .60,
+        'STO In3 16 43 49 10': .70,
+        'STO In3 49 10 49 -28': .70,
+        'STO In3 49 -28 74 -53': .60,
+        'STO In3 74 -53 75 -53': .60,
+        'STO In3 75 -53 95 -73': .50,
+        'STO In3 95 -73 126 -73': .70,
+        'STO In3 126 -73 135 -64': .70,
+        'STO In3 135 -64 135 -43': .60,
+    }
     # Raytac §2.3. Widen all five ground escapes to their local vias.
     returns = {
         'GND B -140 -101 -146 -107',
@@ -224,6 +237,8 @@ def connect(pads, parts, xy):
             if route in returns:
                 returns.remove(route)
                 width = .32
+            elif route in trunk:
+                width = trunk.pop(route)
             elif route in power:
                 power.remove(route)
                 width = .40
@@ -231,7 +246,7 @@ def connect(pads, parts, xy):
                 width = .45 if kind=='In3' and net=='STO' else .15
             lines.append(f'(segment (start {start})(end {end})(width {width})(layer "{kind}.Cu"){key}')
     assert fine.keys() <= adjusted, fine.keys()-adjusted
-    assert not power and not returns, (power, returns)
+    assert not power and not returns and not trunk, (power, returns, trunk)
     lines.extend(compass_loop(pads,xy))
     lines.extend(harvester.copper(pads,xy))
     lines.extend(buck.copper(parts,xy))

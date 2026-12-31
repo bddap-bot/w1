@@ -236,7 +236,7 @@ def orientation(pads):
     print('Verified U7 rear orientation and rejected 31 alternate pad orders')
 
 
-def components(image, pads, vias, distribution=None):
+def components(image, pads, vias, distribution=None, plane_net=None):
     """Drill the image, then identify islands by four-neighbour flood fill."""
     draw = ImageDraw.Draw(image)
     for x, y in vias:
@@ -266,7 +266,7 @@ def components(image, pads, vias, distribution=None):
         groups[ring.pop()].append(hole)
     assert len(groups) == count, ('unprobed copper islands', count-len(groups))
     if distribution is not None:
-        distribution.add(ids, groups, pads)
+        distribution.add(ids, groups, pads, plane_net)
     return list(groups.values())
 
 
@@ -441,7 +441,7 @@ def stencil(directory, side, pads, vias):
 
 
 def power_bridges(image, positions, expected, barrels):
-    """Look for at least 0.36 mm of copper across six land-to-via gaps."""
+    """Look for at least 0.36 mm of copper across seven land-to-via gaps."""
     # IPC land centre, plotted drill and long axis of the connection.
     for pin,land,hole,x,y,horizontal in [
         ('J3.2', (114.50,-104.25), (113.50,-104.30), 13.85,-4.30, True),
@@ -449,6 +449,7 @@ def power_bridges(image, positions, expected, barrels):
         ('C19.2', (99.38,-95.10), (99.30,-94.30), -.70,5.38, False),
         ('C20.1', (94.92,-93.30), (94.90,-94.20), -5.10,6.18, False),
         ('C20.2', (94.92,-95.10), (94.90,-95.90), -5.10,4.42, False),
+        ('C21.1', (95.10,-89.75), (95.10,-91.50), -4.90,9.15, False),
         ('C21.2', (98.20,-89.75), (99.10,-89.70), -1.22,10.30, True),
     ]:
         assert barrels[hole] == expected[pin]
@@ -483,7 +484,7 @@ def check_faults(image, pads, vias, inner, expected, barrels, side_groups):
         assert error.args[0] == ('power bridge', 'C20.1')
     else:
         raise AssertionError('undetected output neck')
-    print('Verified six power bridges and rejected a narrowed C20 connection')
+    print('Verified seven power bridges and rejected a narrowed C20 connection')
     del draw, narrow
     x, y = positions['TP1.1']
     for fault in ('short', 'open'):
@@ -509,16 +510,27 @@ def check_faults(image, pads, vias, inner, expected, barrels, side_groups):
             raise AssertionError('undetected '+fault)
     # Leave a drilled AUX1 hole unplated. Remove only the inter-layer
     # joins at that location. Keep the same annular copper on each layer.
-    missing = next(h for h in vias if barrels[h] == 'AUX1')
     groups = inner + side_groups
-    unplated = [[k for k in group if k != missing] for group in groups]
-    try:
-        compare([group for group in unplated if group],
-                expected | {k:v for k,v in barrels.items() if k != missing})
-    except AssertionError as error:
-        assert error.args[0] == ('copper mismatch', [], {'AUX1':2})
-    else:
-        raise AssertionError('undetected missing via plating')
+
+    def unplated(missing, opens):
+        remaining = [[k for k in group if k not in missing] for group in groups]
+        try:
+            compare([group for group in remaining if group],
+                    expected | {k:v for k,v in barrels.items() if k not in missing})
+        except AssertionError as error:
+            assert opens and error.args[0] == ('copper mismatch', [], opens), error
+        else:
+            assert not opens, ('undetected missing via plating', missing)
+
+    unplated({next(h for h in vias if barrels[h] == 'AUX1')}, {'AUX1':2})
+    # Retain the rear bridge between C20 and C21. Either barrel alone
+    # must carry V3 to the plane. Losing both must isolate the converter.
+    feeds = {(94.90,-94.20), (95.10,-91.50)}
+    for via in feeds:
+        assert barrels[via] == 'V3'
+        unplated({via}, {})
+    unplated(feeds, {'V3':2})
+    print('Checked both V3 feed interruptions and rejected simultaneous loss')
     print('Rejected a copper bridge, an isolated SWD contact and a missing via barrel')
 
 
@@ -666,7 +678,7 @@ def verify(directory, schematic, copper_layers):
                 print('Verified solar boost clearance and rejected a nearby In2 trace')
         if layer in (1, 6):
             stencil(directory, side, pads[layer], vias)
-        side_groups = components(image, pads[layer], vias, distribution)
+        side_groups = components(image, pads[layer], vias, distribution, planes.get(name))
         if name in planes:
             coverage[name] = plane(image, name, planes[name], barrels)
         if name == 'In1.Cu':
