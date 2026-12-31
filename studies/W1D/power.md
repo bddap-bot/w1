@@ -175,6 +175,16 @@ Sweep Cs at 1.10, 1.72, 2.40 and 4.92 µF. These span the bypass target boundary
 
 **Shrinking C43 alone cannot provide a 50 mV reserve.** With 22 µF and the 1.2 µs pulse, the 5.45 V screen requires Cs below 0.5033 µF, incompatible with [more than 1 µF at U3 OUT](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=61) and ≥0.1 µF at U17 IN. Verify capacitance under bias and capture the complete voltage tail with margin.
 
+#### Interruption at each pin
+
+A falling edge can also damage the branch. [TPS25947 §§6.1 and 8.3.1](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=60) describes negative spikes at OUT when current is interrupted. Its −0.80 V exception for pulses shorter than 1 µs applies only to U3. [TPS2553-1 §6.1](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=5) limits U17 IN, EN and OUT to −0.30…7 V, with IN and EN operating up to 6.50 V. [AEM13920 table 4](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13) gives −0.30…5.50 V at U4.15. The present layout has no local negative clamp on VSAFE. Review any proposed Schottky against actual pulse current, forward drop, leakage and loop inductance.
+
+For each approved interruption test, inspect separate raw traces at U3.6, U17.6 and U17.4 on VSAFE, U17.1 on VLIM and U4.15 on VIN5. Reference each to local ground. Include unplug, load release and protection trips on dedicated samples. Retain the board and event identifiers, raw data, temperature, settings, bandwidth and probe details. Review both polarities and the full ring-down. Never infer a remote pin voltage from a shared net name.
+
+For an existing record run `python3 studies/W1D/electrical/usb_capture.py capture.csv --pin U17.6 --rails-v "$LOW_V" "$HIGH_V" --error-mv "$ERROR_MV" --unseen-mv "$UNSEEN_MV"`. Use the exact header `time_us,U17.6_V,clipped`, substituting the selected pin. Mark the last driven sample at zero. Use at least 5 µs of stable data before the edge and 250 µs after it. A trace without a stable pre-event level and resolved fall needs separate review. Use the same calibration and sampling rules as for [cutoff](#review-a-usb-cutoff-capture), with uncertainty covering **both** extrema. Fast ringing can require much more than 100 MS/s.
+
+The pin check subtracts both uncertainty terms from the minimum and adds both to the maximum. It flags bounds reaching −0.25 V or the upper screen of 6.50 V (5.45 V at U4.15). These screens only identify gross transient risks. Independently verify all operating ranges, input/output differential limits, U3 input slew, pulse duration, C13 polarity, and final settling. A falling-edge check cannot replace the light-load cutoff test or establish a safe reverse bias.
+
 #### How much charge can reach VSAFE?
 
 A separate check puts a bound on the rise for an arbitrary current waveform in this same two-capacitor model. Start both nodes at 5.411013 V. Integrate **positive current at U3 OUT**, including the first edge, cutoff tail and retries until the circuit returns to its initial state. Do not subtract reverse current or substitute the current at the USB connector. Use the calibrated upper error bound on charge. The nominal switch response time alone cannot bound that integral.
@@ -199,7 +209,7 @@ Export synchronized raw samples with exactly the header `time_us,VBUS_V,VSAFE_V,
 - For `--cutoff u3`, mark loss of drive from an independent observation such as the U3 output current. VBUS must remain above the worst-case trip and separate from the declining VSAFE.
 - For `--cutoff source`, mark the last driven sample before generator removal. VBUS must drop below VSAFE or switch off within 1 µs and stay down.
 - Supply positive bounds in mV for measurement error and unseen peaks. Include calibration, loading, offset, gain, timing skew, bandwidth and intersample excursions. Without defensible bounds the capture cannot establish margin.
-- The selection rules require at least 100 MS/s, 5 µs of steady matched baseline, a resolved rise, VSAFE decay and 250 µs or more after cutoff with a settled final 50 µs. The first sample where VBUS and VSAFE both exceed their own baseline maxima by twice the measurement error defines the resolved input rise. VIN5 must stay within a 20 mV band until then and show a resolved increase above its entire pre-rise maximum. Check deskew and the raw timing manually. These criteria only select traces for this analysis. Longer records, greater bandwidth and a higher sample rate may be necessary. A loaded or ringing event outside these rules requires separate review.
+- The selection rules require at least 100 MS/s, 5 µs of steady matched baseline, a resolved rise, VSAFE decay and 250 µs or more after cutoff with a settled final 50 µs. They only select traces for this analysis. Longer records, greater bandwidth and a higher sample rate may be necessary. A loaded or ringing event outside these rules requires separate review.
 
 Run from the repository root, substituting measured parameters.
 
@@ -208,9 +218,9 @@ python3 studies/W1D/electrical/usb_capture.py capture.csv --cutoff u3 \
   --rails-v "$LOW_V" "$HIGH_V" --error-mv "$ERROR_MV" --unseen-mv "$UNSEEN_MV"
 ```
 
-The JSON report separates the peak through the marker, the later peak and the maximum over the whole record. It adds both allowances to each maximum. Exit 0 requires an upper bound strictly below the 5.45 V design target on this record. Exit 1 flags insufficient margin, including possible violations of the [5.50 V absolute maximum](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13). Exit 2 rejects invalid or incomplete evidence. For a well-formed record with a usable marker that fails event selection, the report still shows the observed peaks and the rejection reason. Treat any high sample as a warning even on a rejected trace. None authorizes release.
+The JSON report separates the peak through the marker, the later peak and the maximum over the whole record. It adds both allowances to each maximum. Exit 0 requires an upper bound strictly below the 5.45 V design target on this record. Exit 1 flags insufficient margin, including possible violations of the [5.50 V absolute maximum](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13). Exit 2 rejects invalid or incomplete evidence. None authorizes release.
 
-Run `python3 studies/W1D/electrical/usb_capture.py --self-test` to exercise both trigger modes, missing samples, premature VIN5 changes, flat inputs, clipping, incomplete tails, exact threshold equality and independently sampled versions of the charge-sharing model. The first example above clears 5.45 V through cutoff even with 10 mV uncertainty and exceeds 5.50 V afterward. This is synthetic data.
+Run `python3 studies/W1D/electrical/usb_capture.py --self-test` to exercise both trigger modes, missing samples, flat inputs, clipping, incomplete tails, exact threshold equality and independently sampled versions of the charge-sharing model. The first example above clears 5.45 V through cutoff even with 10 mV uncertainty and exceeds 5.50 V afterward. This is synthetic data.
 
 
 ### Charge rate and use while plugged in

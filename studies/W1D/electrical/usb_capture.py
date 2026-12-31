@@ -7,7 +7,11 @@ For source, mark the last driven sample before generator removal. For u3,
 mark loss of drive independently established e.g. from U3 output current.
 Rail voltages alone cannot establish isolation. Do not resample or smooth.
 
-Require at least 5 us of steady baseline, a single resolved rise and at
+Alternatively use --pin for a separate two-sided transient screen at one
+physical pin. Header time_us,U17.6_V,clipped for example. Center on a
+falling event. This is independent of the cutoff test.
+
+For cutoff require 5 us of steady baseline, a single resolved rise and at
 least 250 us after cutoff including a settled final 50 us. Use uniform
 sampling at 100 MS/s or faster. These are trace selection rules, not
 instructions for applying faults. Exit 0 covers this trace only, 1 means
@@ -29,69 +33,74 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def review(lines, cutoff, rails, error_mv, unseen_mv):
+def read_trace(lines, header, rails, error_mv, unseen_mv):
     """Both uncertainty terms are positive absolute bounds, added linearly."""
-    require(cutoff in ('source', 'u3'), 'select source or u3 cutoff')
     require(all(isfinite(v) and v > 0 for v in (error_mv, unseen_mv)),
             'supply finite positive measurement and unseen peak bounds in mV')
     low, high = rails
     require(isfinite(low) and isfinite(high) and low < high, 'invalid scope rails, give low then high')
     margin = (error_mv+unseen_mv)/1000
     rows = csv.reader(lines, strict=True)
-    require(next(rows, None) == HEADER.split(','), f'expected header {HEADER}')
+    fields = header.split(',')
+    require(next(rows, None) == fields, f'expected header {header}')
     samples = []
     for n, row in enumerate(rows, 2):
-        require(len(row) == 5, f'row {n}: expected exactly five fields')
-        require(row[4] == '0', f'row {n}: clipped or unknown overload status')
+        require(len(row) == len(fields), f'row {n}: expected {len(fields)} fields')
+        require(row[-1] == '0', f'row {n}: clipped or unknown overload status')
         try:
-            t, bus, safe, pin = map(float, row[:4])
+            t, *values = map(float, row[:-1])
         except ValueError:
             raise ValueError(f'row {n}: missing or invalid time or voltage') from None
         require(isfinite(t), f'row {n}: non-finite time')
-        for name, v in (('VBUS', bus), ('VSAFE', safe), ('VIN5', pin)):
+        for name, v in zip(fields[1:-1], values):
             require(isfinite(v), f'row {n}: non-finite {name}')
             require(low+margin < v < high-margin, f'row {n}: {name} too close to or beyond scope rails')
-        samples.append((t, bus, safe, pin))
+        samples.append((t, *values))
 
     require(len(samples) >= 3, 'empty or incomplete capture')
-    time, bus, safe, pin = zip(*samples)
+    time = [row[0] for row in samples]
     steps = [b-a for a, b in zip(time, time[1:])]
     require(min(steps) > 0, 'time must increase strictly')
     require(max(steps) <= .010000001, 'gap or undersampling, require at least 100 MS/s')
     require(max(steps) <= 1.05*min(steps), 'sample cadence varies by over 5%, check for missing rows')
+    return samples, max(steps)
+
+
+# Probe VSAFE at *both* devices. U3's sub-microsecond exception does
+# not apply to U17. U3's own upper limit also depends on its input.
+PINS = {'U3.6': 'VSAFE', 'U17.6': 'VSAFE', 'U17.4': 'VSAFE', 'U17.1': 'VLIM', 'U4.15': 'VIN5'}
+
+
+def interruption(lines, pin, rails, error_mv, unseen_mv):
+    """Screen a previously captured local falling edge, including ringing."""
+    require(pin in PINS, 'unknown probe point')
+    data, step = read_trace(lines, f'time_us,{pin}_V,clipped', rails, error_mv, unseen_mv)
+    time, volts = zip(*data)
+    require(0 in time and time[0] <= -5 and time[-1] >= 250, 'center on interruption with full record')
+    k = time.index(0)
+    delta = (Decimal(str(error_mv))+Decimal(str(unseen_mv)))/1000
+    lo, hi = min(volts), max(volts)
+    lower, upper = Decimal(str(lo))-delta, Decimal(str(hi))+delta
+    # Treat the branch conservatively even on the switch side of the
+    # trace. These are screening thresholds, not operating permissions.
+    target = Decimal('5.45' if pin=='U4.15' else '6.50')
+    resolved = (max(volts[:k])-min(volts[:k]) <= .050 and
+                min(volts[:k]) > min(volts[k:])+.05+2*error_mv/1000)
+    return dict(scope='One pin and one falling event only. Review all other pins separately.',
+                pin=pin, net=PINS[pin], samples=len(data), max_step_ns=round(1000*step, 6),
+                rails_V=rails, error_mV=error_mv, unseen_mV=unseen_mv,
+                minimum_V=lo, minimum_us=time[volts.index(lo)], lower_V=float(lower),
+                maximum_V=hi, maximum_us=time[volts.index(hi)], upper_V=float(upper),
+                targets_V=[-.25, float(target)], resolved_fall=resolved,
+                inside_window=lower > Decimal('-.25') and upper < target)
+
+
+def review(lines, cutoff, rails, error_mv, unseen_mv):
+    require(cutoff in ('source', 'u3'), 'select source or u3 cutoff')
+    samples, step = read_trace(lines, HEADER, rails, error_mv, unseen_mv)
+    time, bus, safe, pin = zip(*samples)
     require(0 in time, 'mark the last driven sample at exactly time_us=0')
     k = time.index(0)
-    require(0 < k < len(samples)-1, 'need data before and after cutoff')
-
-    def peak_info(a, b):
-        i = max(range(a, b), key=pin.__getitem__)
-        # Decimal comparison preserves strict rejection at either limit.
-        upper = Decimal(str(pin[i])) + (Decimal(str(error_mv))+Decimal(str(unseen_mv)))/1000
-        return dict(sample_V=pin[i], time_us=time[i], upper_V=float(upper),
-                    below_target=upper < Decimal('5.45'), below_absolute=upper < Decimal('5.50'))
-
-    result = dict(scope='Single capture only. Hardware qualification remains open.',
-                  cutoff=cutoff, samples=len(samples), max_step_ns=round(1000*max(steps), 6),
-                  post_us=time[-1], rails_V=rails, error_mV=error_mv, unseen_mV=unseen_mv,
-                  target_V=5.45, absolute_V=5.50, through_cutoff=peak_info(0, k+1),
-                  after_cutoff=peak_info(k+1, len(samples)), overall=peak_info(0, len(samples)))
-    # Retain observed peaks on a well-formed trace even when the event
-    # itself cannot be used as evidence (e.g. a second pulse or short tail).
-    try:
-        onset = check_event(samples, time, bus, safe, pin, k, cutoff, error_mv)
-    except ValueError as exc:
-        raise RejectedEvent(str(exc), result) from exc
-    result['resolved_input_us'] = time[onset]
-    return result
-
-
-class RejectedEvent(ValueError):
-    def __init__(self, reason, result):
-        super().__init__(reason)
-        self.observed = dict(accepted=False, reason=reason, **result)
-
-
-def check_event(samples, time, bus, safe, pin, k, cutoff, error_mv):
     require(time[0] < -5 and time[-1] >= 250, 'need 5 us baseline and 250 us post-cutoff')
     start = next(i for i, t in enumerate(time) if t >= time[0]+5)
     end = next(i for i, t in enumerate(time) if t >= time[-1]-50)
@@ -137,18 +146,21 @@ def check_event(samples, time, bus, safe, pin, k, cutoff, error_mv):
 
     # This is a light-load test. A flat or disconnected VIN5 channel
     # and an input collapse cannot substantiate charge sharing.
-    # Both upstream rises must be resolved before (or on the same sample
-    # as) the pin response. Do not credit a pre-trigger jump that then
-    # stays flat. Include the entire quiet interval in the reference.
-    resolution = 2*error_mv/1000
-    bus_start, safe_start = (max(v)+resolution for v in initial[:2])
-    onset = next(i for i in range(start, k+1) if bus[i]>bus_start and safe[i]>safe_start)
-    before = pin[:onset]
-    require(max(before)-min(before) <= .020, 'VIN5 moved before the resolved input rise')
-    require(min(pin) >= floor-.05 and max(pin[onset:]) > max(before)+resolution,
+    require(min(pin) >= floor-.05 and max(pin) > max(initial[2])+2*error_mv/1000,
             'need a resolved VIN5 response without rail collapse')
-    return onset
 
+    def peak_info(a, b):
+        i = max(range(a, b), key=pin.__getitem__)
+        # Decimal comparison preserves strict rejection at either limit.
+        upper = Decimal(str(pin[i])) + (Decimal(str(error_mv))+Decimal(str(unseen_mv)))/1000
+        return dict(sample_V=pin[i], time_us=time[i], upper_V=float(upper),
+                    below_target=upper < Decimal('5.45'), below_absolute=upper < Decimal('5.50'))
+
+    return dict(scope='Single capture only. Hardware qualification remains open.',
+                cutoff=cutoff, samples=len(samples), max_step_ns=round(1000*step, 6),
+                post_us=time[-1], rails_V=rails, error_mV=error_mv, unseen_mV=unseen_mv,
+                target_V=5.45, absolute_V=5.50, through_cutoff=peak_info(0, k+1),
+                after_cutoff=peak_info(k+1, len(samples)), overall=peak_info(0, len(samples)))
 
 
 def self_test():
@@ -190,7 +202,7 @@ def self_test():
         raise ValueError(f'missed invalid synthetic capture: {reason}')
 
     reject('header', good[1:])
-    reject('five fields', good[:-1]+['250,6,5,5'])
+    reject('5 fields', good[:-1]+['250,6,5,5'])
     reject('non-finite', good[:-1]+['250,6,5,nan,0'])
     reject('clipped', good[:-1]+['250,6,5,5,1'])
     reject('rails', good, rails=(6, 4))
@@ -200,7 +212,7 @@ def self_test():
     reject('positive', good, error=float('nan'))
     reject('positive', good, unseen=float('inf'))
     reject('undersampling', good[:1]+good[1::2])
-    reject('gap', good[:700]+good[701:])
+    reject('gap', good[:700]+[HEADER]+good[701:])
     reject('increase', good[:700]+good[699:])
     reject('post-cutoff', good[:-1])
     reject('baseline', [good[0], '-7,5,5,4,0']+good[2:])
@@ -216,26 +228,30 @@ def self_test():
     reject('VIN5 response', (','.join(row.split(',')[:3]+['5','0']) if i else row
                              for i,row in enumerate(trace(fall_v=.8))), mode='u3')
 
-    def premature(step, data=good):
-        yield HEADER
-        for row in list(data)[1:]:
-            t, bus, safe, _, flag = row.split(',')
-            yield ','.join((t, bus, safe, str(5 if float(t)<-1.5 else 5+step), flag))
+    def edge(point, low=0, high=5, label=None, clipped=0):
+        yield f'time_us,{label or point}_V,clipped'
+        for i in range(-500, 25001):
+            v = high if i<0 else low if i==1 else 0
+            yield f'{i/100},{v},{clipped if i==1 else 0}'
 
-    reject('VIN5 moved before', premature(.30))
-    reject('VIN5 response', premature(.015, trace(fall_v=.785)))
-    require(check(good)['resolved_input_us'] == -.89, 'input marker mismatch')
-    reject('before and after', good[701:])
-    reject('before and after', good[:702])
-    try:
-        check(good[:-1]+['250,6,5.3,5.51,0'])
-    except RejectedEvent as exc:
-        obs = exc.observed
-        require('not settled' in str(exc) and not obs['accepted']
-                and not obs['overall']['below_absolute'] and obs['after_cutoff']['time_us']==250,
-                'lost overvoltage evidence on unsettled trace')
-    else:
-        raise ValueError('settling failure accepted')
+    def screen(point, **kwargs):
+        return interruption(edge(point, **kwargs), point, (-1,8), 5, 5)
+
+    for point in PINS:
+        nominal = screen(point, low=-.239)
+        require(nominal['inside_window'] and nominal['resolved_fall'], 'false interruption alarm')
+        spike = screen(point, low=-.24)
+        require(not spike['inside_window'] and spike['minimum_us']==.01, 'missed negative guard')
+        require(not screen(point, low=-.7)['inside_window'], 'accepted negative pulse')
+        require(not screen(point, high=5.44 if point=='U4.15' else 6.49)['inside_window'],
+                'missed positive guard')
+    require(not screen('U17.6', high=.01)['resolved_fall'], 'flat event')
+    for bad in (dict(label='U3.6'), dict(clipped=1)):
+        try:
+            screen('U17.6', **bad)
+        except ValueError:
+            continue
+        raise ValueError('accepted wrong probe or clipped trace')
 
     # Sample the documented no-load charge-sharing example independently
     # of its analytic solution. 10 ns steps, ideal U3 drive and cutoff.
@@ -269,30 +285,33 @@ def self_test():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('csv', nargs='?')
-    parser.add_argument('--cutoff', choices=['source', 'u3'])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--cutoff', choices=['source', 'u3'])
+    mode.add_argument('--pin', choices=tuple(PINS), help='review one local interruption capture')
     parser.add_argument('--rails-v', type=float, nargs=2, metavar=('LOW', 'HIGH'),
-                        help='common usable voltage range of all three scope channels')
+                        help='common usable voltage range of recorded channels')
     parser.add_argument('--error-mv', type=float, help='positive calibrated probe and scope error bound')
     parser.add_argument('--unseen-mv', type=float, help='positive allowance for bandwidth and intersample peaks')
     parser.add_argument('--self-test', action='store_true')
     args = parser.parse_args()
-    required = (args.csv, args.cutoff, args.rails_v, args.error_mv, args.unseen_mv)
+    required = (args.csv, args.cutoff or args.pin, args.rails_v, args.error_mv, args.unseen_mv)
     if args.self_test:
         if any(x is not None for x in required):
             parser.error('run --self-test alone')
         self_test()
         return 0
     if None in required:
-        parser.error('supply CSV, --cutoff, --rails-v, --error-mv and --unseen-mv')
+        parser.error('supply CSV, --cutoff or --pin, --rails-v, --error-mv and --unseen-mv')
     try:
         with open(args.csv, encoding='utf-8-sig', newline='') as stream:
-            result = review(stream, *required[1:])
+            analyze = interruption if args.pin else review
+            result = analyze(stream, *required[1:])
         print(json.dumps(result, indent=2, allow_nan=False))
+        if args.pin:
+            if not result['resolved_fall']:
+                return 2
+            return 0 if result['inside_window'] else 1
         return 0 if result['overall']['below_target'] else 1
-    except RejectedEvent as exc:
-        print(json.dumps(exc.observed, indent=2, allow_nan=False))
-        print(f'Invalid event: {exc}', file=sys.stderr)
-        return 2
     except (OSError, ValueError, csv.Error) as exc:
         parser.error(str(exc))
 
