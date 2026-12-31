@@ -161,6 +161,10 @@ def main():
     records = [bytes(int(x, 16) for x in re.findall(rb'0x([0-9a-fA-F]{2})', block))
                for block in responses]
     if len(records) != 2*len(cases) + len(scans) + 6:
+        print('Renode record count', len(records))
+        for message in r.stdout.splitlines():
+            if b'Error' in message or b'Exception' in message or b'failed' in message:
+                print(message[:155])
         raise ValueError(f'Unexpected Renode output. See {OUT}/raw.log')
     for name, _, _, expected, version in cases:
         if name == 'enrollment':

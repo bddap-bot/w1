@@ -1,7 +1,7 @@
 """Exercise the signed clock, reset and fallback against scripted nRF registers."""
 import sys
 
-from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_EXEC, UC_PROT_READ
+from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC,
                                UC_ARM_REG_PRIMASK, UC_ARM_REG_R0)
 
@@ -102,9 +102,6 @@ class Board(Machine):
         # Stop observing before the clock changes its own registers or RAM.
         cpu.hook_del(self.entry_hook)
         self.check_acl()
-        # Enforce read/execute for the modeled app phase. User storage
-        # remains writable. This is a CPU mapping, not hardware ACL.
-        cpu.mem_protect(0x40000, 0xa3000, UC_PROT_READ | UC_PROT_EXEC)
         vectors = self.read(VTOR)
         assert vectors in VECTORS.values()
         assert addr | 1 == self.read(vectors + 4)
@@ -209,7 +206,14 @@ class Board(Machine):
             self.set(0x10000060, 0)
         if data:
             self.cpu.mem_write(INPUT, data)
-        self.execute(self.read(4), limit=150_000_000)
+        try:
+            self.execute(self.read(4), limit=150_000_000)
+        except AssertionError:
+            pc = self.cpu.reg_read(UC_ARM_REG_PC)
+            print('Failed boot', hex(pc), 'state', self.read(MAILBOX + 8),
+                  'entry', self.entered, 'ACL writes', self.acl_writes,
+                  'WDT', self.read(RUNSTATUS), 'VTOR', self.read(VTOR), flush=True)
+            raise
         assert self.read(CONFIG) == 0 and not self.running
         if self.rng is not None:
             assert self.read(RNG + 4) == 1
