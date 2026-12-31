@@ -52,7 +52,7 @@ fn startup_fault(code: u32, fault: w1_nrf::Error) {
     if write_power() {
         // SAFETY: terminal path on simulated D2 only. No live key token,
         // no other LED owner and no application dispatch before reset.
-        unsafe { w1_nrf::Controls::claim() }.signal_startup_fault(fault);
+        unsafe { w1_nrf::Controls::claim() }.signal_fault(fault);
     }
 }
 

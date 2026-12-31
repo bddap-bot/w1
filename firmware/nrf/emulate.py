@@ -23,6 +23,7 @@ class Machine:
         self.fitted = fitted
         self.divider = False
         self.short_spi = False
+        self.short_line = False
         self.rgb_events = []
         self.samples = 0
         self.adc_code = 1792 if fitted else 0
@@ -109,7 +110,8 @@ class Machine:
             assert self.read(SPI + 0x524) == 0x08000000 and self.read(SPI + 0x554) == 0
             assert self.selected_at == len(self.wire) and not self.read(SPI + 0x118)
             self.wire.extend(cpu.mem_read(self.read(SPI + 0x544), size))
-            self.set(SPI + 0x54c, size - int(self.short_spi))
+            short = self.short_spi or (self.short_line and size == 20)
+            self.set(SPI + 0x54c, size - int(short))
             self.set(SPI + 0x118, 1)
         elif addr == ADC:
             assert self.divider and self.read(0x50000770) == 2
@@ -302,14 +304,15 @@ def check_rgb(u, exit_key, short_spi=False):
         u.advance(u.delay)
         u.set(RTC + 0x140, 1)
         u.short_spi = True
-        u.execute()  # short DMA count on first line, then panic WFI
+        u.execute(limit=45_000_000)
+        assert u.rgb_events[5:] == [(u.edges, 'red')]*3
         assert len(u.wire) == 20 and u.wire[0] == 0x80 and u.read(SPI + 0x500) == 0
         assert u.selected_at is None
         u.advance(128)  # inversion route still armed with the CPU asleep
     else:
         u.edge(exit_key)
         assert u.dirty and u.delay == 128 - u.edges % 128
-    assert not u.rgb() and u.samples == 2 and len(u.rgb_events) == 5
+    assert not u.rgb() and u.samples == 2 and len(u.rgb_events) == (8 if short_spi else 5)
 
 
 def main():
@@ -328,6 +331,16 @@ def main():
     assert broken.wire == b'\x20\0' and not broken.edges and broken.selected_at is None
     assert not broken.read(SPI + 0x500) and not broken.read(PPI + 0x504)
     assert not broken.read(GPIOTE + 0x510) and not broken.read(GPIOTE + 0x514)
+
+    # Clear succeeds, the first actual clock line is short. Signal
+    # the fault, release the bus and keep inversion running until reset.
+    blank = Machine(image, 0xa5)
+    blank.short_line = True
+    blank.execute(blank.read(4), limit=45_000_000)
+    assert blank.edges == 1 and len(blank.wire) == 20 and blank.wire[0] == 0x80
+    assert blank.rgb_events == [(1, 'red')]*3 and not blank.rgb()
+    assert blank.selected_at is None and not blank.read(SPI + 0x500)
+    blank.advance(128)
 
     # A running RC source or a previously requested but stopped
     # LFCLK must never be accepted as a working crystal.

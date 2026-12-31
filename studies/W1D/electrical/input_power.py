@@ -2,6 +2,8 @@
 from itertools import product
 from math import ceil, exp, isclose, log
 
+import usb_filter
+
 # Units throughout: V, A, µs, µF and Ω, except the ramp in V/ms.
 # The T520A ESR at 100 kHz is not a bound during hot-plug.
 ESR = (0, .045, .090, .200)
@@ -265,11 +267,8 @@ def biased_bypass(base, r, cmin):
                 c44_low_at_6p5_uF=round(c44[1]*low, 5), cases=rows)
 
 
-def overshoot_screen(initial, stress, rlo, cmin):
+def overshoot_screen(initial, stress, rlo, cmin, fast):
     """Compare VSAFE retention, ESR and delayed opening across input extremes."""
-    # Minimum target, approximate biased pair, labels and high sensitivity.
-    # These do not bound the parts or replace the separate nonlinear check.
-    fast = (1.10, 1.72, 2.42, 2.42*1.10*1.15)
     controls = dict(before_cutoff=0, after_cutoff_only=0, below_limit=0)
     examples = []
     for base, pulse, width, esr, cap, upstream in product(
@@ -318,6 +317,48 @@ def overshoot_screen(initial, stress, rlo, cmin):
                                                   '3us': max_bypass(3, 22)})
 
 
+def current_limit(r14):
+    # TI TPS2553-1 §8.5.1, equations 1–3 with R14 in kΩ. Include ±2% total
+    # for the programming resistor. Peak current before regulation is unknown.
+    lo, hi = r14*.98, r14*1.02
+    assert 15 <= lo < hi <= 232
+    imin = 25230 / hi**1.016
+    inom = 23950 / r14**.977
+    imax = 22980 / lo**.94
+    return imin, inom, imax
+
+
+def hp_limits(r):
+    # Vishay CRCW-HP. Include the 0.10 Ω term at 8000 h and 70 °C.
+    return r*.94-.10, r*1.06+.10
+
+
+def ovlo_loading(corners, rise):
+    """Additional leakage at OV, beyond both pin leakages and ladder drift."""
+    bus, ceiling = 5.15, ABS_MAX-.050
+    injection, shunt, bleed = [], [], []
+    for (a,b,c,iu,io),vo in product(corners, rise):
+        # Eliminate UV. At the threshold the tap is fixed at vo.
+        trip = vo*(1+(a+b)/c) + a*iu + (a+b)*io
+        assert bus < trip < ceiling
+        injection.append((trip-bus)/(a+b))
+        shunt.append((bus-vo)/injection[-1])  # leakage from VBUS to OV
+        bleed.append((a+b)*vo/(ceiling-trip))  # loading from OV to GND
+        # Independent node voltage with a parallel bridge across the
+        # upper or lower part of the ladder. Straddle each threshold.
+        def tap(supply, top=0, bottom=0):
+            i = supply*(1/(a+b)+top) - a*iu/(a+b) - io
+            return i/(1/(a+b) + 1/c + top + bottom)
+
+        for scale in (.99, 1.01):
+            assert (tap(bus, top=1/(scale*shunt[-1])) > vo) == (scale < 1)
+            assert (tap(ceiling, bottom=1/(scale*bleed[-1])) < vo) == (scale < 1)
+    assert 10e6 < max(shunt) < 30e6 and 100e3 < max(bleed) < 1e6
+    return dict(to_5p15V_injected_nA=round(1e9*min(injection), 3),
+                to_5p15V_from_VBUS_MOhm=round(max(shunt)/1e6, 4),
+                to_5p45V_to_GND_kOhm=round(max(bleed)/1000, 3))
+
+
 def usb_limits(parts):
     """TI TPS25947 §6.5, §8.2.2.2. Independent resistor, leakage and comparator corners."""
     rise, fall = (1.183, 1.223), (1.076, 1.116)
@@ -347,20 +388,14 @@ def usb_limits(parts):
     assert limits['uvlo_static_V'][1] < 4.75 < 5.15 < limits['ovlo_static_V'][0]
     assert limits['uvlo_stress_V'][1] < 4.75 < 5.15 < limits['ovlo_stress_V'][0]
     assert limits['ovlo_static_V'][1] < limits['ovlo_stress_V'][1] < 5.5
+    loading = ovlo_loading(corners(.005), rise)
     # Solve the same ladder for applied VBUS instead of comparator voltage.
     ov = [(v-a*iu-(a+b)*io)*c/(a+b+c)
           for (a,b,c,iu,io),v in product(corners(.005), (4.75,6.50))]
     assert .5 < min(ov) < max(ov) < 1.5
     r16 = ohms(parts['R16'])
     assert 549 <= r16*.98 < r16*1.02 <= 6650  # ILM resistor including drift
-    # TI TPS2553-1 §8.5.1, equations 1–3 with R14 in kΩ. Include ±2% total
-    # for the programming resistor. Peak current before regulation is unknown.
-    r14 = ohms(parts['R14'])/1000
-    lo, hi = r14*.98, r14*1.02
-    assert 15 <= lo < hi <= 232
-    imin = 25230 / hi**1.016
-    inom = 23950 / r14**.977
-    imax = 22980 / lo**.94
+    imin, inom, imax = current_limit(ohms(parts['R14'])/1000)
     assert 70 < imin < inom < imax < 240
     peak = limits['ovlo_stress_V'][1]
     # Combine purchase tolerance with a separate ±20% temperature/life
@@ -374,7 +409,7 @@ def usb_limits(parts):
     # Vishay CRCW-HP, endurance at 70 °C for 8000 h includes an
     # absolute 0.10 ohm term. Allow 2% for initial tolerance and TCR.
     r17 = ohms(parts['R17'])
-    rlo, rhi = r17*.94-.10, r17*1.06+.10
+    rlo, rhi = hp_limits(r17)
     rc = rlo*22
     assert (2.49*.94-.10)*22 < 50  # negative control for the single-RC design target
     # e-peas table 8 compares 0→5 V, whereas one RC reaches 63.2%.
@@ -395,12 +430,17 @@ def usb_limits(parts):
     assert 4.75-required > .080 and .055 < max_charge < .070 and power < .8*.33
     transient = startup_screen(peak, rlo, rhi, (22, cmax), imin/1000, imax/1000)
     humid = startup_screen(peak, rlo, rhi, humidity, imin/1000, imax/1000)
-    pulse = overshoot_screen(limits['ovlo_static_V'][1], peak, rlo, cmin)
+    # Minimum target, approximate biased pair, labels and high sensitivity.
+    fast = (1.10, 1.72, 2.42, 2.42*1.10*1.15)
+    pulse = overshoot_screen(limits['ovlo_static_V'][1], peak, rlo, cmin, fast)
+    candidate = usb_filter.screen(peak, fast, ESR, INPUT_TEST, (rlo, rhi), hp_limits(2.7),
+                                  current_limit(124)[0]/1000, humidity[1])
     return dict(usb_nominal_mA=round(nominal*1000,3), usb_cc_stress_mA=round(stressed*1000,3),
                 usb_total_test_mA=round(INPUT_TEST*1000), usb_headroom_mV=round((4.75-required)*1000,2),
-                ladder_at_5V_uA=round(5e6/sum(ladder),2),
+                ladder_at_5V_uA=round(5e6/sum(ladder),2), ovlo_loading=loading,
                 ov_pin_4p75_to_6p50_V=[round(v,5) for v in (min(ov),max(ov))],
                 u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
+                unpopulated_usb_filter=candidate,
                 u17_startup=transient, u17_startup_humidity=humid, vin5_step=pulse,
                 u17_cold=cold_start(parts, peak, rlo, humidity[1], imin/1000),
                 usb_stress_max_charge_mA=round(max_charge*1000,2),

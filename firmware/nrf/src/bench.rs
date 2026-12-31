@@ -273,7 +273,7 @@ fn pattern<P: Panel>(lcd: &mut Display<P>, black: impl Fn(i16, i16) -> bool) {
 
 #[cfg(not(test))]
 fn stop_on_fault(controls: &mut Controls, fault: super::Error) -> ! {
-    controls.signal_startup_fault(fault);
+    controls.signal_fault(fault);
     loop {
         controls.0.sleep();
     }
@@ -309,7 +309,7 @@ pub unsafe fn run_bench() -> ! {
                 || battery.millivolts().ok(),
                 |r, g, b| controls.rgb(r, g, b),
             )
-            .expect("SPI");
+            .unwrap_or_else(|e| stop_on_fault(&mut controls, e));
         wait(&mut controls, raw, now, delay);
     }
 }

@@ -497,7 +497,7 @@ fn startup_faults_are_bounded_and_leave_the_led_off() {
         (Error::Stalled, 3),
     ] {
         let mut controls = Controls::configure(Io::default());
-        controls.signal_startup_fault(fault);
+        controls.signal_fault(fault);
         let io = controls.0;
         assert_eq!(io.power_waits, [(false, 40_000)].repeat(2 * count));
         assert_eq!(io.read(P0 + 0x504), 1 << 24);

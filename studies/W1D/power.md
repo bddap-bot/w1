@@ -98,6 +98,18 @@ R12, R13, R15 and R16 use [Panasonic ERA2A](https://industrial.panasonic.com/cdb
 
 [C43 at U3 OUT](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c1608x7r1a225k080ac.pdf) uses TDK C1608X7R1A225K080AC, 10 V, 2.2 µF X7R. Its [reflow lands](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1A225K080AC) and maximum body match C11. At 6.5 V, approximate retained fractions from the graphs give 2.2 × 0.66 × 0.90 × 0.85 = **1.11 µF** for C43. Moving the VBUS part here would give 4.7 × 0.25 × 0.90 × 0.85 = 0.90 µF. Require **above 1 µF** low ESR directly at U3 OUT. Verify local capacitance under bias, temperature and ageing and qualify the voltage rating including transients. The graph and independent multipliers cannot establish a guaranteed minimum.
 
+#### Leakage at the overvoltage divider
+
+With the wider resistor spread the weakest clean margin at 5.15 V is **1.036 mV at J2**. The [divider check](electrical/input_power.py) sweeps both pin leakages and solves for one additional DC path at OV. It then recomputes the tap voltage with the path resistance shifted by ±1% to check both sides.
+
+| Additional path | First modeled crossing at any corner |
+| --- | --- |
+| Current injected at OV | +139 nA lowers the trip to 5.15 V |
+| VBUS to OV | 28.54 MΩ also lowers it to 5.15 V |
+| OV to ground | 236.13 kΩ raises the high trip to 5.45 V |
+
+These are boundaries, rounded for review. Less resistance worsens each result. At a trip, the comparator fixes the OV voltage. Each additional ampere drawn from the tap raises the required VBUS by R12 + R13 in volts per ampere. With injection the shift reverses. Probe loading can hide a marginal cutoff or change its timing. Compare results with and without a probe on OV. Check leakage after cleaning, humidity and contamination exposure. Include UV leakage, simultaneous paths, ground offsets, tolerances and capacitive coupling in a separate qualification. A single-path bound cannot guarantee operation on an exposed board.
+
 #### Charge branch protection
 
 Use a [TPS2553DRVR-1](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf) on VSAFE between U3 and R17. EN follows VSAFE, FAULT is open drain and unused. Require the latch-off **-1** version. The switch adds current protection downstream of its output. Keep U3 for overvoltage and cable reverse blocking. Verify at least 0.1 µF effective at IN from [C44](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1005X7R1A224K050BB) and measure VSAFE at both ends of its route.
@@ -117,7 +129,7 @@ For example, discharging 76.14 µF from 5.411 V to 4.40 V at a constant net 10 �
 
 ### Input transients
 
-[Two sensitivity tests](electrical/input_power.py) reproduce adverse results in CI. **Input protection remains unqualified.**
+[Sensitivity tests](electrical/input_power.py) reproduce adverse results in CI. **Input protection remains unqualified.**
 
 #### Startup
 
@@ -186,6 +198,28 @@ A second model lets the bypass capacitance vary with voltage. Approximate retain
 The multipliers apply to both bypass capacitors. Assume the same 5.411 to 6.5 V forced step, 1.2 µs drive, 45 mΩ ESR, zero load and lossless switches. This deliberately severe example still violates the design target at nominal C13. The DC curves cannot establish actual high-frequency or large-signal response. Confirm charge, bias, switch timing and the complete transient before accepting either part.
 
 **Shrinking C43 alone cannot provide a 50 mV reserve.** With 22 µF and the 1.2 µs pulse, the 5.45 V screen requires Cs below 0.5033 µF, incompatible with [more than 1 µF at U3 OUT](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=61) and ≥0.1 µF at U17 IN. Verify capacitance under bias and capture the complete voltage tail with margin.
+
+#### Input filter tradeoff
+
+**Hold. No board or BOM change.** The [filter study](electrical/usb_filter.py) leaves the divider and TVS at J2. It puts a hypothetical resistance between J2 and C11 at U3 IN. Unlike the [forced downstream test](#charge-remaining-after-overvoltage-cutoff), the step is imposed at J2. Start just at the 5.411013 V trip corner, use 22 µF at C13, and sweep the same four bypass and four ESR values. Assume fixed capacitances and lossless switches. Before opening, C11 and the bypass share the fast node. At opening remove only C11 from that node. Solve both RC modes analytically and check the worst examples by integrating currents at 1 ns steps. Include subsequent charge sharing in every maximum.
+
+For a 2.50 µF effective C11, compare the minimum added resistance that holds VIN5 to 5.45 V against the maximum allowed by DC charging. Use 45 mA VIN5 demand, an extra 1 mA through the input filter, 150 mΩ U17 and 50 mV other loss. At J2 = 4.75 V require VIN5 ≥ 4.40 V. The first column uses existing R17 values **with a hypothetical filter**. The other changes R17 to 2.70 Ω (2.438–2.962 Ω) and R14 to 124 kΩ. Treat the delays as assumptions. [TI §6.6](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=11) gives only typical time to the start of decay.
+
+| Additional series resistance | R17 = 4.30 Ω | R17 = 2.70 Ω |
+| --- | ---: | ---: |
+| DC maximum | 1.818 Ω | 3.477 Ω |
+| 6.5 V for 1.2 µs minimum | 0.642 Ω | 0.653 Ω |
+| 6.5 V for 3 µs minimum | 1.672 Ω | 1.737 Ω |
+| 6.5 V for 5 µs minimum | 2.903 Ω | 3.065 Ω |
+| 8.6 V for 3 µs minimum | 5.417 Ω | 5.586 Ω |
+
+The last row is deliberately outside the recommended OV pin range. [ESD441 DPY §5.6](https://www.ti.com/lit/ds/symlink/esd441.pdf#page=6) lists 8.6 V typical at 6 A for an 8/20 µs surge. That number only motivates a stress amplitude. The rectangular step predicts neither the waveform nor switch operation. **Do not apply these steps to hardware.**
+
+A [250 mA fuse](https://www.bourns.com/docs/product-datasheets/sf-0603fp-f.pdf#page=1) and [1.50 Ω CRCW0603-HP](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=1) illustrate the compromise. Use 1.095 Ω ±25% with a separate ±10% sensitivity, plus 1.31–1.69 Ω, giving 2.049–3.196 Ω. The fuse measurement covers only ≤25 mA at 25 °C. The [larger 0805 C11](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c2012x7r1e475k125ae.pdf) would need new lands and clearance. Both 2.50 and 0.90 µF are sensitivity values only.
+
+- With lower R17 the 6.5 V, 3 µs case peaks at 5.44474 V, or **5.45767 V** with 0.90 µF. At 5 µs even 2.50 µF reaches 5.46603 V. At 8.6 V for 3 µs the pin is only 5.43075 V at cutoff but later reaches **5.50978 V**.
+- The lower R17 option leaves only 13 mV DC reserve. At 184.61 mA modeled minimum limit and 76.14 µF, the [ideal hard step](#startup) reaches 2.706 ms without extra cold-start load. The reverse peak could reach 2.22 A.
+- A short at C11 bypasses both switches. At 490 mA a 1.69 Ω resistor dissipates **406 mW**, above 330 mW at 70 °C. The SF-0603FP025F-2 has no guaranteed clearing deadline at that current. Even 500 mA allows 5 s at 25 °C. A higher terminal-temperature rating requires thermal evidence. Evaluate current-limited sources, faults before the fuse, fuse heating, inrush, contact bounce and repeated pulses. Verify unpowered U3 pin currents if the ladder remains powered with the fuse open.
 
 #### Interruption at each pin
 

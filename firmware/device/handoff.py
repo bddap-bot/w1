@@ -513,13 +513,14 @@ def main():
     assert weak.result == 0xee and weak.ticks > 5200 and not weak.pages
     print('Reset routing, GPIO precedence, partial and stuck holds and power loss passed.')
     launch('b', 12, trial=True, stall=True)
-    launch('a', 11)  # simulated watchdog reset while B was stuck in its panic loop
+    launch('a', 11)  # simulated watchdog reset after B stalled on the display
     b = launch('b', 13, trial=True)
     # Programming a partial confirmation still rolls back. Losing
     # admission on the final commit word leaves the new clock durable.
     sample = Board(flash)
     confirmed = sample.reset(5, confirmation=b)
     sample.check_handoff('b', 13, False)
+    sample.health()
     assert sample.words > 1
     for word, slot, version in [(1, 'a', 11), (sample.words, 'b', 13)]:
         weak = Board(flash)
