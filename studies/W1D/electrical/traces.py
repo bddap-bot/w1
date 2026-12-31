@@ -325,6 +325,11 @@ def detail_escapes(paths, pads, parts):
         'IR_TX In2 51 -29 25 -55': ['IR_TX In2 51 -29 38 -42', 'IR_TX In2 38 -42 38 -43',
                                      'IR_TX In2 38 -43 26 -55'],
         'IR_TX In2 25 -55 12 -55': ['IR_TX In2 26 -55 12 -55'],
+        # Take R37 to U14's return between the two DCK rows. The
+        # original drill would break into the shifted resistor mask.
+        'GND V 56 -27': [],
+        'GND B 56 -27 56 -20': [
+            'GND B 56 -20 60 -16', 'GND B 60 -16 60 -7', 'GND B 60 -7 58 -5'],
         # Give R6 a short ground return clear of AUX3 on In2.
         'GND B 7 80 4 77': ['GND B 7 80 4 73'],
         'GND B 4 77 4 73': [],
@@ -730,6 +735,7 @@ def connect(pads, parts, xy):
         ('SENS_SDA',37,-28):(3.69,-3.05), ('SENS_SDA',18,-28):(1.96,-3.04),
         ('SENS_SDA',41,-24):(4.1,-2.64), ('MIC_CLK',42,-31):(4.28,-3.11),
         ('GND',56,-20):(5.61,-2.46),
+        ('GND',60,-16):(6.055,-2.015), ('GND',60,-7):(6.055,-1.005),
         # Midway between the RUN and MIC_CLK barrels on In2.Cu.
         ('IR_TX',51,-29):(5.1,-2.945), ('IR_TX',38,-42):(3.8,-4.245),
         ('KEY1',-146,78):(-14.6,8.), ('KEY1',-145,77):key_via, ('KEY1',-146,76):(-14.6,7.74),
