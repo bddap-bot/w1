@@ -7,6 +7,7 @@ See ../display.md for probe references, uncertainty bounds and exclusions.
 """
 import argparse
 import csv
+from collections import deque
 import json
 from math import isfinite
 import sys
@@ -49,6 +50,49 @@ def transitions(rows, name, margin, skew):
     return initial, edges
 
 
+def supply_order(rows, margin, skew):
+    """Check VDD against VDDA and the five controls over overlapping intervals.
+
+    For each digital supply sample interval use the smaller endpoint and
+    the largest competing endpoint of any interval within the skew bound.
+    The unseen-peak allowance still has to cover intersample excursions.
+    A sliding maximum keeps this linear even on high-rate captures.
+    """
+    peak = deque()
+    index = 0
+    for a, b in zip(rows, rows[1:]):
+        while index < len(rows) and (not index or rows[index-1][0] < b[0]+skew):
+            other = max(rows[index][2:])
+            while peak and peak[-1][1] <= other:
+                peak.pop()
+            # A sample can bound either adjacent interval.
+            end = rows[min(index+1, len(rows)-1)][0]
+            peak.append((end, other))
+            index += 1
+        while peak[0][0] < a[0]-skew:
+            peak.popleft()
+        require(min(a[1], b[1]) >= peak[0][1] + 2*margin,
+                f'cannot bound VDDA and controls below VDD including skew near {a[0]} us')
+
+
+def falling_interval(rows, index, name, margin):
+    """Bracket one terminal 2.7 V crossing without interpolating."""
+    start = rows[0][0]
+    end = None
+    for t, *signals in rows:
+        v = signals[index]
+        if v - margin >= 2.7:
+            require(end is None, f'nonterminal {name} dip at {t} us')
+            start = t
+        elif v + margin < 2.7:
+            if end is None:
+                end = t
+        else:
+            require(end is None, f'nonterminal {name} dip at {t} us')
+    require(end is not None, f'include a resolved {name} fall below range')
+    return start, end
+
+
 def review(lines, rails, error_mv, unseen_mv, time_ns):
     require(isfinite(time_ns) and time_ns > 0, 'provide a positive interval uncertainty in ns')
     skew = time_ns / 1000  # total interval error including channel and trigger skew
@@ -62,19 +106,20 @@ def review(lines, rails, error_mv, unseen_mv, time_ns):
         require(2.7 + margin <= min(vdd, vdda) and max(vdd, vdda) <= 3.3 - margin,
                 f'rail outside guarded range before removal at {t} us')
         require(vdd - vdda >= 2*margin, f'cannot establish VDD >= VDDA at {t} us')
-    # A dip followed by a restart needs a separate startup capture.
-    fallen = None
-    for t, vdd, vdda, *controls in rows[cut+1:]:
+    removal = rows[cut:]
+    for t, vdd, vdda, *controls in removal[1:]:
         require(min(controls) >= margin and max(controls) <= .1 - margin,
                 f'controls must stay low after cutoff at {t} us')
         require(min(vdd, vdda) >= -margin and max(vdd, vdda) <= 3.3 - margin,
                 f'unexpected rail excursion after cutoff at {t} us')
-        if max(vdd, vdda) + margin < 2.7:
-            if fallen is None:
-                fallen = t
-        else:
-            require(fallen is None, 'nonterminal rail dip')
-    require(fallen is not None and rows[-1][0]-fallen-skew >= 1,
+    # A single rail can rebound before the other has even left regulation.
+    digital = falling_interval(removal, 0, 'VDD', margin)
+    analog = falling_interval(removal, 1, 'VDDA', margin)
+    lead = digital[0]-analog[1]-skew
+    require(lead >= 0, 'digital-first or unresolved supply fall order')
+    supply_order(rows, margin, skew)
+    fallen = digital[1]
+    require(rows[-1][0]-fallen-skew >= 1,
             'include at least 1 us with both supplies below range')
 
     traces = {name: transitions(powered, name, margin, skew) for name in SIGNALS}
@@ -126,7 +171,8 @@ def review(lines, rails, error_mv, unseen_mv, time_ns):
     return dict(scope='one terminal clear and removal only', clear_hex=f'{word:04x}',
                 max_step_ns=step*1000, guarded_min_pulse_ns=min(widths)*1000,
                 t7_required_us=t7, t6_lower_us=hold, extcomin_edges=len(ext),
-                first_both_below_range_us=fallen)
+                first_both_below_range_us=fallen, analog_lead_lower_us=lead,
+                vdd_crossing_us=digital, vdda_crossing_us=analog)
 
 
 def synthetic(fault=None):
@@ -138,7 +184,31 @@ def synthetic(fault=None):
         if fault == 'gap' and ns == -130:
             continue
         t = ns if fault != 'duplicate' or ns != -130 else ns-5
-        vdd, vdda = (3.02, 3.00) if ns <= 0 or fault == 'flat' else (2.65, 2.63)
+        # Resolve the analog fall ahead of digital. Stop with enough
+        # remaining voltage to resolve both differences at the probes.
+        vdd, vdda = 3.02, 3.00
+        if ns > 0 and fault != 'flat':
+            vdda -= .37*min(1, ns/500)
+            vdd -= .37*min(1, max(0, ns-100)/500)
+            if fault in ('digital_first', 'together'):
+                vdd = 2.65
+                vdda = 3.00 if fault == 'digital_first' and ns == 5 else 2.63
+            if fault == 'skew':
+                # VDDA stays at least 20 mV below VDD at each sample. Steep
+                # edges overlap after including timing uncertainty.
+                vdd, vdda = (3.02, 2.63) if ns <= 10 else (2.65, 2.63)
+            if fault == 'late_skew' and ns >= 800:
+                vdd, vdda = 1.95, 1.93
+            if fault == 'analog_restart' and ns == 480:
+                vdda = 2.71
+            if fault == 'digital_restart' and ns == 950:
+                vdd = 2.70
+            if fault == 'reversal' and ns == 900:
+                vdda = 2.68
+            if fault == 'input_overdrive' and ns >= 1000:
+                vdda = .02
+                if ns >= 1100:
+                    vdd = .05
         if fault == 'dip' and ns == -15100:
             vdda = 2.68
         if fault == 'order' and ns == -8200:
@@ -169,6 +239,8 @@ def synthetic(fault=None):
         if fault == 'drive' and ns == 500:
             si = True
         values = [2.99 if high else .02 for high in (scs, clock, si, disp, ext)]
+        if fault == 'input_overdrive' and ns == 1400:
+            values[1] = .08
         if fault == 'slew' and -35000 <= ns <= -34945:
             values[3] = 1.5
         if fault == 'glitch' and ns == -2000:
@@ -188,10 +260,22 @@ def self_test():
     result = screen(None)
     require(result['clear_hex'] == '2000' and 34.99 < result['t6_lower_us'] < 35,
             'wrong clear or T6 interval')
+    require(.107 < result['analog_lead_lower_us'] < .109, 'wrong supply crossing margin')
+    require(screen('skew')['analog_lead_lower_us'] > 0, 'missed resolved step')
+    try:
+        review(synthetic('skew'), (-.5, 4), 3, 2, 6)
+    except ValueError as exc:
+        require('fall order' in str(exc), f'unexpected timing rejection: {exc}')
+    else:
+        raise ValueError('missed unresolved rail order under larger skew')
     # Each failure must trip its intended check.
     faults = {
         'gap': 'cadence', 'duplicate': 'strictly', 'clip': 'clipped', 'nan': 'non-finite',
-        'dip': 'rail outside', 'flat': 'both supplies', 'order': 'VDD >= VDDA',
+        'dip': 'rail outside', 'flat': 'resolved VDD fall', 'order': 'VDD >= VDDA',
+        'digital_first': 'fall order', 'together': 'fall order',
+        'analog_restart': 'nonterminal VDDA', 'digital_restart': 'nonterminal VDD',
+        'late_skew': 'below VDD including skew', 'reversal': 'below VDD including skew',
+        'input_overdrive': 'below VDD including skew',
         'bounce': 'nonterminal', 'setup': 'SCS setup', 'hold': 'SCS hold',
         'lost': 'SCLK start', 'narrow': 'SCLK high', 'order_bit': 'expected T5',
         'data_hold': 'SI setup', 'data_setup': 'SI setup', 't6': '30 us', 't7': 'T7',
@@ -206,7 +290,7 @@ def self_test():
             require(reason in str(exc), f'unexpected {name} rejection: {exc}')
         else:
             raise ValueError(f'missed synthetic LCD fault: {name}')
-    print(f'Synthetic LCD cutoff screen rejected {len(faults)} faults. No hardware evidence.')
+    print(f'Synthetic LCD cutoff screen rejected {len(faults)+1} faults. No hardware evidence.')
 
 
 def main():
