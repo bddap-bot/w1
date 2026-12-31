@@ -38,7 +38,7 @@ def inputs(pads, parts):
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
         dx = {'BZ1':.33, 'D2':.38, 'R38':.285, 'R40':.135, 'C37':.12,
-              'U2':.05, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
+              'U2':.05, 'U11':.03, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
         # Keep the same approaches for the load switches, display buffer
@@ -205,6 +205,8 @@ def inputs(pads, parts):
         side, *rect = parts[ref]
         # Global routing uses nominal LGA spans. The final pass checks
         # all through-vias against the maximum package dimensions.
+        if ref=='U11':
+            rect[0] = round(rect[0]+.03,6)
         if ref in ('U7','U10'):
             rect[2:] = [3,3] if ref=='U7' else [2,2]
         if ref=='Y1':

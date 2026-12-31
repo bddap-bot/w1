@@ -584,7 +584,7 @@ def render(scene, design):
             assert hypot(max(0,abs(x-a)-w/2),max(0,abs(y-b)-h/2))>1, ref
     assert components['J1'][1:3] == (-.145,0)
     assert components['U1'][1:3] == (-9.95,-6.95)
-    assert components['U11'][1:3] == (8.95,14.85)
+    assert components['U11'][1:3] == (8.92,14.85)
     for pad in pads:
         for a,b in TARGETS[pad.side]:
             assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
@@ -598,6 +598,7 @@ def render(scene, design):
     assert set(placed) == design['parts'].keys(), 'Every reference needs a footprint'
     modeled = json.loads((OUT/'checks.json').read_text())['modeled']
     tracks = supply_copper('(kicad_pcb'+''.join(routes)+')', modeled['sto_trace_test_mA'])
+    print('Routed VBUS', tracks['VBUS'])
     # Regression limits for the linear copper sensitivity model only.
     assert tracks['STO']['modeled_drop_mV'] < 40
     assert sum(t['modeled_drop_mV'] for n,t in tracks.items() if n!='STO') < 25

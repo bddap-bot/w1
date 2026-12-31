@@ -179,9 +179,9 @@ def model():
     # Offset the pressure vent toward the lamp to preserve the web beside
     # the IR window. U11 stays put. Keep the air probe within its span.
     vent_x = 10.62
-    assert abs(vent_x-11)+1.15/2 <= 1
+    assert abs(vent_x-10.97)+1.15/2 <= 1
     shell = shell.cut(block(1.7, 4, -2.65, -.95, vent_x, north, .8, 'Y'))
-    add('Barometer', 'io', STEEL, block(2.65, 2.25, -2.65, -.8, 11, north-3.25, .2))
+    add('Barometer', 'io', STEEL, block(2.65, 2.25, -2.65, -.8, 10.97, north-3.25, .2))
     # Recess the inner corner around the maximum piezo body. Keep the
     # same 0.65 wall as the button lips and preserve the outer silhouette.
     relief = block(width-1.30, height-1.30, -4.25, .35, bx, by, 1.95)
