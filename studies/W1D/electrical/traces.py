@@ -387,9 +387,12 @@ def detail_escapes(paths, pads, parts):
     for route in paths:
         final.extend(edits.pop(route, [route]))
     assert not edits, edits
-    # Keep the ground return west of the maximum pressure sensor body.
-    assert 'GND V 77 159' in final
-    final = [line.replace(' 77 159',' 76 159') if line.startswith('GND ') else line for line in final]
+    # Leave both return vias and the piezo signal barrel outside
+    # the 2.10 mm maximum pressure sensor, including the via rings.
+    for net,old,new in [('GND','77 159','76 159'), ('GND','102 159','103 159'),
+                        ('BUZZ','77 138','76 138')]:
+        assert f'{net} V {old}' in final
+        final = [line.replace(' '+old,' '+new) if line.startswith(net+' ') else line for line in final]
     from math import hypot
     lands = [p for p in pads if p.ref=='C13']
     assert len(lands)==2
@@ -641,6 +644,10 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths = list(display_fanout(paths, pads))
     paths.append('GND B 101 72 105 72')
+    for path in paths:
+        _,face,*coords = path.split()
+        if any(66<=x<=111 and 125<=y<=170 for x,y in zip(map(int,coords[::2]),map(int,coords[1::2]))):
+            print('Barometer approach',path)
     for path in paths:
         _,face,*coords = path.split()
         if face in ('B','V') and any((-12<=x<=105 and -46<=y<=83) or
