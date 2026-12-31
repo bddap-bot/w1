@@ -736,6 +736,18 @@ fn assert_sensors_off(io: &Io) {
 }
 
 #[test]
+fn sensor_probe_reads_only_the_three_id_registers() {
+    let mut bank = Sensors::configure(sensor_io());
+    let ids = w1_bsp::sensors::read_ids(&mut bank.power_on().unwrap());
+    assert_eq!(ids, [Some(0x40), Some(0xb1), Some(0x28)]);
+    assert_eq!(bank.io.power_waits, SENS_WAITS);
+    assert_sensors_off(&bank.io);
+    bank.io.twim_short = true;
+    assert_eq!(w1_bsp::sensors::read_ids(&mut bank.power_on().unwrap()), [None; 3]);
+    assert_sensors_off(&bank.io);
+}
+
+#[test]
 fn switched_twim_power_cycles_before_access_and_releases_on_drop() {
     let mut io = sensor_io();
     io.write(P0 + 0x508, 1 << 20);

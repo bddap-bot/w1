@@ -255,14 +255,14 @@ def audit(pins, parts):
     only('MAGREF', 'U10.5 C33.1')
     net('C33', '2', 'GND')
     assert parts['C33'].value == '220n'
-    for bypass in ('C31','C32'):
+    for bypass in ('C31', 'C32', 'C34', 'C35', 'C36'):
         net(bypass, '1 2', 'SENS GND')
         assert parts[bypass].value == '100n'
-    net('U11', '1 5 6 10', 'SENS GND SENS SENS')
+    # ST LPS22HB table 2. Ground the reserved contact too. SA0 selects 0x5c.
+    assert parts['U11'].value == 'LPS22HBTR' and BUS['SENS']['U11'] == 0x5c
+    net('U11', '1 3 5 6 7 8 9 10', 'SENS GND GND SENS - GND GND SENS')
     assert parts['U12'].value == 'VEML3328' and BUS['SENS']['U12'] == 0x10
     net('U12', '1 2 3 4', 'GND SDA_SW SCL_SW SENS')
-    net('C36', '1 2', 'SENS GND')
-    assert parts['C36'].value == '100n'
     net('C37', '1 2', 'SENS GND')
     net('M1', '1 2 3 4 5', 'SD_SW GND GND CLK_SW SENS')
     net('U13', '2 3 4 5', 'MIC_CLK GND CLK_SW SENS')
@@ -608,6 +608,9 @@ def negative_tests(pins, parts):
               ('C16','1','V3'), ('R18','2','STO'), ('U4','38','GND'), ('U7','7','GND'),
               ('U10','5','SENS'), ('U10','6','-'), ('U10','8','V3'), ('U10','10','V3'),
               ('C31','1','V3'), ('C32','2','-'), ('C33','1','SENS'), ('C33','2','SENS'),
+              ('U11','1','V3'), ('U11','3','-'), ('U11','5','SENS'), ('U11','6','GND'),
+              ('U11','7','V3'), ('U11','8','-'), ('U11','9','-'), ('U11','10','V3'),
+              ('C34','1','V3'), ('C34','2','-'), ('C35','1','V3'), ('C35','2','-'),
               ('Q5','1','V3'), ('Q6','1','V3'), ('Q5','3','SDA_SW'), ('Q6','2','SENS_SCL'), ('R51','2','V3'),
               ('R52','2','V3'), ('U17','1','VSAFE'), ('U17','2','ILIM'), ('U17','4','GND'), ('U17','EP','-'),
               ('R14','2','VSAFE'), ('R17','1','VSAFE'), ('C44','1','VLIM'),

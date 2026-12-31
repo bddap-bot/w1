@@ -36,6 +36,46 @@ fn glyph<P: Panel>(screen: &mut Display<P>, left: i16, top: i16, scale: i16, row
     }
 }
 
+/// Draw the switched-bank diagnostic in physical reference order. Each
+/// row shows a part reference, the observed hexadecimal ID (or dashes)
+/// and a check mark only for an exact match. See [crate::sensors::read_ids].
+pub fn draw_sensor_ids<P: Panel>(screen: &mut Display<P>, ids: [Option<u8>; 3]) {
+    const HEX: [[u8; 7]; 6] = [
+        [14, 17, 17, 31, 17, 17, 17],
+        [30, 17, 17, 30, 17, 17, 30],
+        [14, 17, 16, 16, 16, 17, 14],
+        [30, 17, 17, 17, 17, 17, 30],
+        [31, 16, 16, 30, 16, 16, 31],
+        [31, 16, 16, 30, 16, 16, 16],
+    ];
+    const CHECK: [u8; 7] = [0, 1, 1, 2, 18, 20, 8];
+    const CROSS: [u8; 7] = [17, 17, 10, 4, 10, 17, 17];
+    screen.fill(Color::White);
+    glyph(screen, 47, 9, 2, [31, 4, 4, 4, 4, 4, 31]); // I2C
+    glyph(screen, 59, 9, 2, DIGITS[2]);
+    glyph(screen, 71, 9, 2, HEX[2]);
+    for x in 7..39 {
+        screen.pixel(x, 16, Color::Black);
+        screen.pixel(127 - x, 16, Color::Black);
+    }
+    for (i, id) in ids.into_iter().enumerate() {
+        let y = 38 + i as i16 * 32;
+        glyph(screen, 9, y, 2, [17, 17, 17, 17, 17, 17, 14]); // U
+        glyph(screen, 21, y, 2, DIGITS[1]);
+        glyph(screen, 33, y, 2, DIGITS[i]);
+        for (x, shift) in [(59, 4u8), (71, 0)] {
+            let rows = match id.map(|v| usize::from((v >> shift) & 15)) {
+                Some(n @ 0..=9) => DIGITS[n],
+                Some(n) => HEX[n - 10],
+                None => [0, 0, 0, 31, 0, 0, 0],
+            };
+            glyph(screen, x, y, 2, rows);
+        }
+        let ok = id == Some(crate::sensors::EXPECTED_IDS[i]);
+        glyph(screen, 102, y, 2, if ok { CHECK } else { CROSS });
+    }
+}
+
 /// Draw a four-digit millivolt reading in the diagnostic strip at y=117.
 /// Show dashes when the measurement is missing or outside four digits.
 pub fn draw_voltage<P: Panel>(screen: &mut Display<P>, millivolts: Option<u16>) {

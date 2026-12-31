@@ -238,7 +238,10 @@ impl Bus {
             && io.read(base + 0x54c) == bytes.len() as u32
             && (out.is_empty() || io.read(base + 0x53c) == out.len() as u32);
         io.write(enable, 0);
-        if !complete {
+        // STOPPED and full counters can outlive a lost enable. Do
+        // not publish that transfer, even if the DMA copied a valid ID.
+        let lost = matches!(self, Self::Switched) && io.read(P1_OUT) & SENS_EN.mask() == 0;
+        if !complete || lost {
             return Err(BusError::Transfer);
         }
         io.finish_bus(self, out);

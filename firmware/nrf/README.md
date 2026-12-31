@@ -22,7 +22,7 @@ The [bench loop](src/bench.rs) starts at midnight. It keeps time only while runn
 
 | Key | Clock | Diagnostics |
 | --- | --- | --- |
-| Upper | Add one hour | Refresh voltage on the overview, or start the RGB check on white |
+| Upper | Add one hour | Refresh voltage on the overview, test RGB on white, scan sensor IDs on black |
 | Center | Switch from seconds to minutes, then open the diagnostic overview | Return to seconds from any page |
 | Lower | Add one minute and reset seconds without changing the hour | Advance one LCD test per press |
 
@@ -31,6 +31,20 @@ On the clock, hold the upper or lower key for 750 ms to repeat at 8 steps per se
 On the diagnostic overview, check the full perimeter, checkerboard and one-pixel horizontal and vertical stripes. Six marks below the pattern show, from left to right, reset routing, high-frequency crystal startup, accelerometer check, and the three debounced keys. Black means a check passed or a key is down.
 
 For the [first-article display check](../../studies/W1D/electrical/first-article.md), press and release the lower key to step through **white, black, one-pixel checkerboard, inverse checkerboard**, then back to the overview. The first checkerboard has a black upper-left pixel. Each pattern covers the entire panel, with no status overlay. Hold the fifth press to inspect the lower-key mark on the restored overview. The voltage snapshot stays unchanged throughout the sequence.
+
+### Sensor IDs
+
+On the all-black LCD page, release all keys and press the upper key. The clock briefly powers the switched bank and reads three identity registers. The screen shows the actual hexadecimal replies. Press upper again for a fresh power cycle, lower to continue to the checkerboard, or center to resume the clock. Holding the button does not repeat the scan.
+
+| Row | Device | Address | Register | Expected |
+| --- | --- | --- | --- | --- |
+| U10 | [LIS2MDL compass](https://www.st.com/resource/en/datasheet/lis2mdl.pdf#page=19) | 1E | 4F | 40 |
+| U11 | [LPS22HB pressure](https://www.st.com/resource/en/datasheet/lps22hb.pdf#page=36) | 5C | 0F | B1 |
+| U12 | [VEML3328 light](https://www.vishay.com/docs/84968/veml3328.pdf#page=7) | 10 | 0C | 28 in the low byte of a two-byte read |
+
+A check mark means the ID matched. A cross with a number means an unexpected ID. Dashes mean no trustworthy reply. A shared bus or supply fault can affect several rows. The [BSP](../bsp/src/sensors.rs) writes only register pointers during this check. A matching ID still requires a separate measurement with a known stimulus.
+
+The [Thumb test](emulate.py) decodes the digits and marks from the SPI traffic. It checks incomplete transfers, incorrect IDs, stuck lines, missing acknowledgements, a dropped enable signal during DMA and failure to stop the controller. The clock requests power off before drawing, even on failure. A stalled STOP requires a reset before the next scan. Verify the [power timing](#switched-sensors) and actual shutdown current on the bench.
 
 ### RGB check
 

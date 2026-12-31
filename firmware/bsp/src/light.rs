@@ -12,6 +12,7 @@ use crate::I2c;
 pub const ADDRESS: u8 = 0x10;
 const CONFIG: u8 = 0;
 const ID: u8 = 0x0c;
+pub(crate) const EXPECTED_ID: u8 = 0x28;
 const SHUTDOWN: u16 = 0x8001; // Both SD1 and SD0 must change together.
 const FORCE: u16 = 1 << 3;
 const TRIGGER: u16 = 1 << 2;
@@ -73,6 +74,11 @@ fn word<B: I2c>(bus: &mut B, register: u8) -> Result<u16, Error<B::Error>> {
     Ok(u16::from_le_bytes(bytes))
 }
 
+pub(crate) fn device_id<B: I2c>(bus: &mut B) -> Result<u8, Error<B::Error>> {
+    // Read both bytes, even though the high byte is reserved.
+    Ok(word(bus, ID)? as u8)
+}
+
 fn configure<B: I2c>(bus: &mut B, mode: u16) -> Result<(), B::Error> {
     let [lo, hi] = mode.to_le_bytes();
     bus.write(ADDRESS, &[CONFIG, lo, hi])
@@ -99,8 +105,8 @@ pub fn measure<B: I2c>(
     integration: Integration,
     mut sleep_ms: impl FnMut(u16),
 ) -> Result<Sample, Error<B::Error>> {
-    let id = word(bus, ID)? as u8; // High byte is reserved.
-    if id != 0x28 {
+    let id = device_id(bus)?;
+    if id != EXPECTED_ID {
         return Err(Error::Identity(id));
     }
     // Stop any conversion inherited across an MCU reset before arming AF.

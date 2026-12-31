@@ -21,6 +21,7 @@ CATHODES = [(P0, 24, 'red'), (P1, 8, 'blue'), (P1, 0, 'green')]
 class Machine:
     def __init__(self, image, poison, fitted=True):
         self.fitted = fitted
+        self.sensors = None
         self.divider = False
         self.short_spi = False
         self.short_line = False
@@ -68,6 +69,12 @@ class Machine:
         output = before | mask if addr == port + 0x508 else before & ~mask
         self.set(port + 0x504, output)
         if port == P1:
+            if mask & (1 << 13):
+                enabled = bool(output & (1 << 13))
+                if self.sensors is None:
+                    assert not enabled
+                else:
+                    self.sensors.power(enabled)
             self.divider = bool(output & (1 << 15))
             assert not output & (1 << 14)  # IR receiver enable
         else:
@@ -104,6 +111,7 @@ class Machine:
             self.wire.clear()
             self.advance(1)
         elif addr == SPI + 0x10:
+            assert not self.read(P1 + 0x504) & (1 << 13)
             assert not self.rgb()  # shut off even before a failed exit transfer
             size = self.read(SPI + 0x548)
             assert self.read(SPI + 0x500) == 7 and size == (20 if self.edges else 2)
@@ -222,6 +230,155 @@ class Machine:
         self.raw_edge(key)
         assert self.delay == 4
         self.compare()
+
+
+class SensorRig:
+    """Observe the clock's switched bus. Respond only to the three ID reads."""
+    BASE = 0x40004000
+
+    def __init__(self, u):
+        self.u = u
+        self.cycles = 0
+        self.probes = []
+        self.stops = []
+        self.faults = {}
+        self.busy = False
+        self.stalled = False
+        u.sensors = self
+        u.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=self.BASE, end=self.BASE + 0xfff)
+
+    def power(self, on):
+        u = self.u
+        if self.stalled:
+            assert not on and self.busy and u.read(self.BASE + 0x500) == 6
+        else:
+            assert not self.busy and not u.read(self.BASE + 0x500)
+            for offset in (0x508, 0x50c):
+                assert u.read(self.BASE + offset) == 1 << 31
+            for offset in (0x738, 0x740):
+                assert u.read(P0 + offset) == 2
+        if on:
+            assert not u.rgb() and not u.divider
+            assert u.read(P0 + 0x750) == 3 and not u.read(P0 + 0x504) & (1 << 20)
+            assert u.read(P0 + 0x758) == 2
+            self.cycles += 1
+        lines = (1 << 14) | (1 << 16) if on and 'low' not in self.faults else 0
+        u.set(P0 + 0x510, lines)
+
+    def write(self, cpu, access, addr, size, value, data):
+        u, base = self.u, self.BASE
+        reg = addr - base
+        if reg == 0x500 and value == 0:
+            assert not self.busy  # never disable an unacknowledged STOP
+        if reg not in (8, 0x14):
+            return
+        assert size == 4 and value == 1 and u.read(base + 0x500) == 6
+        assert u.read(P1 + 0x504) & (1 << 13)
+        address = u.read(base + 0x588)
+        fault = self.faults.get(address)
+        if reg == 0x14:
+            assert self.busy and fault in ('nack', 'stall', 'timeout')
+            self.stops.append(address)
+            if fault == 'stall':
+                self.stalled = True
+                return
+            u.set(base + 0x104, 1)
+            self.busy = False
+            return
+        assert not self.busy
+        self.busy = True
+        assert u.read(base + 0x104) == u.read(base + 0x124) == 0
+        assert (u.read(base + 0x508), u.read(base + 0x50c)) == (14, 16)
+        assert u.read(P0 + 0x738) == u.read(P0 + 0x740) == 0x700
+        assert u.read(base + 0x524) == 0x01980000 and u.read(base + 0x200) == 0x1080
+        tx, rx = u.read(base + 0x544), u.read(base + 0x534)
+        assert 0x20000000 <= tx <= 0x2003ffe0 and rx == tx + 16
+        # U12's reserved high byte is deliberately nonzero.
+        register, reply = {0x1e: (0x4f, b'\x40'), 0x5c: (0x0f, b'\xb1'),
+                           0x10: (0x0c, b'\x28\xa5')}[address]
+        assert u.read(base + 0x548) == 1 and cpu.mem_read(tx, 1)[0] == register
+        assert u.read(base + 0x538) == len(reply)
+        self.probes.append(address)
+        if fault in ('nack', 'stall', 'timeout'):
+            if fault != 'timeout':
+                u.set(base + 0x124, 1)
+            return
+        if fault == 'wrong':
+            reply = bytes([0xee]) + reply[1:]
+        if fault == 'error':
+            u.set(base + 0x124, 1)  # even with complete counts and STOPPED
+        if fault == 'drop':
+            u.set(P1 + 0x504, u.read(P1 + 0x504) & ~(1 << 13))
+        cpu.mem_write(rx, reply)
+        u.set(base + 0x54c, 1)
+        u.set(base + 0x53c, len(reply) - int(fault == 'short'))
+        u.set(base + 0x104, 1)
+        self.busy = False
+
+
+def check_sensors(u, stall=False):
+    for key in (1, 1, 2, 2):  # diagnostics, white, then black
+        u.edge(key)
+        u.edge(key)
+    assert u.screen == [bytes(16)]*128
+    rig = SensorRig(u)
+    all_parts = [0x1e, 0x5c, 0x10]
+
+    def scan(faults, labels, probes, stops, power=True):
+        rig.faults = faults
+        rig.probes.clear()
+        rig.stops.clear()
+        cycles = rig.cycles + int(power)
+        u.raw_edge(0)
+        assert u.delay == 4
+        u.advance(4)
+        u.set(RTC + 0x140, 1)
+        u.execute(limit=16_000_000)  # includes the 55 ms power cycle
+        u.check_clock()
+        assert u.delay == 7680 - u.edges % 7680
+        assert not u.read(P1 + 0x504) & (1 << 13)
+        assert rig.probes == probes and rig.stops == stops
+        # Decode the ID pairs, reference suffix and pass/fail marks from SPI.
+        font = {'0': '0e11111111110e', '1': '040c040404040e', '2': '0e11010204081f',
+                '4': '02060a121f0202', '8': '0e11110e11110e', 'B': '1e11111e11111e',
+                'E': '1f10101e10101f', '-': '0000001f000000',
+                'Y': '00010102121408', 'N': '11110a040a1111'}
+        for row, label in enumerate(labels):
+            y = 38 + row * 32
+            for x, key in zip((33, 59, 71, 102), str(row) + label, strict=True):
+                for r, bits in enumerate(bytes.fromhex(font[key])):
+                    for col in range(5):
+                        for dx in range(2):
+                            for dy in range(2):
+                                assert u.pixel(x+2*col+dx, y+2*r+dy) == bool(bits & (16 >> col))
+        u.compare()  # held through a minute boundary
+        assert not u.dirty
+        u.edge(0)
+        assert not u.dirty and rig.cycles == cycles and not u.rgb_events
+        assert rig.probes == probes and rig.stops == stops
+
+    missing = ['--N']*3
+    if stall:
+        scan({0x1e: 'stall'}, missing, [0x1e], [0x1e])
+        scan({}, missing, [], [], power=False)
+        assert rig.stalled and u.read(rig.BASE + 0x500) == 6
+    else:
+        good = ['40Y', 'B1Y', '28Y']
+        scan({}, good, all_parts, [])
+        scan({0x1e: 'nack', 0x5c: 'wrong'}, ['--N', 'EEN', '28Y'], all_parts, [0x1e])
+        scan({0x5c: 'error', 0x10: 'short'}, ['40Y', '--N', '--N'], all_parts, [])
+        scan({0x1e: 'timeout'}, ['--N', 'B1Y', '28Y'], all_parts, [0x1e])
+        scan({0x5c: 'drop'}, ['40Y', '--N', '--N'], all_parts[:2], [])
+        scan({'low': True}, missing, [], [])
+        scan({}, good, all_parts, [])
+        u.edge(2)
+        u.edge(2)
+        assert u.screen == [b'\xaa'*16, b'\x55'*16]*64
+    u.edge(1)
+    u.edge(1)
+    assert u.delay == 128 - u.edges % 128 and not u.pixel(2, 2)
+    u.compare()
+    assert u.delay == 128 and u.dirty and u.samples == 1
 
 
 def check_factory_pages(u, clock):
@@ -412,6 +569,9 @@ def main():
         u.edge(0)
         assert u.samples == before + 1 and u.voltage_glyphs() == full
     print('Stale ADC flags suppressed prior voltage and allowed a clean retry.')
+    check_sensors(boot(0xa5))
+    check_sensors(boot(0x5a), stall=True)
+    print('Switched IDs, missing or wrong parts, bus errors, power loss and stuck STOP passed.')
     check_factory_pages(boot(0xa5), boot(0x5a))
     check_rgb(boot(0xa5), 1)
     check_rgb(boot(0x5a), 2, short_spi=True)

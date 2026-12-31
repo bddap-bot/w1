@@ -19,6 +19,34 @@ pub const COMPASS: u8 = 0x1e;
 /// U11 LPS22HB seven-bit address with SA0 low.
 pub const PRESSURE: u8 = 0x5c;
 
+const MAG_REG: u8 = 0x4f;
+const MAG_ID: u8 = 0x40;
+const BARO_REG: u8 = 0x0f;
+const BARO_ID: u8 = 0xb1;
+
+/// Expected identity bytes in board order U10, U11, U12.
+pub const EXPECTED_IDS: [u8; 3] = [MAG_ID, BARO_ID, crate::light::EXPECTED_ID];
+
+/// Read the compass, pressure and light IDs in board order, without
+/// changing configuration or triggering a measurement. Use a freshly
+/// powered, settled bank. Keep mismatches for display. A failed read
+/// yields `None` at that position, never a value from an earlier scan.
+/// A stalled bus can prevent subsequent probes too. Drop the session
+/// after this diagnostic and power cycle before doing other work.
+pub fn read_ids<B: I2c>(bus: &mut B) -> [Option<u8>; 3] {
+    let mag = Chip {
+        bus: &mut *bus,
+        address: COMPASS,
+    }
+    .read(MAG_REG);
+    let baro = Chip {
+        bus: &mut *bus,
+        address: PRESSURE,
+    }
+    .read(BARO_REG);
+    [mag.ok(), baro.ok(), crate::light::device_id(bus).ok()]
+}
+
 /// A failed single measurement. Never interpret a partial transfer as a reading.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error<E> {
@@ -120,7 +148,7 @@ pub fn compass<B: I2c>(
         bus,
         address: COMPASS,
     };
-    chip.identify(0x4f, 0x40)?;
+    chip.identify(MAG_REG, MAG_ID)?;
     // Only idle power-on state or our own finished mode. No filters,
     // offset cancellation, active conversion or unread previous axes.
     if !matches!(chip.read(CFG_A)?, 0x03 | 0x93)
@@ -176,7 +204,7 @@ pub fn pressure<B: I2c>(
         bus,
         address: PRESSURE,
     };
-    chip.identify(0x0f, 0xb1)?;
+    chip.identify(BARO_REG, BARO_ID)?;
     // Accept the reset defaults or previous completed one-shot state.
     if !matches!(chip.read(CTRL1)?, 0 | 2)
         || !matches!(chip.read(CTRL2)?, 0x10 | 0)
