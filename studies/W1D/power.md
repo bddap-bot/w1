@@ -284,7 +284,7 @@ The check uses the larger endpoint per interval, then repeats with both allowanc
 
 #### Regulator placement trial
 
-**Unpopulated. Keep the fabrication hold.** Study J2 → U3 → U17 → [ADP7105ACPZ-5.0-R7](https://www.analog.com/media/en/technical-documentation/data-sheets/ADP7105.pdf#page=6) → R17 → U4. This puts the startup ramp **after** the last hard switch. Keep the latch-off U17 and R14 at 133 kΩ. At U3 try R12 = 7.68 kΩ with R13 and R15 unchanged. At ±0.50% this gives UV rise 4.295–4.507 V, OV rise 5.612–5.897 V and OV release 5.104–5.382 V. It admits 5.50 V and releases at 5.00 V after an OV trip in the static model.
+**Unpopulated. Keep the fabrication hold.** Study J2 → U3 → U17 → [ADP7105ACPZ-5.0-R7](https://www.analog.com/media/en/technical-documentation/data-sheets/ADP7105.pdf#page=6) → R17 → U4. This puts the startup ramp **after** the last hard switch. Keep the latch-off U17 and R14 at 133 kΩ. At U3 try R12 = 7.68 kΩ with R13 and R15 unchanged. At ±0.50% this gives UV rise 4.294–4.507 V, OV rise 5.612–5.897 V and OV release 5.104–5.382 V. It admits 5.50 V and releases at 5.00 V after an OV trip in the static model.
 
 | Candidate connection | Required review |
 | --- | --- |

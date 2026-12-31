@@ -10,7 +10,7 @@ import json
 from math import fsum, isclose
 import sys
 
-from scope import read_trace, require
+from scope import capture_record, read_trace, require
 
 
 HEADER = 'time_us,J2_A,clipped'
@@ -138,8 +138,10 @@ def main():
     if None in required:
         parser.error('supply CSV, --rails-a, --error-ma and --unseen-ma')
     try:
-        with open(args.csv, encoding='utf-8-sig', newline='') as stream:
+        stream, record = capture_record(args, __file__)
+        with stream:
             result = review(stream, *required[1:])
+        result['record'] = record
         print(json.dumps(result, indent=2, allow_nan=False))
         return 0 if result['below_project_target'] else 1
     except (OSError, ValueError, csv.Error) as exc:

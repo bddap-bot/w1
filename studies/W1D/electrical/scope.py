@@ -1,11 +1,25 @@
 """Shared raw capture checks for W1 D2 oscilloscope screens."""
 import csv
+from hashlib import sha256
+from io import BytesIO, TextIOWrapper
 from math import isfinite
+from pathlib import Path
 
 
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def capture_record(args, analyzer):
+    """Hash exactly the bytes being parsed. Never export a user's file path."""
+    raw = Path(args.csv).read_bytes()
+    code = [Path(analyzer), Path(__file__)]
+    record = dict(csv_sha256=sha256(raw).hexdigest(), csv_bytes=len(raw),
+                  code_sha256={p.name: sha256(p.read_bytes()).hexdigest() for p in code},
+                  settings={k: v for k, v in vars(args).items()
+                            if k not in ('csv', 'self_test') and v is not None})
+    return TextIOWrapper(BytesIO(raw), encoding='utf-8-sig', newline=''), record
 
 
 def read_trace(lines, header, rails, error_milli, unseen_milli, *, max_step_us=.01):

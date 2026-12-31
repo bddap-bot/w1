@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
 
-from preview import electrical_inputs
+from preview import check_capture_files, electrical_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
@@ -48,6 +48,7 @@ def watch_face(path):
 
 def check_electrical(archive):
     """In make verify the checked design is regenerated *after* packaging."""
+    check_capture_files(archive)
     generated = DIST / 'W1D/electrical'
     for name in electrical_inputs():
         if archive.read(name) != (generated/name).read_bytes():

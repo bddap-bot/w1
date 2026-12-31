@@ -2,6 +2,12 @@
 
 **HOLD.** This is a future engineering plan for an unbuilt watch. The [release blockers](../review.md#release-blockers) remain open. No order, hardware flashing, live cell or powered wear trial is authorized. Use a battery simulator only. The [printed fixture](fixture.md) is for plastic blanks only.
 
+## Match each trace to its build
+
+Record the board ID, source commit, release checksum, operator, date, fixture, instruments, calibration, temperature, power state and stimulus with each raw capture. Keep failures as well as passes. Extract the matching verified `W1D-Electrical.zip` into an empty directory. The [inrush](../power.md#connector-inrush), [cutoff](../power.md#review-a-usb-cutoff-capture) and [LCD shutdown](../display.md#shutdown-capture) tools run from that directory with Python 3.12. Run each with `--self-test` first. The tests use synthetic data.
+
+Keep the exact CSV, JSON output, standard error and exit code together. Each JSON `record` contains the raw CSV byte count and SHA-256, command settings, and hashes of the analyzer and shared trace reader. Check those hashes against the archived files before relying on a result. A change in line endings also changes the digest. A malformed capture may only produce an error. These records link results to files. They cannot establish the probe position, authenticity, board identity or calibration.
+
 ## Before a batch
 
 1. **Freeze one build.** Before fabrication require pack and charge-profile approval, independent schematic and [layout](board.md) review, and agreed lands, stencil, two-sided process and [solar attachment](../assembly.md#solar-assembly). Resolve the [BOM](bom.md), substitutions and rotations. Specify the C5/C6 tuning plan and qualify final values before a batch. The review CSVs are unsuitable for ordering.

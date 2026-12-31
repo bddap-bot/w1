@@ -9,6 +9,7 @@ import re
 from shutil import copyfile
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 from urllib.parse import quote
 
@@ -19,6 +20,67 @@ MEDIA = ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Print.zip', 'W1D-Virtual
 CAD = ['D2.step', 'D2-board.step', 'D2.json', 'rail.txt', 'D2-fixture.zip']
 
 
+# Offline capture commands and the complete local imports of their self-tests.
+CAPTURE_DIR = Path('studies/W1D/electrical')
+ANALYZERS = ('lcd_capture.py', 'usb_capture.py', 'usb_inrush.py')
+CAPTURE_FILES = (*ANALYZERS, 'scope.py', 'input_power.py', 'usb_filter.py')
+
+
+def check_capture_files(archive):
+    expected = {(CAPTURE_DIR / name).as_posix() for name in CAPTURE_FILES}
+    found = [n for n in archive.namelist() if n.startswith('studies/') or n.endswith('.py')]
+    if len(found) != len(expected) or set(found) != expected:
+        raise ValueError('Unexpected, duplicate or missing trace tool')
+    for member in expected:
+        if archive.read(member) != (ROOT / member).read_bytes():
+            raise ValueError(f'Trace tool differs from source at {member}')
+
+
+def test_capture_files():
+    """Run only allowlisted checkout sources, isolated from the rest of the tree."""
+    with TemporaryDirectory() as tmp:
+        scripts = Path(tmp) / CAPTURE_DIR
+        scripts.mkdir(parents=True)
+        for name in CAPTURE_FILES:
+            copyfile(ROOT / CAPTURE_DIR / name, scripts / name)
+        python = [sys.executable, '-E', '-s', '-S', '-B']
+        for name in ANALYZERS:
+            subprocess.run([*python, CAPTURE_DIR / name, '--self-test'], cwd=tmp, check=True)
+
+        # Exercise CLI output on a UTF-8 BOM and CRLF input. Raw bytes must
+        # be fingerprinted before newline or encoding conversion.
+        fixture = Path(tmp) / 'synthetic.csv'
+
+        def verify(name, data, flags, status, settings):
+            fixture.write_bytes(data)
+            run = subprocess.run([*python, CAPTURE_DIR / name, fixture, *flags.split()],
+                                 cwd=tmp, stdout=subprocess.PIPE)
+            if run.returncode != status:
+                raise ValueError(f'Unexpected {name} status {run.returncode}')
+            record = json.loads(run.stdout)['record']
+            hashes = {f: sha256((scripts / f).read_bytes()).hexdigest()
+                      for f in (name, 'scope.py')}
+            if record != dict(csv_sha256=sha256(data).hexdigest(), csv_bytes=len(data),
+                              code_sha256=hashes, settings=settings):
+                raise ValueError(f'Untraceable {name} result')
+
+        lcd = subprocess.check_output([*python, '-c',
+            'from lcd_capture import synthetic; print(chr(10).join(synthetic()))'], cwd=scripts)
+        verify('lcd_capture.py', lcd, '--rails-v -0.5 4 --error-mv 3 --unseen-mv 2 --time-ns 2',
+               0, dict(rails_v=[-.5, 4], error_mv=3, unseen_mv=2, time_ns=2))
+        pin = ['time_us,U4.15_V,clipped']
+        pin.extend(f'{n/100},{5.49 if n <= 0 else 0},0' for n in range(-500, 25001))
+        verify('usb_capture.py', '\r\n'.join(pin).encode('utf-8-sig'),
+               '--pin U4.15 --rails-v -0.5 6 --error-mv 1 --unseen-mv 2',
+               1, dict(pin='U4.15', rails_v=[-.5, 6], error_mv=1, unseen_mv=2))
+        port = ['time_us,J2_A,clipped']
+        port.extend(f'{n},{0 if n < 0 else .2 if n < 500 else .02},0' for n in range(-100, 100001))
+        verify('usb_inrush.py', '\r\n'.join(port).encode('utf-8-sig'),
+               '--rails-a -0.5 1 --error-ma 1 --unseen-ma 2',
+               1, dict(rails_a=[-.5, 1], error_ma=1, unseen_ma=2))
+        print('Three offline analyzers verified against synthetic records and exact input bytes.')
+
+
 def notes(archive, rev, *, electrical=False):
     """Keep the checks and harness pinout together in either download."""
     study = ROOT / 'studies/W1D'
@@ -26,6 +88,10 @@ def notes(archive, rev, *, electrical=False):
         'README.md', 'assembly.md', 'display.md', 'enclosure.md', 'power.md', 'print.md', 'review.md')}
     for name in ('README.md', 'board.md', 'bom.md', 'fixture.md', 'first-article.md', 'pins.csv'):
         docs[study / 'electrical' / name] = name if electrical else 'notes/electrical/'+name
+
+    if electrical:
+        for name in CAPTURE_FILES:
+            docs[ROOT / CAPTURE_DIR / name] = (CAPTURE_DIR / name).as_posix()
 
     def link(match):
         href = match[1]
@@ -119,6 +185,7 @@ Do not fabricate, fit a live cell or flash firmware from this study.
     with ZipFile(cad) as z:
         if z.testzip():
             raise ValueError('Damaged CAD archive')
+    test_capture_files()
     electrical = DEST / 'W1D-Electrical.zip'
     with ZipFile(electrical, 'w', compression=ZIP_DEFLATED, compresslevel=9) as z:
         for name in electrical_inputs():
@@ -133,6 +200,7 @@ Do not fabricate, fit a live cell or flash firmware from this study.
         z.writestr('Board.html', subprocess.check_output([sys.executable, inspector]))
         z.writestr('SOURCE.txt', f'Routed engineering layout and draft schematic. No fabrication.\nhttps://github.com/bddap-bot/w1/tree/{rev}/studies/W1D/electrical\n')
     with ZipFile(electrical) as z:
+        check_capture_files(z)
         if z.testzip():
             raise ValueError('Damaged schematic archive')
     with (DEST / 'SHA256SUMS.txt').open('w') as sums:

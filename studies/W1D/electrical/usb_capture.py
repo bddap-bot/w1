@@ -24,7 +24,7 @@ import json
 from math import isfinite
 import sys
 
-from scope import read_trace, require
+from scope import capture_record, read_trace, require
 
 
 HEADER = 'time_us,VBUS_V,VSAFE_V,VIN5_V,clipped'
@@ -316,9 +316,11 @@ def main():
     if None in required:
         parser.error('supply CSV, --cutoff or --pin, --rails-v, --error-mv and --unseen-mv')
     try:
-        with open(args.csv, encoding='utf-8-sig', newline='') as stream:
+        stream, record = capture_record(args, __file__)
+        with stream:
             analyze = interruption if args.pin else review
             result = analyze(stream, *required[1:])
+        result['record'] = record
         print(json.dumps(result, indent=2, allow_nan=False))
         if args.pin:
             if not result['resolved_fall']:
@@ -326,6 +328,7 @@ def main():
             return 0 if result['inside_window'] else 1
         return 0 if result['overall']['below_target'] else 1
     except RejectedEvent as exc:
+        exc.observed['record'] = record
         print(json.dumps(exc.observed, indent=2, allow_nan=False))
         print(f'Invalid event: {exc}', file=sys.stderr)
         return 2

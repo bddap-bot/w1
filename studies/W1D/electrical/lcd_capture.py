@@ -11,7 +11,7 @@ import json
 from math import isfinite
 import sys
 
-from scope import read_trace, require
+from scope import capture_record, read_trace, require
 
 
 SIGNALS = ('SCS', 'SCLK', 'SI', 'DISP', 'EXTCOMIN')
@@ -227,8 +227,10 @@ def main():
     if not args.csv or None in inputs:
         parser.error('supply CSV, --rails-v, --error-mv, --unseen-mv and --time-ns')
     try:
-        with open(args.csv, encoding='utf-8-sig', newline='') as stream:
+        stream, record = capture_record(args, __file__)
+        with stream:
             result = review(stream, *inputs)
+        result['record'] = record
         print(json.dumps(result, indent=2, allow_nan=False))
     except (OSError, ValueError, csv.Error) as exc:
         sys.exit(f'LCD shutdown unproven: {exc}')
