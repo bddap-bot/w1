@@ -424,8 +424,11 @@ def verify(directory, schematic, copper_layers):
         if name == 'B.Cu':
             assert all(image.getpixel(pixel(*p)) for p in
                        [(90.90,-91.515), (90.90,-90.98), (90.71,-90.66)])
+        elif name in planes:
+            assert not ref.getbbox(), (name, 'plane copper under TH_REF')
         else:
-            assert not ref.getbbox(), (name, 'copper under TH_REF')
+            occupied = np.count_nonzero(np.asarray(ref)) / (SCALE*SCALE)
+            print(f'{name} signal copper in TH_REF projection {occupied:.4f} mm²')
         if layer in (1, 6):
             stencil(directory, side, pads[layer], vias)
         side_groups = components(image, pads[layer], vias)

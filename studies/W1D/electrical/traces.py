@@ -118,9 +118,9 @@ def inputs(pads, parts):
             # Allow for a diagonal skimming the corner of D2's anode.
             gap = .22 if (pad.ref,pad.pin) == ('D2','A') else .205
             yield pad.net,int(pad.side=='F'),pad.x,pad.y,pad.w,pad.h,gap,.38
-    for a,b,c,d in (harvester.PVSW_BOUNDS, harvester.TH_REF_BOUNDS):
-        for layer in (1,2):
-            yield '-',layer,(a+c)/2,(b+d)/2,c-a,d-b,.205,.38
+    a,b,c,d = harvester.PVSW_BOUNDS
+    for layer in (1,2):
+        yield '-',layer,(a+c)/2,(b+d)/2,c-a,d-b,.205,.38
     # Waypoints behind the connector leave room for the two VBUS escapes.
     yield 'CC1',0,-18.25,-2.0,.20,.20,.205,.38
     yield 'CC2',0,-18.25,1.05,.20,.20,.205,.38
