@@ -33,6 +33,21 @@ Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of 
 
 [Seat #21](https://github.com/bddap-bot/w1/issues/21). [LCP-1112045](https://cdn.sparkfun.com/assets/d/e/8/9/7/LS013B7DH03_datasheet.pdf) specified 0.741 ± 0.11 mm. LD-28410A gave 0.745 ± 0.10. The 2023 polarizer change brings nominal thickness to 0.725 mm. Measure printed stops and glass, select compliant edge pads and check both retention and compression at tolerance extremes.
 
+## Rear cable clearance
+
+**Fabrication hold.** Open [J1 on the rear of the PCB](https://bddap-bot.github.io/w1/board/#assembly/J1). Orange outlines identify the parts under the ribbon. The Fit Lab solids omit small devices, so a successful slot bend or enclosure check alone can miss a blocked cable.
+
+[Sharp LD-28410A p. 41](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=43) dimensions the end at 5.50 ± 0.05 wide for the last 4.5 mm. The wider neck is 9.47. Confirm the shoulder position, thickness and stiffener on a current sample. Until then the model reserves the full neck width from the reinforced end to the routed slot. The following flat gaps use the rear surface at Z = −0.80 and cable center at −1.30.
+
+| Location | X span from the PCB datum (mm) | Nominal clearance to PCB (mm) |
+| --- | ---: | ---: |
+| Stiffener beyond J1 | +1.755 to +4.955 | 0.350 |
+| Folded tail to slot | +4.955 to +9.850 | 0.445 |
+
+The 0.30 tongue and 0.11 free cable leave too little height for the buffers. For example, U14 sits under the stiffener and its [DCK drawing](https://www.ti.com/lit/ds/symlink/sn74aup2g17.pdf#page=17) allows 1.10 mm before accounting for solder. A narrower shoulder would not solve the collision at U14. Preserve latch access and avoid compressing the tail against the parts.
+
+[board.py](electrical/board.py) derives both regions from the CAD mesh in PCB coordinates and tests all rear footprint bodies except the intended mating connector. In the electrical archive see `layout.json` → `assembly_spacing.lcd_path` for areas in mm². Any projected intersection blocks clearance even if installed height is unknown. This screen does not qualify tolerances, adjacent pads, latch sweep, bend fatigue or assembly access. Relocate the affected circuits or redesign the connector stack, then repeat the bend, alignment and complete routed-board checks. After `make d2`, run `python3 studies/W1D/electrical/board.py --require-flex-clear`. It exits unsuccessfully while any projected intersection remains. The engineering preview remains available for reviewing the conflict.
+
 ## Cable length tolerance
 
 Register the glass by its **tail edge** at X = +9.40 mm in the [board coordinates](assembly.md). This leaves 0.45 mm to the near wall of the slot. Keep J1, the adhesive strips and the PCB fixed. The glass has 1.46 mm nominal frame clearance, leaving about 0.51 mm under the [frame allowances](enclosure.md). The adhesive stays at least 1.15 mm inside the ends of the glass in X.

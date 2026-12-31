@@ -45,6 +45,15 @@ try {
   check(spacing.placement.contacts.length===0 && spacing.placement.checked.body>5000 &&
         spacing.placement.checked.pad>30000, 'placement coverage')
   openPart('R20','ERA2AEB1332X')
+  openPart('J1','LCD cable · fabrication hold')
+  check(underCable.length===13 && ['U13','U14','U15'].every(k=>underCable.includes(k)),'LCD path review')
+  check(scene.querySelectorAll('.cable').length===2 &&
+        scene.querySelectorAll('.conflict').length===underCable.length,'LCD path overlay')
+  const hit=info.querySelector('.flex a[href="#assembly/U14"]')
+  check(hit && hit.textContent.includes('0.350 mm'), 'stiffener height')
+  hit.click()
+  select()
+  check(selected==='U14' && info.querySelector('.flex a[href="#assembly/J1"]'), 'cable return')
   openPart('C5','Order code unresolved')
   openPart('TP1','Bare test contact')
   openPart('U7','LIS3DH')
@@ -53,6 +62,7 @@ try {
   check(land.width>0 && body.height>0 && land.right<body.left+body.width/2 &&
         land.bottom<body.top+body.height/2, 'rear U7 pad 1 must be upper left')
   openPart('PV1','Positive at twelve')
+  check(!scene.querySelector('.cable,.conflict'), 'rear conflict on front face')
   check(mirror===1 && $('front').getAttribute('aria-pressed')==='true', 'front view')
   $('rear').click()
   select()

@@ -4,6 +4,8 @@ A programmable nRF52840 watch with an always-visible monochrome display.
 
 **[Rev D fit study](studies/W1D/README.md)** pairs a rechargeable LiPo with USB-C and solar. The [optics view](https://bddap-bot.github.io/w1/fit/#optics) shows the flashlight and two-way infrared at 12 o’clock and the Bluetooth antenna at 6 o’clock. The microphone inlet is on the front. The [Fit Lab](https://bddap-bot.github.io/w1/fit/) and [D2 previews](https://github.com/bddap-bot/w1/releases) track the current study. [The independent review](studies/W1D/review.md) found power and mechanical problems that the automated checks missed.
 
+**Fabrication is blocked.** The [rear display cable](studies/W1D/display.md#rear-cable-clearance) overlaps populated parts in the routed preview. [Inspect the affected placements](https://bddap-bot.github.io/w1/board/#assembly/J1) before using the mechanical model.
+
 The goal is to scan a code on the watch, send your application over Bluetooth from a phone or laptop, and recover from bad firmware with a physical control. A factory reset should revoke the previous owner's credentials and generate a fresh enrollment secret.
 
 **Fully functional without an enclosure.** The board, attached display and protected battery must support normal operation, flashing and hard recovery on a bench. No case pressure, wearable strap, special jig or owner soldering should be needed. See the [D2 assembly study](studies/W1D/assembly.md) for the first fit checks. Enclosure-free operation is a requirement, and the hardware still needs testing.

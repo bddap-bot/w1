@@ -206,7 +206,7 @@ def inputs(pads, parts):
         # Global routing uses nominal LGA spans. The final pass checks
         # all through-vias against the maximum package dimensions.
         if ref=='U11':
-            rect[0] = round(rect[0]+.03,6)
+            rect = [round(rect[0]+.03,6),rect[1],2,2]
         if ref in ('U7','U10'):
             rect[2:] = [3,3] if ref=='U7' else [2,2]
         if ref=='Y1':
@@ -387,9 +387,13 @@ def detail_escapes(paths, pads, parts):
     for route in paths:
         final.extend(edits.pop(route, [route]))
     assert not edits, edits
+    # Keep the ground return west of the maximum pressure sensor body.
+    assert 'GND V 77 159' in final
+    final = [line.replace(' 77 159',' 76 159') if line.startswith('GND ') else line for line in final]
     from math import hypot
     lands = [p for p in pads if p.ref=='C13']
     assert len(lands)==2
+    body_conflicts = []
     for route in final:
         net,kind,*coords = route.split()
         if kind!='V':
@@ -398,10 +402,12 @@ def detail_escapes(paths, pads, parts):
         for ref in ('U7','U10','U11','Y1'):
             _,a,b,w,h = parts[ref]
             gap = hypot(max(0,abs(x-a)-w/2),max(0,abs(y-b)-h/2))
-            assert gap >= .25-1e-6, (route, ref, gap)
+            if gap < .25-1e-6:
+                body_conflicts.append((route,ref,gap))
         for p in lands:
             gap = hypot(max(0,abs(x-p.x)-p.w/2),max(0,abs(y-p.y)-p.h/2))
             assert gap >= (.25 if p.net==net else .375)-1e-6, (route, p, gap)
+    assert not body_conflicts, body_conflicts
     return final
 
 

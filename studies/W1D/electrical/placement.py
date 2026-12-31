@@ -242,7 +242,7 @@ def lands(design, xy):
                  [(.5-.5*i,-.7625,.35,.375) for i in range(3)] +
                  [(-.7625,-.25+.5*i,.375,.35) for i in range(2)] +
                  [(-.5+.5*i,.7625,.35,.375) for i in range(3)])
-    put('U11','HLGA10_2x2',(2,2),[(y,-x,h,w) for x,y,w,h in barometer],
+    put('U11','HLGA10_2x2',(2.10,2.10),[(y,-x,h,w) for x,y,w,h in barometer],
         radius=.25,paste_inset=[(.026,.026)]*10)
 
     passive('C1',-6.25,1.94,'R',True)
