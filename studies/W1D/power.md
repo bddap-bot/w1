@@ -424,7 +424,7 @@ Use a [TPS63900](https://www.ti.com/lit/ds/symlink/tps63900.pdf) buck-boost conv
 The [TPS3840PL33DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf#page=6) monitors STO and drives U6 EN directly. Its active-low push-pull output holds the converter off during deep discharge. Pin 4 uses the internal pull-up. The [circuit checks](electrical/check.py) require the PL33 variant, C17 on STO and a private timing net between pin 5 and C18.
 
 - Applying ±1.5% threshold error and 175–225 mV hysteresis gives 3.2505–3.3495 V falling and 3.4255–3.5745 V rising. The 0.2 V low and 0.8 × VDD high limits clear the [TPS63900 EN thresholds](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=6) of 0.4 and 1.2 V. Check both slow ramps and abrupt load steps.
-- TI equations 4, 6 and 7 give 61.94 ms nominal with 100 nF. Assuming 60–120 nF effective for sensitivity testing gives a 21.46–105.07 ms RC contribution, excluding the internal delay. Short sags can leave CT partially charged and shorten the delay. Test repeated collapse and recovery at cold startup and while charging.
+- TI equations 4, 6 and 7 give 61.94 ms nominal with 100 nF. Assuming 60–120 nF effective for sensitivity testing gives a 21.45–105.07 ms RC contribution, excluding the internal delay. Short sags can leave CT partially charged and shorten the delay. Test repeated collapse and recovery at cold startup and while charging.
 - At 3.3 V with 85% efficiency, a 100 mA load at 3 V needs about 107 mA from the pack. A 3.30 V open-circuit pack cannot guarantee startup. Set the supported range from measured loaded voltage, pack resistance, connector loss and rebound. Verify startup with the full capacitor bank and all allowed simultaneous loads. A restart loop fails qualification.
 
 A first idle budget adds 275–460 nA typical for the AEM in sleep or supply with its buck disabled, 75 nA for the converter and 300 nA for the supervisor. That gives **0.65–0.84 µA** for these three ICs under their respective datasheet conditions. Add protector current, leakage, thermistor sampling, light-load conversion loss, self-discharge and the watch itself before estimating runtime.
@@ -435,7 +435,7 @@ The [startup checks](electrical/check.py) cover three independent cases. They us
 
 1. **Fast reconnect.** [TPS3840 §§6.5–6.6](https://www.ti.com/lit/ds/symlink/tps3840.pdf#page=7) condition POR behavior on slew ≤100 mV/µs and timing on <100 mV/µs. With C16, C17 and C19 totaling 57.22 µF and a 4.20 V step from zero, initial slope is 4.20/(R × C). Paths of 0.25, 0.50 and 1 Ω give 294, 147 and 73 mV/µs. This flags a timing uncertainty. Check for unintended RUN pulses. Increasing series resistance would also reduce loaded voltage.
 2. **Pack disconnected with NTC present.** With the solar panel dark, assume STO starts at 4.13 V and must stay above the nominal 3.30 V falling threshold. Credit the entire nominal USB charge current even at the top of charge. The optimistic input energy in this example is `½ Csto (4.13² − 3.30²) + 4.13 × Icharge × t`. Use the [typical TPS63900 ramp](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11) from the start of output rise. At 500 µs, C20 and C21 alone appear to fit within 245 µJ at unity efficiency. **Including all 13 direct V3 capacitors reverses that result.** See the comparison below. Require a stable start or a stable off state, with no restart loop.
-3. **Residual rail voltage.** U5 gates the converter. The processor has a separate reset pin. At 1 mA constant draw and about 76 µF, V3 could still be around 2.19 V after 61.94 ms without converter output. The LCD is outside its operating window and a processor reset is not assured. [TI §7.3.3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=12) describes restarting into a prebiased output. Check RESET, application progress, DISP and inversion through the whole interruption. Confirm a healthy boot and intact flash on recovery.
+3. **Residual rail voltage.** U5 gates the converter. The processor has a separate reset pin. At 1 mA constant draw, the full direct-bank model below still gives 2.43 V after 61.94 ms without converter output. The LCD is outside its operating window and a processor reset is not assured. [TI §7.3.3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=12) describes restarting into a prebiased output. Check RESET, application progress, DISP and inversion through the whole interruption. Confirm a healthy boot and intact flash on recovery.
 
 #### Startup energy on the routed board
 
@@ -447,6 +447,20 @@ Read every capacitor between V3 and ground from the schematic, including the LCD
 | 2 ms at 3 V | 452 µJ | 772 µJ | 582 µJ | 727 µJ |
 
 In this USB-only stress case, the 3 µJ first-phase difference at unity efficiency is too small to interpret as a physical prediction. At 80% and with the stated input credit, even this unloaded curve estimate needs at least about 0.97 ms and 4.00 ms respectively. Slower startup could reduce the deficit. Check actual capacitance, prebias, source pulsation, load timing, regulator operation and repeated supervisor cycling together. This calculation cannot establish how the converter reacts or whether a fitted pack starts correctly.
+
+#### How much voltage remains at restart?
+
+Starting at 3.00 V, integrate the same capacitance curves down to 2.70 V. Only 31.34 µC separates these voltages. For a constant current, remove current times elapsed time from the charge inventory and invert it for the residual voltage. Stop at zero. Assume U6 provides no further charge. The outer columns are example RC delays alone. The middle uses the nominal delay including the internal term.
+
+| V3 load | 21.45 ms | 61.94 ms | 105.07 ms |
+| --- | ---: | ---: | ---: |
+| 0.1 mA | 2.979 V | 2.939 V | 2.897 V |
+| 1 mA | 2.792 V | 2.427 V | 2.072 V |
+| 2 mA | 2.595 V | 1.926 V | 1.318 V |
+| 5 mA | 2.054 V | 0.696 V | 0 V |
+| 10 mA | 1.289 V | 0 V | 0 V |
+
+These loads are hypothetical. A zero means the assumed load consumed the modeled charge, with no guarantee that a real load persists down to ground. Actual off time also depends on the fault, CT discharge and U6 behavior. Test interruptions starting in sleep, during display writes and under simultaneous activity. Capture the voltage minimum and physical reset separately. Require correct display recovery even when firmware never restarts.
 
 ### Display shutdown reserve
 

@@ -400,7 +400,37 @@ def ntc_contact_screen(parts):
                 tied_return_fault_23_TH_MON_V=[round(v, 6) for v in tied])
 
 
-def pack_start(parts, usb_charge, restart_s):
+def interrupted_rail(output, delays):
+    """No output current from U6. Invert the integrated charge for V3."""
+    total = rail.ramp_cost(output, rail.TARGET)[0]
+    def remaining(drawn):
+        if drawn >= total:
+            return 0.
+        lo, hi = 0., rail.TARGET
+        for _ in range(40):
+            mid = (lo+hi)/2
+            if total-rail.ramp_cost(output, mid)[0] > drawn:
+                lo = mid
+            else:
+                hi = mid
+        assert isclose(total-rail.ramp_cost(output, hi)[0], drawn, abs_tol=1e-8)
+        return hi
+
+    rows = {}
+    for ma in (.1, 1, 2, 5, 10):
+        volts = [remaining(1000*ma*s) for s in delays]
+        assert rail.TARGET > volts[0] >= volts[1] >= volts[2] >= 0
+        rows[str(ma)] = [round(v,4) for v in volts]
+    assert rows['1'][0] > rail.LCD_MIN > rows['1'][1] > rows['1'][2] > 1.8
+    assert rows['2'][1] > 1.8 > rows['2'][2]
+    assert rows['5'][2] == 0 and rows['10'][1] == 0
+    spent = total-rail.ramp_cost(output, rail.LCD_MIN)[0]
+    assert isclose(remaining(spent), rail.LCD_MIN)
+    return dict(delay_ms=[round(s*1000,4) for s in delays], voltage_V_by_mA=rows,
+                to_lcd_floor_uC=round(spent,3))
+
+
+def pack_start(parts, usb_charge, delays):
     """Separate sensitivities, not a converter or protector transient model."""
     storage = rail.direct_caps(parts, 'STO')
     output = rail.direct_caps(parts, 'V3')
@@ -442,14 +472,10 @@ def pack_start(parts, usb_charge, restart_s):
                            curve_earliest_us=round(earliest,1)))
     assert isclose(stages[0]['curve_output_uJ'], 248.22)
     assert isclose(stages[1]['curve_output_uJ'], 581.72)
-    # A partially charged V3 can outlast a short supervisor shutdown.
-    _, c20, c21 = rail.converter_caps(rail.TARGET)
-    residual = rail.TARGET-1000*restart_s/(c20+c21)  # 1 mA, constant C at 3 V
-    assert 1.8 < residual < rail.LCD_MIN
     return dict(sto_uF=csto, v3_uF=cout, direct_v3_uF=output, path_ohm=rail.PATHS,
                 attach_mV_per_us=[round(v*1000,2) for v in slew],
                 to_100mV_per_us_ohm=round(4.20/(csto*.100),4),
-                charger_only=stages, v3_after_delay_at_1mA_V=round(residual,3),
+                charger_only=stages, interrupted_v3=interrupted_rail(output, delays),
                 separate_lcd_hypothesis=rail.isolated_display(csto, full, 3.30, usb_charge),
                 regulated_lcd_hypothesis=rail.regulated_display())
 
@@ -464,7 +490,7 @@ def supervisor_screen(parts):
     rc = (-log(.36)*350e3*60e-9, -log(.26)*650e3*120e-9)
     nominal = 618937*100e-9 + 50e-6
     assert rc[0] < nominal < rc[1]
-    start = pack_start(parts, 50/ohms(parts['R18']), nominal)
+    start = pack_start(parts, 50/ohms(parts['R18']), (rc[0], nominal, rc[1]))
     return dict(pack_start=start, fall_V=[round(x,4) for x in falling], rise_V=[round(x,4) for x in rising],
                 nominal_delay_ms=round(1000*nominal,3),
                 modeled_rc_only_ms=[round(1000*x,3) for x in rc])
