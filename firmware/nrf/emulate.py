@@ -31,7 +31,11 @@ class Machine:
         self.screen = [bytes([255]*16)]*128
         self.wire = bytearray()
         self.selected_at = None
-        self.ctrl = bytearray(6)
+        self.motion = bytearray(64)
+        self.motion[0x0f] = 0x33
+        self.motion_fault = None
+        self.motion_writes = []
+        self.motion_reads = []
         self.edges = 0
         self.cpu = u = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         u.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
@@ -145,17 +149,41 @@ class Machine:
                 return
             n = self.read(TWIM + 0x548)
             tx = cpu.mem_read(self.read(TWIM + 0x544), n)
-            rx = {0x0f: b'\x33', 0xa8: bytes(6), 0xa0: bytes(self.ctrl)}[tx[0]] if n == 1 else b''
+            fault = self.motion_fault
+            reg = tx[0] & 0x7f
+            count = self.read(TWIM + 0x538)
+            assert (len(tx) <= 2 and count <= 1) or tx[0] & 0x80
+            rx = b''
             if n > 1:
-                offset = (tx[0] & 127) - 0x20
-                for i, b in enumerate(tx[1:], offset):
-                    if i >= 0:
-                        self.ctrl[i] = b
+                assert not count and reg in (0x1f, 0x20, 0x2e, 0x3e)
+                stopping = reg == 0x1f and self.motion[0x20] == 0x1f
+                self.motion_writes.append(reg)
+                if reg == 0x20:
+                    assert not self.motion[0x2e] and not self.motion[0x3e]
+                    assert self.motion[0x1f:0x26] == bytes([0,7,0,0,128,0,0])
+                if stopping and fault in ('ignore once', 'ignore always'):
+                    if fault == 'ignore once':
+                        self.motion_fault = None
+                elif not (reg == 0x3e and fault == 'automatic'):
+                    self.motion[reg:reg+n-1] = tx[1:]
+                if reg == 0x20 and fault == 'lost ack':
+                    # U7 enabled sampling even though TWIM reports failure.
+                    self.set(TWIM + 0x124, 1)
+                    return
+            else:
+                assert count == {0x0f:1, 0x1f:8, 0x28:6, 0x2e:1, 0x3e:1}[reg]
+                self.motion_reads.append(reg)
+                rx = bytes(self.motion[reg:reg+count])
+                if reg == 0x1f and rx[1] == 0x1f:
+                    if fault == 'adc':
+                        rx = bytes([0x80]) + rx[1:]
+                    elif fault == 'short':
+                        count -= 1
             assert len(rx) == self.read(TWIM + 0x538)
             if rx:
                 cpu.mem_write(self.read(TWIM + 0x534), rx)
             self.set(TWIM + 0x54c, n)
-            self.set(TWIM + 0x53c, len(rx))
+            self.set(TWIM + 0x53c, count)
             self.set(TWIM + 0x104, 1)
         elif addr == TWIM + 0x14:
             self.set(TWIM + 0x104, 1)
@@ -510,9 +538,37 @@ def main():
         assert not no_clock.read(0x40000008) and not no_clock.read(0x40000518)
     print('Startup faults signaled twice for LFCLK and three times for LCD, then D4 off.')
 
+    idle = bytes([0,7,0,0,128,0,0])
+    for fault in (None, 'wrong id', 'automatic', 'lost ack', 'short', 'adc',
+                  'ignore once', 'ignore always'):
+        u = Machine(image, 0xa5)
+        # Simulate an app reset with the converter, FIFO and IRQs active.
+        u.motion[0x1f:0x27] = bytes([0xc0,0x47,0x11,0x10,8,0x40,0x20,0x55])
+        u.motion[0x2e] = 0x80
+        u.motion[0x3e] = 2
+        if fault == 'wrong id':
+            u.motion[0x0f] = 0x32
+        u.motion_fault = fault
+        u.resume(u.read(4))
+        assert u.pixel(2, 2) == bool(fault), fault
+        assert not u.read(TWIM + 0x500)
+        if fault == 'wrong id':
+            assert not u.motion_writes and u.motion_reads == [0x0f]
+            continue
+        assert u.motion_writes[:2] == [0x2e, 0x3e]
+        assert (0x20 in u.motion_writes) == (fault != 'automatic')
+        assert u.motion_reads[-1] == 0x1f
+        attempts = {'automatic':1, 'ignore once':3, 'ignore always':3}
+        assert u.motion_writes.count(0x1f) == attempts.get(fault, 2)
+        if fault == 'ignore always':
+            assert u.motion[0x20] == 0x1f
+        else:
+            assert u.motion[0x1f:0x26] == idle, fault
+    print('Motion warm start, enable fault, readback and bounded shutdown retry passed.')
+
     u = boot(0xa5)
     assert u.screen == boot(0x5a).screen
-    assert u.delay == 127 and u.ctrl == bytes([7, 0, 0, 128, 0, 0])
+    assert u.delay == 127 and u.motion[0x1f:0x26] == idle
     assert not u.pixel(2, 2) and not u.pixel(4, 111)
     u.compare()
     assert u.pixel(4, 111) and u.delay == 128

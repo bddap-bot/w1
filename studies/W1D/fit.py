@@ -156,14 +156,16 @@ def model():
     shell = shell.cut(mouth)
     travel = []
     key_positions = (3.45, -2.35, -8.15, 8.275)
+    proud = .60  # thumb surface beyond the wall, preserving the tip gap
     for k, y in enumerate(key_positions):
         sign = 1 if k < 3 else -1
         x = right if k < 3 else left
         key = 'Key '+str(k+1) if k < 3 else 'Reset'
-        span = 4.35 if k < 3 else 2.35
+        span = 3.85 if k < 3 else 2.35
         shell = shell.cut(block(4, span+.55, -3.2, -.6, x, y, .65, 'X'))
-        cap = block(1.3 if k < 3 else 1, span, -2.95, -.85,
-                    x-sign*(.68 if k < 3 else .83), y, .55, 'X')
+        reach = proud if k < 3 else -.33
+        cap = block(1.33+reach, span, -2.95, -.85,
+                    x+sign*(reach-1.33)/2, y, .55, 'X')
         add(key, 'case', GOLD if k in (1, 3) else STEEL, cap)
         # EVQP7J01P, excluding leads. Preserve the tip 0.02 beyond the board.
         add(key+' body', 'controls', IRON, block(2.9, 3.5, -2.15, -.8, x-sign*3.48, y, .12))
@@ -604,7 +606,7 @@ def model():
     assert tests['nominal gaps mm']['Folded tail to Supervisor bypass'] >= .35
     actual = bundle(s for s, _, g in solids.values() if g not in ('plug', 'strap')).BoundingBox()
     dims = [actual.xlen, actual.ylen, actual.zlen]
-    assert all(abs(a-b) < 1e-5 for a,b in zip(dims, [width, height, top-bottom])), dims
+    assert all(abs(a-b) < 1e-5 for a,b in zip(dims, [width+proud, height, top-bottom])), dims
     tests.update(outside_mm=[round(d, 3) for d in dims],
                  board_mm=[round(bw, 2), round(bh, 2)], active_mm2=round(lcd.aw*lcd.ah, 2),
                  face_percent=round(100*lcd.aw*lcd.ah/(width*height), 1))
@@ -612,7 +614,7 @@ def model():
     assy.export(str(OUT / (code+'.step')))
     tests['enclosure'] = kit(OUT, solids, mid, block, bundle, PCB_RADIUS)
     (OUT / (code+'.json')).write_text(json.dumps(tests, indent=2)+'\n')
-    return dict(id=code, name='D2 · Direct', width=width, height=height, bare=tests['uncased mm'],
+    return dict(id=code, name='D2 · Direct', width=round(width+proud, 3), height=height, bare=tests['uncased mm'],
                 description='Front microphone inlet, light sensor and RGB indicator. '
                             'Flashlight and infrared face the 12 o’clock edge.',
                 depth=round(top-bottom, 3), parts=parts, optics=optics)

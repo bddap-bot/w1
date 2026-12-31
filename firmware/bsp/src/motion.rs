@@ -3,14 +3,17 @@
 //! until placement and orientation are confirmed on a physical board.
 //!
 //! See the [ST datasheet](https://www.st.com/resource/en/datasheet/lis3dh.pdf)
-//! §§6.1, 8.5, 8.8–8.16 and [AN3308](https://www.st.com/resource/en/application_note/cd00290365-lis3dh-mems-digital-output-motion-sensor-ultra-low-power-high-performance-3-axis-nano-accelerometer-stmicroelectronics.pdf#page=9)
-//! tables 3–4 for output scaling, operating modes and rates.
+//! §§6.1, 8.5, 8.8–8.16 and [AN3308](https://www.st.com/resource/en/application_note/cd00290365-lis3dh-mems-digital-output-motion-sensor-ultralowpower-highperformance-3axis-nano-accelerometer-stmicroelectronics.pdf#page=9)
+//! tables 3–4 and §§3.4, 9.3.1, 10 for operating modes, FIFO and activity.
 
 pub use crate::I2c;
 
 /// Seven-bit address for U7 with CS and SA0 strapped high.
 pub const ADDRESS: u8 = 0x19;
 const WHO_AM_I: u8 = 0x0f;
+const FIFO_CTRL: u8 = 0x2e;
+const ACT_THS: u8 = 0x3e;
+const TEMP_CFG: u8 = 0x1f;
 const CTRL1: u8 = 0x20;
 const CTRL3: u8 = 0x22;
 const STATUS: u8 = 0x27;
@@ -50,6 +53,7 @@ pub enum Error<E> {
 
 /// An active ±2 g, eight-bit sensor. Sampling continues on the always-on
 /// rail after dropping this handle. Call [Motion::power_down] to stop it.
+#[must_use = "call power_down when finished to stop sampling on the always-on rail"]
 pub struct Motion<'a, B> {
     bus: &'a mut B,
 }
@@ -57,6 +61,8 @@ pub struct Motion<'a, B> {
 impl<'a, B: I2c> Motion<'a, B> {
     /// Probe U7, discard a stale reading and start sampling without interrupts.
     /// Allow at least 5 ms after the sensor rail stabilizes before calling.
+    /// A failed configuration requests power-down after a valid identity.
+    /// A bus fault or reset can still leave the sensor running.
     pub fn start(bus: &'a mut B, rate: Rate) -> Result<Self, Error<B::Error>> {
         let mut id = [0];
         bus.write_read(ADDRESS, &[WHO_AM_I], &mut id)
@@ -65,10 +71,28 @@ impl<'a, B: I2c> Motion<'a, B> {
             return Err(Error::Identity(id[0]));
         }
 
-        // The sensor survives CPU resets. Clear inherited ADC, filters, IRQs
-        // and FIFO, stop sampling, then set BDU and clear HR before enabling LP.
-        bus.write(ADDRESS, &[BURST | 0x1f, 0, 0x07, 0, 0, 0x80, 0, 0])
-            .map_err(Error::Bus)?;
+        if let Err(e) = Self::configure(bus, rate) {
+            // A failed write may still have reached U7. Once the identity
+            // is known, request a complete verified shutdown on any error.
+            Self::idle(bus)?;
+            return Err(e);
+        }
+        Ok(Self { bus })
+    }
+
+    fn configure(bus: &mut B, rate: Rate) -> Result<(), Error<B::Error>> {
+        // The sensor survives CPU resets. Select FIFO bypass before
+        // clearing FIFO_EN, then disable the automatic 10 Hz mode.
+        for reg in [FIFO_CTRL, ACT_THS] {
+            bus.write(ADDRESS, &[reg, 0]).map_err(Error::Bus)?;
+            let mut mode = [0xff];
+            bus.write_read(ADDRESS, &[reg], &mut mode)
+                .map_err(Error::Bus)?;
+            if mode != [0] {
+                return Err(Error::Configuration);
+            }
+        }
+        Self::idle(bus)?;
         bus.write_read(ADDRESS, &[BURST | OUT_X_L], &mut [0; 6])
             .map_err(Error::Bus)?;
         let ctrl = match rate {
@@ -77,13 +101,26 @@ impl<'a, B: I2c> Motion<'a, B> {
             Rate::Hz25 => 0x3f,
         };
         bus.write(ADDRESS, &[CTRL1, ctrl]).map_err(Error::Bus)?;
-        let mut config = [0; 6];
-        bus.write_read(ADDRESS, &[BURST | CTRL1], &mut config)
+        Self::verify(bus, ctrl)
+    }
+
+    fn idle(bus: &mut B) -> Result<(), Error<B::Error>> {
+        // Disable ADC, sampling, both IRQ routes, high resolution and
+        // self-test. Clear filters and FIFO enable and retain only BDU.
+        bus.write(ADDRESS, &[BURST | TEMP_CFG, 0, 7, 0, 0, 0x80, 0, 0])
             .map_err(Error::Bus)?;
-        if config != [ctrl, 0, 0, 0x80, 0, 0] {
+        Self::verify(bus, 7)
+    }
+
+    fn verify(bus: &mut B, ctrl: u8) -> Result<(), Error<B::Error>> {
+        // Reading through REFERENCE also resets the filter state.
+        let mut config = [0; 8];
+        bus.write_read(ADDRESS, &[BURST | TEMP_CFG], &mut config)
+            .map_err(Error::Bus)?;
+        if config[..7] != [0, ctrl, 0, 0, 0x80, 0, 0] {
             return Err(Error::Configuration);
         }
-        Ok(Self { bus })
+        Ok(())
     }
 
     /// Route data-ready to the active-high MOTION_INT pin. This can wake
@@ -115,10 +152,14 @@ impl<'a, B: I2c> Motion<'a, B> {
     }
 
     /// Stop sampling and remove the interrupt source while keeping I²C alive.
+    /// Verify the standby configuration. Retry once on failure and report
+    /// the original fault even when the second attempt succeeds.
     pub fn power_down(self) -> Result<(), Error<B::Error>> {
-        self.bus
-            .write(ADDRESS, &[BURST | CTRL1, 0x07, 0, 0])
-            .map_err(Error::Bus)
+        if let Err(e) = Self::idle(self.bus) {
+            Self::idle(self.bus)?;
+            return Err(e);
+        }
+        Ok(())
     }
 }
 
@@ -149,20 +190,26 @@ mod tests {
     fn warm_start_status_burst_sign_and_shutdown() {
         for (rate, ctrl) in [(Rate::Hz1, 0x1f), (Rate::Hz10, 0x2f), (Rate::Hz25, 0x3f)] {
             let enable = [0x20, ctrl];
-            let readback = [ctrl, 0, 0, 0x80, 0, 0];
+            let readback = [0, ctrl, 0, 0, 0x80, 0, 0, 0xab];
             let mut bus = Trace(&[
                 (&[0x0f], &[0x33]),
+                (&[0x2e, 0], &[]),
+                (&[0x2e], &[0]),
+                (&[0x3e, 0], &[]),
+                (&[0x3e], &[0]),
                 (&[0x9f, 0, 7, 0, 0, 0x80, 0, 0], &[]),
+                (&[0x9f], &[0, 7, 0, 0, 0x80, 0, 0, 0x33]),
                 (&[0xa8], &[0xaa; 6]),
                 (&enable, &[]),
-                (&[0xa0], &readback),
+                (&[0x9f], &readback),
                 (&[0x22, 0x10], &[]),
                 (&[0x27], &[0x07]),
                 (&[0x27], &[0x88]),
                 (&[0xa8], &[0x44, 0x80, 0x55, 0xff, 0x66, 0x7f]),
                 (&[0x27], &[0x08]),
                 (&[0xa8], &[1, 0, 2, 62, 3, 0xc2]),
-                (&[0xa0, 7, 0, 0], &[]),
+                (&[0x9f, 0, 7, 0, 0, 0x80, 0, 0], &[]),
+                (&[0x9f], &[0, 7, 0, 0, 0x80, 0, 0, 0]),
             ]);
             let mut sensor = Motion::start(&mut bus, rate).unwrap();
             sensor.data_ready_irq(true).unwrap();
@@ -199,14 +246,22 @@ mod tests {
         ));
         let mut bus = Trace(&[
             (&[0x0f], &[0x33]),
+            (&[0x2e, 0], &[]),
+            (&[0x2e], &[0]),
+            (&[0x3e, 0], &[]),
+            (&[0x3e], &[0]),
             (&[0x9f, 0, 7, 0, 0, 0x80, 0, 0], &[]),
+            (&[0x9f], &[0, 7, 0, 0, 0x80, 0, 0, 0x33]),
             (&[0xa8], &[0; 6]),
             (&[0x20, 0x1f], &[]),
-            (&[0xa0], &[0x1f, 0, 0, 0, 0, 0]),
+            (&[0x9f], &[0, 0x1f, 0, 0, 0, 0, 0, 0]),
+            (&[0x9f, 0, 7, 0, 0, 0x80, 0, 0], &[]),
+            (&[0x9f], &[0, 7, 0, 0, 0x80, 0, 0, 0]),
         ]);
         assert!(matches!(
             Motion::start(&mut bus, Rate::Hz1),
             Err(Error::Configuration)
         ));
+        assert!(bus.0.is_empty());
     }
 }

@@ -307,11 +307,16 @@ impl Io {
         self.bus_data.clear();
         match (address, &self.staged[..]) {
             (0x19, [0x0f]) => self.bus_data.push(0x33),
-            (0x19, [0xa0]) => self.bus_data.extend(self.motion_config),
+            (0x19, [0x2e | 0x3e, 0]) => {}
+            (0x19, [0x2e | 0x3e]) => self.bus_data.push(0),
+            (0x19, [0x9f]) => {
+                self.bus_data.push(0);
+                self.bus_data.extend(self.motion_config);
+                self.bus_data.push(0);
+            }
             (0x19, [0xa8]) => self.bus_data.extend([0; 6]),
             (0x19, [0x9f, 0, rest @ ..]) => self.motion_config.copy_from_slice(rest),
             (0x19, [0x20, config]) => self.motion_config[0] = *config,
-            (0x19, [0xa0, 7, 0, 0]) => self.motion_config[..3].copy_from_slice(&[7, 0, 0]),
             (0x10, [0x0c]) => self.bus_data.extend([0x28, 0]),
             (0x10, [0, 1, 0x80]) => {}
             (0x1e, [0x4f]) => self.bus_data.push(0x40),

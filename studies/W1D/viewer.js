@@ -90,7 +90,7 @@ function start() {
     'LCD connector': ['back', 'Connect and latch the LCD before fitting the insulating sheet and battery.'],
     'Accelerometer': ['back', 'Motion sensing needs no front window. The sensor sits beneath the battery support.'],
     'Magnetometer': ['back', 'Calibrate the compass with the battery in place. Check for interference during NFC and charging.'],
-    'Frame': ['orbit', 'Removable shell, 48.7 × 34.2 mm. The wider top and right borders make room for the rear piezo sounder.'],
+    'Frame': ['orbit', 'Removable shell, 48.7 × 34.2 mm. Raised keys bring the overall width to 49.3 mm. The wider top and right borders make room for the rear piezo sounder.'],
     'Clear cover': ['front', 'Protects the display, solar strip and flex. The round vent lets sound reach the microphone.'],
     'Caseback': ['back', 'Rear cover over the battery and strap tabs. Retention and sealing still need testing.'],
     'Key 1': ['keys', 'Upper right button. Double-press to toggle the flashlight in the proposed watch app.'],

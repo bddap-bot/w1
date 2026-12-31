@@ -62,7 +62,7 @@ Supply logical pressed levels and a monotonic wrapping millisecond counter. Each
 
 ## Sensors
 
-[Motion](src/motion.rs) uses a caller-supplied I²C bus on the always-on rail. Start with `Motion::start(&mut bus, Rate::Hz10)`, read `sample()` when ready, and call `power_down()` when finished. Readings use native sensor axes until the mounting rotation is verified.
+[Motion](src/motion.rs) uses a caller-supplied I²C bus on the always-on rail. Start with `Motion::start(&mut bus, Rate::Hz10)`, read `sample()` when ready, and call `power_down()` when finished. Startup first verifies the identity. It clears inherited FIFO and activity settings before selecting the sample rate. A configuration failure attempts a verified shutdown. Check the result of `power_down()` even after an application error. Dropping the handle alone keeps U7 active. Readings use native sensor axes until the mounting rotation is verified.
 
 [Compass and barometer](src/sensors.rs) share the 100 kHz **switched sensor bus** with the light sensor. Use a fresh SENS power cycle. For LPS22HB reset, VDD must fall below 0.2 V for at least 10 ms. Allow 20 ms after the rail settles for the LIS2MDL to boot. Use an adapter with bounded transfers and a sleep callback in milliseconds. Release the bank and cycle its supply after an error so late data cannot masquerade as a new reading.
 

@@ -81,6 +81,7 @@ def kit(out, solids, mid, block, bundle, pcb_radius):
         return shape if sign > 0 else shape.mirror('YZ')
 
     caps = {}
+    play = {name: .275 if name != 'Reset' else .20 for name in keys}
     for name in keys:
         side = -1 if name == 'Reset' else 1
         cap = hand(shapes[name], side)
@@ -88,7 +89,9 @@ def kit(out, solids, mid, block, bundle, pcb_radius):
         # Ears slide in grooves cut from inside. Relieve the back of the actuator
         # below the board so a fully depressed button can't scrape its rear face.
         edge = outer(side)
-        pocket = box(edge-.15, edge+.75, b.ymin-.80, b.ymax+.80, -2.85, -.95)
+        # Keep one continuous groove under all three user keys.
+        extra = 1.10 if side > 0 else .80
+        pocket = box(edge-.15, edge+.75, b.ymin-extra, b.ymax+extra, -2.85, -.95)
         frame = frame.cut(hand(pocket, side))
         ears = box(b.xmin, edge+.75, b.ymin-.60, b.ymax+.60, -2.50, -1.30)
         relief = box(edge-.95, edge+.65, b.ymin-1, b.ymax+1, -1.10, 0)
@@ -101,8 +104,9 @@ def kit(out, solids, mid, block, bundle, pcb_radius):
     # adjacent pairs independently of how far each key is pressed.
     for a,b in zip(keys[:2],keys[1:3]):
         free = caps[a,.05].BoundingBox().ymin - caps[b,.05].BoundingBox().ymax
-        assert free >= .25-1e-6
-        checks[a+' to '+b+' mm'] = round(free,3)
+        worst = free - play[a] - play[b]
+        assert worst >= .20-1e-6, (a, b, worst)
+        checks[a+' to '+b+' mm'] = dict(centered=round(free,3), shifted=round(worst,3))
 
     # Shelves register only the underside. Neither the glass nor the rear lid
     # is a hard stop on the board. No post loads the PCB through the battery.
@@ -164,21 +168,41 @@ def kit(out, solids, mid, block, bundle, pcb_radius):
         for gap in (.05, .15):
             cap = caps[name, gap]
             label = f'{name} gap {gap:.2f}'
-            assert abs(cap.distance(stem)-gap) < 1e-6
-            for stroke in (.20, .30):  # Nominal travel and 0.10 additional sweep margin.
-                pressed = cap.translate((-sign*(gap+stroke), 0, 0))
-                assert pressed.distance(stem.translate((-sign*stroke, 0, 0))) < 1e-6
-                assert pressed.distance(body) > .06
-            for half in [lower, upper]:
-                assert cap.translate((sign*.10, 0, 0)).intersect(half).Volume() > .001
-            # Carry each constant-X section through its full travel toward the stem.
+            slack = play[name]
             b = hand(cap, sign).BoundingBox()
-            sweep = [box(b.xmin-gap-.30, edge+.75, b.ymin, b.ymax, -2.50, -1.30),
-                     box(b.xmin-gap-.30, b.xmax, b.ymin+.60, b.ymax-.60, b.zmin, -1.10),
-                     box(edge+.65-gap-.30, b.xmax, b.ymin+.60, b.ymax-.60, -1.10, b.zmax)]
-            for part in sweep:
+            if sign > 0:
+                assert abs(b.xmax-edge-1.40-.60) < 1e-6
+                assert b.xmax-edge-1.40-gap-.30 >= .15-1e-6
+            # At either lateral limit the outer lip must still catch each
+            # ear. Also prove the opening actually bounds the user keys.
+            if sign > 0:
+                for direction in (-1, 1):
+                    outside = cap.translate((0, direction*(slack+.01), 0))
+                    assert outside.intersect(shell).Volume() > 1e-5
+            for shift in (-slack, 0, slack):
+                moved = cap.translate((0, shift, 0))
+                assert abs(moved.distance(stem)-gap) < 1e-6
+                for stroke in (.20, .30):
+                    pressed = moved.translate((-sign*(gap+stroke), 0, 0))
+                    tip = stem.translate((-sign*stroke, 0, 0))
+                    assert pressed.distance(tip) < 1e-6
+                    assert pressed.intersect(tip).Volume() < 1e-6
+                    assert pressed.distance(body) > .06
+                for half in [lower, upper]:
+                    stop = moved.translate((sign*.10, 0, 0)).intersect(half)
+                    assert stop.Volume() > .001
+                    contact = stop.BoundingBox()
+                    assert contact.ymin < b.ymin+shift+.04 and contact.ymax > b.ymax+shift-.04
+            # Minkowski sum with full X stroke and independent Y play.
+            # A rounded opening needs the true rounded cap, not a box.
+            length = b.xlen + gap + .30
+            face = block(length, b.ylen-1.20+2*slack, b.zmin, b.zmax,
+                         b.xmax-length/2, (b.ymin+b.ymax)/2, .55, 'X')
+            relief = box(edge-.95, edge+.65-gap-.30, b.ymin-1, b.ymax+1, -1.10, 0)
+            ears = box(b.xmin-gap-.30, edge+.75, b.ymin-slack, b.ymax+slack, -2.50, -1.30)
+            for part in (face.cut(relief), ears):
                 assert hand(part, sign).intersect(bundle([shell, pcb, body])).Volume() < 1e-6, label
-            checks[label] = 'motion clear, outward stop engaged'
+            checks[label] = dict(travel=round(gap+.30,2), lateral=slack, outward_stop=True)
 
     # A tray fitted with the blank PCB can be tested at either limit of travel.
     blanks = {}

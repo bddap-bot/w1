@@ -147,19 +147,43 @@ def contacts(path, schematic, vias):
     return pads, expected, barrels
 
 
-def lcd_order(rear, nets):
-    """Project the ten flex fingers onto B.Cu independently of J1 numbering."""
+def lcd_order(rear, roots):
+    """Trace the folded Sharp fingers to components using only copper islands."""
     # Pixel Y increases toward six. Sharp LD-28410A Fig. 8-1, rear view
     # with tail down, shows SCLK on the left. In the front view, rotate
     # the glass CCW and fold around Y. SCLK is now at twelve.
-    row = sorted((y, nets[key]) for key, (_,y) in rear if key.startswith('J1.'))
-    expected = 'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND'.split()
-    assert [net for y, net in row] == expected, ('Sharp terminal order', row)
-    for i, (y, _) in enumerate(row):
+    row = sorted((y, x, key) for key, (x,y) in rear if key.startswith('J1.'))
+    for i, (y, x, _) in enumerate(row):
+        assert abs(x-(24-1.295)*SCALE) <= 1, ('socket X', i+1, x)
         assert abs(y-(18-2.25+.5*i)*SCALE) <= 1, ('flex registration', i+1, y)
 
+    # Independent end points in Sharp order. Do not use J1 numbers,
+    # schematic net names, or the IPC net labels to decide continuity.
+    targets = ['U1.20', 'U1.22', 'U1.24', 'U1.26', 'U2.4',
+               'U1.28', 'U1.28', 'U1.28', 'U1.1', 'U1.1']
+    wanted = [roots[p] for p in targets]
+    assert len(set(wanted)) == 7 and roots['U1.49'] == roots['U2.2']
 
-def orientation(pads, nets):
+    def matches(fingers):
+        return [roots[key] for key in fingers] == wanted
+
+    fingers = [key for y, x, key in row]
+    assert matches(fingers), ('Sharp contact order', fingers, targets)
+    assert not matches(fingers[::-1])
+    tested = 0
+    for i, a in enumerate(targets):
+        for j in range(i):
+            if a == targets[j]:
+                continue
+            moved = fingers.copy()
+            moved[i], moved[j] = moved[j], moved[i]
+            assert not matches(moved), ('missed flex swap', i+1, j+1)
+            tested += 1
+    assert tested == 41
+    print('Verified all ten folded Sharp connections from copper, rejected reversal and 41 swaps')
+
+
+def orientation(pads):
     """Read from six toward twelve in the display view, on the specified side."""
     # D2 assembly drawing and connector conventions in board.md. A footprint
     # mirror can preserve the whole netlist while reversing physical order.
@@ -187,17 +211,7 @@ def orientation(pads, nets):
             for (y, x), sign in zip(tabs, (-1, 1)):
                 assert abs(x-row[0][0]-dx*SCALE) <= 1, (ref, 'anchor side', x)
                 assert abs(y-mid-sign*dy*SCALE) <= 1, (ref, 'anchor pitch', y)
-    lcd_order(pads[6], nets)
-    # A fully mirrored assignment could agree with the schematic, IPC
-    # labels and routed copper simultaneously. Exercise the physical check.
-    mirrored = {f'J1.{i}': nets[f'J1.{11-i}'] for i in range(1,11)}
-    try:
-        lcd_order(pads[6], mirrored)
-    except AssertionError:
-        pass
-    else:
-        raise AssertionError('accepted a mirrored Sharp flex')
-    print('Verified folded Sharp terminal order, J1, J3, C13, PV1 and both anchor pairs')
+    print('Verified J1, J3, C13, PV1 and both connector anchor pairs')
 
 
 def components(image, pads, vias):
@@ -231,7 +245,7 @@ def components(image, pads, vias):
     return list(groups.values())
 
 
-def compare(groups, expected):
+def compare(groups, expected, rear=None):
     # Shared keys are plated holes in the Excellon file. All other joins
     # come solely from connected pixels on a single physical layer.
     roots = {}
@@ -255,6 +269,8 @@ def compare(groups, expected):
     shorts = [v for v in islands.values() if len(v) != 1]
     assert not shorts and not opens, ('copper mismatch', shorts, opens)
     assert not expected.keys()-roots.keys(), 'missing probes'
+    if rear is not None:
+        lcd_order(rear, {pin:find(pin) for pin in roots if isinstance(pin, str)})
     return len(islands)
 
 
@@ -432,7 +448,7 @@ def plane_faults(image, vias, barrels, original):
 def verify(directory, schematic, copper_layers):
     vias = holes(directory/'W1D.drl')
     pads, expected, barrels = contacts(directory/'pads.d356', schematic, vias)
-    orientation(pads, expected)
+    orientation(pads)
     groups, fault_groups = [], []
     planes = {'In1.Cu':'GND', 'In3.Cu':'V3', 'In4.Cu':'GND'}
     coverage = {}
@@ -460,7 +476,7 @@ def verify(directory, schematic, copper_layers):
         if layer == 6:
             check_faults(image, pads[layer], vias, groups, expected, barrels, side_groups)
         groups.extend(side_groups)
-    islands = compare(groups, expected | barrels)
+    islands = compare(groups, expected | barrels, pads[6])
     assert coverage.keys() == planes.keys()
     assert compare(fault_groups, expected | barrels) == islands
     print('Verified individual plane returns', coverage, 'and rejected a hidden ground break and narrow neck')

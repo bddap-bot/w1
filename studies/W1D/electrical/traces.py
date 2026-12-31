@@ -17,17 +17,21 @@ FLEX_SLOT = (9.85, -5.48, 11.97, 5.48, .55)
 
 
 def inputs(pads, parts):
-    small = {(p.ref, p.pin): p for p in pads if p.package == 'C1005'}
     # Negotiate away from U6 using a reflected local fanout. This
     # reserves a clear bus approach from the module. display_fanout
     # discards the entire temporary launch up to the actual J1 lands.
     row = [p for p in pads if p.ref == 'J1' and p.pin]
     assert [p.pin for p in row] == [str(i) for i in range(1,11)]
-    for pad in pads:
+    def approach(pad):
         if pad.ref == 'J1' and pad.pin:
-            pad = replace(pad, net=row[-int(pad.pin)].net)
-        elif pad.ref in ('R53','R54','R5','R7','C7','C8','C9'):
-            pad = replace(pad, y=round(-.30-pad.y, 2))
+            return replace(pad, net=row[-int(pad.pin)].net)
+        if pad.ref in ('R53','R54','R5','R7','C7','C8','C9'):
+            return replace(pad, y=round(-.30-pad.y, 2))
+        return pad
+
+    pads = [approach(p) for p in pads]
+    small = {(p.ref, p.pin): p for p in pads if p.package == 'C1005'}
+    for pad in pads:
         # Hold the negotiated approaches on the east side of the IR
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
@@ -336,7 +340,7 @@ def display_fanout(paths, pads):
                 return x > -55
             return x >= -90 or (net == 'LCD_SCS' and x == -97)
         if net == 'AUX4' and layer == 'F':
-            return y > 0
+            return 0 < y <= 100 and x <= -28
         if net == 'DISP':
             return (layer in ('V','B') and x < 0) or (layer == 'F' and x == 3)
         if net in ('V3','GND'):
