@@ -4,13 +4,15 @@ from math import isclose
 from xml.etree import ElementTree
 
 
-def pad_reach(shape, transform):
-    """Conservative half-span along Y for the orthogonal pads on D2."""
+def pad_reach(shape, transform, horizontal=False):
+    """Conservative half-span along Y or X for the orthogonal pads on D2."""
     angle = 0
     if transform is not None:
         assert set(transform.attrib) == {'rotation'}
         angle = float(transform.attrib['rotation'])
     assert angle % 90 == 0
+    if horizontal:
+        angle += 90
     if shape.tag == 'Circle':
         return float(shape.attrib['diameter']) / 2
     if shape.tag in ('RectCenter', 'RectRound'):
@@ -62,6 +64,48 @@ def module_lands(component, layer, shapes):
     assert not expected, expected
 
 
+def rear_clearance(layer, shapes, baseline):
+    """Raytac Rev L pp. 9–12 in board coordinates, after module_lands."""
+    from shapely.geometry import LineString, Point, box
+
+    # Match box at X = 2.95..4.55 from the module left, Y = 3.80..5.00
+    # from the antenna edge. Expand by 0.10 mm in both axes on B.Cu.
+    left = 90.05 - 10.5/2
+    match = box(left+2.85, baseline+3.70, left+4.65, baseline+5.10)
+    # Only the exact land areas of U1.1 and U1.55 may occupy the extra
+    # 80 um. Do not waive the ground net or even a whole return segment.
+    a, b = left+.60, left+9.90
+    blocked = [box(lo, baseline, hi, baseline+3.88)
+               for lo, hi in [(0, a-.30), (a+.30, b-.30), (b+.30, 200)]]
+
+    def screen(geometry, radius, label):
+        assert geometry.distance(match) > radius, ('matching clearance', label)
+        if geometry.bounds[1] - radius <= baseline+3.88:
+            assert all(geometry.distance(area) > radius for area in blocked), (
+                'rear antenna guard', label)
+
+    # This layer has no pours. Require review if any are introduced.
+    assert layer.find('.//Polygon') is None
+    for pad in layer.iter('Pad'):
+        x, y = location(pad)
+        shape = shapes[pad.find('StandardPrimitiveRef').get('id')]
+        transform = pad.find('Xform')
+        h = pad_reach(shape, transform)
+        pin = pad.find('PinRef')
+        if pin is not None and pin.get('componentRef') == 'U1' and pin.get('pin') in ('1', '55'):
+            continue  # exact position, rotation and size checked separately
+        assert y-h > baseline+3.88, ('rear antenna guard', (x, y, h))
+        if shape.tag == 'Circle':
+            screen(Point(x, y), h, (x, y))
+        else:
+            w = pad_reach(shape, transform, horizontal=True)
+            screen(box(x-w, y-h, x+w, y+h), 0, (x, y))
+    for line in layer.iter('Line'):
+        ends = [tuple(float(line.get(p+d)) for d in 'XY') for p in ('start', 'end')]
+        radius = float(line.find('LineDesc').get('lineWidth'))/2
+        screen(LineString(ends), radius, ends)
+
+
 def local_returns(layer):
     """Trace the five radio grounds to nearby ground barrels on B.Cu."""
     from math import dist
@@ -111,13 +155,19 @@ def verify(path, copper, layout):
     # U1.55's escape preserves DC continuity but loses the local bridge.
     line, = [line for line in rear.iter('Line') if line.get('endX') is not None
              and (float(line.get('endX')),float(line.get('endY'))) == (94.7,-110.7)]
-    for node,key,value,reason in [
-        (via.find('Location'),'y','-110.55','antenna margin'),
-        (contact,'x','85.30','Raytac land'),
-        (line.find('LineDesc'),'lineWidth','.15','radio return'),
+    back_via = next(p.find('Location') for p in rear.iter('Pad') if p.find('PinRef') is None)
+    for node,changes,reason in [
+        (via.find('Location'), {'y':'-110.55'}, 'antenna margin'),
+        (contact, {'x':'85.30'}, 'Raytac land'),
+        (line.find('LineDesc'), {'lineWidth':'.15'}, 'radio return'),
+        # Keep the end inside U1.55 but spill sideways outside its land.
+        (line, {'endX':'94.41'}, 'rear antenna guard'),
+        # Via edge clears the nominal matching box by just 50 um.
+        (back_via, {'x':'88.55', 'y':'-109.40'}, 'matching clearance'),
+        (back_via, {'x':'90.00', 'y':'-110.60'}, 'rear antenna guard'),
     ]:
-        original = node.attrib[key]
-        node.set(key,value)
+        original = {key:node.attrib[key] for key in changes}
+        node.attrib.update(changes)
         try:
             inspect(root,copper,layout)
         except AssertionError as exc:
@@ -125,8 +175,8 @@ def verify(path, copper, layout):
         else:
             raise AssertionError('missed '+reason)
         finally:
-            node.set(key,original)
-    print('Verified 61 radio lands, five ground pins and three injected faults')
+            node.attrib.update(original)
+    print('Verified 61 radio lands, five ground pins, rear and matching guards and six injected faults')
     print('Antenna edge to nearest copper in mm, IPC-2581',clear)
     return clear
 
@@ -175,6 +225,7 @@ def inspect(root, copper, layout):
         if name == 'B.Cu':
             module, = root.findall('.//Component[@refDes="U1"]')
             module_lands(module,layer,shapes)
+            rear_clearance(layer,shapes,baseline)
             local_returns(layer)
     # 508 numbered pads plus exposed fiducials and unnumbered contacts.
     assert counts == {'lands':518,'lines':layout['segments'],'In1.Cu':1,'In3.Cu':1,'In4.Cu':1}

@@ -303,8 +303,9 @@ def detail_escapes(paths, pads, parts):
                 paths.append(f'{net} {layer} {x} {y} {u} {v}')
                 x,y = u,v
         assert (x,y)==end
-    # Extra return beside the antenna end of the radio, outside R16.
-    paths.extend(['GND V -152 -104', 'GND B -152 -104 -149 -107', 'GND B -149 -107 -146 -107'])
+    # Approach U1.1 diagonally so the trace stays inside the land
+    # where it enters the rear antenna margin. Keep the via outside R16.
+    paths.extend(['GND V -152 -104', 'GND B -152 -104 -149 -104', 'GND B -149 -104 -146 -107'])
     final = []
     for route in paths:
         final.extend(edits.pop(route, [route]))
@@ -592,8 +593,8 @@ def connect(pads, parts, xy):
         'GND B -147 9 -148 8',
         'GND B -148 8 -148 2',
         'GND B -47 -101 -53 -107',
-        'GND B -152 -104 -149 -107',
-        'GND B -149 -107 -146 -107',
+        'GND B -152 -104 -149 -104',
+        'GND B -149 -104 -146 -107',
         'GND B -52 2 -53 2',
         'GND B -53 2 -60 -5',
     }
