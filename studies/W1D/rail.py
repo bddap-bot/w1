@@ -3,7 +3,7 @@
 References for the component limits, distinct from the assumed design margins
 https://www.ti.com/lit/ds/symlink/tps63900.pdf §§6.3, 6.5, 7.3.3, 8.2.2.3
 https://www.ti.com/lit/ds/symlink/tps3840.pdf Electrical Characteristics
-Sharp LS013B7DH03 LD-2023X05 table 6-1.
+Sharp LS013B7DH03 LD-2023X05 table 6-1 and figure 6-2-2.
 """
 from math import ceil, isclose, sqrt
 
@@ -132,6 +132,42 @@ def cap_needed(amps, us):
     return us / (ROOM / amps - OUT_R)
 
 
+def display_shutdown():
+    """Optimistic lower bounds for loss of U6 output during a load step.
+
+    Keep the simultaneous load, including C20/C21 ESR and distribution.
+    No extra regulator charge, early warning or credit for load shedding.
+    This cannot predict the actual rail, controller latency or panel state.
+    """
+    ma, prior = max(STEPS_MA), max(TIMES_US)
+    a = ma / 1000
+    floor, _ = envelope(a, TARGET_UF, prior)
+    remaining = max(0., time_limit(a, TARGET_UF)-prior)
+    # Guard against using the full discharge interval a second time.
+    assert isclose(remaining, max(0., (floor-LCD_MIN)*TARGET_UF/a))
+
+    # 500 kHz, 8 us setup, 3 hold and 8 deselected. One two-byte
+    # clear, or finish a selected 20-byte line first. T6 is independent.
+    def selected(count):
+        return 8 + count*8/.5 + 3
+
+    clear = selected(2)
+    line = selected(20)+8
+    budgets = dict(controls_low_only=30, ideal_clear_and_low=clear+30,
+                   finish_line_clear_and_low=line+clear+30,
+                   bsp_clear_min=30+clear+8+30)
+    cases = {}
+    for name, duration in budgets.items():
+        needed = cap_needed(a, prior+duration)
+        assert isclose(envelope(a, needed, prior+duration)[0], LCD_MIN)
+        assert envelope(a, .99*needed, prior+duration)[0] < LCD_MIN
+        cases[name] = dict(after_loss_us=duration, effective_uF=round(needed,3),
+                           insufficient=remaining < duration)
+    return dict(stress_mA=ma, prior_deficit_us=prior, target_uF=TARGET_UF,
+                initial_V=round(floor,6), remaining_us=round(remaining,4),
+                lower_bounds=cases)
+
+
 def loaded(voc, ohms, watts):
     # High-voltage branch of V = Voc - R * P / V.
     d = voc**2 - 4 * ohms * watts
@@ -164,6 +200,14 @@ def check():
             assert isclose(cap_needed(a, us), uf)
             assert envelope(a, uf, us + 1)[0] < LCD_MIN
             assert envelope(a, uf, us - 1)[1] < LCD_MAX
+    shutdown = display_shutdown()
+    # Keep the failed 33 uF case visible. Passing the ordinary step cannot
+    # qualify shutdown. Update these expectations when changing hardware.
+    assert 2.56 < shutdown['remaining_us'] < 2.57
+    cases = shutdown['lower_bounds']
+    assert all(c['insufficient'] for c in cases.values())
+    assert 77.21 < cases['ideal_clear_and_low']['effective_uF'] < 77.23
+    assert cases['finish_line_clear_and_low']['after_loss_us'] == 412
     assert loaded(3.3, 0, 0.4) == 3.3
     assert loaded(3.3, 10, 0.4) is None
     for r in PATHS:
@@ -244,6 +288,14 @@ including loop latency and current ramp. Durations below are hypothetical.
     for ma in STEPS_MA[2:]:
         print(f"{ma} mA  ", "  ".join(
             f"{us} us -> {cap_needed(ma / 1000, us):.3f} uF" for us in TIMES_US))
+    shutdown = display_shutdown()
+    print(f"""
+LCD shutdown at {shutdown['stress_mA']} mA after {shutdown['prior_deficit_us']} us equivalent deficit.
+At {TARGET_UF} uF, {shutdown['initial_V']:.6f} V leaves {shutdown['remaining_us']:.4f} us to {LCD_MIN} V.
+Minimum effective capacitance including prior deficit. No detection or CPU overhead.""")
+    for name, case in shutdown['lower_bounds'].items():
+        flag = 'SHORTFALL' if case['insufficient'] else 'requires timing proof'
+        print(f"{name:29} {case['after_loss_us']:5.1f} us {case['effective_uF']:8.3f} uF  {flag}")
     print(f"""
 Cell-only, 3 V branch alone, steady equivalent including the 127 mA pulse.
 Assume 80% efficiency at 3.3 V output upper limit.

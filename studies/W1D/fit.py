@@ -349,10 +349,13 @@ def model():
     for label, x, y, w, h in [('Harvester', -8.85, 6.06, 5, 5), ('Solar coil', -4.84, 6.14, 1.8, 2.2),
                                ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8),
                                # Keep the spare capacitor area between J3's lower tab and the RF strip.
-                               ('Decoupling', 16.95, -8.90, 5.3, 3.5),
-                               ('Passives', -1.40, 11.05, 3.3, 2)]:
+                               ('Decoupling', 16.95, -8.90, 5.3, 3.5)]:
         add(label, 'power', BLACK if 'coil' not in label else IRON,
             block(w, h, -3.05, -.8, x, y, .24), -4)
+    # Maximum TDK bodies with 0.10 mm allowed for solder lift. Derive
+    # the positions of the rear lands from these reservations.
+    add('V3 reservoir', 'power', IRON, block(3.5, 1.9, -2.80, -.8, mid-3.35, 10.25, .08), -4)
+    add('Microphone bypass', 'power', IRON, block(3.4, 1.8, -2.70, -.8, mid+11.96, 9.64, .08), -4)
     add('USB protection', 'power', BLACK, block(2.1, 2.1, -1.95, -.8, mid-17.72, -8.93, .12), -4)
     add('Charge switch', 'power', BLACK, block(2.1, 2.1, -1.75, -.8, mid-17.02, 8.48, .12), -4)
     # C13 case A maximum height 1.8 mm plus 0.10 mm trial solder lift.
@@ -389,6 +392,12 @@ def model():
     add('Sounder allowance', 'io', BLACK, piezo.cut(hole), -4)
     for label, x, y, w, h in [('Accelerometer', 2.6, -6.5, 3.15, 3.15), ('Magnetometer', 6.1, -6.5, 2.4, 2.4)]:
         add(label, 'io', IRON, block(w, h, -3.15, -.8, x, y, .25), -4)
+    # Illustrative rear-face dot directly over U7 land 1. Seen from
+    # the glass this corner is at positive X, positive Y.
+    ax = solids['Accelerometer'][1]
+    add('U7 orientation dot', 'io', '#e1e7d4',
+        cq.Solid.makeCylinder(.20, .01, (ax.center.x+1.225, ax.center.y+1, ax.zmin-.01)),
+        -4, True)
     # JST SUH pp. 1–2, top-entry BM04B-SURS-TF with plain SUHR-04V-S.
     # Bound both pieces by the full header footprint and mated height.
     plug_x, plug_y = mid+15.35, -3.85
@@ -475,6 +484,8 @@ def model():
     tests['sounder toe to north edge mm'] = round(edge-sy-5,3)
     assert tests['sounder toe to north edge mm'] >= .40
 
+    for name in ('Microphone bypass', 'V3 reservoir'):
+        clearance(name+' fit', solids[name][0], [name])
     clearance('Mic package entry', mic_bore(.1875, -.99, .20))
     clearance('Mic through board', mic_bore(.30, -.8, top+1))
     clearance('Mic through gasket', mic_bore(.45, 0, top+.2))

@@ -115,7 +115,7 @@ def design():
     pair('L3', '2u2H', 'LX1', 'LX2', 'Power coil')
     pair('C19', '10u', 'STO')
     pair('C20', '47u', 'V3')
-    pair('C21', '100u', 'V3')
+    pair('C21', '100u', 'V3', cad='V3 reservoir')
 
     add('Q1', 'PMZB220VPE', 'G S D', 'BGATE STO MEAS')
     add('Q2', 'PMZB290UNE2', 'G S D', 'BAT_EN GND BGATE')
@@ -157,7 +157,7 @@ def design():
     add('U12', 'VEML3328', 'GND SDA SCL VDD', 'GND SDA_SW SCL_SW SENS', 'Ambient light')
     pair('C36', '100n', 'SENS', cad='ALS bypass')
     add('M1', 'SPH0641LU4H-1', 'DATA SELECT GND CLOCK VDD', 'SD_SW GND GND CLK_SW SENS', 'Microphone')
-    pair('C37', '100n class I', 'SENS')
+    pair('C37', '100n class I', 'SENS', cad='Microphone bypass')
     add('U13', 'SN74LVC1G17 DCK', 'NC A GND Y VCC', '- MIC_CLK GND CLK_SW SENS')
     pair('C38', '100n', 'SENS')
     pair('R31', '100k', 'MIC_CLK')

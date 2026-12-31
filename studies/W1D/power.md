@@ -340,6 +340,23 @@ The [startup checks](electrical/check.py) cover three independent cases. They us
 2. **Pack disconnected with NTC present.** With the panel dark, assume STO starts at 4.13 V and must stay above the nominal 3.30 V falling threshold. Credit the entire nominal USB charge current even at the top of charge. Maximum energy in this example is `½ Csto (4.13² − 3.30²) + 4.13 × Icharge × t`. Compare with `½ Cout V²` at two points in the [typical TPS63900 ramp](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11). At 500 µs, 245 µJ is available and 147 µF needs 238 µJ for 1.8 V. At 2 ms, **452 µJ is available but 662 µJ is required** for 3 V. Even 100% conversion would require effective capacitance ≤100.39 µF at the latter point. Include actual bias, precharge, ramp stretching, charger pulses, loads and conversion loss. Require a stable start or a stable off state, with no restart loop.
 3. **Residual rail voltage.** U5 gates the converter. The processor has a separate reset pin. At 1 mA constant draw and about 76 µF, V3 could still be around 2.19 V after 61.94 ms without converter output. The LCD is outside its operating window and a processor reset is not assured. [TI §7.3.3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=12) describes restarting into a prebiased output. Check RESET, application progress, DISP and inversion through the whole interruption. Confirm a healthy boot and intact flash on recovery.
 
+### Display shutdown reserve
+
+**Hold powered glass tests until the shutdown path is qualified.** U5 turns off U6 without warning the MCU. Reset, a blank DISP pin and orderly power removal are three separate events. The [Sharp off sequence, figure 6-2-2, p. 23](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=25) calls for a memory clear (T5) and at least 30 µs with the control signals low (T6) before supply removal. Neither a processor reset nor additional capacitance issues the clear.
+
+The [rail test](rail.py) asks what happens if U6 stops delivering charge after a 50 µs equivalent deficit, with a constant 127 mA load, a low starting level of 2.915 V and 0.10 Ω combined resistance. At **33 µF effective**, the calculated rail is already at 2.709876 V. Only **2.57 µs** remain above the 2.7 V operating minimum. These are conditional calculations, without driver latency, converter dynamics or measured current. For a required interval in µs the total effective capacitance in µF must be at least `0.127 × (50 + interval) / (2.915 − 0.127 × 0.10 − 2.7)`.
+
+| Assumed work after loss of output | Time used | Minimum effective capacitance |
+| --- | ---: | ---: |
+| T6 alone, assuming pixels already clear and all signals low | 30 µs | 50.22 µF |
+| Ideal two-byte clear at 500 kHz with 8 µs setup and 3 µs hold, then T6 | 73 µs | 77.22 µF |
+| [BSP clear](../../firmware/bsp/src/display.rs) with all its requested delays on an already idle bus | 111 µs | 101.07 µF |
+| Finish a just-selected 20-byte line and 8 µs idle, then ideal clear and T6 | 412 µs | 290.03 µF |
+
+The last row gives no time to detect the loss, isolate the running application, stop inversion safely or recover a stalled transfer. Even those lower bounds exceed the design minimum. The BSP's startup helper assumes stable power and its CPU delays can take longer. Its use at startup does not implement emergency shutdown. Increasing C21 also makes [weak-source startup](#reconnect-and-weak-source-startup) harder.
+
+First test with a panel surrogate. Interrupt STO and RUN while the bus is idle, just after SCS rises and during a blocked transfer. Capture VDD and VDDA at J1, SCS, SCLK, SI, DISP, EXTCOMIN, RUN, reset and current together. Require a design that starts shutdown early enough to complete T5 and T6 while both rails remain in range, including measurement error, or explicit qualification of a different sequence by the panel manufacturer. Repeat across bias, effective capacitance, temperature, restart timing and all loads. Do not assume cooperation from application code.
+
 ### Routed supply loss
 
 [board.py](electrical/board.py) reads the generated track endpoints, widths and via counts back into the `supply_tracks` entry of `layout.json`. The following sensitivity test assumes 1.25 mΩ per square and 2 mΩ per via. A square is one track width of length. These are trial resistance values until a stack-up, finished copper thickness and plating are specified.

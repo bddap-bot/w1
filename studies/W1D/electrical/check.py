@@ -530,6 +530,7 @@ def metrics(parts):
                 u4_faults=strap_faults(parts['U4']),
                 ntc_divider=thermal_screen(parts), ntc_contacts=ntc_contact_screen(parts),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
+                display_shutdown_screen=rail.display_shutdown(),
                 all_on_mA=rail.D2_ON_MA, gpio_subtotal_mA=round(rail.gpio_ma(rail.RGB_OHMS), 3),
                 all_bus_pulls_mA=round(rail.all_buses_ma(), 4), ir_design_uF=rail.IR_UF,
                 sens_cap_nominal_uF=round(bank,3), sens_design_uF=rail.SENSOR_UF,
@@ -563,6 +564,14 @@ def reservations(parts):
     assert loc['Y1'] == dict(side='rear', center_mm=[-12.27,2.01], span_mm=[1.7,1.1,.6])
     assert loc['J2']['center_mm'] == [-19.85,-.50]
     assert loc['C13'] == dict(side='rear', center_mm=[-15.095,3.08], span_mm=[1.8,3.4,1.9])
+    assert loc['C21'] == dict(side='rear', center_mm=[-3.35,10.25], span_mm=[3.5,1.9,2])
+    assert loc['C37'] == dict(side='rear', center_mm=[11.96,9.64], span_mm=[3.4,1.8,1.9])
+    # Rear-facing dot above U7 pin 1, in the through-glass frame.
+    dot = bounds('U7 orientation dot')
+    centre = loc['U7']['center_mm']
+    for axis, offset in enumerate((1.225, 1.00)):
+        assert abs(sum(dot[axis])/2-centre[axis]-offset) < .002
+    assert isclose(dot[2][1], bounds('Accelerometer')[2][0])
     mic = bounds('Microphone')
     bore = bounds('Mic inlet')
     assert isclose(sum(mic[0])/2 - sum(bore[0])/2, .71, abs_tol=.002)

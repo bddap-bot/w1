@@ -15,7 +15,7 @@ def microphone(put):
     # C3216C0G1H104J160AA maximum body. Select the narrow end of
     # the TDK reflow PC range to leave room for KEY1 above both lands.
     put('C37','C_1206',(3.4,1.8),
-        [(1.55,0,1,1.10),(-1.55,0,1,1.10)],(11.96,9.64))
+        [(1.55,0,1,1.10),(-1.55,0,1,1.10)])
 
 
 def check_pair(components, pads):

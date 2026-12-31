@@ -14,7 +14,7 @@ def converter(put, passive):
         put(ref,'C_0805',(1.45,2.2),[(0,k,1.2,.8) for k in (.9,-.9)],
             (x,5.8),radius=.125,rotation=-90)
     put('C21','C3216X5R1A107M160AC',(3.5,1.9),[(-1.55,0,1,1.3),(1.55,0,1,1.3)],
-        (-3.35,10.25),rotation=180)
+        rotation=180)
     passive('R20',-3.4,3.5)
 
 
