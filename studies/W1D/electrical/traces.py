@@ -200,6 +200,10 @@ def detail_escapes(paths, pads, parts):
         'AUX1 In2 -89 87 -89 86': ['AUX1 In2 -75 101 -97 101'],
         'AUX1 In2 -89 86 -94 81': ['AUX1 In2 -97 101 -117 81'],
         'AUX1 In2 -94 81 -128 81': ['AUX1 In2 -117 81 -128 81'],
+        # Take IR_RAW through the channel between the actual U15 rows.
+        # Slide the diagonal entrance and vertical run east by 0.10 mm.
+        'IR_RAW B 39 50 44 45': ['IR_RAW B 39 50 40 50', 'IR_RAW B 40 50 45 45'],
+        'IR_RAW B 44 45 44 17': ['IR_RAW B 45 45 45 18', 'IR_RAW B 45 18 44 17'],
         # Center the XL2 junction under the crystal, and continue XL1
         # to the middle of the other land. Keep both final turns at 45°.
         'XL1 B -130 20 -133 20': ['XL1 B -128 20 -133 20'],
