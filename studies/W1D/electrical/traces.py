@@ -170,6 +170,12 @@ def detail_escapes(paths, pads, parts):
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
+        # Keep the settled sensor bus and USB escapes. Turn AUX1 above
+        # the temperature reference on In2 without adding a layer change.
+        'AUX1 In2 -73 103 -89 87': ['AUX1 In2 -73 103 -75 101'],
+        'AUX1 In2 -89 87 -89 86': ['AUX1 In2 -75 101 -97 101'],
+        'AUX1 In2 -89 86 -94 81': ['AUX1 In2 -97 101 -117 81'],
+        'AUX1 In2 -94 81 -128 81': ['AUX1 In2 -117 81 -128 81'],
         # Center the XL2 junction under the crystal, and continue XL1
         # to the middle of the other land. Keep both final turns at 45°.
         'XL1 B -130 20 -133 20': ['XL1 B -128 20 -133 20'],
@@ -327,10 +333,11 @@ def check_coil(pads, parts, paths):
 
 
 def check_reference(paths):
-    """Report neighbouring routes around TH_REF in 0.1 mm router units."""
+    """Check projected clearance after the final AUX1 escape."""
     from shapely.geometry import box, LineString, Point
 
     region = box(*harvester.TH_REF_BOUNDS)
+    signals = []
     # Include the fixed charger and paddle vias when screening drills.
     holes = [(x,y) for _,x,y in harvester.HOLES]
     holes.extend((-10.9+x,6.06+y) for x,y in harvester.VIA_GRID)
@@ -341,14 +348,11 @@ def check_reference(paths):
             holes.append((x,y))
         elif layer in ('F','In2'):
             distance = region.distance(LineString([(x,y),end]))-.075
-            if distance < 1:
-                print('TH_REF neighbour', path, 'edge gap mm', round(max(distance,0), 4))
-            if layer == 'F':
-                assert distance > 0, path
-    nearby = sorted((region.distance(Point(x,y))-.25,x,y) for x,y in holes)
-    assert nearby[0][0] > 0, nearby[0]
-    print('TH_REF nearby via edges (gap, x, y) mm',
-          [(round(g,4),x,y) for g,x,y in nearby if g < 1])
+            signals.append((distance, path))
+    nearest = min((region.distance(Point(x,y))-.25,x,y) for x,y in holes)
+    assert nearest[0] >= .20 and min(signals)[0] >= .20, (nearest, min(signals))
+    print('TH_REF projected edge gaps in mm', 'via', round(nearest[0],4),
+          'signal', round(min(signals)[0],4), min(signals)[1])
 
 
 def battery(paths):
