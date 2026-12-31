@@ -8,6 +8,7 @@ import re
 
 from design import OUT, design
 from markings import TARGETS
+import passives
 from schematic import uid
 
 CONTACTS = {f'TP{i}' for i in range(1, 15)}
@@ -431,7 +432,7 @@ CANDIDATES = {
     'C11': ('4u7 X5R 16V', 'C_0603_Input', 'TDK', 'C1608X5R1C475K080AC'),
     'C12': ('3n9', 'C_GRM15_C0G', 'Murata', 'GRM1555C1H392JE01D'),
     'C13': ('T520A476M010ATE045', 'T520_A', 'KEMET', 'T520A476M010ATE045'),
-    'C14': ('22u', 'C_GRM18', 'Murata', 'GRM188R61A226ME15D'),
+    'C14': ('4u7', 'C_GRM18', 'Murata', 'GRM188Z71C475KE21D'),
     'C15': ('10u', 'C_GRM15', 'Murata', 'GRM155R60J106ME44D'),
     'C16': ('47u', 'C_GRM18', 'Murata', 'GRM188R60J476ME15D'),
     'C17 C44': ('220n', 'C1005_X7R', 'TDK', 'C1005X7R1A224K050BB'),
@@ -676,13 +677,12 @@ def requirements(ref, value, package):
             spec = 'C0G / 50 V / 5%'
         elif ref=='C7':
             spec = 'C0G / 50 V / 5% / measure DISP ramp'
-        elif ref in ('C1','C25','C28'):
-            spec = 'X7R (Murata) / '+('16 V' if ref=='C28' else '10 V')+' / 10% / verify effective capacitance'
+        elif ref in ('C1','C14','C25','C28'):
+            spec = 'X7R (Murata) / '+('16 V' if ref in ('C14','C28') else '10 V')+' / 10% / verify effective capacitance'
         elif ref=='C37':
             spec = 'C0G / 50 V / 5% / check height and vibration'
-        elif ref in ('C14','C15','C16'):
-            rating = '10 V' if ref=='C14' else '6.3 V'
-            spec = f'X5R / {rating} / 20%'
+        elif ref in ('C15','C16'):
+            spec = 'X5R / 6.3 V / 20%'
         elif ref in ('C20','C21'):
             spec = 'X5R / 10 V / 20% / verify combined bias and temperature curves'
         elif ref == 'C11':
@@ -690,7 +690,8 @@ def requirements(ref, value, package):
         elif ref == 'C13':
             spec = 'polymer / 47 µF ±20% / 10 V / positive pin 1'
         else:
-            spec = 'X7R / 10 V or higher / 10% target / check DC bias, age and temperature'
+            assert ref == 'C19'
+            spec = 'X7R / 10 V / 10% / check DC bias, age and temperature'
         return 'capacitor', value.split()[0], spec
     if ref in ('L2', 'L3'):
         return 'inductor', value, 'check saturation, RMS current, DCR and height'
@@ -718,8 +719,8 @@ NOTES = {
     'C26 C40': 'Check ramp and sensor inrush on both gates.',
     'C37': 'Verify height, solder and vibration.',
     'C43': 'Low ESR, above 1 µF effective on VSAFE before R17.',
-    'C14': 'Verify ≥3.3 µF effective on BUFSRC1 and ripple <10% of target voltage.',
-    'C15': 'Verify ≥5 µF effective on VINT including cold start.',
+    'C14': 'Require 3.3–10 µF effective on BUFSRC1 and ripple <10% of target voltage. Same reel as C28.',
+    'C15': 'Require ≥5 µF effective on VINT including cold start. Hold substitutions, including ME15.',
     'C16': 'Verify ≥5 µF effective on STO including highest charging voltage.',
     'L2': 'Verify ≥9.9 µH effective, 135 mA peak and 10 MHz operation.',
     'L3': 'Require ≥2 A saturation. Verify hot inductance and fault peak.',
@@ -780,21 +781,6 @@ def verify_power_codes(parts, codes):
     # These suffixes select the latch-off variants. A package match is insufficient.
     assert codes['U3'][1] == 'TPS259474LRPWR' and codes['U17'][1] == 'TPS2553DRVR-1'
     assert codes['R14'] == ('TE Connectivity', 'CPF0402B133KE1') and parts['R14']['value'] == '133k'
-    for ref in ('R12', 'R13', 'R15', 'R16', 'R18', 'R19', 'R20'):
-        maker, code = codes[ref]
-        # Panasonic uses two significant digits for these E24 orders,
-        # three for the others. The final digit is the decimal exponent.
-        match = re.fullmatch(r'ERA2AEB([1-9][0-9]{2,3})X', code)
-        assert maker == 'Panasonic' and match, (ref, maker, code)
-        digits = match[1]
-        assert len(digits) == (3 if ref in ('R13', 'R18') else 4), (ref, code)
-        ohms = int(digits[:-1]) * 10**int(digits[-1])
-        # Read the circuit's 680R, 1k5, 13k3, etc. as integer ohms.
-        label = parts[ref]['value'].split()[0]
-        value = re.fullmatch(r'([0-9]+)(?:R|k([0-9]{1,3}))', label)
-        assert value, (ref, label)
-        target = int(value[1] + (value[2].ljust(3, '0') if value[2] else ''))
-        assert ohms == target, (ref, code, ohms, label)
 
 
 def check_power_swaps(parts, seen):
@@ -810,10 +796,6 @@ def check_power_swaps(parts, seen):
         {'U3': ('Texas Instruments', 'TPS259474ARPWR')},
         {'U5': ('Texas Instruments', 'TPS3840PL30DBVR')},
         {'R14': ('TE Connectivity', 'CPF0402B113KE1')},
-        {'R16': codes['R20'], 'R20': codes['R16']},
-        {'R20': codes['R16']},
-        {'R13': codes['R12']},
-        {'R18': codes['R19'], 'R19': codes['R18']},
     ]
     for fault in faults:
         try:
@@ -821,7 +803,7 @@ def check_power_swaps(parts, seen):
         except AssertionError:
             continue
         raise AssertionError(('Accepted mismatched power part', fault))
-    print('Decoded seven ERA2A settings and rejected', len(faults), 'power order-code faults')
+    print('Rejected', len(faults), 'power order-code faults')
 
 
 def verify_candidates(filename, parts, actual):
@@ -829,6 +811,7 @@ def verify_candidates(filename, parts, actual):
     pending = parts.keys() - CONTACTS
     assert BY_REF.keys() <= pending
     seen, groups, group_ids = {}, {}, set()
+    rc = {}
     with filename.open(encoding='utf-8', newline='') as stream:
         for row in csv.DictReader(stream):
             group = row['Group']
@@ -847,6 +830,8 @@ def verify_candidates(filename, parts, actual):
                 assert result == candidate(ref, value, package), ref
                 groups[ref] = group
                 seen[ref] = result
+                if ref.startswith(('R', 'C')) and result[1]:
+                    rc[ref] = (value, package, fields[2], *result[:2])
     assert not pending
     assert seen['C5'] == seen['C6'] == ('', '', 'unresolved')
     assert {ref for ref, row in seen.items() if not row[1]} == {'C5','C6'}
@@ -856,6 +841,9 @@ def verify_candidates(filename, parts, actual):
     assert seen['C8'] == seen['C9'] == seen['C27'] == seen['C41']
     assert seen['U1'][1] == 'MD-240A3-007'
     assert seen['Y1'] == ('NDK', 'NX1610SA 32.768kHz STD-MUD-3', 'unverified candidate')
+    assert seen['C14'] == seen['C28']
+    assert len(rc) == 93
+    passives.audit(rc)
     check_power_swaps(parts, seen)
     assert seen['R17'] == ('Vishay', 'CRCW06034R30FKEAHP', 'unverified candidate')
     assert seen['R10'] == seen['R11'] == ('Panasonic', 'ERJ2RKF5101X', 'unverified candidate')

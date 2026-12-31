@@ -102,7 +102,7 @@ def design():
     pair('R18', '1k5', 'IMAX')
     pair('R19', '22k6', 'TH_REF', 'NTC')
     pair('L2', '33uH', 'PVBUF', 'PVSW', 'Solar coil')
-    pair('C14', '22u', 'PVBUF')
+    pair('C14', '4u7', 'PVBUF')
     pair('C15', '10u', 'VINT')
     pair('C16', '47u', 'STO')
     add('J3', 'BM04B-SURS-TF(LF)(SN)', 'NTC_RET POS NTC NEG', 'GND STO NTC GND', 'Pack plug')

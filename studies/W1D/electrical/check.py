@@ -206,7 +206,7 @@ def audit(pins, parts):
     only('PVBUF', 'U4.3 L2.1 C14.1')
     only('PVSW', 'U4.4 L2.2')
     only('TH_REF', 'U4.40 R19.1')
-    for ref, val, node in [('C14','22u','PVBUF'),('C15','10u','VINT'),('C16','47u','STO'),
+    for ref, val, node in [('C14','4u7','PVBUF'),('C15','10u','VINT'),('C16','47u','STO'),
                            ('R18','1k5','IMAX')]:
         assert parts[ref].value == val
         net(ref,'1 2',node+' GND')
@@ -431,6 +431,35 @@ def interrupted_rail(output, delays):
                 to_lcd_floor_uC=round(spent,3))
 
 
+def solar_buffer(parts):
+    """AEM13920 Table 10. Check effective extremes, including the upper limit."""
+    caps = rail.direct_caps(parts, 'PVBUF')
+    assert caps == {'C14': 4.7}
+    nominal = sum(caps.values())
+    # Sensitivity only. Murata's temperature test uses half the rated voltage.
+    low = nominal*.90*.85
+    high = nominal*1.10*1.15
+    required = 3.3/low
+    assert high < 10 and .90 < required < .94
+    # Treat bias, ageing and excitation together as a retained fraction.
+    samples = [dict(retention=f, low_uF=round(low*f, 4), hold=low*f < 3.3)
+               for f in (1., .94, .90, .75)]
+    assert [s['hold'] for s in samples] == [False, False, True, True]
+    # Single ideal discontinuous boost pulse. The inductor's minimum
+    # rating is a stress example, not a forecast of switching current.
+    assert parts['L2'].value == '33uH'
+    pulses = []
+    for vin, sto in [(1.66, 3.), (1.66, 2.4), (.8, 3.)]:
+        charge = .5*33*.135**2*(1/vin+1/(sto-vin))
+        threshold = charge/(.10*vin)
+        pulses.append(dict(source_V=vin, sto_V=sto, charge_uC=round(charge,4),
+                           ripple_threshold_uF=round(threshold,4)))
+    assert [p['ripple_threshold_uF'] > 3.3 for p in pulses] == [False, True, True]
+    return dict(nominal_uF=nominal, required_effective_uF=[3.3, 10], trial_135mA=pulses,
+                high_before_bias_uF=round(high, 4), min_retention=round(required, 5),
+                sensitivity=samples, needs_bias_and_ripple_measurement=True)
+
+
 def pack_start(parts, usb_charge, delays):
     """Separate sensitivities, not a converter or protector transient model."""
     storage = rail.direct_caps(parts, 'STO')
@@ -449,6 +478,9 @@ def pack_start(parts, usb_charge, delays):
     # at the nominal setting. Use the maximum voltage for all added charge.
     full = 4.13
     reserve = .5*csto*(full**2-3.30**2)
+    sto_q, sto_e = rail.storage_reserve(storage)
+    assert isclose(round(sto_q, 3), 18.355) and isclose(round(sto_e, 2), 68.03)
+    assert sto_e < reserve
     stages = []
     for us, v in [(500,1.8), (2000,3.0)]:
         available = reserve+usb_charge*full*us
@@ -464,18 +496,22 @@ def pack_start(parts, usb_charge, delays):
         assert final*v < q < cout*v
         assert needed > available and energy > available*rail.EFFICIENCY
         earliest = (energy/rail.EFFICIENCY-reserve)/(full*usb_charge)
-        assert earliest > us
+        biased = sto_e+usb_charge*full*us
+        delayed = (energy/rail.EFFICIENCY-sto_e)/(full*usb_charge)
+        assert delayed > earliest > us and biased < energy
         stages.append(dict(us=us, output_V=v, optimistic_input_uJ=round(available,2),
                            v3_nominal_uJ=round(needed,2), ideal_limit_uF=round(limit,2),
                            limit_at_80pct_uF=round(rail.EFFICIENCY*limit,2),
                            curve_output_uC=round(q,2), curve_output_uJ=round(energy,2),
                            curve_input_at_80pct_uJ=round(energy/rail.EFFICIENCY,2),
-                           curve_earliest_us=round(earliest,1)))
+                           curve_earliest_us=round(earliest,1),
+                           c16_bias_input_uJ=round(biased,2), c16_bias_earliest_us=round(delayed,1)))
     assert isclose(stages[0]['curve_output_uJ'], 248.22)
     assert isclose(stages[1]['curve_output_uJ'], 581.72)
     return dict(sto_uF=csto, v3_uF=cout, direct_v3_uF=output, path_ohm=rail.PATHS,
                 attach_mV_per_us=[round(v*1000,2) for v in slew],
                 to_100mV_per_us_ohm=round(4.20/(csto*.100),4),
+                sto_with_c16_bias_uC=round(sto_q,4), sto_with_c16_bias_uJ=round(sto_e,2),
                 charger_only=stages, interrupted_v3=interrupted_rail(output, delays),
                 separate_lcd_hypothesis=rail.isolated_display(csto, full, 3.30, usb_charge),
                 regulated_lcd_hypothesis=rail.regulated_display())
@@ -582,7 +618,7 @@ def metrics(parts):
     return dict(sto_trace_test_mA=rail.STO_TEST_MA,
                 converter_stress_mA=round(rail.converter_input_ma(max(rail.STEPS_MA)), 3),
                 sounder=sounder_screen(), cell_sense=sense_screen(), supervisor=supervisor_screen(parts),
-                u4_faults=strap_faults(parts['U4']),
+                u4_faults=strap_faults(parts['U4']), solar_buffer=solar_buffer(parts),
                 ntc_divider=thermal_screen(parts), ntc_contacts=ntc_contact_screen(parts),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 display_shutdown_screen=rail.display_shutdown(),

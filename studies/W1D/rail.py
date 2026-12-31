@@ -139,24 +139,46 @@ def converter_caps(v3):
     return cin, *(biased_uf(uf, v3, loss) for uf, loss in OUTPUT_CAPS.values())
 
 
-def ramp_cost(caps, volts):
-    """Integrate dQ = C(V) dV and dE = V dQ in uC and uJ on the direct V3 bank.
+def curve_integral(samples):
+    """Integrate dQ = C(V) dV and dE = V dQ in uC and uJ.
 
-    Treat only the two characterized parts as voltage dependent. On each
-    linear interval trapezoidal charge and Simpson energy are exact.
+    For piecewise-linear differential capacitance the trapezoid rule for
+    charge and Simpson's rule for energy are exact on each interval.
     """
+    assert len(samples) >= 2
+    q = e = 0.
+    for (left, a), (right, b) in zip(samples, samples[1:]):
+        assert 0 <= left < right and min(a, b) > 0
+        width = right-left
+        q += width*(a+b)/2
+        e += width*(left*a+(left+right)*(a+b)+right*b)/6
+    return q, e
+
+
+def storage_reserve(caps):
+    """Panel dark, pack absent. Vary only C16 to isolate the effect of bias."""
+    assert caps['C16'] == 47
+    rest = caps['C17'] + caps['C19']
+    # Murata GRM188R60J476ME15 typical graph. See power.md.
+    curve = [(3.30, 13.5), (3.50, 12.5), (4.00, 11), (4.13, 10.5)]
+    q, e = curve_integral([(v, c+rest) for v, c in curve])
+    lo, hi = curve[0][0], curve[-1][0]
+    # Independent constant-capacitance bounds and mean discharge voltage.
+    assert (hi-lo)*(rest+10.5) < q < (hi-lo)*(rest+13.5)
+    assert lo < e/q < (lo+hi)/2
+    return q, e
+
+
+def ramp_cost(caps, volts):
+    """Charge the direct V3 bank, applying bias curves to C20 and C21."""
     rest = sum(uf for ref,uf in caps.items() if ref not in OUTPUT_CAPS)
     q, e = rest*volts, .5*rest*volts**2
     for ref,(nominal,curve) in OUTPUT_CAPS.items():
         assert caps[ref] == nominal and 0 < volts <= curve[-1][0]
         ends = [v for v,_ in curve if v < volts] + [volts]
-        for left,right in zip(ends,ends[1:]):
-            a = biased_uf(nominal, left, curve)
-            b = biased_uf(nominal, right, curve)
-            width = right-left
-            dq = width*(a+b)/2
-            q += dq
-            e += width*(left*a+(left+right)*(a+b)+right*b)/6
+        dq, de = curve_integral([(v, biased_uf(nominal, v, curve)) for v in ends])
+        q += dq
+        e += de
     return q, e
 
 
