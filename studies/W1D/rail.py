@@ -221,7 +221,10 @@ def display_shutdown():
     # The planned path requests extra clear guards, RTC STOP and T6.
     # Even this minimum excludes waiting for a fresh inversion tick.
     t7 = 1 / .5
-    planned = 30 + clear + 8 + 30 + 64 + 35
+    # nRF adapter wraps the hardware pulse in the BSP's setup and hold
+    # waits. Allow 1 us after STOP and 3 to drain PPI before SHUTDOWN.
+    pulse = 16 + 2*8/.5 + 12  # TIMER3 START through COMPARE2
+    planned = 30 + 8 + 1 + pulse + 3 + 3 + 8 + 30 + 64 + 35
     budgets = dict(controls_low_only=30, ideal_clear_and_low=clear+t7+30,
                    finish_line_clear_and_low=line+clear+t7+30,
                    planned_after_tick_min=planned)
@@ -321,7 +324,8 @@ def check():
     assert 78.46 < cases['ideal_clear_and_low']['effective_uF'] < 78.48
     assert cases['ideal_clear_and_low']['after_loss_us'] == 75
     assert cases['finish_line_clear_and_low']['after_loss_us'] == 414
-    assert cases['planned_after_tick_min']['after_loss_us'] == 210
+    assert cases['planned_after_tick_min']['after_loss_us'] == 242
+    assert 183.30 < cases['planned_after_tick_min']['effective_uF'] < 183.32
     assert loaded(3.3, 0, 0.4) == 3.3
     assert loaded(3.3, 10, 0.4) is None
     for r in PATHS:

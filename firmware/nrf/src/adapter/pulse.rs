@@ -24,17 +24,17 @@ pub(super) fn idle(io: &Io) -> bool {
 
 fn routes(io: &mut Io, install: bool) {
     for (n, (event, task)) in (1..=4).zip(ROUTES) {
-        io.write(PPI + 0x510 + 8*n, if install { event } else { 0 });
-        io.write(PPI + 0x514 + 8*n, if install { task } else { 0 });
-        io.write(PPI + 0x910 + 4*n, 0);
+        io.write(PPI + 0x510 + 8 * n, if install { event } else { 0 });
+        io.write(PPI + 0x514 + 8 * n, if install { task } else { 0 });
+        io.write(PPI + 0x910 + 4 * n, 0);
     }
 }
 
 fn check_routes(io: &Io) -> bool {
     (1..=4).zip(ROUTES).all(|(n, (event, task))| {
-        io.read(PPI + 0x510 + 8*n) == event
-            && io.read(PPI + 0x514 + 8*n) == task
-            && io.read(PPI + 0x910 + 4*n) == 0
+        io.read(PPI + 0x510 + 8 * n) == event
+            && io.read(PPI + 0x514 + 8 * n) == task
+            && io.read(PPI + 0x910 + 4 * n) == 0
     })
 }
 
@@ -61,10 +61,34 @@ fn halt(io: &mut Io) -> bool {
     io.write(PPI + 0x508, MASK);
     // Drain an in-flight PPI task, then redundantly force the low state.
     io.wait_us(3);
+    // nRF52840 anomaly 78. STOP alone can leave the timer drawing current.
+    io.write(TIMER + 0x010, 1); // SHUTDOWN
     io.write(GPIOTE + 0x068, 1);
     let off = io.read(PPI + 0x500) & MASK == 0;
     routes(io, false);
     off
+}
+
+/// Leave no comparison events, stop shortcut or transfer times for an app.
+pub(super) fn retire(io: &mut Io) -> Result<(), Error> {
+    if !idle(io) {
+        return Err(Error::Transfer);
+    }
+    for offset in [0x200, 0x540, 0x544, 0x548, 0x54c, 0x140, 0x144, 0x148, 0x14c] {
+        io.write(TIMER + offset, 0);
+        if io.read(TIMER + offset) != 0 {
+            return Err(Error::Transfer);
+        }
+    }
+    for n in 1..=4 {
+        if io.read(PPI + 0x510 + 8 * n) != 0
+            || io.read(PPI + 0x514 + 8 * n) != 0
+            || io.read(PPI + 0x910 + 4 * n) != 0
+        {
+            return Err(Error::Transfer);
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn disconnect(io: &mut Io) {
@@ -90,7 +114,7 @@ pub(super) fn run(io: &mut Io, len: usize) -> Result<(), Error> {
     routes(io, true);
     io.write(PPI + 0x504, MASK);
     if !configured(io, release) || io.read(CAPTURE) != 0xffff
-        || [0, 4, 8].iter().any(|&k| io.read(COMPARE+k) != 0)
+        || [0, 4, 8].iter().any(|&k| io.read(COMPARE + k) != 0)
         || io.read(END) != 0
     {
         return if halt(io) { Err(Error::Transfer) } else { Err(Error::Stalled) };
@@ -101,8 +125,8 @@ pub(super) fn run(io: &mut Io, len: usize) -> Result<(), Error> {
     io.write(TIMER, 1);
     let finished = event(io, COMPARE + 8, 32_000);
     let seen = io.read(CAPTURE);
-    let valid = finished && io.read(COMPARE) == 1 && io.read(COMPARE+4) == 1
-        && configured(io, release) && (expected-1..=release-4).contains(&seen);
+    let valid = finished && io.read(COMPARE) == 1 && io.read(COMPARE + 4) == 1
+        && configured(io, release) && (expected - 1..=release - 4).contains(&seen);
     let off = halt(io);
     if io.read(END) != 1 {
         // STOPPED alone cannot confirm anything if it was already set.

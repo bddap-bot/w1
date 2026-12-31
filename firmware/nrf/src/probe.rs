@@ -25,6 +25,7 @@ pub(super) struct Io {
     spi_fault: bool,
     capture_offset: i32,
     pulses: Vec<(u32, u32, u32)>,
+    timer_powered: bool,
     drop_release_on_line: usize,
     stuck_register: Option<(u32, u32)>,
     stop_fault: bool,
@@ -174,8 +175,15 @@ impl Io {
                 self.registers.insert(0x4001_f500, next);
             }
             0x4002_3010 => panic!("unexpected CPU start of SPIM2"),
+            0x4001_a010 => {
+                assert_eq!(value, 1);
+                assert_eq!(self.read(0x4001_f500) & 30, 0);
+                self.timer_powered = false;
+            }
             0x4001_a000 => {
                 const TM: u32 = 0x4001_a000;
+                assert!(!self.timer_powered);
+                self.timer_powered = true; // STOP alone retains power (anomaly 78).
                 assert_eq!(self.read(0x4001_f500) & 30, 30);
                 assert_eq!(self.read(0x4000_6518), 0x10803);
                 assert_eq!(self.read(TM + 0x200), 1 << 10);
@@ -557,10 +565,35 @@ fn pulse_records_end_time_and_preserves_other_ppi_channels() {
         let mut lcd = Lcd::transport(Io { capture_offset: offset, ..Io::default() }).unwrap();
         lcd.io.write(0x4001_f504, 1 << 8);
         assert_eq!(lcd.scrub().is_ok(), valid);
+        assert!(!lcd.io.timer_powered);
+        if valid {
+            for offset in [0x200, 0x540, 0x544, 0x548, 0x54c, 0x140, 0x144, 0x148, 0x14c] {
+                assert_eq!(lcd.io.read(0x4001_a000 + offset), 0);
+            }
+        }
         assert_eq!(lcd.io.pulses, [(4, 16, 60)]);
         assert_eq!(lcd.io.read(0x4001_f500), 1 << 8);
         assert_eq!(lcd.io.read(0x4000_6518), 0);
         assert_eq!(lcd.io.read(SPI+0x500), 0);
+    }
+}
+
+#[test]
+fn changed_settings_during_staging_prevent_a_pulse() {
+    for (addr, value) in [
+        (SPI + 0x524, 0),
+        (SPI + 0x510, 0),
+        (SPI + 0x200, 1),
+        (0x4001_f514, 0),
+    ] {
+        let mut lcd = Lcd::configure(Io::default()).unwrap();
+        Display::start(&mut lcd).unwrap();
+        lcd.select(true).unwrap();
+        lcd.io.write(addr, value);
+        assert!(lcd.write(&[0; 20]).is_err());
+        assert_eq!(lcd.io.pulses.len(), 1);
+        assert!(!lcd.io.timer_powered);
+        assert_eq!(lcd.io.read(0x4000_6518), 0);
     }
 }
 
@@ -571,7 +604,9 @@ fn stalled_host_cannot_select_glass_before_staging_or_repeat_a_pulse() {
     assert!(lcd.io.pulses.is_empty());
     assert_eq!(lcd.io.read(0x4000_6518), 0);
     assert_eq!(lcd.io.read(P0+0x504) & 256, 0);
-    assert_eq!(lcd.write(&[0; 21]), Err(Error::Mode));
+    for size in [0, 1, 3, 19, 21] {
+        assert_eq!(lcd.write(&[0; 21][..size]), Err(Error::Mode));
+    }
     lcd.write(&[0; 20]).unwrap();
     assert_eq!(lcd.write(&[0; 20]), Err(Error::Mode));
     assert_eq!(lcd.io.pulses, [(4, 16, 348)]);
@@ -671,6 +706,7 @@ fn dma_retry_requires_stop_acknowledgement() {
         };
         port.select(true).unwrap();
         assert_eq!(port.write(&[0x20, 0]), Err(error));
+        assert!(!port.io.timer_powered);
         let ready = if stalled { Err(Error::Stalled) } else { Ok(()) };
         assert_eq!(port.select(false), ready);
         assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);

@@ -10,7 +10,7 @@ from fixture import (CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, TARGET, VEC
                      blank, inputs, link_samples, unowned_snapshot, update)
 
 sys.path.insert(0, str(ROOT / 'nrf'))
-from emulate import KEYS, Machine, P0, P1, PPI, SPI, RTC
+from emulate import KEYS, Machine, P0, P1, PPI, SPI, RTC, TIMER3
 
 
 READY = 0x4001e400
@@ -179,7 +179,9 @@ class Board(Machine):
         assert self.transfers == 1 and self.wire == b'\x20\0'
         assert self.selected_at is None and self.screen == [b'\xff'*16]*128
         assert not self.edges and not self.read(PPI + 0x500)
-        assert not self.read(0x40006518)
+        assert not self.read(0x40006518) and not self.timer_powered
+        for offset in (0x200, 0x540, 0x544, 0x548, 0x54c, 0x140, 0x144, 0x148, 0x14c):
+            assert not self.read(TIMER3 + offset)
         for chan in range(1, 5):
             assert not self.read(PPI + 0x510 + chan*8) and not self.read(PPI + 0x514 + chan*8)
         assert all(self.read(SPI + k) == 0 for k in (0x500, 0x544, 0x548, 0x118))

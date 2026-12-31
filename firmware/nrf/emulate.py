@@ -34,6 +34,7 @@ class Machine:
         self.selected_at = None
         self.pulses = []
         self.capture_skew = 0
+        self.timer_powered = False
         self.rtc2_ready = False
         self.motion = bytearray(64)
         self.motion[0x0f] = 0x33
@@ -60,7 +61,7 @@ class Machine:
         for port in (P0, P1):
             u.hook_add(UC_HOOK_MEM_WRITE, self.gpio, port, begin=port + 0x508, end=port + 0x50f)
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=PPI + 0x504, end=PPI + 0x50b)
-        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=TIMER3, end=TIMER3+3)
+        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=TIMER3, end=TIMER3+0x13)
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=SPI, end=RTC + 0xfff)
         u.reg_write(UC_ARM_REG_SP, self.read(0))
 
@@ -140,8 +141,12 @@ class Machine:
     def write(self, cpu, access, addr, size, value, data):
         assert size == 4
         if addr == TIMER3:
-            assert value == 1
+            assert value == 1 and not self.timer_powered
+            self.timer_powered = True
             self.pulse(cpu, access)
+        elif addr == TIMER3 + 0x10:
+            assert value == 1 and not self.read(PPI + 0x500) & 30
+            self.timer_powered = False
         elif addr == PPI + 0x504:
             self.set(PPI + 0x500, self.read(PPI + 0x500) | value)
         elif addr == PPI + 0x508:

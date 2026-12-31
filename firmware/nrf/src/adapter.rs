@@ -160,10 +160,11 @@ impl Lcd {
     ///
     /// # Safety
     ///
-    /// Call on D2 with stable LCD power and reset-state RTC2, TIMER3,
-    /// GPIOTE 0..=2, PPI 0..=4 and SPIM2. LCD GPIOs may be reset or restored to idle by
-    /// reset_pins. SPIM2 and LCD pins may also be idle after a loader clear. Reserve those resources
-    /// exclusively, including from interrupts. Own LFCLK startup if stopped.
+    /// Require stable D2 LCD power, reset-state RTC2, GPIOTE 0..=1 and PPI 0.
+    /// SPIM2, TIMER3, PPI 1..=4 and GPIOTE 2 must be in their reset states
+    /// or idle after a successful clear_before_handoff. LCD pins must be
+    /// reset or idle. Reserve all of these exclusively, including from
+    /// interrupts. Own LFCLK startup if stopped.
     /// No conflicting PPI endpoints, BLE stack, RAM reclamation or second claim.
     #[cfg(not(test))]
     pub unsafe fn claim() -> Result<Self, Error> {
@@ -201,7 +202,7 @@ impl Lcd {
         io.write(SPIM + 0x524, K500);
         io.write(SPIM + 0x554, 0);
         io.write(SPIM + 0x538, 0);
-        Self::check_spi(&io)?;
+        Self::check_spi(&io, 0)?;
         Ok(Self {
             io,
             phase: Phase::Idle,
@@ -210,8 +211,8 @@ impl Lcd {
         })
     }
 
-    fn check_spi(io: &Io) -> Result<(), Error> {
-        if io.read(ENABLE) != 0
+    fn check_spi(io: &Io, enable: u32) -> Result<(), Error> {
+        if io.read(ENABLE) != enable
             || io.read(SPIM + 0x200) != 0 // no END -> START shortcut
             || io.read(SPIM + 0x524) != K500
             || io.read(SPIM + 0x538) != 0
@@ -255,7 +256,7 @@ impl Lcd {
     }
 
     fn check_idle_path(&self) -> Result<(), Error> {
-        Self::check_spi(&self.io)?;
+        Self::check_spi(&self.io, 0)?;
         if !Self::idle_latches(&self.io) || !pulse::idle(&self.io) {
             return Err(Error::Transfer);
         }
@@ -338,6 +339,7 @@ impl Lcd {
         w1_bsp::display::clear_memory(self)?;
         self.check_idle_path()?;
         let io = &mut self.io;
+        pulse::retire(io)?;
         // Disconnect SCK and MOSI to their idle low GPIO latches.
         // Discard ENDRX, END, ENDTX and STARTED.
         for offset in [0x548, 0x544, 0x110, 0x118, 0x120, 0x14c] {
@@ -356,7 +358,7 @@ impl Lcd {
     }
 
     fn send(&mut self, chunk: &[u8]) -> Result<(), Error> {
-        if !self.pending || chunk.is_empty() || chunk.len() > MAX_WRITE {
+        if !self.pending || !matches!(chunk.len(), 2 | MAX_WRITE) {
             return Err(Error::Mode);
         }
         self.pending = false;
@@ -365,8 +367,11 @@ impl Lcd {
         io.write(SPIM + 0x544, address);
         io.write(SPIM + 0x548, chunk.len() as u32);
         io.write(END, 0);
+        Self::check_spi(io, 7)?;
+        if self.phase == Phase::Running && !Self::armed(io) {
+            return Err(Error::Tick);
+        }
         if io.read(END) != 0
-            || io.read(ENABLE) != 7
             || !Self::idle_latches(io)
             || io.read(SPIM + 0x544) != address
             || io.read(SPIM + 0x548) != chunk.len() as u32

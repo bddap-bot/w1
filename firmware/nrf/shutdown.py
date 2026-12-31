@@ -52,6 +52,7 @@ class Probe(Machine):
         self.capture_skew = {'early_end': -2, 'late_end': 9}.get(fault, 0)
         for addr in (TICK, SCS_CONFIG, DISP, SPI + 0x508, SPI + 0x50c, COMPARE, RTC + 0x508):
             self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=addr, end=addr+3)
+        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=SCS_CONFIG, end=SCS_CONFIG+3)
         for addr in (CHENCLR, ICER1, ICPR1, VCOM, DISP, TIMER3):
             self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.observe, begin=addr, end=addr+3)
         self.execute(limit=15_000_000)
@@ -181,7 +182,7 @@ def main():
     # checks on the emitted code, not elapsed times or pin measurements.
     assert u.stopped and not u.read(RTC + 0x508)
     assert u.pulses == [(4, 16, 48, 60), (4, 16, 336, 348), (4, 16, 48, 60)]
-    assert not u.read(SCS_CONFIG)
+    assert not u.read(SCS_CONFIG) and not u.timer_powered
     assert u.steps[CHENCLR] - u.release_at >= 38*64*2
     assert u.steps[VCOM] - u.stop_at >= 64*64*2
     assert u.count - u.steps[DISP] >= 35*64*2
@@ -203,7 +204,7 @@ def main():
         status = u.exercise(fault)
         assert status == expected, (fault, hex(status), u.steps, u.wire, u.ticks_read,
                                     u.read(SPI + 0x548), u.read(SPI + 0x54c), u.selected_at)
-        assert u.selected_at is None
+        assert u.selected_at is None and not u.timer_powered, fault
         if fault in ('stalled', 'timeout', 'release', 'retry', 'early_end', 'late_end'):
             # The final pulse ended under timer control even with no SPI
             # completion or with a failed return to the GPIO latch.
@@ -211,10 +212,12 @@ def main():
         if fault in ('release', 'retry'):
             assert u.release_attempts == 2 and not u.read(SPI + 0x500)
             assert u.wire == b'\x20\0' and CHENCLR not in u.steps
-        if fault.startswith('late_') or fault in ('false_tick', 'counter_reset', 'fork', 'latch',
-                                                  'frequency', 'stale', 'frozen', 'select',
-                                                  'ptr', 'length', 'shorts'):
-            assert not u.steps and not u.wire
+        if fault in ('late_mosi', 'late_miso', 'late_frequency', 'late_rx', 'late_fork',
+                     'late_latch', 'false_tick', 'counter_reset', 'fork', 'latch', 'frequency',
+                     'stale', 'frozen', 'select', 'ptr', 'length', 'shorts'):
+            assert not u.steps and not u.wire, (fault, u.steps, u.wire)
+        if fault in ('early_end', 'late_end'):
+            assert u.wire == b'\x20\0' and CHENCLR not in u.steps
         if fault == 'drift':
             assert u.wire == b'\x20\0' and CHENCLR not in u.steps
             assert u.read(SPI + 0x50c) == 4
