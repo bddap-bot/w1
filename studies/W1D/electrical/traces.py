@@ -170,6 +170,12 @@ def detail_escapes(paths, pads, parts):
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
+        # Center the XL2 junction under the crystal, and continue XL1
+        # to the middle of the other land. Keep both final turns at 45°.
+        'XL1 B -130 20 -133 20': ['XL1 B -128 20 -133 20'],
+        'XL2 B -115 20 -112 20': ['XL2 B -117 20 -112 20'],
+        'XL2 B -124 2 -124 11': ['XL2 B -124 2 -124 13'],
+        'XL2 B -124 11 -115 20': ['XL2 B -124 13 -117 20'],
         'IR_K B 113 149 113 145': ['IR_K B 109 149 109 145'],
         'IR_K B 113 145 120 138': ['IR_K B 109 145 116 138'],
         'IR_K B 120 138 123 138': ['IR_K B 116 138 123 138'],
@@ -287,7 +293,7 @@ def detail_escapes(paths, pads, parts):
         if kind!='V':
             continue
         x,y = (int(t)/10 for t in coords)
-        for ref in ('U7','U10','U11'):
+        for ref in ('U7','U10','U11','Y1'):
             _,a,b,w,h = parts[ref]
             gap = hypot(max(0,abs(x-a)-w/2),max(0,abs(y-b)-h/2))
             assert gap >= .25-1e-6, (route, ref, gap)
@@ -435,10 +441,19 @@ def connect(pads, parts, xy):
     check_coil(pads, parts, paths)
     # Keep the complete crystal networks on the rear, including both
     # capacitor branches. The plot reconstruction checks every terminal.
+    from math import dist
     for net in ('XL1', 'XL2'):
         branches = [p.split() for p in paths if p.startswith(net+' ')]
         assert branches and all(p[1]=='B' for p in branches), (net, branches)
-        print(net, 'rear clock routes in 0.1 mm units', [p[2:] for p in branches])
+        ends = [(int(x)/10, int(y)/10) for _,_,a,b,c,d in branches for x,y in [(a,b),(c,d)]]
+        lands = [p for p in pads if p.net==net]
+        assert len(lands)==3
+        for p in lands:
+            # No marginal edge contact. Require a trace endpoint
+            # within one half-grid diagonal of every actual pad center.
+            assert min(dist((p.x,p.y), e) for e in ends) <= .071, (net,p,ends)
+        length = sum(dist(a,b) for a,b in zip(ends[::2],ends[1::2]))
+        print(net, 'B.Cu total including branches and pad overlap, mm', round(length,3))
     # Finish the short B.Cu connections between the large power lands
     # and their vias. Keep the narrower clearances of signal breakouts
     # out of the main pack feed and the local converter return loops.
