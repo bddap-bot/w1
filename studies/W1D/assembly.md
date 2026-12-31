@@ -2,14 +2,14 @@
 
 **Fully functional without an enclosure.** With the display and protected pack attached, the watch must boot, display a QR code, update over BLE, recover from bad firmware, charge from either input and expose all supported I/O. The enclosure protects the watch and carries the strap. No electrical connection may depend on pressure from it. Use the bare version for dry bench tests only.
 
-This is a CAD feasibility study. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic and a [routed trial board](electrical/board.md). The layout, stencil, BOM and pack still need qualification.
+**Fabrication hold.** The [LCD cable path](display.md#rear-cable-clearance) intersects populated parts. Resolve the interference before attempting assembly. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic and a [routed trial board](electrical/board.md). The layout, stencil, BOM and pack still need qualification.
 
 All dimensions below are in mm. Look through the display with twelve up. X increases toward three and Y toward twelve. The Fit Lab origin is the board reference for both glass and slot. The PCB and case are centered at (+1, +1). The board spans X −21.95 to +23.95 and Y −14.70 to +16.70, with 0.80 corner radii. Its front is at Z = 0 and rear at Z = −0.80.
 
 ## Separate factory work from final assembly
 
 1. Have the factory populate the board, including the coil, switches, flex socket and keyed battery socket. Fit the solar cell last under the process below. Test power, radio and recovery before fitting the pack.
-2. With power disconnected, insert and latch the [LCD tail](display.md) through the board slot. Register the two adhesive edge pads to the PCB at X = −5.40 and Y = ±12.50. Seat the glass with its tail edge at X = +9.40 and centreline at Y = 0. Check the actual flex exit relative to the slot before bonding. Verify pin 1, the bend, the latch and the display on fixture power before covering the socket.
+2. With power disconnected, thread and seat the [LCD tail](display.md#last-130-mm-of-insertion) before bonding the glass. Verify the complete insertion path on an inert coupon first. Register the two adhesive edge pads to the PCB at X = −5.40 and Y = ±12.50. Seat the glass with its tail edge at X = +9.40 and centreline at Y = 0. Check the actual flex exit relative to the slot before bonding. Verify pin 1, the bend, the latch and the display on fixture power before covering the socket.
 3. Bond an insulating sheet on five nonconductive supports clear of the parts. Two adhesive strips retain the protected pouch. Plug in the keyed four-wire lead. Keep strain off the pouch, leave room for expansion and verify the lead can come out without prying against the cell. Have the factory supply pre-cut, indexed adhesive parts or complete the stack.
 4. Verify bare operation. Buttons have exposed switch stems. The underside test pads remain accessible with the battery installed. The optional shell adds button caps and a cover. No owner soldering or wound wire is required by the design.
 

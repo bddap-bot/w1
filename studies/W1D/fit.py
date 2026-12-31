@@ -311,7 +311,7 @@ def model():
     tip, end = flex.TIP_X, flex.END_Z
     tongue = block(flex.STIFFENER, lcd.tongue, end-.15, end+.15, tip+flex.STIFFENER/2)
     add('Stiffener', 'flex', GOLD, tongue, 1)
-    insertion = 1.30
+    insertion = flex.INSERTION
     slot = block(2, 5.82, end-.20, end+.20, tip+.9)
     add('LCD connector', 'flex', '#e8e5cf',
         block(3.8, 7, -1.8, -.8, tip+insertion-1.9).cut(slot), -4)
@@ -465,9 +465,23 @@ def model():
     relief = flex.corner_inset(span, flex.SLOT_HALF-.10, flex.SLOT_RADIUS+.05)
     assert .056 < relief < .058
     inset = relief + .09  # additional X skew at either edge
-    margin = flex.slot_margin(lcd.tail, .20, inset=inset)
-    assert margin > guard, margin
-    tests['Flex XZ margin with skew and rounded ends mm'] = round(margin, 4)
+    motion = flex.slot_margin(lcd.tail, .20, inset=inset, insertion=True)
+    assert motion['xz_gap_mm'] > guard, motion
+    tests['Flex XZ margin with skew and rounded ends mm'] = round(motion['xz_gap_mm'], 4)
+    # The frame, battery and its support sheet are absent. Keep the glass
+    # free until seated. Check both rigid sweeps against the CAD solids.
+    absent = [k for k,(_,_,group) in solids.items()
+              if group in ('case','lens','strap','plug','battery')]
+    clearance('LCD slide', block(lcd.w+insertion, lcd.h, .5, panel_top, gx-insertion/2),
+              [*absent, 'LCD module', 'Edge pads'])
+    clearance('Tongue slide',
+              block(flex.STIFFENER+insertion, lcd.tongue, end-.15, end+.15,
+                    tip+(flex.STIFFENER+insertion)/2),
+              [*absent, 'Stiffener', 'Folded tail', 'LCD connector'])
+    motion['glass_overhang_mm'] = round(pcb.BoundingBox().xmin-(gx-insertion-lcd.w/2), 4)
+    assert abs(motion['glass_overhang_mm']-.25) < 1e-4
+    tests['J1 insertion sweep'] = motion
+    print('J1 insertion sweep', motion)
     tests['Flex 3D clearance screen mm'] = guard
     for key, stroke, probe, stem in travel:
         skip = [key, key+' stem', key+' body']

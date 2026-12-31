@@ -46,6 +46,8 @@ try {
         spacing.placement.checked.pad>30000, 'placement coverage')
   openPart('R20','ERA2AEB1332X')
   openPart('J1','LCD cable · fabrication hold')
+  check(cable.insertion_mm===1.30 && Math.abs(cable.sections.Stiffener.box_mm[2]-6.255)<1e-5 &&
+        cable.front['LCD module'].gap_mm>0, 'insertion sweep')
   check(underCable.length===13 && ['U13','U14','U15'].every(k=>underCable.includes(k)),'LCD path review')
   check(scene.querySelectorAll('.cable').length===2 &&
         scene.querySelectorAll('.conflict').length===underCable.length,'LCD path overlay')

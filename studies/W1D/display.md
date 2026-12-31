@@ -29,7 +29,7 @@ Read from twelve toward six. The terminal names follow LD-2023X05 Table 8-1-1. C
 | 9 | VSS | 2 | GND |
 | 10 | VSSA | 1 | GND |
 
-Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of the glass along the unfolded tail. Keep the inner radius above 0.45 mm, avoid glass contact and limit folding to three cycles. Confirm engagement and latch access. Sharp lists the dual-contact [Hirose FH34SRJ-10S-0.5SH](https://www.hirose.com/en/product/p/CL0580-1251-5-50) with a 7.0 × 3.8 × 1.0 mm closed body for a 0.30 mm flex.
+Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of the glass along the unfolded tail. Keep the inner radius above 0.45 mm, avoid glass contact and limit folding to three cycles. Confirm engagement and latch access. Sharp lists the dual-contact [Hirose FH34SRJ-10S-0.5SH](https://www.hirose.com/en/product/p/CL0580-1251-5-50) for a 0.30 mm flex. Reserve its 7.0 × 3.8 mm footprint and verify the actuator above the nominal 1.0 mm closed height. The Hirose drawing shows a 1.75 mm reference height with the actuator raised.
 
 [Seat #21](https://github.com/bddap-bot/w1/issues/21). [LCP-1112045](https://cdn.sparkfun.com/assets/d/e/8/9/7/LS013B7DH03_datasheet.pdf) specified 0.741 ± 0.11 mm. LD-28410A gave 0.745 ± 0.10. The 2023 polarizer change brings nominal thickness to 0.725 mm. Measure printed stops and glass, select compliant edge pads and check both retention and compression at tolerance extremes.
 
@@ -46,7 +46,7 @@ Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of 
 
 The 0.30 tongue and 0.11 free cable leave too little height for the buffers. For example, U14 sits under the stiffener and its [DCK drawing](https://www.ti.com/lit/ds/symlink/sn74aup2g17.pdf#page=17) allows 1.10 mm before accounting for solder. A narrower shoulder would not solve the collision at U14. Preserve latch access and avoid compressing the tail against the parts.
 
-[board.py](electrical/board.py) derives both regions from the CAD mesh in PCB coordinates and tests all rear footprint bodies except the intended mating connector. In the electrical archive see `layout.json` → `assembly_spacing.lcd_path` for areas in mm². Any projected intersection blocks clearance even if installed height is unknown. This screen does not qualify tolerances, adjacent pads, latch sweep, bend fatigue or assembly access. Relocate the affected circuits or redesign the connector stack, then repeat the bend, alignment and complete routed-board checks. After `make d2`, run `python3 studies/W1D/electrical/board.py --require-flex-clear`. It exits unsuccessfully while any projected intersection remains. The engineering preview remains available for reviewing the conflict.
+[board.py](electrical/board.py) extracts both regions from the CAD mesh in PCB coordinates. It extends the stiffener shadow to X = +6.255 mm for the [last insertion stroke](#last-130-mm-of-insertion). Dashed regions can overlap because each includes the full stroke. The check covers [moving bodies](electrical/board.md#assembly-spacing) and fixed lands except the mating connector itself. It checks front parts against the sliding glass, front cable and microphone gasket as well. In the electrical archive see `layout.json` → `assembly_spacing.lcd_path` for projected overlap areas in mm². Any projected intersection blocks clearance even if installed height is unknown. This screen does not qualify actual tolerances, latch sweep, bend fatigue or assembly access. Relocate the affected circuits or redesign the connector stack, then repeat the bend, alignment and complete routed-board checks. After `make d2`, run `python3 studies/W1D/electrical/board.py --require-flex-clear`. It exits unsuccessfully while any projected intersection remains. The engineering preview remains available for reviewing the conflict.
 
 ### Relocation study
 
@@ -90,6 +90,16 @@ The [2.12 × 10.96 mm slot](electrical/board.md) extends to X = +11.97 mm toward
 Measure the narrowest opening, tool radius, burrs, neck and both cable edges. Reject builds outside the qualified envelope. The model does not predict how a real flex twists to seat in the connector.
 
 Treat ±0.10 mm as a proposed assembly target for the flex exit, including glass and bond variation. Measure it directly. Locating only the opposite glass edge adds outline error. These are illustrative extremes. Actual offset, skew, stiffener length, fold strain and springback remain unverified. Before committing to assembly, check full insertion, latch access and slot clearance on measured short and long samples without loading the glass bond. Never compensate for length with partial insertion.
+
+### Last 1.30 mm of insertion
+
+**Inert fit trial only.** Use [Hirose EDC-159714-50-08 sheet 1, detail Q](https://www.hirose.com/en/product/p/CL0580-1251-5-50/documents?path=%2Fapi%2Fv1%2Fproducts%2FCL0580-1251-5-50%2Fdocuments%2Fdrawing_2d%2Fcontent%3Flang%3DEN) for the 1.30 mm reference distance. Verify full travel and the raised actuator on samples. Resolve the [rear component interference](#rear-cable-clearance) first.
+
+With the board bare and the tail already threaded, start the unbonded glass 1.30 mm toward nine o'clock and the reinforced tip at the socket mouth. As the tip travels toward nine, move the glass the same distance toward three. At each position the initial flat is longer by the remaining travel and the final flat is shorter by exactly that amount. The bend stays in the same place relative to the board, even on the short tilted profile. The material moves through the bend. With the glass held fixed the alternative two-arc profile on the longest sample intersects the inset slot wall.
+
+The [slot check](flex.py) covers the union of these moving straight segments at the 1,296 sampled sizes and offsets with the rounded-end and skew allowances above. The bend ends by 5.335 mm along the cable and at least 3.438 mm of straight free cable remains before the reinforcement. CAD also sweeps the glass and tongue against the major components. The starting position leaves 0.25 mm of glass beyond the board at nine and exposes 0.15 mm of the adhesive at three. Provide unobstructed travel and keep the adhesive covered while sliding. Verify the liner thickness and removal path before use.
+
+This calculation cannot qualify threading through the slot, contact wipe, latch or tool access, springback or cyclic strain. Test the move on a dimensional coupon before risking a panel. Check that the tip is fully seated and the glass rests at its datum without residual tension.
 
 ## Assembly materials
 

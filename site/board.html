@@ -259,7 +259,7 @@ function spacingReview(parent, ref) {
   if (mirror===-1 && !cable.clear && (!ref || ref==='J1' || underCable.includes(ref))) {
     const warning=html(parent,'div','','review flex')
     html(warning,'strong','LCD cable · fabrication hold')
-    html(warning,'small','Orange outlines mark parts under the cable. The available height is nominal. Inspect each part before assigning clearance.')
+    html(warning,'small','Orange outlines mark packages or pads in the cable path during the last 1.30 mm of insertion. Dashed regions include both ends of travel. Heights are nominal.')
     for (const key of underCable) {
       if (ref && ref!=='J1' && key!==ref) continue
       const zones=Object.keys(cable.projected_overlap_mm2[key])

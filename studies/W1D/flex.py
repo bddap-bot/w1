@@ -10,6 +10,7 @@ START_Z, END_Z = .55, -1.30
 RADIUS = .60
 HALF_THICKNESS = .055
 STIFFENER = 4.50
+INSERTION = 1.30  # Hirose EDC-159714-50-08, sheet 1, detail Q (reference)
 # Nominal tongue endpoint at full insertion. Never move J1 to follow a sample.
 TIP_X = 2.505
 
@@ -72,12 +73,29 @@ def corner_inset(half_span, half_slot, radius):
     return radius-sqrt(radius**2-run**2)
 
 
-def slot_margin(nominal, registration, *, inset=0):
+def unseat(fold, travel):
+    """Last straight stroke of the tongue, with the glass still free.
+
+    Slide the two ends in opposite directions. The curved section stays
+    still in board coordinates, while the material travels around it.
+    This also works for short tails with a tilted central tangent.
+    """
+    assert 0 <= travel <= INSERTION
+    (x,z), *turn, (u,v) = fold.points
+    start, stop = fold.start+travel, fold.stop+travel
+    assert .8 <= start < stop < 6
+    assert turn[-1][0] > u+travel, 'stiffener reached last bend'
+    assert isclose(turn[0][0]-(x-travel), start)
+    assert isclose(stop+turn[-1][0]-(u+travel), fold.stop+turn[-1][0]-u)
+    return Fold([(x-travel,z), *turn, (u+travel,v)], start, stop, fold.turn_deg)
+
+
+def slot_margin(nominal, registration, *, inset=0, insertion=False):
     """Worst sampled XZ margin with inward walls and optional edge allowance."""
     from itertools import product
     from shapely.geometry import LineString, box
 
-    gaps = []
+    gaps, stops, free = [], [], []
     left, right = SLOT_LEFT+.20+inset, SLOT_RIGHT-.20-inset
     assert SLOT_LEFT < left < right < SLOT_RIGHT
     for x, pad, tip, board in product((-registration, registration), (-.1, .1),
@@ -87,10 +105,29 @@ def slot_margin(nominal, registration, *, inset=0):
         for i in range(81):
             fold = path(nominal-.4+i*.01, exit_x=EXIT_X+x, tip_x=TIP_X+tip,
                         start_z=START_Z+pad, end_z=END_Z-board)
-            line = LineString(fold.points)
+            if insertion:
+                open_fold = unseat(fold, INSERTION)
+                stops.append(open_fold.stop)
+                free.append(open_fold.points[-2][0]-open_fold.points[-1][0])
+                # Exact union of the moving centreline over all intermediate
+                # strokes. Only the first and last straight portions change.
+                line = LineString([open_fold.points[0], *fold.points[1:]])
+            else:
+                line = LineString(fold.points)
             assert line.is_simple
             gaps.append(min(line.distance(edge) for edge in edges)-HALF_THICKNESS)
     assert len(gaps) == 1296
     # Each arc has 32 chords across at most pi radians. Bound the
     # outward deviation from a chord when screening the curved cable.
-    return min(gaps)-RADIUS*(1-cos(pi/64))
+    margin = min(gaps)-RADIUS*(1-cos(pi/64))
+    if not insertion:
+        return margin
+
+    # Negative control. Holding the glass fixed and letting this same
+    # two-arc bend move outward puts the neck into the inset slot wall.
+    held = path(nominal+.40, tip_x=TIP_X+INSERTION)
+    wall = box(right,-.8,20,0)
+    assert LineString(held.points).intersects(wall)
+    assert max(stops) < 5.34 and min(free) > 3.43
+    return dict(xz_gap_mm=round(margin,6), last_bend_end_mm=round(max(stops),6),
+                free_before_stiffener_mm=round(min(free),6), samples=len(gaps))

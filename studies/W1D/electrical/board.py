@@ -505,6 +505,7 @@ def assembly_gaps(pads, components, reservations, parts):
     test_placement_screen()
     spacing = assembly_spacing(pads, bodies, components)
     spacing['placement'], swept = placement_screen(pads, components, flash)
+    spacing['lcd_path'] = flex_room(parts, components, swept, pads)
     spacing['supports'] = support_room(support, parts['Insulation'], pads, components, swept)
     # Expand the package envelopes at the nominal antenna strip as well
     # as checking copper in antenna.py. U1 contains the antenna itself.
@@ -517,12 +518,12 @@ def assembly_gaps(pads, components, reservations, parts):
     return result, spacing
 
 
-def flex_room(parts, components):
+def flex_room(parts, components, swept, pads):
     """Cross-check the LCD cable against every populated rear footprint.
 
-    Use the projected flex mesh only on the rear of the PCB. Reserve
-    its path even for a part with no qualified installed height. The
-    stiffener fits inside J1 by design. See display.md for the assumptions.
+    Include the last insertion stroke on both faces. Reserve the entire
+    path even for a part with no qualified installed height. The stiffener
+    fits inside J1 by design. See display.md for the assumptions.
     """
     from shapely.geometry import box
 
@@ -544,28 +545,56 @@ def flex_room(parts, components):
     assert neck[1]<tip[1]<tip[3]<neck[3]
     assert sections['Stiffener']['flat_gap_mm']==.350
     assert sections['Folded tail']['flat_gap_mm']==.445
-    assert tip[0] < components['J1'][1]+components['J1'][3]/2 < tip[2]
+    mouth = max(x for x,y,z in parts['LCD connector']['vertices'])
+    assert isclose(mouth, components['J1'][1]+components['J1'][3]/2)
+    stroke = round(mouth-tip[0],5)
+    assert stroke == 1.30
+    # Total possible shadow. Stiffener and free cable occupy their
+    # shared region at different times. Use the smaller gap there.
+    tip[2] = round(tip[2]+stroke,5)
+    assert tip[2] < left
 
-    def overlaps(locations):
+    envelope = dict(swept)
+    for p in pads:
+        land = box(p.x-p.w/2,p.y-p.h/2,p.x+p.w/2,p.y+p.h/2)
+        if p.ref in components:
+            assert p.side == components[p.ref][0]
+            envelope[p.ref] = envelope[p.ref].union(land)
+        else:
+            assert p.side == 'B' and p.ref.startswith('TP')
+            envelope[p.ref] = land
+
+    front = {ref for ref,part in components.items() if part[0]=='F'}
+    checks = {}
+    for name in ('LCD module','Folded tail','Mic gasket'):
+        x,y = zip(*[(x,y) for x,y,z in parts[name]['vertices'] if z>=0])
+        # The glass and start of the front flat both move toward nine.
+        a = min(x)-(0 if name=='Mic gasket' else stroke)
+        area = box(a,min(y),max(x),max(y))
+        gap, ref = min((area.distance(envelope[r]),r) for r in sorted(front))
+        assert gap > 0, ('front assembly', name, ref)
+        checks[name] = dict(closest=ref, gap_mm=round(gap,6))
+    print('Front assembly sweep', checks)
+
+    def overlaps(regions, skip):
         result = {}
-        for ref,(face,x,y,w,h) in sorted(locations.items()):
-            if face!='B' or ref=='J1':
+        for ref,body in sorted(regions.items()):
+            if ref in skip:
                 continue
-            body = box(x-w/2,y-h/2,x+w/2,y+h/2)
             for name,zone in sections.items():
                 area = body.intersection(box(*zone['box_mm'])).area
                 if area>1e-9:
                     result.setdefault(ref,{})[name] = round(area,6)
         return result
 
-    # A small package straddling the width change must hit both sections
-    # even if only a sliver of it lies across the boundary.
-    probe = ('B',tip[2]+.15,0,.40,.80)
-    assert overlaps({'test':probe}) == {'test':{'Stiffener':.04,'Folded tail':.28}}
-    assert not overlaps({'front':('F',*probe[1:]), 'clear':('B',tip[2],top,.4,.4)})
-    refs = overlaps(components)
+    # A land beyond the seated stiffener can still touch during insertion.
+    probe = box(neck[0]+.1,-.4,neck[0]+.5,.4)
+    assert overlaps({'test':probe},set()) == {'test':{'Stiffener':.32,'Folded tail':.32}}
+    assert not overlaps({'front':probe,'clear':box(left,top,right,top+1)}, {'front'})
+    refs = overlaps(envelope,front|{'J1'})
     print('Rear LCD path', sections, 'placement holds', sorted(refs))
-    return dict(sections=sections, projected_overlap_mm2=refs, clear=not refs)
+    return dict(sections=sections, projected_overlap_mm2=refs, clear=not refs,
+                insertion_mm=stroke, front=checks)
 
 
 def supply_copper(text, sto_ma):
@@ -695,7 +724,6 @@ def render(scene, design):
             assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
         assert pad.y-pad.h/2 >= base-1e-6
     gaps, spacing = assembly_gaps(pads, components, design['cad_reservations'], parts)
-    spacing['lcd_path'] = flex_room(parts, components)
     mic_clearance = check_pair(components, pads)
     routes, optical = connect(pads,components,xy)
     routes.extend(vias(components,xy))
