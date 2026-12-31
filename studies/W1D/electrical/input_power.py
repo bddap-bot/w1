@@ -359,6 +359,80 @@ def ovlo_loading(corners, rise):
                 to_5p45V_to_GND_kOhm=round(max(bleed)/1000, 3))
 
 
+def ovlo_history(corners, rise, fall, uv_max, expected_rise):
+    """TPS259474L §7.3.3. Settled plateaus at J2, not a transient model.
+
+    Preserve one resistor, pin leakage and comparator realization across
+    the entire sequence. Count endpoint cases, not probabilities. Start
+    below the OV threshold, with no overcurrent or thermal latch.
+    """
+    peaks = (5.15, 5.20, 5.25, 5.40, 5.50)
+    returns = (5., 4.90, 4.75, 4.60)
+    assert uv_max < min(returns)
+    records = []
+    for (a, b, c, iu, io), hi, lo in product(corners, rise, fall):
+        # Solve for OV at fixed VBUS, checking independently against
+        # the thresholds calculated in the reverse direction below.
+        offset = a*iu + (a+b)*io
+
+        def pin(bus):
+            vo = (bus-offset)*c/(a+b+c)
+            assert .5 < vo < 1.5
+            return vo
+
+        def sweep(values):
+            blocked = False
+            for v in values:
+                level = pin(v)
+                if level >= hi:
+                    blocked = True
+                elif level < lo:
+                    blocked = False
+                yield blocked
+
+        trip, release = (v*(1+(a+b)/c)+offset for v in (hi, lo))
+        assert release < 5 < trip
+        assert list(sweep((5., 5.50, 5., 4.60, 5.))) == [False, True, True, False, False]
+        states = []
+        for peak in peaks:
+            chain = list(sweep((5., peak, *returns)))
+            assert not chain[0] and chain[1] == (peak >= trip)
+            assert chain[2:] == [chain[1] and v >= release for v in returns]
+            states.append(chain[2:])
+        records.append((trip, release, states))
+
+    assert len(records) == 128
+    trips, releases = zip(*(r[:2] for r in records))
+    assert all(isclose(v, w) for v, w in zip((min(trips), max(trips)), expected_rise))
+    off = [[sum(r[2][i][j] for r in records) for j in range(len(returns))]
+           for i in range(len(peaks))]
+    assert off == [[0, 0, 0, 0], [48, 44, 24, 0], [64, 52, 24, 0],
+                   [112, 96, 48, 0], [128, 104, 48, 0]]
+    return dict(cases=len(records), release_V=[round(v, 6) for v in (min(releases), max(releases))],
+                peak_V=peaks, return_V=returns, still_off=off)
+
+
+def divider_floor(rise, drift, peak):
+    """Smallest possible worst high trip at each required low trip.
+
+    Drop leakage and allow any real positive resistance ratio. Independent
+    tolerances act on both legs, in opposite directions at the two corners.
+    """
+    vmin, vmax = rise
+    skew = (1+drift)/(1-drift)
+
+    def bound(bus):
+        ratio = (bus/vmin - 1)*skew  # minimum nominal (R12+R13)/R15
+        assert isclose(vmin*(1+ratio/skew), bus)
+        return vmax*(1+ratio*skew)
+
+    floor = bound(5.15)
+    assert 0 < peak-floor < .0041 and bound(5.25) > ABS_MAX
+    assert vmax*5.50/vmin > ABS_MAX  # even exact resistors
+    return dict(ideal_5p15_V=round(floor, 6), ideal_5p25_V=round(bound(5.25), 6),
+                improvement_ceiling_mV=round(1000*(peak-floor), 3))
+
+
 def usb_limits(parts):
     """TI TPS25947 §6.5, §8.2.2.2. Independent resistor, leakage and comparator corners."""
     rise, fall = (1.183, 1.223), (1.076, 1.116)
@@ -366,6 +440,8 @@ def usb_limits(parts):
     leakage = (-1e-7, 1e-7)
 
     ladder = [ohms(parts[ref]) for ref in ('R12','R13','R15')]
+
+    stress = .005
 
     def corners(drift):
         spread = (1-drift, 1+drift)
@@ -384,14 +460,16 @@ def usb_limits(parts):
 
     limits = dict(ovlo_static_V=trips(rise, True), ovlo_release_V=trips(fall, True),
                   uvlo_static_V=trips(rise, False), uvlo_release_V=trips(fall, False),
-                  ovlo_stress_V=trips(rise, True, .005), uvlo_stress_V=trips(rise, False, .005))
+                  ovlo_stress_V=trips(rise, True, stress), uvlo_stress_V=trips(rise, False, stress))
     assert limits['uvlo_static_V'][1] < 4.75 < 5.15 < limits['ovlo_static_V'][0]
     assert limits['uvlo_stress_V'][1] < 4.75 < 5.15 < limits['ovlo_stress_V'][0]
     assert limits['ovlo_static_V'][1] < limits['ovlo_stress_V'][1] < 5.5
-    loading = ovlo_loading(corners(.005), rise)
+    loading = ovlo_loading(corners(stress), rise)
+    history = ovlo_history(corners(stress), rise, fall, limits['uvlo_stress_V'][1],
+                           limits['ovlo_stress_V'])
     # Solve the same ladder for applied VBUS instead of comparator voltage.
     ov = [(v-a*iu-(a+b)*io)*c/(a+b+c)
-          for (a,b,c,iu,io),v in product(corners(.005), (4.75,6.50))]
+          for (a,b,c,iu,io),v in product(corners(stress), (4.75,6.50))]
     assert .5 < min(ov) < max(ov) < 1.5
     r16 = ohms(parts['R16'])
     assert 549 <= r16*.98 < r16*1.02 <= 6650  # ILM resistor including drift
@@ -437,6 +515,7 @@ def usb_limits(parts):
                                   current_limit(124)[0]/1000, humidity[1])
     return dict(usb_nominal_mA=round(nominal*1000,3), usb_cc_stress_mA=round(stressed*1000,3),
                 usb_total_test_mA=round(INPUT_TEST*1000), usb_headroom_mV=round((4.75-required)*1000,2),
+                ovlo_history=history, divider_only_floor=divider_floor(rise, stress, peak),
                 ladder_at_5V_uA=round(5e6/sum(ladder),2), ovlo_loading=loading,
                 ov_pin_4p75_to_6p50_V=[round(v,5) for v in (min(ov),max(ov))],
                 u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],

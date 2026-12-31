@@ -102,7 +102,7 @@ With VBUS at 4.75–6.50 V the wider model puts OVLO at 1.074–1.493 V. Respect
 
 | Check | Model | Acceptance test |
 | --- | --- | --- |
-| Input window | 4.75–5.15 V at J2 is a local test range. The lowest stressed OV threshold clears the upper end by only 1 mV. Some high 5 V sources can lock out charging until unplugged. | Sweep with a current-limited supply and battery simulator. Test sag, reconnect, rapid removal, hysteresis and reverse leakage. Verify interoperability separately. |
+| Input window | 4.75–5.15 V at J2 is a local test range. The lowest stressed OV threshold clears the upper end by only 1 mV. A [prior high source voltage](#usb-source-history) can keep charging off even after J2 returns to 5 V. | Sweep with a current-limited supply and battery simulator. Test sag, reconnect, rapid removal, hysteresis and reverse leakage. Verify interoperability separately. |
 | Overvoltage | [**5.50 V absolute maximum at U4.15**](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13). Only 89 mV remains above the highest stressed trip. Residual charge can push VIN5 over this limit [after cutoff](#input-transients). | Before using a cell, bound ringing and turn-off delay. Scope J2, U3 OUT, U4.15 and STO simultaneously through settling in both cable orientations. Revise protection if peak margin is inadequate. |
 | Startup current | 3.9 nF at dVdT gives 0.513 V/ms nominal, about 9.75 ms to 5 V. The 2.2 µF C43 and 0.22 µF C44 demand 1.24 mA on this ramp at nameplate capacitance. Total capacitor current would be 25.3 mA if 47 µF C13 tracked it. U17 can start later and cause a larger pulse. | Include exposed C11, PMIC current, tolerance and the RC transient in a measured attach waveform. Verify the allowed source load during startup and faults. |
 | PMIC input | [e-peas §6.8 and table 10](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=36) require at least 50 µs rise time and 22 µF effective. With R17 at its 3.942 Ω low extreme, RC is 86.72 µs. At 45 mA total VIN5 load, 4.658 Ω R17, 150 mΩ U17 and 50 mV other path loss, J2 must supply at least 4.6664 V to deliver 4.40 V. That leaves 84 mV at 4.75 V. The model runs out of margin at 62.40 mA. | During charging confirm 5V_IN ≥ 3.60 V and ≥ STO + 200 mV. Verify actual rise, current, switch loss, heating and pack limits. Measure U3 drop in low-current reverse-blocking regulation before accepting the 50 mV assumption. |
@@ -114,6 +114,26 @@ R12, R13, R15 and R16 use [Panasonic ERA2A](https://industrial.panasonic.com/cdb
 [C11 on exposed VBUS](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c1608x5r1c475k080ac.pdf) uses TDK C1608X5R1C475K080AC, 16 V, 4.7 µF X5R. Use the [maximum 1.70 × 0.90 × 0.90 mm body](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X5R1C475K080AC). The soft-termination AE part is too large for the selected clearances. At 5.15 V the graph suggests roughly one third retained, or 1.2 µF after separate ×0.9 tolerance and ×0.85 temperature factors. Verify 1–10 µF total at J2 over life.
 
 [C43 at U3 OUT](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c1608x7r1a225k080ac.pdf) uses TDK C1608X7R1A225K080AC, 10 V, 2.2 µF X7R. Its [reflow lands](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1A225K080AC) and maximum body match C11. At 6.5 V, approximate retained fractions from the graphs give 2.2 × 0.66 × 0.90 × 0.85 = **1.11 µF** for C43. Moving the VBUS part here would give 4.7 × 0.25 × 0.90 × 0.85 = 0.90 µF. Require **above 1 µF** low ESR directly at U3 OUT. Verify local capacitance under bias, temperature and ageing and qualify the voltage rating including transients. The graph and independent multipliers cannot establish a guaranteed minimum.
+
+#### USB source history
+
+**A return to 5.00 V can leave the charger disconnected.** The [USB-IF VBUS ECN](https://compliance.usb.org/index.asp?UpdateFile=Electrical) allows up to 5.50 V. Source voltage and the voltage actually reaching J2 can differ. Check J2 at light load before the watch starts drawing charge current. The 4.75–5.15 V range above is a narrower project screen.
+
+[TPS259474L §7.3.3](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=26) requires OVLO to fall below its lower threshold to restart. In the ±0.50% sweep the rising thresholds span 5.1510–5.4110 V and the falling thresholds span **4.6850–4.9377 V**. Starting at 5 V leaves the path available in all 128 cases. Increase J2 to the indicated peak, then descend through the columns. Each entry counts the cases still inhibited by OVLO.
+
+| Settled peak at J2 | 5.00 V | 4.90 V | 4.75 V | 4.60 V |
+| --- | ---: | ---: | ---: | ---: |
+| 5.15 V | 0 | 0 | 0 | 0 |
+| 5.20 V | 48 | 44 | 24 | 0 |
+| 5.25 V | 64 | 52 | 24 | 0 |
+| 5.40 V | 112 | 96 | 48 | 0 |
+| 5.50 V | 128 | 104 | 48 | 0 |
+
+The [calculation](electrical/input_power.py) keeps three resistor errors, two pin leakages and both OV comparator thresholds fixed through each history. This is a count of independent endpoint combinations. It gives no probability or time to trip. The 4.60 V column checks OV release above the highest UV threshold. It does not establish charging headroom. Returning to 5.00 V after that dip allows startup in the OV model. A breaker or thermal latch has a different reset requirement.
+
+**Changing only R12, R13 and R15 cannot solve the input window.** Ignore leakage, allow continuously variable resistor values and let `s = (1 + d)/(1 − d)` for independent resistance errors ±d. For divider ratio `k = (R12 + R13)/R15`, the low and high trip extremes are `1.183 × (1 + k/s)` and `1.223 × (1 + k × s)`. At ±0.50% the best possible high trip while clearing 5.15 V is at least 5.4070 V. That leaves at most 4.1 mV improvement over the present design. Clearing 5.25 V already requires at least 5.5125 V in the opposite corner, beyond U4's absolute maximum. The same conflict exists at 5.50 V even with perfect resistors. A wider usable input range needs a different protection or regulation strategy.
+
+Keep the release gate open. For approved bench studies use a protected surrogate at the output, independently confirm the U3 state, monitor the OV pin with known loading, and compare direct attach and recovery at equal final voltage. Preserve the entire source, connector and output history. Do not use the fault models as instructions to expose U4 or a cell to unqualified voltages.
 
 #### Leakage at the overvoltage divider
 
