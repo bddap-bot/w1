@@ -10,6 +10,7 @@ SPI = 0x40023000
 TWIM = 0x40003000
 ADC = 0x40007000
 PPI = 0x4001f000
+TIMER3 = 0x4001a000
 GPIOTE = 0x40006000
 KEYS = 0x50000810
 MASK = 0xffffff
@@ -31,6 +32,8 @@ class Machine:
         self.screen = [bytes([255]*16)]*128
         self.wire = bytearray()
         self.selected_at = None
+        self.pulses = []
+        self.capture_skew = 0
         self.rtc2_ready = False
         self.motion = bytearray(64)
         self.motion[0x0f] = 0x33
@@ -56,6 +59,8 @@ class Machine:
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=ADC, end=ADC + 0xfff)
         for port in (P0, P1):
             u.hook_add(UC_HOOK_MEM_WRITE, self.gpio, port, begin=port + 0x508, end=port + 0x50f)
+        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=PPI + 0x504, end=PPI + 0x50b)
+        u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=TIMER3, end=TIMER3+3)
         u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=SPI, end=RTC + 0xfff)
         u.reg_write(UC_ARM_REG_SP, self.read(0))
 
@@ -88,23 +93,60 @@ class Machine:
             assert not output & (1 << 14)  # IR receiver enable
         else:
             assert not output & ((1 << 21) | (1 << 23))  # IR TX and flashlight
-            if mask & (1 << 8):  # SCS
-                if output & (1 << 8):
-                    assert self.selected_at is None
-                    self.selected_at = len(self.wire)
-                elif self.selected_at is not None:
-                    # One clear or one line per SCS pulse. A timeout may
-                    # release select without recording any data.
-                    assert len(self.wire) - self.selected_at in (0, self.lcd_size())
-                    self.selected_at = None
+            # The GPIO latch stays low even while GPIOTE drives the pad.
+            assert not output & (1 << 8)
         for bank, bit, name in CATHODES:
             if port == bank and before & ~output & (1 << bit):
                 assert self.rgb() == [name]  # old cathode released first
                 self.rgb_events.append((self.edges, name))
 
+    def scs(self, high):
+        if high:
+            assert self.selected_at is None
+            self.selected_at = len(self.wire)
+        else:
+            assert self.selected_at is not None
+            assert len(self.wire) - self.selected_at in (0, self.lcd_size())
+            self.selected_at = None
+
+    def pulse(self, cpu, access):
+        # Consume the scheduled edges without retiring a single CPU
+        # instruction. The SPI fault hooks may suppress END indefinitely.
+        assert self.read(TIMER3 + 0x200) == 1 << 10
+        assert self.read(TIMER3 + 0x504) == self.read(TIMER3 + 0x508) == 0
+        assert self.read(TIMER3 + 0x510) == 4
+        assert self.read(GPIOTE + 0x518) == 0x10803
+        assert self.read(PPI + 0x500) & 30 == 30
+        assert not self.read(P0 + 0x504) & 256
+        assert self.read(TIMER3 + 0x54c) == 0xffff
+        for i, target in enumerate((GPIOTE+0x38, SPI+0x10, GPIOTE+0x68, TIMER3+0x4c)):
+            src = TIMER3 + 0x140 + i*4 if i < 3 else SPI + 0x118
+            assert self.read(PPI + 0x518 + i*8) == src and not self.read(src)
+            assert self.read(PPI + 0x51c + i*8) == target
+            assert not self.read(PPI + 0x914 + i*4)
+        rise, start, fall = (self.read(TIMER3 + 0x540 + 4*i) for i in range(3))
+        end = start + 16*self.read(SPI + 0x548)
+        assert 0 < rise <= start-6 and end+2 <= fall and (fall-rise)*128 < 1_000_000
+        self.set(TIMER3 + 0x140, 1)
+        self.scs(True)
+        self.set(TIMER3 + 0x144, 1)
+        self.write(cpu, access, SPI + 0x10, 4, 1, 'ppi')
+        if self.read(SPI + 0x118):
+            self.set(TIMER3 + 0x54c, min(fall, end+self.capture_skew))
+        self.set(TIMER3 + 0x148, 1)
+        self.scs(False)
+        self.pulses.append((rise, start, end, fall))
+
     def write(self, cpu, access, addr, size, value, data):
         assert size == 4
-        if addr == 0x40000000:
+        if addr == TIMER3:
+            assert value == 1
+            self.pulse(cpu, access)
+        elif addr == PPI + 0x504:
+            self.set(PPI + 0x500, self.read(PPI + 0x500) | value)
+        elif addr == PPI + 0x508:
+            self.set(PPI + 0x500, self.read(PPI + 0x500) & ~value)
+        elif addr == 0x40000000:
             self.set(0x40000100, 1)
             self.set(0x4000040c, 0x10001)
         elif addr == 0x40000008:
@@ -125,6 +167,7 @@ class Machine:
             self.wire.clear()
             self.advance(1)
         elif addr == SPI + 0x10:
+            assert data == 'ppi'
             assert not self.read(P1 + 0x504) & (1 << 13)
             assert not self.rgb()  # shut off even before a failed exit transfer
             size = self.read(SPI + 0x548)
@@ -206,7 +249,7 @@ class Machine:
 
     def advance(self, ticks):
         assert self.read(RTC + 0x508) == 255 and self.read(RTC + 0x344) == 1
-        assert self.read(PPI + 0x504) == 1 and self.read(PPI + 0x510) == RTC + 0x100
+        assert self.read(PPI + 0x500) == 1 and self.read(PPI + 0x510) == RTC + 0x100
         assert self.read(PPI + 0x514) == GPIOTE and self.read(PPI + 0x910) == GPIOTE + 0x34
         assert self.read(GPIOTE + 0x510) == 0x32903 and self.read(GPIOTE + 0x514) == 0x11903
         self.set(RTC + 0x504, (self.read(RTC + 0x504) + ticks) & MASK)
@@ -704,7 +747,7 @@ def main():
     broken.execute(broken.read(4), limit=45_000_000)
     assert broken.rgb_events == [(0, 'red')]*3 and not broken.rgb()
     assert broken.wire == b'\x20\0' and not broken.edges and broken.selected_at is None
-    assert not broken.read(SPI + 0x500) and not broken.read(PPI + 0x504)
+    assert not broken.read(SPI + 0x500) and not broken.read(PPI + 0x500)
     assert not broken.read(GPIOTE + 0x510) and not broken.read(GPIOTE + 0x514)
 
     # Clear succeeds, the first actual clock line is short. Signal

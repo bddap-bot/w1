@@ -4,10 +4,11 @@ from pathlib import Path
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_R0
 
-from emulate import GPIOTE, Machine, P0, P1, PPI, RTC, SPI
+from emulate import GPIOTE, Machine, P0, P1, PPI, RTC, SPI, TIMER3
 
 TICK, COMPARE = RTC + 0x100, RTC + 0x140
-CHENSET, CHENCLR = PPI + 0x504, PPI + 0x508
+CHEN, CHENCLR = PPI + 0x500, PPI + 0x508
+SCS_CONFIG = GPIOTE + 0x518
 ISER1, ICER1, ISPR1, ICPR1 = 0xe000e104, 0xe000e184, 0xe000e204, 0xe000e284
 VCOM, DISP = GPIOTE + 0x510, GPIOTE + 0x514
 OK, CLOCK, TRANSFER, STALLED = 0x600d, 0xdead, 0xbad, 0xdead0001
@@ -48,9 +49,10 @@ class Probe(Machine):
             self.set(SPI + 0x200, 1 << 17)
         if fault == 'frequency':
             self.set(SPI + 0x524, 0x10000000)
-        for addr in (TICK, DISP, SPI + 0x508, SPI + 0x50c, COMPARE, RTC + 0x508):
+        self.capture_skew = {'early_end': -2, 'late_end': 9}.get(fault, 0)
+        for addr in (TICK, SCS_CONFIG, DISP, SPI + 0x508, SPI + 0x50c, COMPARE, RTC + 0x508):
             self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=addr, end=addr+3)
-        for addr in (CHENCLR, ICER1, ICPR1, VCOM, DISP, SPI + 0x10):
+        for addr in (CHENCLR, ICER1, ICPR1, VCOM, DISP, TIMER3):
             self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.observe, begin=addr, end=addr+3)
         self.execute(limit=15_000_000)
         return self.cpu.reg_read(UC_ARM_REG_R0)
@@ -85,6 +87,9 @@ class Probe(Machine):
                     self.set(*faults[self.fault])
         elif addr == RTC + 0x508 and not self.stopped:
             self.set(addr, 255)
+        elif addr == SCS_CONFIG and self.release_attempts:
+            if self.fault == 'release' or (self.fault == 'retry' and self.release_attempts == 1):
+                self.set(SCS_CONFIG, 0x10803)
         elif addr == DISP and self.fault == 'disp' and DISP in self.steps:
             self.set(DISP, 0x11903)
         elif addr == SPI + 0x50c and self.fault == 'drift' and self.wire:
@@ -95,11 +100,13 @@ class Probe(Machine):
             self.set(COMPARE, 1)
 
     def observe(self, cpu, access, addr, size, value, data):
+        if addr == CHENCLR and value == 30:
+            return  # release the four pulse routes, preserve inversion
         if addr == ICPR1 and CHENCLR not in self.steps:
             return  # wait_for_refresh rechecks the deadline
         self.steps[addr] = self.count
-        if addr == SPI + 0x10:
-            assert self.read(CHENSET) == 1 and self.read(VCOM) and self.read(DISP)
+        if addr == TIMER3:
+            assert self.read(CHEN) & 1 == 1 and self.read(VCOM) and self.read(DISP)
             assert self.ticks_read >= 3
         elif addr == CHENCLR:
             assert value == 1 and self.selected_at is None
@@ -110,12 +117,12 @@ class Probe(Machine):
             # Simulate a last rising edge racing the route disable.
             self.advance(1)
             assert self.edges & 1 == int(self.fault != 'race')
-            self.set(CHENSET, 0x80 | int(self.fault == 'ppi'))
+            self.set(CHEN, 0x80 | int(self.fault == 'ppi'))
             self.set(ISPR1, 0x30)
             self.set(ISER1, 0x30)
             self.set(COMPARE, 1)
         elif addr in (ICER1, ICPR1):
-            assert value == 16 and self.read(CHENSET) == 0x80
+            assert value == 16 and self.read(CHEN) == 0x80
             if addr == ICPR1:
                 assert not self.read(TICK)
             if self.fault != 'pending' or addr != ICPR1:
@@ -127,22 +134,19 @@ class Probe(Machine):
             assert not self.read(P0 + 0x504) & ((1 << 25) | (1 << 8) | (1 << 6) | (1 << 4))
             assert not self.read(P1 + 0x504) & (1 << 9)
 
-    def gpio(self, cpu, access, addr, size, mask, port):
-        if self.final and port == P0 and mask == 1 << 8:
-            if addr == P0 + 0x508:
-                self.select_at = self.count
-            else:
-                self.release_at = self.count
-            if self.fault == 'select' and addr == P0 + 0x508:
-                return
-            if addr == P0 + 0x50c:
-                self.release_attempts += 1
-                if self.fault == 'release' or (self.fault == 'retry' and self.release_attempts == 1):
-                    return
-        super().gpio(cpu, access, addr, size, mask, port)
+    def scs(self, high):
+        super().scs(high)
+        if self.final and not high:
+            self.release_at = self.count
 
     def write(self, cpu, access, addr, size, value, data):
         if self.final:
+            if addr == CHENCLR and value == 1:
+                return  # observe() injects the racing last tick
+            if addr == PPI + 0x504 and self.fault == 'select':
+                self.set(SCS_CONFIG, 0)
+            if addr == SCS_CONFIG and not value:
+                self.release_attempts += 1
             if addr == SPI + 0x118 and not self.wire:
                 # After staging and before any descriptor readback, model
                 # a bad pointer or the length retained from the last line.
@@ -156,7 +160,7 @@ class Probe(Machine):
             if addr == SPI + 0x14 and self.fault == 'timeout':
                 self.set(SPI + 0x104, 1)
             if addr in (RTC + 0x308, RTC + 0x348):
-                assert self.read(CHENSET) == 0x80
+                assert self.read(CHEN) == 0x80
                 assert value == (1 if addr == RTC + 0x348 else 1 << 16)
                 self.set(addr - 4, self.read(addr - 4) & ~value)
             if addr == RTC + 4:
@@ -170,14 +174,14 @@ def main():
     image = (Path(__file__).resolve().parents[1] / 'target/clock/lcd-probe.bin').read_bytes()
     u = Probe(image, 0xa5)
     assert u.exercise(None) == OK
-    assert u.read(CHENSET) == 0x80 and u.read(ISER1) == u.read(ISPR1) == 0x20
+    assert u.read(CHEN) == 0x80 and u.read(ISER1) == u.read(ISPR1) == 0x20
     assert not any(u.read(reg) for reg in (VCOM, DISP, TICK, COMPARE, RTC + 0x304, RTC + 0x344))
     assert u.read(0x40000418) == 0x10001 and not u.read(0x4000000c)
     # Count retired instructions in the CPU delay loops. These are regression
     # checks on the emitted code, not elapsed times or pin measurements.
     assert u.stopped and not u.read(RTC + 0x508)
-    assert u.steps[SPI + 0x10] - u.select_at >= 8*64*2
-    assert u.release_at - u.steps[SPI + 0x10] >= 3*64*2
+    assert u.pulses == [(4, 16, 48, 60), (4, 16, 336, 348), (4, 16, 48, 60)]
+    assert not u.read(SCS_CONFIG)
     assert u.steps[CHENCLR] - u.release_at >= 38*64*2
     assert u.steps[VCOM] - u.stop_at >= 64*64*2
     assert u.count - u.steps[DISP] >= 35*64*2
@@ -191,6 +195,7 @@ def main():
                   late_frequency=TRANSFER, late_rx=TRANSFER, late_fork=CLOCK, late_latch=TRANSFER,
                   drift=TRANSFER, fork=CLOCK, latch=TRANSFER, frequency=TRANSFER, stale=CLOCK, frozen=CLOCK,
                   short=TRANSFER, timeout=TRANSFER, stalled=STALLED, disconnect=TRANSFER,
+                  early_end=TRANSFER, late_end=TRANSFER,
                   select=TRANSFER, release=STALLED, retry=TRANSFER, ptr=TRANSFER, length=TRANSFER, shorts=TRANSFER,
                   ppi=CLOCK, compare=CLOCK, pending=CLOCK, disp=CLOCK, stop=CLOCK)
     for fault, expected in faults.items():
@@ -198,7 +203,11 @@ def main():
         status = u.exercise(fault)
         assert status == expected, (fault, hex(status), u.steps, u.wire, u.ticks_read,
                                     u.read(SPI + 0x548), u.read(SPI + 0x54c), u.selected_at)
-        assert (u.selected_at is not None) == (fault == 'release')
+        assert u.selected_at is None
+        if fault in ('stalled', 'timeout', 'release', 'retry', 'early_end', 'late_end'):
+            # The final pulse ended under timer control even with no SPI
+            # completion or with a failed return to the GPIO latch.
+            assert len(u.pulses) == 3 and u.pulses[-1][-1] == 60
         if fault in ('release', 'retry'):
             assert u.release_attempts == 2 and not u.read(SPI + 0x500)
             assert u.wire == b'\x20\0' and CHENCLR not in u.steps
@@ -212,7 +221,7 @@ def main():
         if fault == 'stalled':
             assert not u.read(SPI + 0x104) and u.read(SPI + 0x544)
         if fault not in ('compare', 'pending', 'disp', 'stop'):
-            assert u.read(CHENSET) & 1 and u.read(VCOM) and u.read(DISP)
+            assert u.read(CHEN) & 1 and u.read(VCOM) and u.read(DISP)
             assert not u.stopped
     print(f'Planned LCD stop passed in Thumb emulation with final tick, pending wake and {len(faults)} faults.')
 

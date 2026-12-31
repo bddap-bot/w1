@@ -69,13 +69,13 @@ def main():
         raise SystemExit('Use a checkout without spaces and set W1_RENODE_MODEL to nrf52840.repl')
     repl = OUT / 'model.repl'
     # Retain the platform CPU, NVIC, CLOCK and GPIO. The fixture models
-    # SPIM2, TWIM0, RTC2, RNG, PPI and the GPIOTE route as registers.
+    # SPIM2, TWIM0, RTC2, TIMER3, RNG, PPI and GPIOTE as registers.
     source = ''.join(line for line in model.read_text().splitlines(True) if 'ApplySVD' not in line)
-    source = re.sub(r'^(?:spi2|twi0|rtc2|rng|ppi|gpiote):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
+    source = re.sub(r'^(?:spi2|twi0|rtc2|timer3|rng|ppi|gpiote):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
     for name, addr in [('fixture', MAILBOX), ('capture', MAILBOX + 0x1000),
                        ('samples', MAILBOX + 0x2000), ('part', 0x10000000), ('uicr', 0x10001000), ('nvmc', 0x4001e000), ('spim2', 0x40023000),
                        ('twim0', 0x40003000), ('rng', RNG), ('rtc2', 0x40024000),
-                       ('ppi', 0x4001f000), ('gpiote', 0x40006000)]:
+                       ('ppi', 0x4001f000), ('gpiote', 0x40006000), ('timer3', 0x4001a000)]:
         source += f'\n{name}: Memory.ArrayMemory @ sysbus {addr:#x}\n    size: 0x1000\n'
     repl.write_text(source)
     rom = OUT / 'empty.bin'

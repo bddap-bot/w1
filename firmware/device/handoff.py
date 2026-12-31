@@ -130,13 +130,16 @@ class Board(Machine):
                 for bit in (14, 16, 19, 22, 28):
                     assert self.read(P0 + 0x700 + 4*bit) == 2
                 assert self.read(P0 + 0x750) == 3
-        start = self.selected_at
         super().gpio(cpu, access, addr, size, mask, port)
         if self.entered is None and not self.edges:
             assert not self.read(P0 + 0x504) & (1 << 25)
             if not self.pending_clears:
                 assert not self.read(P1 + 0x504) & (1 << 9)
-        if start is not None and self.selected_at is None:
+
+    def scs(self, high):
+        start = self.selected_at
+        super().scs(high)
+        if not high:
             if self.wire[start:] == b'\x20\0' and not self.short_spi:
                 # Model the glass accepting a complete clear on SCS falling.
                 # Suppressing DISP or resetting the MCU alone never does this.
@@ -175,7 +178,10 @@ class Board(Machine):
         # Observe before the very first instruction of the application.
         assert self.transfers == 1 and self.wire == b'\x20\0'
         assert self.selected_at is None and self.screen == [b'\xff'*16]*128
-        assert not self.edges and not self.read(PPI + 0x504)
+        assert not self.edges and not self.read(PPI + 0x500)
+        assert not self.read(0x40006518)
+        for chan in range(1, 5):
+            assert not self.read(PPI + 0x510 + chan*8) and not self.read(PPI + 0x514 + chan*8)
         assert all(self.read(SPI + k) == 0 for k in (0x500, 0x544, 0x548, 0x118))
         assert all(self.read(SPI + k) & (1 << 31) for k in (0x508, 0x50c))
         self.wire.clear()  # Start a fresh record for the clock's own display init.

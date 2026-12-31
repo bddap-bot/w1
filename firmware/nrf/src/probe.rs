@@ -23,6 +23,8 @@ pub(super) struct Io {
     adc_stages: usize,
     adc_delay_us: u16,
     spi_fault: bool,
+    capture_offset: i32,
+    pulses: Vec<(u32, u32, u32)>,
     drop_release_on_line: usize,
     stuck_register: Option<(u32, u32)>,
     stop_fault: bool,
@@ -69,6 +71,10 @@ impl Io {
     }
 
     pub fn write(&mut self, addr: u32, value: u32) {
+        if addr == 0x4000_6518 && value == 0 && self.sent.len() > 2 && self.drop_release_on_line > 0 {
+            self.drop_release_on_line -= 1;
+            return;
+        }
         self.registers.insert(addr, value);
         if let Some((target, stuck)) = self.stuck_register {
             if addr == target {
@@ -161,14 +167,34 @@ impl Io {
                 self.registers.insert(0x4000_0418, 0x10001);
                 self.registers.insert(0x4000_0104, 1);
             }
-            0x4002_3010 => {
+            0x4001_f504 | 0x4001_f508 => {
+                let enabled = self.read(0x4001_f500);
+                let bits = self.read(addr);
+                let next = if addr == 0x4001_f504 { enabled | bits } else { enabled & !bits };
+                self.registers.insert(0x4001_f500, next);
+            }
+            0x4002_3010 => panic!("unexpected CPU start of SPIM2"),
+            0x4001_a000 => {
+                const TM: u32 = 0x4001_a000;
+                assert_eq!(self.read(0x4001_f500) & 30, 30);
+                assert_eq!(self.read(0x4000_6518), 0x10803);
+                assert_eq!(self.read(TM + 0x200), 1 << 10);
+                assert_eq!(self.read(TM + 0x510), 4);
+                let times = (self.read(TM + 0x540), self.read(TM + 0x544), self.read(TM + 0x548));
+                assert_eq!(times, (4, 16, 28 + 16*self.staged.len() as u32));
+                self.pulses.push(times);
+                for offset in [0x140, 0x144, 0x148] {
+                    self.registers.insert(TM+offset, 1);
+                }
                 assert_eq!(self.read(SPI + 0x500), 7);
                 assert_eq!(self.read(SPI + 0x118), 0);
                 assert!(matches!(self.staged.len(), 2 | 20));
                 assert_eq!(self.read(SPI + 0x544), 0x2000_0800);
                 assert_eq!(self.read(SPI + 0x548) as usize, self.staged.len());
-                assert_ne!(self.read(P0 + 0x504) & (1 << 8), 0);
+                assert_eq!(self.read(P0 + 0x504) & (1 << 8), 0);
                 if !self.spi_fault {
+                    let end = (times.2 as i32 - 12 + self.capture_offset) as u32;
+                    self.registers.insert(TM + 0x54c, end);
                     self.sent.extend(&self.staged);
                     self.registers.insert(SPI + 0x54c, self.staged.len() as u32);
                     self.registers.insert(SPI + 0x118, 1);
@@ -219,12 +245,6 @@ impl Io {
                         self.registers.insert(p + 0x504, before | value);
                     }
                     if addr == p + 0x50c {
-                        if p == P0 && value == 1 << 8 && self.sent.len() > 2
-                            && self.drop_release_on_line > 0
-                        {
-                            self.drop_release_on_line -= 1;
-                            return;
-                        }
                         self.registers.insert(p + 0x504, before & !value);
                     }
                 }
@@ -343,7 +363,7 @@ impl Io {
 
     fn tick(&mut self) {
         assert_eq!(self.read(0x4002_4344), 1);
-        assert_eq!(self.read(0x4001_f504), 1);
+        assert_eq!(self.read(0x4001_f500), 1);
         assert_eq!(self.read(0x4001_f510), 0x4002_4100);
         assert_eq!(self.read(0x4001_f514), 0x4000_6000);
         assert_eq!(self.read(0x4001_f910), 0x4000_6034);
@@ -481,7 +501,7 @@ fn incomplete_route_or_stale_tick_never_starts_rtc2() {
         (0x4001_f510, 0),
         (0x4001_f514, 0),
         (0x4001_f910, 0),
-        (0x4001_f504, 0),
+        (0x4001_f504, 30), // pulse channels work, inversion channel does not
         (0x4002_4508, 0),
         (0x4002_4344, 0),
         (0x4002_4100, 1),
@@ -499,6 +519,63 @@ fn incomplete_route_or_stale_tick_never_starts_rtc2() {
         assert_eq!(port.io.read(0x4000_6510), 0);
         assert!(!port.io.disp && !port.io.vcom);
     }
+}
+
+#[test]
+fn hardware_pulse_checks_routes_and_rejects_stale_events_before_start() {
+    for fault in [
+        (0x4001_a510, 3),
+        (0x4001_a200, 0),
+        (0x4001_a540, 0),
+        (0x4001_a544, 0),
+        (0x4001_a548, 1),
+        (0x4001_a54c, 48),
+        (0x4001_a148, 1),
+        (0x4000_6518, 0),
+        (0x4001_f504, 0),
+        (0x4001_f51c, 0),
+        (0x4001_f524, 0),
+        (0x4001_f52c, 0),
+        (0x4001_f534, 0),
+        (0x4001_f91c, SPI + 0x10),
+    ] {
+        let mut lcd = Lcd::configure(Io {
+            stuck_register: Some(fault),
+            ..Io::default()
+        }).unwrap();
+        assert!(matches!(Display::start(&mut lcd), Err(Error::Transfer)), "{fault:?}");
+        assert!(lcd.io.pulses.is_empty());
+        assert_eq!(lcd.io.read(SPI+0x500), 0);
+        assert_eq!(lcd.io.read(0x4001_f500), 0);
+        assert_eq!(lcd.io.read(0x4000_6518), 0);
+    }
+}
+
+#[test]
+fn pulse_records_end_time_and_preserves_other_ppi_channels() {
+    for (offset, valid) in [(-2, false), (-1, true), (0, true), (8, true), (9, false)] {
+        let mut lcd = Lcd::transport(Io { capture_offset: offset, ..Io::default() }).unwrap();
+        lcd.io.write(0x4001_f504, 1 << 8);
+        assert_eq!(lcd.scrub().is_ok(), valid);
+        assert_eq!(lcd.io.pulses, [(4, 16, 60)]);
+        assert_eq!(lcd.io.read(0x4001_f500), 1 << 8);
+        assert_eq!(lcd.io.read(0x4000_6518), 0);
+        assert_eq!(lcd.io.read(SPI+0x500), 0);
+    }
+}
+
+#[test]
+fn stalled_host_cannot_select_glass_before_staging_or_repeat_a_pulse() {
+    let mut lcd = Lcd::transport(Io::default()).unwrap();
+    lcd.select(true).unwrap();
+    assert!(lcd.io.pulses.is_empty());
+    assert_eq!(lcd.io.read(0x4000_6518), 0);
+    assert_eq!(lcd.io.read(P0+0x504) & 256, 0);
+    assert_eq!(lcd.write(&[0; 21]), Err(Error::Mode));
+    lcd.write(&[0; 20]).unwrap();
+    assert_eq!(lcd.write(&[0; 20]), Err(Error::Mode));
+    assert_eq!(lcd.io.pulses, [(4, 16, 348)]);
+    lcd.select(false).unwrap();
 }
 
 #[test]
@@ -553,7 +630,7 @@ fn a_running_panel_rechecks_control_and_inversion_on_both_sides_of_each_line() {
 }
 
 #[test]
-fn missed_scs_release_requires_repaint_or_reset() {
+fn missed_task_disconnect_requires_repaint_or_reset() {
     for drops in [1, 2] {
         let mut port = Lcd::configure(Io {
             drop_release_on_line: drops,

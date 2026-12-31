@@ -12,6 +12,8 @@ if value == 0:
     # Reset the modeled events, SHORTS, ENABLE, PSEL and descriptors on
     # this same boot boundary, never at an app handoff or SPI start.
     self.WriteBytes(Array[Byte]([0]*0x50), 0x40023100)
+    self.WriteDoubleWord(0x4001f500, 0)
+    self.WriteDoubleWord(0x40006518, 0)
     self.WriteDoubleWord(0x40023200, 0)
     self.WriteDoubleWord(0x40023500, 0)
     self.WriteBytes(Array[Byte]([255]*12), 0x40023508)
@@ -24,8 +26,27 @@ if self.ReadDoubleWord(0x4001e504) == 2 and 0x40000 <= value < 0x100000 and valu
     self.WriteBytes(Array[Byte]([255]*4096), value)
 """
 
-sysbus AddWatchpointHook 0x40023010 DoubleWord Write """
-n = self.ReadDoubleWord(0x40023548)
+sysbus AddWatchpointHook 0x4001f504 DoubleWord Write """
+self.WriteDoubleWord(0x4001f500, self.ReadDoubleWord(0x4001f500) | value)
+"""
+sysbus AddWatchpointHook 0x4001f508 DoubleWord Write """
+self.WriteDoubleWord(0x4001f500, self.ReadDoubleWord(0x4001f500) & (0xffffffff ^ value))
+"""
+
+# The CPU starts TIMER3. A missing END must not prevent COMPARE2.
+sysbus AddWatchpointHook 0x4001a000 DoubleWord Write """
+read = self.ReadDoubleWord
+n = read(0x40023548)
+if (read(0x4001f500) & 30) != 30 or read(0x40006518) != 0x10803:
+    raise Exception('missing SCS route')
+if (read(0x4001a540), read(0x4001a544), read(0x4001a548)) != (4, 16, 28 + n*16):
+    raise Exception('bad TIMER3 schedule')
+for i, target in enumerate((0x40006038, 0x40023010, 0x40006068, 0x4001a04c)):
+    src = 0x4001a140 + 4*i if i < 3 else 0x40023118
+    if read(0x4001f518 + 8*i) != src or read(0x4001f51c + 8*i) != target:
+        raise Exception('bad pulse route')
+self.WriteDoubleWord(0x4001a140, 1)
+self.WriteDoubleWord(0x4001a144, 1)
 src = self.ReadDoubleWord(0x40023544)
 pos = self.ReadDoubleWord(0x60000010)
 # Allow the loader clear. Drop the first app transfer for the watchdog
@@ -43,6 +64,8 @@ elif (self.ReadDoubleWord(0x40023500) == 7 and n in (2, 20)
     self.WriteDoubleWord(0x60000010, pos + n)
     self.WriteDoubleWord(0x4002354c, n)
     self.WriteDoubleWord(0x40023118, 1)
+    self.WriteDoubleWord(0x4001a54c, 16 + 16*n)
+self.WriteDoubleWord(0x4001a148, 1)
 """
 
 # Missing accelerometer. The clock should still start, with a fault indicator.

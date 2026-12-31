@@ -26,12 +26,15 @@ pub enum Color {
 pub trait Panel {
     /// Transport or clock startup error.
     type Error;
-    /// Drive SCS directly and report failure. High selects the LCD.
-    /// Low must be safe even after a failed selection or write.
+    /// Begin or finish one transaction. On true, select directly or arm a
+    /// hardware pulse around the following write. False must release SCS
+    /// safely even after a failed selection or write.
     fn select(&mut self, high: bool) -> Result<(), Self::Error>;
     /// Wait at least this long.
     fn delay_us(&mut self, micros: u16);
-    /// Send MSB first, mode 0, 500 kHz. Wait for the last bit before returning.
+    /// Send one 2- or 20-byte command MSB first, mode 0, 500 kHz. When
+    /// pulsing SCS in hardware, include the setup and hold time inside
+    /// the pulse. Wait for the last bit before returning.
     /// Leave SI and SCLK low when idle, including after a transport error.
     fn write(&mut self, bytes: &[u8]) -> Result<(), Self::Error>;
     /// Raise DISP and start the independent 50% duty EXTCOMIN clock together.

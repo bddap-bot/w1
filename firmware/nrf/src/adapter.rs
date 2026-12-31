@@ -14,7 +14,7 @@ const SPIM: u32 = 0x4002_3000;
 pub(super) const RTC: u32 = 0x4002_4000;
 const TICK: u32 = RTC + 0x100;
 const END: u32 = SPIM + 0x118;
-const STOPPED: u32 = SPIM + 0x104;
+mod pulse;
 const ENABLE: u32 = SPIM + 0x500;
 pub(super) const MAX_POLLS: u32 = 64_000;
 pub(super) const MAX_WRITE: usize = 20;
@@ -152,6 +152,7 @@ pub struct Lcd {
     pub(super) io: Io,
     phase: Phase,
     stalled: bool,
+    pending: bool,
 }
 
 impl Lcd {
@@ -159,8 +160,8 @@ impl Lcd {
     ///
     /// # Safety
     ///
-    /// Call on D2 with stable LCD power and reset-state RTC2, GPIOTE 0/1,
-    /// PPI 0 and SPIM2. LCD GPIOs may be reset or restored to idle by
+    /// Call on D2 with stable LCD power and reset-state RTC2, TIMER3,
+    /// GPIOTE 0..=2, PPI 0..=4 and SPIM2. LCD GPIOs may be reset or restored to idle by
     /// reset_pins. SPIM2 and LCD pins may also be idle after a loader clear. Reserve those resources
     /// exclusively, including from interrupts. Own LFCLK startup if stopped.
     /// No conflicting PPI endpoints, BLE stack, RAM reclamation or second claim.
@@ -174,7 +175,8 @@ impl Lcd {
     ///
     /// # Safety
     ///
-    /// Only on D2 with stable LCD power, reset-state SPIM2 and reset or
+    /// Only on D2 with stable LCD power, reset-state SPIM2,
+    /// TIMER3, PPI 1..=4, GPIOTE 2 and reset or
     /// idle LCD pins, exclusive ownership and no conflicting tasks or interrupts.
     /// On error keep DMA memory reserved and do not launch until reset.
     #[cfg(not(test))]
@@ -204,6 +206,7 @@ impl Lcd {
             io,
             phase: Phase::Idle,
             stalled: false,
+            pending: false,
         })
     }
 
@@ -237,7 +240,7 @@ impl Lcd {
 
     fn armed(io: &Io) -> bool {
         Self::route().iter().all(|&(reg, value)| io.read(reg) == value)
-            && io.read(PPI + 0x504) & 1 != 0
+            && io.read(PPI + 0x500) & 1 != 0
             && io.read(RTC + 0x344) & 1 != 0
             && io.read(CLOCK + 0x418) & 0x10003 == 0x10001
     }
@@ -253,7 +256,7 @@ impl Lcd {
 
     fn check_idle_path(&self) -> Result<(), Error> {
         Self::check_spi(&self.io)?;
-        if !Self::idle_latches(&self.io) {
+        if !Self::idle_latches(&self.io) || !pulse::idle(&self.io) {
             return Err(Error::Transfer);
         }
         if self.phase == Phase::Running && !Self::armed(&self.io) {
@@ -306,7 +309,7 @@ impl Lcd {
             return Err(Error::Tick);
         }
         io.write(PPI + 0x508, 1); // CHENCLR, channel 0 only
-        if io.read(PPI + 0x504) & 1 != 0 {
+        if io.read(PPI + 0x500) & 1 != 0 {
             return Err(Error::Tick);
         }
 
@@ -318,7 +321,7 @@ impl Lcd {
         io.write(GPIOTE + 0x514, 0); // then DISP
         let released = io.read(GPIOTE + 0x514) == 0
             && io.read(GPIOTE + 0x510) == 0
-            && io.read(PPI + 0x504) & 1 == 0
+            && io.read(PPI + 0x500) & 1 == 0
             && Self::idle_latches(io);
         // T6 begins only after the last control has been driven low.
         io.wait_us(35);
@@ -353,6 +356,10 @@ impl Lcd {
     }
 
     fn send(&mut self, chunk: &[u8]) -> Result<(), Error> {
+        if !self.pending || chunk.is_empty() || chunk.len() > MAX_WRITE {
+            return Err(Error::Mode);
+        }
+        self.pending = false;
         let io = &mut self.io;
         let address = io.stage(chunk);
         io.write(SPIM + 0x544, address);
@@ -360,32 +367,15 @@ impl Lcd {
         io.write(END, 0);
         if io.read(END) != 0
             || io.read(ENABLE) != 7
-            || io.read(port(LCD_SCS) + 0x504) & LCD_SCS.mask() == 0
+            || !Self::idle_latches(io)
             || io.read(SPIM + 0x544) != address
             || io.read(SPIM + 0x548) != chunk.len() as u32
         {
             return Err(Error::Transfer);
         }
-        io.write(SPIM + 0x010, 1);
-        // At least 500 us of polling at 64 MHz for up to 320 us on the wire.
-        if !event(io, END, 32_000) {
-            io.write(STOPPED, 0);
-            let cleared = io.read(STOPPED) == 0;
-            io.write(SPIM + 0x014, 1);
-            // Release SCS before waiting for STOPPED so an unresponsive
-            // peripheral cannot also delay COM inversion through that wait.
-            io.wait_us(3);
-            set(io, LCD_SCS, false);
-            if !cleared || !event(io, STOPPED, MAX_POLLS) {
-                self.stalled = true;
-                return Err(Error::Stalled);
-            }
-            return Err(Error::Transfer);
-        }
-        if io.read(SPIM + 0x54c) != chunk.len() as u32 {
-            return Err(Error::Transfer);
-        }
-        Ok(())
+        let result = pulse::run(io, chunk.len());
+        self.stalled = result == Err(Error::Stalled);
+        result
     }
 }
 
@@ -393,34 +383,30 @@ impl Panel for Lcd {
     type Error = Error;
 
     fn select(&mut self, high: bool) -> Result<(), Error> {
-        let asserted = |io: &Io| io.read(port(LCD_SCS) + 0x504) & LCD_SCS.mask() != 0;
-        if self.stalled {
-            if !high {
-                set(&mut self.io, LCD_SCS, false);
-            }
-            return Err(Error::Stalled);
-        }
         if high {
-            if self.phase == Phase::Failed {
+            if self.stalled {
+                return Err(Error::Stalled);
+            }
+            if self.phase == Phase::Failed || self.pending {
                 return Err(Error::Mode);
             }
             self.check_idle_path()?;
+            // Defer the pin edge to the hardware sequence. A CPU stall
+            // between this call and write() must leave the panel idle.
             self.io.write(ENABLE, 7);
-            set(&mut self.io, LCD_SCS, true);
-            return if asserted(&self.io) && self.io.read(ENABLE) == 7 {
-                Ok(())
-            } else {
-                Err(Error::Transfer)
-            };
+            self.pending = self.io.read(ENABLE) == 7;
+            return if self.pending { Ok(()) } else { Err(Error::Transfer) };
         }
 
-        // Bound the retry to deassertion. A missed low interval can
-        // concatenate two lines, so even a successful retry invalidates
-        // the transaction. A persistent failure blocks further transfers.
+        self.pending = false;
         for attempt in 0..2 {
-            set(&mut self.io, LCD_SCS, false);
+            pulse::disconnect(&mut self.io);
+            if self.stalled {
+                // Leave a possibly active EasyDMA engine and buffer alone.
+                return Err(Error::Stalled);
+            }
             self.io.write(ENABLE, 0);
-            if !asserted(&self.io) && self.io.read(ENABLE) == 0 {
+            if pulse::idle(&self.io) && self.io.read(ENABLE) == 0 {
                 if attempt != 0 {
                     return Err(Error::Transfer);
                 }
@@ -435,10 +421,7 @@ impl Panel for Lcd {
         if self.stalled {
             return Err(Error::Stalled);
         }
-        for chunk in bytes.chunks(MAX_WRITE) {
-            self.send(chunk)?;
-        }
-        Ok(())
+        self.send(bytes)
     }
 
     fn delay_us(&mut self, micros: u16) {
