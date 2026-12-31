@@ -199,7 +199,7 @@ Export synchronized raw samples with exactly the header `time_us,VBUS_V,VSAFE_V,
 - For `--cutoff u3`, mark loss of drive from an independent observation such as the U3 output current. VBUS must remain above the worst-case trip and separate from the declining VSAFE.
 - For `--cutoff source`, mark the last driven sample before generator removal. VBUS must drop below VSAFE or switch off within 1 µs and stay down.
 - Supply positive bounds in mV for measurement error and unseen peaks. Include calibration, loading, offset, gain, timing skew, bandwidth and intersample excursions. Without defensible bounds the capture cannot establish margin.
-- The selection rules require at least 100 MS/s, 5 µs of steady matched baseline, a resolved rise, VSAFE decay and 250 µs or more after cutoff with a settled final 50 µs. They only select traces for this analysis. Longer records, greater bandwidth and a higher sample rate may be necessary. A loaded or ringing event outside these rules requires separate review.
+- The selection rules require at least 100 MS/s, 5 µs of steady matched baseline, a resolved rise, VSAFE decay and 250 µs or more after cutoff with a settled final 50 µs. The first sample where VBUS and VSAFE both exceed their own baseline maxima by twice the measurement error defines the resolved input rise. VIN5 must stay within a 20 mV band until then and show a resolved increase above its entire pre-rise maximum. Check deskew and the raw timing manually. These criteria only select traces for this analysis. Longer records, greater bandwidth and a higher sample rate may be necessary. A loaded or ringing event outside these rules requires separate review.
 
 Run from the repository root, substituting measured parameters.
 
@@ -208,9 +208,9 @@ python3 studies/W1D/electrical/usb_capture.py capture.csv --cutoff u3 \
   --rails-v "$LOW_V" "$HIGH_V" --error-mv "$ERROR_MV" --unseen-mv "$UNSEEN_MV"
 ```
 
-The JSON report separates the peak through the marker, the later peak and the maximum over the whole record. It adds both allowances to each maximum. Exit 0 requires an upper bound strictly below the 5.45 V design target on this record. Exit 1 flags insufficient margin, including possible violations of the [5.50 V absolute maximum](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13). Exit 2 rejects invalid or incomplete evidence. None authorizes release.
+The JSON report separates the peak through the marker, the later peak and the maximum over the whole record. It adds both allowances to each maximum. Exit 0 requires an upper bound strictly below the 5.45 V design target on this record. Exit 1 flags insufficient margin, including possible violations of the [5.50 V absolute maximum](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13). Exit 2 rejects invalid or incomplete evidence. For a well-formed record with a usable marker that fails event selection, the report still shows the observed peaks and the rejection reason. Treat any high sample as a warning even on a rejected trace. None authorizes release.
 
-Run `python3 studies/W1D/electrical/usb_capture.py --self-test` to exercise both trigger modes, missing samples, flat inputs, clipping, incomplete tails, exact threshold equality and independently sampled versions of the charge-sharing model. The first example above clears 5.45 V through cutoff even with 10 mV uncertainty and exceeds 5.50 V afterward. This is synthetic data.
+Run `python3 studies/W1D/electrical/usb_capture.py --self-test` to exercise both trigger modes, missing samples, premature VIN5 changes, flat inputs, clipping, incomplete tails, exact threshold equality and independently sampled versions of the charge-sharing model. The first example above clears 5.45 V through cutoff even with 10 mV uncertainty and exceeds 5.50 V afterward. This is synthetic data.
 
 
 ### Charge rate and use while plugged in
