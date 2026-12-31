@@ -22,6 +22,20 @@ The [e-peas AEM13920, v2.5](https://e-peas.com/documents/AEM13920/DS-AEM13920.pd
 - **Use effective component values.** [Tables 10 and 78](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=17) give example capacitor families and operating limits. C14, C15 and C16 start at 22, 10 and 47 µF respectively. Require at least 3.3, 5 and 5 µF respectively after DC bias, temperature, tolerance and ageing. Check C15 at cold start and C16 through the full charging range. Measure ripple at BUFSRC1 against the 10% target. Check both charge paths with simultaneous peripherals, including noise coupled into the crystal from VIN5 and IMAX.
 - **Inductance is a hard limit.** Without I²C the boost timing is ×3. [Table 37](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=51) warns of permanent damage below 9.9 µH effective. The smaller [Taiyo Yuden LSQPB201616T330K](https://www.mouser.com/pdfDocs/LS_ferrite_all_e2.pdf#page=49) is a 33 µH ±10% candidate with 270 mA saturation and 240 mA temperature-rise ratings. Its 13 MHz minimum self-resonant frequency alone cannot qualify the required 10 MHz switching performance. Verify inductance at peak current and temperature, winding and core losses, EMI and interaction with L3 before accepting it.
 
+### Battery contact sequencing
+
+**A disconnected ground can overstress the temperature pins even with USB removed.** J3 must return the pack thermistor to protected pack negative. If positive and NTC make before ground, a charged pack can temporarily put its negative terminal below board ground. [Table 4](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13) limits TH_MON and TH_REF to −0.30…2.75 V. No permissible injection current is assumed.
+
+The [ideal divider check](electrical/check.py) holds STO fixed at the instant of contact. The isolated pack return is then STO minus pack voltage. With 10 kΩ from TH_MON to this return and R19 at 22 kΩ to TH_REF, the unloaded tap is (10 × TH_REF + 22 × return) / 32. With both pins floating, both can follow the return. The driven cases below bracket TH_REF between ground and its absolute ceiling solely to test sensitivity.
+
+| STO / pack (V) | Return if ground is absent (V) | Ideal TH_MON range (V) |
+| --- | ---: | ---: |
+| 0 / 4.20 | −4.20 | −2.888 to −2.028 |
+| 3.30 / 4.20 | −0.90 | −0.619 to +0.241 |
+| 4.13 / 3.00 | +1.13 | +0.777 to +1.636 |
+
+These values flag risk. Actual voltages depend on contact timing, charge redistribution, stray capacitance and uncharacterized clamps. A series thermistor alone cannot guarantee the voltage limits. Require a proven ground-first, ground-last interface or qualified protection that preserves temperature measurement. Check open-ground and contact bounce on an isolated surrogate before powered qualification. Never apply these modeled excursions to U4. Keep pack connection on hold.
+
 ## Everyday charging
 
 Use the [GCT USB4135-GF-A](https://gct.co/files/drawings/usb4135.pdf) with separate 5.1 kΩ sink resistors from CC1 and CC2 to ground. Join both VBUS contacts and both grounds respectively. Include port ESD protection. No data or higher-voltage negotiation is needed.
@@ -41,16 +55,16 @@ The [input model](electrical/input_power.py) reads the resistor values from the 
 | Undervoltage | 3.9555–4.1205 | 3.5976–3.7601 | 3.9417–4.1351 |
 | Overvoltage | 5.1709–5.3901 | 4.7031–4.9187 | 5.1510–5.4110 |
 
-With VBUS at 4.75–6.50 V the wider model puts OVLO at 1.074–1.493 V. Respect [TI §§6.1–6.3](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=8) including pin voltage, current and input slew limits. Review the enable network with TI before any fault qualification. Reverse-current blocking does not establish reversed-input protection. Use positive 5 V sources only.
+With VBUS at 4.75–6.50 V the wider model puts OVLO at 1.074–1.493 V. Respect [TI §§6.1–6.3](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=8) including pin voltage, current and input slew limits. TI §6.3 note 2 recommends at least 350 kΩ for an EN pull-up above 5 V or with reverse exposure. R12 is the 6.81 kΩ upper leg of a loaded divider, and EN sees a fraction of the positive input. Review whether the guidance applies to this topology before qualification. Simply scaling the entire ladder raises its sensitivity to pin leakage. At U3 IN verify both the rising 100 V/µs and falling 10 V/µs absolute slew limits. Reverse-current blocking does not establish reversed-input protection. Use positive 5 V sources only.
 
 | Check | Model | Acceptance test |
 | --- | --- | --- |
 | Input window | 4.75–5.15 V at J2 is a local test range. The lowest stressed OV threshold clears the upper end by only 1 mV. Some high 5 V sources can lock out charging until unplugged. | Sweep with a current-limited supply and battery simulator. Test sag, reconnect, rapid removal, hysteresis and reverse leakage. Verify interoperability separately. |
 | Overvoltage | [**5.50 V absolute maximum at U4.15**](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13). Only 89 mV remains above the highest stressed trip. Residual charge can push VIN5 over this limit [after cutoff](#input-transients). | Before using a cell, bound ringing and turn-off delay. Scope J2, U3 OUT, U4.15 and STO simultaneously through settling in both cable orientations. Revise protection if peak margin is inadequate. |
 | Startup current | 3.9 nF at dVdT gives 0.513 V/ms nominal, about 9.75 ms to 5 V. The 4.7 µF C43 and 0.22 µF C44 demand 2.52 mA on this ramp. Total capacitor current would be 26.6 mA if 47 µF C13 tracked it. U17 can start later and cause a larger pulse. | Include exposed C11, PMIC current, tolerance and the RC transient in a measured attach waveform. Verify the allowed source load during startup and faults. |
-| PMIC input | [e-peas §6.8 and table 10](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=36) require at least 50 µs rise time and 22 µF effective. With R17 at its 3.284 Ω low extreme, RC is 72.25 µs. At 55 mA total VIN5 load, 3.916 Ω R17, 150 mΩ U17 and 50 mV other path loss, J2 must supply at least 4.6736 V to deliver 4.40 V. That leaves 76 mV at 4.75 V. The model runs out of margin at 73.78 mA. | During charging confirm 5V_IN ≥ 3.60 V and ≥ STO + 200 mV. Verify actual rise, current, switch loss, heating and pack limits. Measure U3 drop in low-current reverse-blocking regulation before accepting the 50 mV assumption. |
+| PMIC input | [e-peas §6.8 and table 10](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=36) require at least 50 µs rise time and 22 µF effective. With R17 at its 3.942 Ω low extreme, RC is 86.72 µs. At 45 mA total VIN5 load, 4.658 Ω R17, 150 mΩ U17 and 50 mV other path loss, J2 must supply at least 4.6664 V to deliver 4.40 V. That leaves 84 mV at 4.75 V. The model runs out of margin at 62.40 mA. | During charging confirm 5V_IN ≥ 3.60 V and ≥ STO + 200 mV. Verify actual rise, current, switch loss, heating and pack limits. Measure U3 drop in low-current reverse-blocking regulation before accepting the 50 mV assumption. |
 
-C13 uses the polarized [KEMET T520A476M010ATE045](https://yageogroup.com/content/datasheet/asset/file/KEM_T2076_T52X-530#page=23), 47 µF ±20% at 10 V. Applying an additional independent ±20% sensitivity for temperature and life gives 30.08–67.68 µF. These are trial scenarios. The [qualification tests](https://yageogroup.com/content/datasheet/asset/file/KEM_T2076_T52X-530#page=5) do not guarantee that range for this assembly. At 30.08 µF and low R17 the RC term is 98.78 µs. Even at the 22 µF effective floor an ideal 5.50 V step with no load and zero ESR reaches 5 V in 72.25 × ln(11) ≈ 173.2 µs. Scope the actual waveform including any immediate rise due to ESR. The [16 V ceramic candidate](https://product.tdk.com/en/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c3216x5r1c476m160ab_20190710.pdf) loses roughly 65% at 5 V on its typical curve, leaving only about 16 µF. Check actual polymer capacitance, reverse bias, ESR and leakage. The 45 mΩ rating at 100 kHz does not establish the series impedance during hot-plug. KEMET lists 47 µA after five minutes at 25 °C. Check whether any reverse path sustains that node from the cell when unplugged.
+C13 uses the polarized [KEMET T520A476M010ATE045](https://yageogroup.com/content/datasheet/asset/file/KEM_T2076_T52X-530#page=23), 47 µF ±20% at 10 V. Applying an additional independent ±20% sensitivity for temperature and life gives 30.08–67.68 µF. These are trial scenarios. The [qualification tests](https://yageogroup.com/content/datasheet/asset/file/KEM_T2076_T52X-530#page=5) do not guarantee that range for this assembly. At 30.08 µF and low R17 the RC term is 118.58 µs. Even at the 22 µF effective floor an ideal 5.50 V step with no load and zero ESR reaches 5 V in 86.72 × ln(11) ≈ 208.0 µs. Scope the actual waveform including any immediate rise due to ESR. The [16 V ceramic candidate](https://product.tdk.com/en/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c3216x5r1c476m160ab_20190710.pdf) loses roughly 65% at 5 V on its typical curve, leaving only about 16 µF. Check actual polymer capacitance, reverse bias, ESR and leakage. The 45 mΩ rating at 100 kHz does not establish the series impedance during hot-plug. KEMET lists 47 µA after five minutes at 25 °C. Check whether any reverse path sustains that node from the cell when unplugged.
 
 R12, R13, R15 and R16 use [Panasonic ERA2A](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/AOA0000C307.pdf#page=3) body limits of 1.10 × 0.60 × 0.40 mm and [recommended reflow lands](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL17.pdf#page=1) with a 0.50 mm gap, 1.40 mm total span and 0.46 mm width. Verify divider drift and leakage after assembly and ageing. [C12](https://datasheet.octopart.com/GRM1555C1H392JE01J-Murata-datasheet-138739584.pdf#page=1) is a 3.9 nF, ±5%, C0G timing capacitor.
 
@@ -62,10 +76,16 @@ Use a [TPS2553DRVR-1](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf) on VSAFE 
 
 | Screen | Result and required check |
 | --- | --- |
-| Current | R14 at 133 kΩ with ±2% total error gives about 172–236 mA by TI equations 1–3. At the high end, [CRCW06033R60FKEAHP](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=7) dissipates 218 mW. Combine ±2% for tolerance and temperature with ±(4% + 0.10 Ω) from the 8,000 h endurance row at 70 °C for 3.284–3.916 Ω. Its 330 mW rating at 70 °C assumes adequate cooling. Verify mounted temperatures. A fault below the threshold can still dissipate roughly 1.10 W locally. A VSAFE short bypasses U17. |
-| Startup | At 55 mA immediate load the modeled current-limit interval reaches 2.806 ms at 67.68 µF and **3.156 ms at [76.14 µF](#startup)**. The latter exceeds the earliest trip. Measure actual attach, charger startup, marginal cables, rapid replug, cold start and retained charge. |
-| Fault duration | [TI §§6.5 and 8.3](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=7) give 3–11 ms overcurrent deglitch before latch-off. At 236 mA over 11 ms the regulated interval contributes about 2.40 mJ at R17 and about 14.06 mJ at U17 in the static screen. The 2 µs response at 5 V is typical. Measure initial surge, thermal cycling and latch recovery after full and partial power cycles. |
-| Reverse discharge | The switch can conduct in reverse for 3–7 ms at 5 V. C13 at 5.411 V stores 0.991 mJ at 67.68 µF or 1.115 mJ at 76.14 µF. A VSAFE short could impose roughly 8.92 W peak on low R17, [equivalent to rectangular pulses](https://www.vishay.com/docs/31049/carbcompcrossref.pdf#page=7) of 111 or 125 µs respectively, ignoring other losses. Check the actual peak, pulse train, average power and resistance drift against the Vishay curves on page 5. Measure unplugged leakage. |
+| Current | R14 at 133 kΩ with ±2% total error gives about 172–236 mA by TI equations 1–3. At the high end, 4.30 Ω [CRCW06034R30FKEAHP](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=7) dissipates 260 mW, about 79% of the 70 °C rating. [Vishay PCN p. 3](https://www.tti.com/content/dam/ttiinc/products/PCN/Vishay/Vishay-PCN-DBR-00001-2025-REV-0.pdf#page=3) lists the exact code. Combine ±2% for tolerance and temperature with ±(4% + 0.10 Ω) from the 8,000 h endurance row at 70 °C for 3.942–4.658 Ω. Its 330 mW rating at 70 °C assumes adequate cooling. Verify mounted temperatures. A fault below the threshold can still dissipate roughly 1.06 W locally. A VSAFE short bypasses U17. |
+| Startup | At 45 mA immediate load the modeled current-limit interval reaches 2.524 ms at 67.68 µF and **2.840 ms** at [76.14 µF](#startup). Measure actual attach, charger startup, marginal cables, rapid replug, cold start and retained charge. |
+| Fault duration | [TI §§6.5 and 8.3](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=7) give 3–11 ms overcurrent deglitch before latch-off. At 236 mA over 11 ms the regulated interval draws about 14.06 mJ from VSAFE. R17 can dissipate up to 2.86 mJ of that total. A short directly at U17 OUT bypasses R17. The 2 µs response at 5 V is typical. Measure initial surge, thermal cycling and latch recovery after full and partial power cycles. |
+| Reverse discharge | The 3–7 ms reverse turnoff timing at 5 V does not characterize a VSAFE collapse that also removes EN. Assume an immediate discharge path here. C13 at 5.411 V stores 0.991 mJ at 67.68 µF or 1.115 mJ at 76.14 µF. A VSAFE short could impose roughly 1.37 A and 7.43 W peak on low R17, [equivalent to rectangular pulses](https://www.vishay.com/docs/31049/carbcompcrossref.pdf#page=7) of 133 or 150 µs respectively, ignoring other losses. Check the actual peak, pulse train, average power and resistance drift against the Vishay curves on page 5. Measure unplugged leakage. |
+
+### USB to solar handoff
+
+[Table 7, note 4 and §5.7](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=14) define wired presence by voltage even when no current goes to the pack. Both solar boosters are disabled while 5V_IN meets both thresholds. C13 can keep that condition true after unplug. U17 has no quick output discharge and the polymer leakage spec supplies no guaranteed minimum discharge current.
+
+For example, discharging 76.14 µF from 5.411 V to 4.40 V at a constant net 10 µA would take about 7.7 s. At zero net draw this model has no finite timeout. Test bright-panel handoff with a full or temperature-inhibited simulated pack. Capture VIN5, STO, VINT and panel current through disconnect, latch and replug. Check for backfeed or persistent loss of harvesting before adding any bleed path.
 
 ### Input transients
 
@@ -79,15 +99,17 @@ The first sweep uses the 22 µF PMIC floor and 67.68 µF high sensitivity. The s
 
 | Total sink | Onset | 22 / 67.68 µF longest | Cases ≥ 3 ms | 35.72 / 76.14 µF longest | Cases ≥ 3 ms |
 | --- | --- | --- | --- | --- | --- |
-| 55 mA | 3.60 V | 2.140 ms | 0 | 2.406 ms | 0 |
-| 55 mA | Immediate | 2.806 ms | 0 | **3.156 ms** | **48** |
-| 70 mA | 3.60 V | 2.246 ms | 0 | 2.526 ms | 0 |
-| 70 mA | Immediate | 3.220 ms | 48 | 3.622 ms | 96 |
+| 45 mA | 3.60 V | 2.022 ms | 0 | 2.274 ms | 0 |
+| 45 mA | Immediate | 2.524 ms | 0 | **2.840 ms** | 0 |
+| 55 mA | 3.60 V | 2.074 ms | 0 | 2.332 ms | 0 |
+| 55 mA | Immediate | 2.740 ms | 0 | **3.084 ms** | **24** |
+| 70 mA | 3.60 V | 2.170 ms | 0 | 2.440 ms | 0 |
+| 70 mA | Immediate | 3.144 ms | 48 | 3.536 ms | 72 |
 
-Each count covers 576 simulated cases. Reaching [TI’s minimum 3 ms deglitch interval](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=7) indicates a possible latch. The simulation continues current limiting to show the full interval. At 171.93 mA current limit and low R17 the ideal step reaches 3 ms at **72.38 µF** with 55 mA immediate demand. Raising C13 from 67.68 to 76.14 µF lowers the immediate demand boundary from 62.59 to 48.93 mA. An immediate sink is deliberately adverse. Test both sides of the capacitance boundary and capture when the PMIC starts drawing current during cold attach and warm replug.
+Each count covers 576 simulated cases. The 45 mA load is the [programmed-current sensitivity](#charge-rate-and-use-while-plugged-in). The two higher demands are stress tests. Reaching [TI’s minimum 3 ms deglitch interval](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=7) indicates a possible latch. The model continues current limiting for the full interval. At 171.93 mA current limit and low R17 the ideal step reaches 3 ms at **80.45 µF** with 45 mA immediate demand. Raising C13 from 67.68 to 76.14 µF lowers the immediate demand boundary from 65.15 to 51.80 mA. Verify actual current draw before and after the PMIC detects USB, including cold attach and warm replug. The model's 150 µs regression margin is a design target. Silicon timing and current still require qualification.
 
 #### Charge remaining after overvoltage cutoff
-Start at either high trip and force VSAFE to 6 or 6.5 V for 1.2 or 3 µs before opening U3. [TI specifies 1.2 µs typical to the start of output decay](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=11). The actual time to isolation remains unknown. Assume no load, U17 held on with zero loss, no current limiting, R17 at 3.284 Ω and C13 ESR of 0, 45, 90 or 200 mΩ. These synthetic pulses impose a voltage downstream of U3. Cable, source, clamp, switch and parasitic behavior still need characterization.
+Start at either high trip and force VSAFE to 6 or 6.5 V for 1.2 or 3 µs before opening U3. [TI specifies 1.2 µs typical to the start of output decay](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=11). The actual time to isolation remains unknown. Assume no load, U17 held on with zero loss, no current limiting, R17 at 3.942 Ω and C13 ESR of 0, 45, 90 or 200 mΩ. These synthetic pulses impose a voltage downstream of U3. Cable, source, clamp, switch and parasitic behavior still need characterization. The 6.5 V case is already at the recommended maximum of U17 IN and EN. Do not use the simulated faults as bench stimuli.
 
 When U3 opens, charge on C43 and C44 can still flow into C13. Let Cs represent their combined effective capacitance. The settled voltage is `(Cs × Vpulse + C13 × Vc) / (Cs + C13)`, where Vc excludes C13's ESR drop at cutoff. In this model VIN5 moves monotonically from its value at cutoff to that equilibrium. An independent 1 ns integration checks both rising and falling examples.
 
@@ -95,12 +117,14 @@ For a 5.411 to 6.5 V step lasting 1.2 µs with 45 mΩ ESR, changing only the byp
 
 | C13 (µF) | Cs (µF) | At cutoff (V) | Settled (V) | Time from cutoff to 5.50 V |
 | --- | --- | --- | --- | --- |
-| 22 | 1.72 | 5.44319 | 5.50639 | 12.17 µs |
-| 30.08 | 1.72 | 5.43853 | 5.48218 | Below limit |
-| 30.08 | 2.40 | 5.43853 | 5.50349 | 21.63 µs |
-| 47 | 1.72 | 5.43394 | 5.45748 | Below limit |
+| 22 | 1.72 | 5.43793 | 5.50370 | 18.30 µs |
+| 30.08 | 1.72 | 5.43402 | 5.48017 | Below limit |
+| 30.08 | 2.40 | 5.43402 | 5.50152 | 33.61 µs |
+| 47 | 1.72 | 5.43018 | 5.45616 | Below limit |
 
-Sweep Cs at 1.10, 1.72, 2.40 and 4.92 µF. These span the bypass target boundary, example biased values and the sum of the labels. Of 384 cases, 8 reach the absolute maximum by cutoff, **108 more reach it only after cutoff**, and 268 stay below. Counts describe the sweep and give no failure probabilities. With the same pulse and 30.08 µF C13 but zero ESR, equilibrium reaches 5.50 V at Cs = 2.2812 µF. At the 22 µF floor this falls to 1.5631 µF for 1.2 µs and 0.9833 µF for 3 µs. **Shrinking C43 alone cannot cover this sweep.** The latter ceiling already falls below the combined bypass requirement. With 200 mΩ ESR and 30.08 µF the 3 µs step reaches 5.5025 V before opening regardless of Cs. These conditional thresholds cannot qualify a component. Preserve [more than 1 µF at U3 OUT](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=61) and ≥0.1 µF at U17 IN. Verify capacitance under bias and capture the complete voltage tail with margin.
+Sweep Cs at 1.10, 1.72, 2.40 and 4.92 µF. These span the bypass target boundary, example biased values and the sum of the labels. Of 384 cases, zero reach 5.50 V at cutoff, **104 reach it after cutoff**, and 280 stay below. Counts describe this sweep and give no failure probabilities. An extra 300 mΩ ESR case verifies detection of an early crossing. With the same 1.2 µs pulse and 30.08 µF C13 but zero ESR, equilibrium reaches 5.50 V at Cs = 2.3469 µF. At the 22 µF floor this falls to 1.6285 µF for 1.2 µs and 1.1431 µF for 3 µs.
+
+**Shrinking C43 alone cannot provide a 50 mV reserve.** With 22 µF and the 1.2 µs pulse, the 5.45 V screen requires Cs below 0.5033 µF, incompatible with [more than 1 µF at U3 OUT](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=61) and ≥0.1 µF at U17 IN. Verify capacitance under bias and capture the complete voltage tail with margin.
 
 #### How much charge can reach VSAFE?
 
@@ -111,19 +135,19 @@ With fixed capacitors Cs and C13, series resistance R17 and C13 ESR, a unit char
 | C13 ESR | Charge to reach 5.50 V (µC) | Charge for a 5.45 V screen (µC) |
 | --- | ---: | ---: |
 | 0 to 90 mΩ | 2.05560 | 0.90060 |
-| 200 mΩ | 1.70517 | 0.74707 |
+| 200 mΩ | 2.02721 | 0.88816 |
 
-These rounded examples use 22 µF, 1.10 µF and 3.284 Ω. The 50 mV reserve is illustrative. Staying strictly below the unrounded charge limit bounds this model. A larger integral calls for waveform analysis. It does not prove damage. Validate actual starting voltages, bias-dependent capacitance, resistance, inductive spikes and feedthrough. Require a direct measurement at U4.15 including uncertainty regardless of the charge result.
+These rounded examples use 22 µF, 1.10 µF and 3.942 Ω. The 50 mV reserve is illustrative. Staying strictly below the unrounded charge limit bounds this model. A larger integral calls for waveform analysis. It does not prove damage. Validate actual starting voltages, bias-dependent capacitance, resistance, inductive spikes and feedthrough. Require a direct measurement at U4.15 including uncertainty regardless of the charge result.
 
 **Release requires physical fault testing.** Use a protected bench fixture and a battery simulator. Include a sustained resistive short, a hard short at attach and during charging, and incomplete input power cycles. Record charger voltage, connector current, R17 voltage and local temperatures on the bare board and inside the enclosure. Check that reset, replug and the thermal response are safe before using a cell.
 
 ### Charge rate and use while plugged in
 
-- R18 at 1.20 kΩ on 5V_IMAX programs [50 / 1200 A](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=36) or 41.67 mA nominal, about 0.28 C at 150 mAh. [Section 5.7](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=26) permits wired charging in START, OVDIS or SUPPLY subject to voltage and temperature. Check both full current and the listed 6.75 mA recovery current against the actual pack.
-- The 55 mA input test assumes +20% on programmed current, −0.5% on R18 (50.25 mA combined) and 4 mA of other PMIC draw rounded up in total. [Section 9.17](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=66) shows variation. Measure limits across operating conditions before relying on these allowances.
-- At constant 41.67 mA, replacing 150 mAh would take 3.60 hours. Recovery, taper and use while charging add time. The reduced charge ceiling and early cutoff also change usable capacity.
-- At 5 V in and 3 V on STO, the linear path would dissipate about 83 mW at full current. The datasheet's 50 °C/W package figure suggests roughly 4.2 °C junction rise if all that loss were in the IC. Measure the cell, enclosure and skin-contact surface in the assembled watch, including bright sun. Package thermal resistance alone cannot establish safe touch temperatures.
-- The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, 40 mA at 3 V draws about 36 mA from STO, leaving about 5.6 mA for the cell during full-current charging. At the D2 allowance of 98 mA, STO supplies about 88 mA. The pack would then discharge at about 47 mA even while plugged in. The supply must support simultaneous loads without application scheduling. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
+- [R18 at 1.50 kΩ](https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA2AEB152X) on 5V_IMAX programs [50 / 1500 A](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=36) or 33.33 mA nominal, about 0.22 C at 150 mAh. Require pack approval for this current and for the pulse taper. The 6.75 mA wired overdischarge value in table 7 is typical. Verify recovery from each source separately, especially solar with a depleted or protection-tripped pack.
+- The 45 mA input test assumes +20% on programmed current, −0.5% on R18 (40.20 mA combined) and 4 mA other PMIC draw rounded up in total. [Section 9.17](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=66) shows variation. Measure limits across operating conditions before relying on these allowances.
+- At constant 33.33 mA, replacing 150 mAh would take 4.50 hours. Recovery, taper and use while charging add time. The reduced charge ceiling and early cutoff also change usable capacity.
+- At 5 V in and 3 V on STO, the linear path would dissipate about 67 mW at full current. The datasheet's 50 °C/W package figure suggests roughly 3.3 °C junction rise if all that loss were in the IC. Measure the cell, enclosure and skin-contact surface in the assembled watch, including bright sun. Package thermal resistance alone cannot establish safe touch temperatures.
+- The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, 40 mA at 3 V draws about 36 mA from STO. The pack would discharge at roughly 2.7 mA even with full charging current. At the D2 allowance of 98 mA, STO supplies about 88 mA and the pack contributes about 55 mA while plugged in. The supply must support simultaneous loads without application scheduling. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
 
 ## Panel attachment
 

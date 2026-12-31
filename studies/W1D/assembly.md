@@ -17,6 +17,8 @@ The model checks contact on both faces of the pads and supports, clearance for 0
 
 ### J3 and the pack lead
 
+**Pack connection on hold.** A keyed connector alone cannot guarantee that ground connects first and disconnects last. Resolve [temperature pin exposure](power.md#battery-contact-sequencing) and verify the thermistor return on protected pack negative.
+
 Use the top-entry [JST SUH header and crimp system, pp. 1–2](https://www.jst-mfg.com/product/pdf/eng/eSUH.pdf). The trial assembly specifies [BM03B-SURS-TF(LF)(SN)](https://www.lcsc.com/product-image/C594379.html) fitted on the board and a protected pack supplied with a plain [SUHR-03V-S housing](https://www.digikey.com/en/products/detail/jst-sales-america-inc/SUHR-03V-S/9921967) and three [SSUH-003T-P0.15 contacts](https://www.digikey.com/en/products/detail/jst-sales-america-inc/SSUH-003T-P0-15/7423918) already crimped. Specify AWG 28 stranded wire, insulation OD 0.50–0.60. JST rates this pairing at 1 A with AWG 28, 30 V AC/DC. Those connector ratings do not determine the pack's charge or discharge limits. The protruding SUHR-03V-S-B and the horizontal SM03B header need different clearance checks.
 
 W1 specifies this harness. **Matching housings can be wired in reverse.** Keep twelve up, with the header on the rear, contact tails toward the display slot and board anchors toward the buttons. The [C594379 CAD pad order](https://easyeda.com/api/products/C594379/components?version=6.5.22) matches the following assignment. Use the triangle on the crimp housing to identify circuit 1. Verify the actual first article against the keyed pair and signed pack drawing.

@@ -6,7 +6,7 @@ from math import ceil, exp, isclose, log
 # The T520A ESR at 100 kHz is not a bound during hot-plug.
 ESR = (0, .045, .090, .200)
 ABS_MAX = 5.50
-INPUT_TEST = .055
+INPUT_TEST = .045  # R18 upper sensitivity + 4 mA, rounded up
 EARLIEST_TRIP_US = 3000  # TPS2553-1 overcurrent deglitch minimum
 
 
@@ -43,7 +43,7 @@ def startup_screen(peak, rlo, rhi, caps, imin, imax):
     cmin, cmax = caps
     assert 0 < cmin < cmax
     cutoff = peak-rlo*imin
-    for demand, trigger in product((INPUT_TEST, .070), (3.60, 0)):
+    for demand, trigger in product((INPUT_TEST, .055, .070), (3.60, 0)):
         assert trigger < cutoff and demand < imin
         us_per_uF = trigger/imin + (cutoff-trigger)/(imin-demand)
         analytic = cmax*us_per_uF
@@ -70,6 +70,9 @@ def startup_screen(peak, rlo, rhi, caps, imin, imax):
         trips = sum(t >= EARLIEST_TRIP_US for t in durations)
         if abs(analytic-EARLIEST_TRIP_US) > 2:
             assert bool(trips) == (cmax > trip_cap)
+        if demand == INPUT_TEST:
+            # Retain 150 µs before the first possible latch in this model.
+            assert not trips and max(longest, analytic) < EARLIEST_TRIP_US-150
         results.append(dict(demand_mA=round(1000*demand), load_on_V=trigger,
                             sweep_max_us=longest, step_us=round(analytic, 2),
                             step_trip_c13_uF=round(trip_cap, 3),
@@ -187,7 +190,12 @@ def overshoot_screen(initial, stress, rlo, cmin):
             controls['before_cutoff'] += 1
         if base == stress and pulse == 6.5 and width == 1.2 and esr == .045:
             examples.append(dict(c13_uF=round(cap, 2), vsafe_uF=upstream, **point))
-    assert all(controls.values())
+    assert sum(controls.values()) == 384
+    assert controls['before_cutoff'] == 0 and controls['after_cutoff_only'] > 0
+    # Test the early crossing detector independently of the design sweep.
+    early = pulse_response(stress, 6.5, 3, rlo, .3, 22, 1.10)
+    assert early['pin_at_cutoff_V'] > ABS_MAX and early['reaches_abs_max']
+    assert early['crossing_after_cutoff_us'] is None
     # Hold all parameters fixed except VSAFE capacitance. Looking only at
     # VIN5 at switch opening would falsely accept the second case.
     low, high = [pulse_response(stress, 6.5, 1.2, rlo, .045, cmin, c) for c in (1.72, 2.4)]
@@ -197,19 +205,20 @@ def overshoot_screen(initial, stress, rlo, cmin):
     check_charge_sharing(stress, rlo, 47, 1.10, .200)
     # Solve for the VSAFE capacitance at which final voltage reaches 5.5 V.
     # Zero ESR maximizes transferred charge for a fixed pulse.
-    def max_bypass(width, cap):
+    def max_bypass(width, cap, target=ABS_MAX):
         vc = 6.5-(6.5-stress)*exp(-width/(rlo*cap))
-        cs = cap*(ABS_MAX-vc)/(6.5-ABS_MAX)
-        assert pulse_response(stress, 6.5, width, rlo, 0, cap, cs)['equilibrium_V'] == ABS_MAX
+        cs = cap*(target-vc)/(6.5-target)
+        assert pulse_response(stress, 6.5, width, rlo, 0, cap, cs)['equilibrium_V'] == target
         return round(cs, 4)
 
-    # A smaller C43 alone cannot cover the adverse pulse at the C13 floor.
-    # TI asks for >1 µF at U3 OUT and >=0.1 µF at U17 IN.
-    assert max_bypass(3, 22) < 1.10 < max_bypass(1.2, 22)
-    assert pulse_response(stress, 6.5, 3, rlo, 0, 22, 1.10)['reaches_abs_max']
-    assert pulse_response(stress, 6.5, 3, rlo, .200, cmin, 1.10)['pin_at_cutoff_V'] > ABS_MAX
+    # At the C13 floor even the combined minimum bypass at U3/U17
+    # is too large for 50 mV reserve in the 1.2 µs pulse.
+    assert max_bypass(1.2, 22, 5.45) < 1.10 < max_bypass(3, 22) < 1.72
+    assert not pulse_response(stress, 6.5, 3, rlo, 0, 22, 1.10)['reaches_abs_max']
+    assert pulse_response(stress, 6.5, 3, rlo, 0, 22, 1.72)['reaches_abs_max']
     return dict(outcomes=controls, charge_budget=charge_screen(stress, rlo),
                 vsafe_6p5V_1p2us_45mOhm=examples,
+                vsafe_limit_at_22uF_for_5p45V_1p2us_uF=max_bypass(1.2, 22, 5.45),
                 vsafe_limit_at_cmin_zero_esr_uF=max_bypass(1.2, cmin),
                 vsafe_limit_at_22uF_zero_esr_uF={'1.2us': max_bypass(1.2, 22),
                                                   '3us': max_bypass(3, 22)})
@@ -289,7 +298,7 @@ def usb_limits(parts):
     power = (imax/1000)**2*rhi
     fault = (imax/1000)*(peak-rlo*imax/1000)
     max_charge = (4.75-4.40-.050)/(rhi+.150)
-    assert required < 4.75 and .070 < max_charge < .075 and power < .33
+    assert 4.75-required > .080 and .055 < max_charge < .070 and power < .8*.33
     transient = startup_screen(peak, rlo, rhi, (22, cmax), imin/1000, imax/1000)
     humid = startup_screen(peak, rlo, rhi, humidity, imin/1000, imax/1000)
     pulse = overshoot_screen(limits['ovlo_static_V'][1], peak, rlo, cmin)

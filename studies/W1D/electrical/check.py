@@ -9,7 +9,7 @@ from math import exp, isclose, log
 import sys
 
 from design import HERE, OUT, design
-from input_power import usb_limits
+from input_power import ohms, usb_limits
 import schematic
 
 sys.path.insert(0, str(HERE.parent))
@@ -154,7 +154,7 @@ def audit(pins, parts):
     only('PVSW', 'U4.4 L2.2')
     only('TH_REF', 'U4.40 R19.1')
     for ref, val, node in [('C14','22u','PVBUF'),('C15','10u','VINT'),('C16','47u','STO'),
-                           ('R18','1k2','IMAX')]:
+                           ('R18','1k5','IMAX')]:
         assert parts[ref].value == val
         net(ref,'1 2',node+' GND')
     assert parts['U4'].value == '10AEM13920J0001' and parts['L2'].value == '33uH'
@@ -283,6 +283,39 @@ def thermal_screen():
     return result
 
 
+def ntc_contact_screen(parts):
+    """J3.1 and J3.2 made, J3.3 intermittent. Ideal voltage flags only."""
+    # AEM13920 v2.5 Table 4 and Fig. 12. Bracket driven TH_REF from
+    # ground to its absolute ceiling, then try an unbiased, floating pin.
+    # No assumed clamps, injection rating, pin capacitance or contact timing.
+    low, high = -.30, 2.75
+    r19, ntc = ohms(parts['R19']), 10000  # nominal pack NTC at 25 °C
+
+    def sample(ret):
+        # With J3.3 open, pack negative follows STO minus pack voltage
+        # for an ideal two-terminal source and a momentarily stiff STO.
+        driven = [(ref*ntc + ret*r19)/(ntc+r19) for ref in (0, high)]
+        for ref, tap in zip((0, high), driven, strict=True):
+            assert isclose((ref-tap)/r19, (tap-ret)/ntc, abs_tol=1e-15)
+        # With TH_REF floating, both unloaded pins follow pack negative.
+        return dict(pack_return_V=round(ret, 6),
+                    ideal_driven_TH_MON_V=[round(v, 6) for v in driven],
+                    driven_risk=any(v < low or v > high for v in driven),
+                    floating_risk=ret < low or ret > high)
+
+    normal = sample(0)
+    empty = sample(-4.20)
+    # A zero-volt test source is a sentinel, not an open pack protector.
+    zero = sample(4.13)
+    assert not normal['driven_risk'] and not normal['floating_risk']
+    assert empty['driven_risk'] and empty['floating_risk'] and empty['ideal_driven_TH_MON_V'][1] < low
+    assert zero['driven_risk'] and zero['floating_risk'] and zero['ideal_driven_TH_MON_V'][0] > high
+    return dict(R19_ohm=r19, ntc_ohm=ntc, abs_limits_V=[low, high],
+                driven_TH_REF_V=[0, high], return_made=normal,
+                open_return=dict(empty_STO_full_pack=empty, STO_3V3_full_pack=sample(3.30-4.20),
+                                 STO_4V13_pack_3V=sample(4.13-3), zero_V_source_sentinel=zero))
+
+
 def supervisor_screen():
     """TI TPS3840 Rev E §§6.5, 7.3.2. Bounds on the RC term alone."""
     falling = (3.3*.985, 3.3*1.015)
@@ -346,8 +379,8 @@ def sounder_screen():
 def metrics(parts):
     # Supply bounds are hypotheses for bench review. Use worst component tolerance on the eFuse divider.
     for ref, val in [('R12','6k81 0.1%'), ('R13','680R 0.1%'), ('R15','2k21 0.1%'),
-                     ('R16','6k49'), ('R18','1k2'),
-                     ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','3R6'), ('C13','T520A476M010ATE045'),
+                     ('R16','6k49'), ('R18','1k5'),
+                     ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','4R3'), ('C13','T520A476M010ATE045'),
                      ('R19','22k'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
         assert parts[ref].value == val, ref
     slew = 2000/3900  # TPS25947 equation 4. V/ms for C12 in pF.
@@ -371,7 +404,8 @@ def metrics(parts):
     assert all(rail.LCD_MIN < lo < hi < rail.LCD_MAX for lo,hi in bounds.values())
     return dict(sto_trace_test_mA=rail.STO_TEST_MA,
                 converter_stress_mA=round(rail.converter_input_ma(max(rail.STEPS_MA)), 3),
-                sounder=sounder_screen(), cell_sense=sense_screen(), ntc_ideal_1pct_trip_C=thermal_screen(), supervisor=supervisor_screen(),
+                sounder=sounder_screen(), cell_sense=sense_screen(), supervisor=supervisor_screen(),
+                ntc_ideal_1pct_trip_C=thermal_screen(), ntc_contacts=ntc_contact_screen(parts),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 all_on_mA=rail.D2_ON_MA, gpio_subtotal_mA=round(rail.gpio_ma(rail.RGB_OHMS), 3),
                 all_bus_pulls_mA=round(rail.all_buses_ma(), 4), ir_design_uF=rail.IR_UF,

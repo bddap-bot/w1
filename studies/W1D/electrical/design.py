@@ -85,7 +85,7 @@ def design():
         'VLIM ISET - VSAFE GND VSAFE GND', 'Charge switch')
     pair('C44', '220n', 'VSAFE')
     pair('R14', '133k', 'ISET')
-    pair('R17', '3R6', 'VLIM', 'VIN5')
+    pair('R17', '4R3', 'VLIM', 'VIN5')
     pair('C13', 'T520A476M010ATE045', 'VIN5', cad='USB reservoir')
 
     logical('PV1', 'KXOB25-05X3F', 'POS NEG', 'PV GND', 'SolarBIT')
@@ -98,7 +98,7 @@ def design():
         'GND - STO - VIN5 IMAX GND - GND GND '
         '- - GND - - - GND VINT - GND '
         '- - - - - GND - NTC - TH_REF GND', 'Harvester')
-    pair('R18', '1k2', 'IMAX')
+    pair('R18', '1k5', 'IMAX')
     pair('R19', '22k', 'TH_REF', 'NTC')
     pair('L2', '33uH', 'PVBUF', 'PVSW', 'Solar coil')
     pair('C14', '22u', 'PVBUF')
