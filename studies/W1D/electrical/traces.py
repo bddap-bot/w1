@@ -23,6 +23,12 @@ def inputs(pads, parts):
     row = [p for p in pads if p.ref == 'J1' and p.pin]
     assert [p.pin for p in row] == [str(i) for i in range(1,11)]
     def approach(pad):
+        # Set coarse approaches for the three DCK buffers. Keep both
+        # ends of C38 aligned before expanding the routing rectangle.
+        offset = {'C38':-.30, 'R31':.14, 'U14':.29, 'R34':.46,
+                  'R37':.46, 'R6':-.305, 'U2':-.20}.get(pad.ref)
+        if offset:
+            return replace(pad,y=round(pad.y+offset,6))
         if pad.ref=='C32':
             return replace(pad,x=round(pad.x+.13,6))
         if pad.ref == 'J1' and pad.pin:
@@ -37,15 +43,15 @@ def inputs(pads, parts):
         # Hold the negotiated approaches on the east side of the IR
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
-        dx = {'BZ1':.33, 'D2':.38, 'R38':.285, 'R40':.135, 'C37':.12,
-              'U2':.05, 'U11':.03, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
+        dx = {'BZ1':.33, 'D2':.38, 'Q3':.025, 'R38':.285, 'R40':.135, 'C37':.12,
+              'U11':.03, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
         # Keep the same approaches for the load switches, display buffer
         # and eFuse passives as their placement moves inside the grid.
         # Endpoints stay inside the shifted lands. Check actual copper after refill.
-        dy = {'U8':.15, 'U15':-.105, 'U2':-.06, 'C28':-.11, 'R49':-.065,
-              'R15':.020, 'C12':.030, 'R3':.06, 'R32':.035, 'R33':.035, 'U14':.06}.get(pad.ref)
+        dy = {'U8':.15, 'U15':-.105, 'C28':-.11, 'R49':-.065,
+              'R15':.020, 'C12':.030, 'R3':.06, 'R32':.035, 'R33':.035}.get(pad.ref)
         if dy:
             assert abs(dy)+.05+.075 <= pad.h/2
             pad = replace(pad, y=round(pad.y+dy,6))
@@ -695,7 +701,7 @@ def connect(pads, parts, xy):
     fine = {
         # Keep the return clear of BUZZ while leaving room to the
         # front KEY1 trace. Neither barrel moves under the barometer.
-        ('BUZZ',76,138):(7.60,13.82), ('GND',75,144):(7.50,14.45),
+        ('BUZZ',76,138):(7.60,13.846), ('GND',75,144):(7.50,14.47),
         ('SENS',54,-62):(5.33,-6.2), ('SENS',54,-64):(5.33,-6.4),
         ('VBUS',-166,-22):(-16.52,-2.28), ('VBUS',-157,-22):(-15.85,-2.28),
         ('VBUS',-155,-20):(-15.57,-2.), ('GND',-157,-29):(-15.85,-2.72),
@@ -703,7 +709,23 @@ def connect(pads, parts, xy):
         ('CC1',-157,-16):(-15.85,-1.42), ('CC1',-164,-14):(-16.38,-1.42),
         ('CC2',-157,5):(-15.85,.32), ('CC2',-164,4):(-16.48,.32),
         ('SENS_SDA',154,52):(15.40,5.24), ('SENS_SDA',126,52):(12.58,5.24),
-        ('DISP',22,55):(2.20,5.56), ('MIC_CLK',75,-16):(7.57,-1.60),
+        # Center the DCK entries after reserving flash around each
+        # molded body. Drop the sensor bus south of the IR pull-downs.
+        ('MIC_CLK',75,-16):(7.57,-1.6), ('DISP',22,55):(2.2,5.675),
+        ('DISP',29,63):(2.9,6.45), ('DISP',29,62):(2.9,6.375),
+        ('V3',29,50):(2.9,5.15), ('GND',7,63):(0.7,6.45),
+        ('LCD_DISP',7,56):(0.7,5.8), ('LCD_DISP',13,56):(1.1,5.8),
+        ('LCD_DISP',14,73):(1.43,7.605), ('IR_RAW',14,80):(1.35,8.35),
+        ('GND',7,80):(0.7,8.15), ('GND',4,73):(0.4,7.605),
+        ('SD_SW',54,2):(5.4,-0.1), ('SD_BUF',32,2):(3.2,-0.1),
+        ('IR_RAW',50,-16):(5.,-2.06), ('IR_RAW',54,-11):(5.4,-1.4), ('IR_RAW',54,-12):(5.4,-1.66),
+        ('IR_OUT',32,-11):(3.2,-1.4), ('IR_OUT',32,-16):(3.2,-2.06),
+        ('IR_OUT',36,-20):(3.6,-2.46), ('IR_RAW',46,-20):(4.6,-2.46),
+        ('GND',58,-5):(5.8,-0.75), ('GND',54,-5):(5.4,-0.75),
+        ('V3',32,-5):(3.2,-0.75), ('SENS',90,2):(8.97,0.54),
+        ('GND',80,2):(8.07,0.54), ('IR_RX',26,-20):(2.56,-2.46),
+        ('SENS_SDA',37,-28):(3.78,-3.05), ('SENS_SDA',18,-28):(1.8,-3.04),
+        ('SENS_SDA',41,-24):(4.1,-2.73), ('MIC_CLK',42,-31):(4.2,-3.28),
         ('KEY1',-146,78):(-14.6,8.), ('KEY1',-145,77):key_via, ('KEY1',-146,76):(-14.6,7.74),
         ('BUZZ',-141,80):(-14.,7.90), ('BUZZ',-141,82):buzz_via,
     }

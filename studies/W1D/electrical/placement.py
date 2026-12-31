@@ -183,7 +183,7 @@ def lands(design, xy):
             rotation={'R':0,'L':180,'U':90,'D':-90}[direction])
 
     def buffer(ref,x,y):
-        put(ref,'DCK0005A',(2.1,2.0),
+        put(ref,'DCK0005A',(2.40,2.15),
             [(-a,-b,.95,.4) for a,b in [(1.1,.65),(1.1,0),(1.1,-.65),(-1.1,-.65),(-1.1,.65)]],
             (x,y),radius=.125)
 
@@ -224,7 +224,7 @@ def lands(design, xy):
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
     # NDKX01-00010-002 p. 4. Unpolarized crystal, 0.60 gap, 1.60 span.
     put('Y1','NX1610SA',(1.7,1.1),[(-.55,0,.5,1),(.55,0,.5,1)])
-    buffer('U2',1.75,5.660)
+    buffer('U2',1.80,5.800)
     # LIS3DH fig. 12 and TN0018 §3.7. Expand each terminal 50 µm per side.
     put('U7','LGA16_3x3',(3.15,3.15),
         [(1.225,1-.5*i,.45,.35) for i in range(5)] +
@@ -256,7 +256,7 @@ def lands(design, xy):
                   ('C7',-1.05),('C8',-1.95),('C9',-2.85)]:
         passive(ref,-3.45,y,'L')
     passive('C10',1.96,4.0,'L')
-    passive('R6',.92,7.3,'L')
+    passive('R6',.92,7.605,'L')
     passive('R8',3.98,9.12,'D')
     passive('R9',6.52,9.12,'D')
     passive('R1',-17.46,6.005)

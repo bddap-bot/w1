@@ -229,6 +229,7 @@ def assembly_spacing(pads, bodies, components):
     protected = {
         ('C11','R15'), ('C12','C43'), ('R2','U4'), ('U13','U14'),
         ('C28','U8'), ('R3','U8'), ('R49','U8'), ('C32','U5'),
+        ('C19','U2'), ('C38','U13'), ('R6','U2'),
         ('R32','U14'), ('R32','U15'), ('R33','U14'), ('R33','U15'),
     }
     for a,b in combinations(family,2):
@@ -382,7 +383,8 @@ def assembly_gaps(pads, components, reservations, supports):
             area = area.union(bodies[ref][1])
         bodies[ref] = (side,area)
     # TI DBV0006A note 3 and DBV0005A note 4. Allow 0.25 mm per molded edge.
-    # The 3.00 mm lead span does not itself receive a flash allowance.
+    # Add DCK0005A note 6 and DCK0006A note 3. The lead spans
+    # themselves receive no additional molding allowance.
     # The extra projection participates in the ordinary pad screen below.
     def envelope(x, y, w, h, shift=.025):
         # Bound each projection using |sin(theta)| <= |theta| in radians.
@@ -391,11 +393,14 @@ def assembly_gaps(pads, components, reservations, supports):
         return rect(x,y,w+2*shift+h*angle,h+2*shift+w*angle)
 
     mold = (1.75+2*.25,3.05+2*.25)
-    flash = {'U5':mold[::-1], 'U8':mold, 'U15':mold}
+    single = (1.4+2*.25,2.15+2*.25)
+    dual = (1.4+2*.15,2.15+2*.15)
+    flash = {'U5':mold[::-1], 'U8':mold, 'U15':mold, 'U2':single, 'U13':single, 'U14':dual}
     trials = {ref:envelope(x,y,w,h) for ref,(side,x,y,w,h) in components.items() if side=='B'}
     for ref,size in flash.items():
         side,x,y,w,h = components[ref]
-        assert side=='B' and (w,h)==((3.05,3) if ref=='U5' else (3,3.05))
+        leads = (2.4,2.15) if ref in ('U2','U13','U14') else (3.05,3) if ref=='U5' else (3,3.05)
+        assert side=='B' and (w,h)==leads
         bodies[ref] = (side,bodies[ref][1].union(rect(x,y,*size)))
         trials[ref] = trials[ref].union(envelope(x,y,*size))
     # Include both solar buffer parts and the close VINT/series-resistor
@@ -410,7 +415,7 @@ def assembly_gaps(pads, components, reservations, supports):
         copper, land = min((trial.distance(rect(p.x,p.y,p.w,p.h)),p.ref+'.'+p.pin)
                            for p in pads if p.ref!=ref and p.side==side)
         assert stressed > 0 and copper > 0, (ref,near,stressed,land,copper)
-        category = 'DBV' if ref in flash else 'charge circuit'
+        category = 'SOT' if ref in flash else 'charge circuit'
         print(f'{ref} {category} maximum outline: {other} {gap:.4f} mm, '
               f'placement screen {near} {stressed:.4f} mm, pad {land} {copper:.4f} mm')
 

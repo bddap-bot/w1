@@ -29,7 +29,7 @@ def drivers(put, passive, buffer):
     put('C22','C1005_X7R',(1.05,.55),[(x,0,.4,.55) for x in (.4,-.4)],
         (-.25,-10.12),radius=.125,rotation=180)
 
-    switch('Q3',12.28,13.40,1)
+    switch('Q3',12.255,13.40,1)
     switch('Q4',-6.70,13.96,1)
     passive('R38',13.735,13.08,'D')
     passive('R39',-3.30,13.95,'R')
@@ -58,14 +58,14 @@ def drivers(put, passive, buffer):
     passive('C41',7.30,3.84,'D')
     passive('C40',2.52,2.23,'D')
     passive('R35',7.30,1.94,'D')
-    put('U14','DCK0006A',(2.1,2.0),
+    put('U14','DCK0006A',(2.40,2.15),
         [(1.1,y,.90,.4) for y in (.65,0,-.65)] +
-        [(-1.1,y,.90,.4) for y in (-.65,0,.65)],(4.30,-.520),radius=.125)
+        [(-1.1,y,.90,.4) for y in (-.65,0,.65)],(4.30,-.750),radius=.125)
     passive('C39',2.21,-.52,'D')
-    passive('R37',5.1,-2.00,'R')
-    passive('R34',3.07,-2.00,'R')
+    passive('R37',5.1,-2.46,'R')
+    passive('R34',3.07,-2.46,'R')
     passive('R33',3.05,.955,'R')
     passive('R32',5.11,.955,'R')
     buffer('U13',7.835,-1.26)
-    passive('R31',6.95,-2.92,'R')
-    passive('C38',8.52,.24,'L')
+    passive('R31',6.95,-3.06,'R')
+    passive('C38',8.52,.54,'L')
