@@ -27,10 +27,10 @@ W1 specifies this harness. **Matching housings can be wired in reverse.** Keep t
 | --- | --- | --- |
 | 1, toward six | −5.05 | Thermistor return, grounded on PCB only |
 | 2 | −4.25 | STO to protected positive |
-| 3 | −3.45 | TH_MON to bonded 10 kΩ, β3380 K thermistor |
+| 3 | −3.45 | TH_MON to bonded 10 kΩ NTC, [3950 K curve](power.md#pack-temperature-screening) |
 | 4, toward twelve | −2.65 | Ground to protected negative |
 
-Require a supplier fixture check on the **unplugged harness** against approved limits. Confirm positive single-cell voltage from 2 to 4 and the thermistor response between 1 and 3. Verify isolation of both sensor wires from both pack terminals. Pins 1 and 4 are common on the PCB, so testing with the plug installed cannot detect a pack-side tie. Reject a missing, reversed, bypassed or unidentified protection path.
+Require a supplier fixture check on the **unplugged harness** against approved limits. Require the supplier’s 10 and 25 °C sensor checks and traceability before accepting the harness. Confirm positive single-cell voltage from 2 to 4 and the thermistor response between 1 and 3. Verify isolation of both sensor wires from both pack terminals. Pins 1 and 4 are common on the PCB, so testing with the plug installed cannot detect a pack-side tie. Reject a missing, reversed, bypassed or unidentified protection path.
 
 Review the contact states, short-circuit protection and bounce on a current-limited simulator before a cell trial. At 160 mA, the two 50 mΩ power contacts after environmental testing alone would cost 16 mV round trip. The isolated pair keeps that pack return drop out of the sensor wiring. Check PCB ground differences and temperature trips under load and charge.
 

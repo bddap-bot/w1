@@ -266,22 +266,52 @@ def audit(pins, parts):
     return dict(nets)
 
 
-def thermal_screen():
-    """Ideal divider sensitivity at the nominal strap thresholds, e-peas §6.7."""
-    from itertools import product
+def thermal_screen(parts):
+    """Static TH_MON / TH_REF sensitivity. Does not model U4 charge enable."""
+    # e-peas AEM13920 v2.5 Tables 10, 15 and §6.7. Estimate the HLH pin
+    # thresholds on a 256-step scale. Do not use I2C register defaults.
+    def reference(c):
+        return 10000*exp(3380*(1/(273.15+c)-1/298.15))
 
-    result = {}
-    for limit in (0,45):
-        # Hold the ideal comparator ratio fixed. Vary R25, beta and R19
-        # independently by ±1%. This excludes ADC error, hysteresis and lag.
-        ratio = 10000*exp(3380*(1/(273.15+limit)-1/298.15))/22000
-        trips = []
-        for r25,beta,r19 in product((.99,1.01),repeat=3):
-            ntc = ratio*22000*r19
-            trips.append(1/(1/298.15+log(ntc/(10000*r25))/(3380*beta))-273.15)
-        assert min(trips) < limit < max(trips)
-        result[str(limit)] = [round(min(trips),3),round(max(trips),3)]
-    return result
+    def code(ntc, top):
+        return 256*ntc/(ntc+top)
+
+    cold, hot = (code(reference(t), 22000) for t in (0, 45))
+    # Analog Technologies ATH10KR55B3950K, pp. 3–5. Zero-power ohms,
+    # including the tabulated spread. Require these at the harness.
+    curves = {0: (32284,33726), 1: (30650,32019), 5: (25062,26050),
+              10: (19733,20411), 25: (9901,10101), 35: (6452,6639),
+              39: (5464,5623), 44: (4456,4604), 45: (4274,4433)}
+    r19 = ohms(parts['R19'])
+    spread = 2  # illustrative code error, not a guaranteed U4 tolerance
+    rows = {}
+    margins = []
+    for t,(low,high) in curves.items():
+        # Divider increases with NTC and decreases with R19. Widen R19
+        # independently by ±1% total including assembly and ageing.
+        a,b = code(low, r19*1.01), code(high, r19*.99)
+        assert 0 < a < b < 256
+        if t <= 1:
+            region, margin = 'cold', a-cold
+        elif t >= 44:
+            region, margin = 'hot', hot-b
+        else:
+            region, margin = 'in_range', min(cold-b, a-hot)
+        assert margin > spread, (t, margin)
+        margins.append(margin)
+        rows[str(t)] = dict(harness_ohm=[low,high], ideal_code=[round(a,3), round(b,3)],
+                            expected_region=region, distance_codes=round(margin,3))
+
+    # Reject a plausible same-R25 substitution. Check the alternative
+    # even at its highest 10 °C resistance with ±1% R25 and beta.
+    assert curves[25][0] < reference(25) < curves[25][1]
+    other = 10100*exp(3380*1.01*(1/283.15-1/298.15))
+    assert other < curves[10][0]
+    assert code(reference(0), r19) < cold  # nominal wrong sensor reads too warm
+    assert hot-code(curves[44][1], 22000*.99) < spread  # wrong R19 loses margin
+    return dict(R19_ohm=r19, estimated_cold_code=round(cold,3), estimated_hot_code=round(hot,3),
+                assumed_error_codes=spread, residual_codes=round(min(margins)-spread,3),
+                by_temperature_C=rows, alternate_3380_high_at_10C_ohm=round(other))
 
 
 def ntc_contact_screen(parts):
@@ -384,7 +414,7 @@ def metrics(parts):
     for ref, val in [('R12','6k81 0.1%'), ('R13','680R 0.1%'), ('R15','2k21 0.1%'),
                      ('R16','6k49'), ('R18','1k5'),
                      ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','4R3'), ('C13','T520A476M010ATE045'),
-                     ('R19','22k'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
+                     ('R19','22k6'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
         assert parts[ref].value == val, ref
     slew = 2000/3900  # TPS25947 equation 4. V/ms for C12 in pF.
     caps = 4.7 + .22 + 47  # If both switches tracked the ramp. Excludes C11 and PMIC load.
@@ -408,7 +438,7 @@ def metrics(parts):
     return dict(sto_trace_test_mA=rail.STO_TEST_MA,
                 converter_stress_mA=round(rail.converter_input_ma(max(rail.STEPS_MA)), 3),
                 sounder=sounder_screen(), cell_sense=sense_screen(), supervisor=supervisor_screen(),
-                ntc_ideal_1pct_trip_C=thermal_screen(), ntc_contacts=ntc_contact_screen(parts),
+                ntc_divider=thermal_screen(parts), ntc_contacts=ntc_contact_screen(parts),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 all_on_mA=rail.D2_ON_MA, gpio_subtotal_mA=round(rail.gpio_ma(rail.RGB_OHMS), 3),
                 all_bus_pulls_mA=round(rail.all_buses_ma(), 4), ir_design_uF=rail.IR_UF,

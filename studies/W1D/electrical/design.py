@@ -99,7 +99,7 @@ def design():
         '- - GND - - - GND VINT - GND '
         '- - - - - GND - NTC - TH_REF GND', 'Harvester')
     pair('R18', '1k5', 'IMAX')
-    pair('R19', '22k', 'TH_REF', 'NTC')
+    pair('R19', '22k6', 'TH_REF', 'NTC')
     pair('L2', '33uH', 'PVBUF', 'PVSW', 'Solar coil')
     pair('C14', '22u', 'PVBUF')
     pair('C15', '10u', 'VINT')
