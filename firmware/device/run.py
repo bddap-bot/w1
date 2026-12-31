@@ -120,12 +120,13 @@ def main():
                'enrollment': SEED, 'factory_reset': SECOND, 'rng_timeout': THIRD[:7],
                'repeat_owner': SECOND, 'resume_wipe': THIRD}
     scans = {'enrollment', 'trial_a', 'trial_b', 'factory_reset', 'resume_wipe'}
+    state = ['sysbus ReadBytes 0x4001e800 28', 'sysbus ReadBytes 0x40023500 4']
     for nonce, (name, cmd, app, _, _) in enumerate(cases, 1):
         if cmd is None:
             # Leave the CPU asleep in the failed trial. No reset command,
             # new mailbox inputs, timer injection or flash replacement.
             lines += ['emulation RunFor "5.20"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
-            lines.append('sysbus ReadBytes 0x4001e800 28')
+            lines.extend(state)
             continue
         data = b''
         report = (0, 0)
@@ -159,7 +160,7 @@ def main():
         if name == 'stalled_a':
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
         lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
-        lines.append('sysbus ReadBytes 0x4001e800 28')
+        lines.extend(state)
         if name in scans:
             lines += ['sysbus ReadBytes 0x60001000 4096']
     (OUT / 'run.resc').write_text('\n'.join(lines + ['quit', '']))
@@ -172,7 +173,7 @@ def main():
     records = [bytes(int(x, 16) for x in re.findall(rb'0x([0-9a-fA-F]{2})', block))
                for block in responses]
     observed = {'short_activation', 'blocked_activation', 'enrollment', 'hard_recovery'}
-    if len(records) != 2*len(cases) + len(scans) + 3*len(observed):
+    if len(records) != 3*len(cases) + len(scans) + 3*len(observed):
         print('Renode record count', len(records))
         for message in r.stdout.splitlines():
             if b'Error' in message or b'Exception' in message or b'failed' in message:
@@ -199,6 +200,11 @@ def main():
         acl = struct.unpack('<7I', records.pop(0))
         protected = (0, 0x80000, 1, 0, 0x80000, 0x63000, 1)
         assert acl == (protected if version else (0,)*7), (name, acl)
+        # A stalled DMA stays reserved even with SCS low. The following
+        # boot must recover through reset, including the native watchdog.
+        enabled, = struct.unpack('<I', records.pop(0))
+        stalled = name in ('blocked_activation', 'blocked_resume', 'stalled_a')
+        assert enabled == (7 if stalled else 0), (name, enabled)
         if name in ('blocked_activation', 'blocked_resume'):
             assert stall == 4 and addr == count == wake == 0
             continue

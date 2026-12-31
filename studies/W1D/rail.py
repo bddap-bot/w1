@@ -173,6 +173,45 @@ def display_shutdown():
                 lower_bounds=cases)
 
 
+def isolated_display(csto, full, trip, charge_a):
+    """Counterfactual LDO and independent LCD controller, not fitted.
+
+    Units V, A, us, uF, uC, uJ. Constant capacitances. For a linear
+    regulator at least one input coulomb is needed per output coulomb.
+    For the main switching regulator use the most favorable energy per
+    input coulomb, not the supervisor threshold voltage.
+    """
+    start, amps, deadline = 2.90, .010, 600
+    room = start - amps*OUT_R - LCD_MIN
+    load = amps*deadline
+    minimum = load/room
+    assert isclose(start - amps*OUT_R - load/minimum, LCD_MIN)
+    # Charged STO, USB present, no pack current, no solar. Start both
+    # rails from zero. Ignore all loads and conversion losses at startup.
+    released = csto*(full-trip)
+    main = .5*TARGET_UF*TARGET**2/full
+    rows = []
+    for us in (2000, 4000):
+        total = released + us*charge_a
+        upper = (total-main)/start
+        assert isclose(upper*start+main, total)
+        rows.append(dict(deadline_us=us, offered_uC=round(total,3),
+                         lcd_upper_uF=round(upper,3), overlap=upper >= minimum))
+    cases = []
+    for cap in (minimum, 33, 47):
+        surplus = cap*room - load
+        earliest = max(0, (main+cap*start-released)/charge_a)
+        assert isclose(main+cap*start, released+earliest*charge_a)
+        cases.append(dict(effective_uF=round(cap,3), lcd_start_uC=round(cap*start,3),
+                          spare_shutdown_uC=round(surplus,3), earliest_us=round(earliest,1)))
+    assert 30.15 < minimum < 30.16 and 26.96 < rows[0]['lcd_upper_uF'] < 26.97
+    assert [row['overlap'] for row in rows] == [False, True]
+    assert cases[1]['spare_shutdown_uC'] == .567 and cases[2]['spare_shutdown_uC'] == 3.353
+    assert 2000 < cases[0]['earliest_us'] < cases[-1]['earliest_us'] < 4000
+    return dict(main_minimum_uC=round(main,3), shutdown_min_uF=round(minimum,3),
+                startup_bounds=rows, trial_banks=cases)
+
+
 def loaded(voc, ohms, watts):
     # High-voltage branch of V = Voc - R * P / V.
     d = voc**2 - 4 * ohms * watts

@@ -7,6 +7,15 @@ sysbus AddWatchpointHook 0x60000000 DoubleWord Write """
 from System import Array, Byte
 if value == 0:
     self.WriteBytes(Array[Byte]([0]*128), 0x4001e800)
+    # SPIM2 uses persistent ArrayMemory too. An unacknowledged STOP
+    # leaves ENABLE=7 and DMA quarantined until actual processor reset.
+    # Reset the modeled events, SHORTS, ENABLE, PSEL and descriptors on
+    # this same boot boundary, never at an app handoff or SPI start.
+    self.WriteBytes(Array[Byte]([0]*0x50), 0x40023100)
+    self.WriteDoubleWord(0x40023200, 0)
+    self.WriteDoubleWord(0x40023500, 0)
+    self.WriteBytes(Array[Byte]([255]*12), 0x40023508)
+    self.WriteBytes(Array[Byte]([0]*0x1c), 0x40023534)
 """
 
 sysbus AddWatchpointHook 0x4001e508 DoubleWord Write """
