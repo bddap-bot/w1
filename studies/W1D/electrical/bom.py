@@ -93,7 +93,7 @@ def verify_pack(name, side, footprint):
 def verify_load_switch(ref, footprint):
     """TI DBV0006A viewed through the LCD. KiCad Y increases toward six."""
     assert footprint[1]=='W1D:DBV0006A' and fields(footprint,'layer')==[['B.Cu']]
-    assert pair(footprint,'at') == {'U8':(115.49,97.90),'U15':(104.92,96.80)}[ref]
+    assert pair(footprint,'at') == {'U8':(115.49,97.90),'U15':(104.94,96.805)}[ref]
     body, = fields(footprint,'fp_rect')
     assert pair(body,'start')==(-1.50,-1.525) and pair(body,'end')==(1.50,1.525)
     nets = {'U8':'V3 GND SENS_EN CT1 SENS SENS','U15':'V3 GND IR_EN CT2 IR3 IR3'}

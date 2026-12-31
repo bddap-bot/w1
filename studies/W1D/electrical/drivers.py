@@ -54,7 +54,7 @@ def drivers(put, passive, buffer):
     passive('R51',19.42,4.82,'R')
     passive('R52',19.42,5.67,'R')
 
-    load_switch('U15',4.92,3.20)
+    load_switch('U15',4.94,3.195)
     passive('C41',7.30,3.84,'D')
     passive('C40',2.52,2.23,'D')
     passive('R35',7.30,1.94,'D')

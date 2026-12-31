@@ -226,7 +226,7 @@ def lands(design, xy):
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
     # NDKX01-00010-002 p. 4. Unpolarized crystal, 0.60 gap, 1.60 span.
     put('Y1','NX1610SA',(1.7,1.1),[(-.55,0,.5,1),(.55,0,.5,1)])
-    buffer('U2',1.76,5.67)
+    buffer('U2',1.75,5.62)
     # LIS3DH fig. 12 and TN0018 §3.7. Expand each terminal 50 µm per side.
     put('U7','LGA16_3x3',(3.15,3.15),
         [(1.225,1-.5*i,.45,.35) for i in range(5)] +
