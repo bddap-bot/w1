@@ -402,14 +402,13 @@ def ntc_contact_screen(parts):
 
 def pack_start(parts, usb_charge, restart_s):
     """Separate sensitivities, not a converter or protector transient model."""
-    def uf(*refs):
-        assert all(parts[ref].nets['2']=='GND' for ref in refs)
-        return sum(float(parts[ref].value[:-1]) * {'u':1, 'n':.001}[parts[ref].value[-1]]
-                   for ref in refs)
-
-    csto = uf('C16', 'C17', 'C19')
-    cout = uf('C20', 'C21')
-    assert isclose(csto, 57.22) and cout == 147
+    storage = rail.direct_caps(parts, 'STO')
+    output = rail.direct_caps(parts, 'V3')
+    assert set(storage) == {'C16','C17','C19'}
+    assert set(output) == set('C1 C2 C8 C9 C10 C20 C21 C23 C24 C25 C27 C39 C41'.split())
+    csto, cout = sum(storage.values()), sum(output.values())
+    assert isclose(csto, 57.22) and isclose(cout, 171.5)
+    assert output['C20'] + output['C21'] == 147
     # A discharged bank, ideal step through a lumped path. TI TPS3840
     # §§6.5–6.6 specify POR and timing conditions at U5.2.
     slew = [4.20/(r*csto) for r in rail.PATHS]
@@ -425,15 +424,29 @@ def pack_start(parts, usb_charge, restart_s):
         needed = .5*cout*v**2
         limit = 2*available/v**2
         assert isclose(cout/limit, needed/available)
-        assert (needed > available) == (us==2000)
+        # The two large parts alone give a misleading first-phase pass.
+        pair_only = .5*(output['C20']+output['C21'])*v**2
+        assert (pair_only > available) == (us==2000)
+        q, energy = rail.ramp_cost(output, v)
+        final = cout-147+sum(rail.converter_caps(v)[1:])
+        assert .5*final*v**2 < energy < needed
+        assert final*v < q < cout*v
+        assert needed > available and energy > available*rail.EFFICIENCY
+        earliest = (energy/rail.EFFICIENCY-reserve)/(full*usb_charge)
+        assert earliest > us
         stages.append(dict(us=us, output_V=v, optimistic_input_uJ=round(available,2),
-                           c20_c21_uJ=round(needed,2), ideal_limit_uF=round(limit,2),
-                           limit_at_80pct_uF=round(.8*limit,2)))
+                           v3_nominal_uJ=round(needed,2), ideal_limit_uF=round(limit,2),
+                           limit_at_80pct_uF=round(rail.EFFICIENCY*limit,2),
+                           curve_output_uC=round(q,2), curve_output_uJ=round(energy,2),
+                           curve_input_at_80pct_uJ=round(energy/rail.EFFICIENCY,2),
+                           curve_earliest_us=round(earliest,1)))
+    assert isclose(stages[0]['curve_output_uJ'], 248.22)
+    assert isclose(stages[1]['curve_output_uJ'], 581.72)
     # A partially charged V3 can outlast a short supervisor shutdown.
     _, c20, c21 = rail.converter_caps(rail.TARGET)
     residual = rail.TARGET-1000*restart_s/(c20+c21)  # 1 mA, constant C at 3 V
     assert 1.8 < residual < rail.LCD_MIN
-    return dict(sto_uF=csto, v3_uF=cout, path_ohm=rail.PATHS,
+    return dict(sto_uF=csto, v3_uF=cout, direct_v3_uF=output, path_ohm=rail.PATHS,
                 attach_mV_per_us=[round(v*1000,2) for v in slew],
                 to_100mV_per_us_ohm=round(4.20/(csto*.100),4),
                 charger_only=stages, v3_after_delay_at_1mA_V=round(residual,3),

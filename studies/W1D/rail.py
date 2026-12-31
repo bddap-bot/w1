@@ -69,11 +69,25 @@ def sensor_bank_uf(parts):
     # Include the compass reference capacitor even though it charges indirectly.
     refs = {ref for ref,p in parts.items() if ref.startswith('C') and 'SENS' in p.nets.values()}
     assert refs == {'C28','C31','C32','C34','C35','C36','C37','C38'}
-    nominal = 0
-    for ref in sorted(refs | {'C33'}):
-        value = parts[ref].value.split()[0]
-        nominal += float(value[:-1])/1000 if value.endswith('n') else float(value.replace('u','.'))
-    return nominal
+    return sum(nominal_uf(parts[ref]) for ref in sorted(refs | {'C33'}))
+
+
+def nominal_uf(part):
+    value = part.value.split()[0]
+    if value.endswith('n'):
+        return float(value[:-1])/1000
+    assert value.count('u') == 1, part
+    return float(value.replace('u','.'))
+
+
+def direct_caps(parts, net):
+    """Count all fitted bypasses, whether the external peripheral is present or not."""
+    result = {}
+    for ref, part in parts.items():
+        if ref.startswith('C') and net in part.nets.values():
+            assert set(part.nets.values()) == {net, 'GND'}, (ref, part)
+            result[ref] = nominal_uf(part)
+    return result
 
 
 RGB_MA = ceil(3 * short_ma(RGB_OHMS))
@@ -113,11 +127,37 @@ def biased_uf(nominal, volts, loss):
     raise ValueError(f'No DC bias data for {volts} V')
 
 
+# Approximate differential capacitance losses from the TDK plots in power.md.
+OUTPUT_CAPS = {
+    'C20': (47, [(0,0),(1.25,12),(2,31),(2.50,42),(3.15,51),(4,62)]),
+    'C21': (100, [(0,0),(1,5.5),(2,28),(3.15,51),(4,62)]),
+}
+
+
 def converter_caps(v3):
-    # Typical percentage loss. C19 sees STO, C20 and C21 see the same output.
-    return (biased_uf(10, 4.13, [(4,17),(5,24)]),
-            biased_uf(47, v3, [(2.50,42),(3.15,51),(4,62)]),
-            biased_uf(100, v3, [(2,28),(3.15,51),(4,62)]))
+    cin = biased_uf(10, 4.13, [(4,17),(5,24)])
+    return cin, *(biased_uf(uf, v3, loss) for uf, loss in OUTPUT_CAPS.values())
+
+
+def ramp_cost(caps, volts):
+    """Integrate dQ = C(V) dV and dE = V dQ in uC and uJ on the direct V3 bank.
+
+    Treat only the two characterized parts as voltage dependent. On each
+    linear interval trapezoidal charge and Simpson energy are exact.
+    """
+    rest = sum(uf for ref,uf in caps.items() if ref not in OUTPUT_CAPS)
+    q, e = rest*volts, .5*rest*volts**2
+    for ref,(nominal,curve) in OUTPUT_CAPS.items():
+        assert caps[ref] == nominal and 0 < volts <= curve[-1][0]
+        ends = [v for v,_ in curve if v < volts] + [volts]
+        for left,right in zip(ends,ends[1:]):
+            a = biased_uf(nominal, left, curve)
+            b = biased_uf(nominal, right, curve)
+            width = right-left
+            dq = width*(a+b)/2
+            q += dq
+            e += width*(left*a+(left+right)*(a+b)+right*b)/6
+    return q, e
 
 
 def envelope(amps, uf, us):
