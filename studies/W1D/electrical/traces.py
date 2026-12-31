@@ -469,6 +469,23 @@ def connect(pads, parts, xy):
     paths.append('GND B 101 72 105 72')
     check_coil(pads, parts, paths)
     check_reference(paths)
+    # Sharp LD-28410A Fig 8-1. From twelve down in display view the
+    # folded flex must still run from SCLK to VSSA. Check the physical
+    # lanes without assuming anything about the socket's pin numbers.
+    row = sorted((p for p in pads if p.ref == 'J1' and p.pin), key=lambda p: -p.y)
+    panel = 'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND'.split()
+    if [p.net for p in row] != panel:
+        print('J1 approaches in 100 um grid units, pending reassignment')
+        for line in paths:
+            _, _, *coords = line.split()
+            xs, ys = list(map(int, coords[::2])), list(map(int, coords[1::2]))
+            if min(xs) <= 50 and max(xs) >= -175 and min(ys) <= 95 and max(ys) >= -80:
+                print('LCDPATH', line)
+        for line in obstacles.splitlines():
+            _, _, x, y, *_ = line.split()
+            if -18 < float(x) < 6 and -9 < float(y) < 11:
+                print('LCDOBS', line)
+        raise AssertionError(('Reversed LCD contact row', [p.net for p in row]))
     # Keep the complete crystal networks on the rear, including both
     # capacitor branches. The plot reconstruction checks every terminal.
     from math import dist
