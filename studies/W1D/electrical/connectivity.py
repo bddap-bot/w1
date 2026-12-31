@@ -441,10 +441,10 @@ def power_bridges(image, positions, expected, barrels):
     # IPC land centre, plotted drill and long axis of the connection.
     for pin,land,hole,x,y,horizontal in [
         ('J3.2', (114.50,-104.25), (113.50,-104.30), 13.85,-4.30, True),
-        ('C19.1', (99.30,-93.30), (99.10,-92.50), -.90,7.18, False),
-        ('C19.2', (99.30,-95.10), (99.30,-94.30), -.70,5.38, False),
-        ('C20.1', (94.90,-93.30), (94.90,-94.20), -5.10,6.18, False),
-        ('C20.2', (94.90,-95.10), (94.90,-95.90), -5.10,4.42, False),
+        ('C19.1', (99.35,-93.30), (99.10,-92.50), -.90,7.18, False),
+        ('C19.2', (99.35,-95.10), (99.30,-94.30), -.70,5.38, False),
+        ('C20.1', (94.86,-93.30), (94.90,-94.20), -5.10,6.18, False),
+        ('C20.2', (94.86,-95.10), (94.90,-95.90), -5.10,4.42, False),
         ('C21.2', (98.20,-89.75), (99.10,-89.70), -1.22,10.30, True),
     ]:
         assert barrels[hole] == expected[pin]
@@ -568,6 +568,18 @@ def plane_faults(image, vias, barrels, original):
     return damaged
 
 
+def check_boost_projection(image, layer):
+    """Inspect unlabelled artwork below the U4 to L2 switch node."""
+    # Board coordinates [-8.96, -5.97] x [4.90, 6.85]. Allow for pixel
+    # rounding inside the plane cutouts. Require extra space on both
+    # signal layers, including any annuli or tracks near this boundary.
+    margin = .18 if layer in ('F.Cu','In2.Cu') else -.03
+    start = pixel(91.04-margin, -93.15+margin)
+    end = pixel(94.03+margin, -95.10-margin)
+    projection = image.crop((*start,*end))
+    assert not projection.getbbox(), (layer, 'copper below solar boost node')
+
+
 def unused_signal_vias(groups, barrels):
     """A via used on only one layer can pass an ordinary open/short test."""
     # Each group is a connected copper island on one layer. A via ring
@@ -633,6 +645,19 @@ def verify(directory, schematic, copper_layers):
                        [(90.90,-91.515), (90.90,-90.98), (90.71,-90.66)])
         else:
             assert not ref.getbbox(), (name, 'copper under TH_REF')
+            check_boost_projection(image, name)
+            if name=='In2.Cu':
+                # An encroaching line can leave all connections intact.
+                fault = image.copy()
+                ImageDraw.Draw(fault).line([pixel(94.12,-94.8),pixel(94.12,-94.1)],
+                                           fill=1, width=round(.15*SCALE))
+                try:
+                    check_boost_projection(fault, name)
+                except AssertionError as error:
+                    assert error.args[0] == (name, 'copper below solar boost node')
+                else:
+                    raise AssertionError('missed solar boost clearance regression')
+                print('Verified solar boost clearance and rejected a nearby In2 trace')
         if layer in (1, 6):
             stencil(directory, side, pads[layer], vias)
         side_groups = components(image, pads[layer], vias)

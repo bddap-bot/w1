@@ -213,7 +213,7 @@ def lands(design, xy):
             mask=.025, rotation=180 if sign<0 else 0)
     # Compact ERJ2R lands beside J2. Gap 0.50, total span 1.40.
     put('R10','R_0402_CC',(1.05,.55),[(s*.475,0,.45,.46) for s in (1,-1)],
-        (-18.76,-5.415),radius=.25,rotation=180)
+        (-18.76,-5.50),radius=.25,rotation=180)
     passive('R11',-18.78,4.80,'L')
     # JST SUH p.1, top entry. Signal tails toward the flex slot, two
     # unconnected solder tabs toward three o'clock. Pin 1 toward six.
@@ -229,7 +229,7 @@ def lands(design, xy):
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
     # NDKX01-00010-002 p. 4. Unpolarized crystal, 0.60 gap, 1.60 span.
     put('Y1','NX1610SA',(1.7,1.1),[(-.55,0,.5,1),(.55,0,.5,1)])
-    buffer('U2',(1.80,5.800))
+    buffer('U2',(1.85,5.800))
     # LIS3DH fig. 12 and TN0018 §3.7. Expand each terminal 50 µm per side.
     put('U7','LGA16_3x3',(3.15,3.15),
         [(1.225,1-.5*i,.45,.35) for i in range(5)] +
@@ -253,7 +253,7 @@ def lands(design, xy):
     passive('C1',-6.25,1.94,'R',True)
     passive('C2',-8.26,1.95,'U')
     # GRM1555C1H130JA01-01A Table 2. Gap .46, length .44, width .48.
-    for ref,x in [('C3',-13.77),('C4',-10.74)]:
+    for ref,x in [('C3',-13.70),('C4',-10.74)]:
         put(ref,'C_0402_Xtal',(.55,1.05),[(0,s*.45,.48,.44) for s in (-1,1)],(x,1.95),radius=.25)
     for i,y in enumerate((12.78,13.73),5):
         passive('C'+str(i),-14.14,y)

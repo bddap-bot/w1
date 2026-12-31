@@ -10,7 +10,9 @@ def converter(put, passive):
     # Murata J(E)TE243A-0006-01 p. 5. 2.4 mm span and .80 mm inner gap.
     put('L3','DFE201612E',(2.2,1.8),[(x,0,.8,1.8) for x in (.8,-.8)])
     # TDK C2012 reflow dimensions. Include maximum body in collision checks.
-    for ref,x in [('C19',-.7),('C20',-5.1)]:
+    # Leave the power paths straight. The copper ends up to 0.05 mm
+    # off centre within the 1.20 mm lands on either side of U6.
+    for ref,x in [('C19',-.65),('C20',-5.14)]:
         put(ref,'C_0805',(1.45,2.2),[(0,k,1.2,.8) for k in (.9,-.9)],
             (x,5.8),radius=.125,rotation=-90)
     put('C21','C3216X5R1A107M160AC',(3.5,1.9),[(-1.55,0,1,1.3),(1.55,0,1,1.3)],
@@ -25,12 +27,6 @@ def exposed_pad(label):
     for x in (-.555,.555):
         yield (f'(pad "" smd roundrect (at {x} 0)(size .89 1.13)(layers "B.Paste")'
                f'(roundrect_rratio .056179775)(uuid "{uid("paste/U6/"+str(x))}"))')
-
-
-def internal(pad):
-    # Expose RUN and the supply and ground terminals to the rest of the board.
-    return (pad.ref in ('L3','R20') or (pad.ref=='U6' and pad.pin!='1')
-            or (pad.ref,pad.pin)==('C21','1'))
 
 
 def copper(parts, xy):

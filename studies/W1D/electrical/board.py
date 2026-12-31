@@ -229,7 +229,7 @@ def assembly_spacing(pads, bodies, components):
     protected = {
         ('C11','R15'), ('C12','C43'), ('R2','U4'), ('U13','U14'),
         ('C28','U8'), ('R3','U8'), ('R49','U8'), ('C32','U5'),
-        ('C19','U2'), ('C38','U13'), ('R6','U2'),
+        ('C19','U2'), ('C38','U13'), ('R6','U2'), ('C13','C3'),
         ('R32','U14'), ('C40','U15'), ('R33','U14'), ('C41','U15'),
     }
     for a,b in combinations(family,2):
@@ -470,12 +470,14 @@ def assembly_gaps(pads, components, reservations, parts):
     assert gap >= .010-1e-6, ('C13 courtyard',closest,gap)
     print(f'C13 density C courtyard to {closest}: {gap:.4f} mm')
 
-    # Retain positive margins at the two crowded pairs under independent offsets.
-    # C13 can foul the clock bypass C3 even with clear copper and mask.
-    for a,b in [('C13','C3'), ('C15','R17')]:
+    # Guard the placement improvements at the USB shell, converter and
+    # charger. These limits detect regressions in this model only.
+    for a,b,minimum in [('C13','C3',.090), ('C15','R17',.040),
+                        ('R38','R40',.040),
+                        ('J2','R10',.090), ('U6','C19',.060), ('U6','C20',.050)]:
         assert components[a][0] == components[b][0] == 'B'
         gap = swept[a].distance(swept[b])
-        assert gap >= .020, (a,b,gap)
+        assert gap >= minimum, (a,b,gap,minimum)
         print(f'{a} to {b} at ±50 µm and ±1.5°: {gap:.4f} mm projected gap')
 
     for ref in components:

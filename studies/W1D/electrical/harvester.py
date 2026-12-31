@@ -95,11 +95,6 @@ TRACKS = [
 ]
 
 
-def internal(pad):
-    return (pad.ref in ('U4','L2','C15','C45') or (pad.ref,pad.pin)==('R19','1') or pad.net in ('VIN5','IMAX','VINT','PVBUF')
-            or (pad.ref in ('C2','C4','C16') and pad.pin=='2'))
-
-
 def copper(pads,xy):
     for i,(net,x,y) in enumerate(HOLES):
         yield (f'(via (at {xy(x,y)})(size .5)(drill .25)(layers "F.Cu" "B.Cu")'
