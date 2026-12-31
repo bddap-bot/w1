@@ -19,6 +19,7 @@ DATUM_X = 11.8  # Right end of the mounting area in model coordinates.
 SOLAR_W, SOLAR_H = 8, 23
 EXTENSION = 2.0  # Keep the existing electrical datum and grow north and east.
 PCB_RADIUS = 1.2
+J3_FACE = -.8-4.15  # Rear board face minus the mated JST SUH height.
 
 
 def block(w, h, bottom, top, x=0, y=0, r=0, axis='Z'):
@@ -32,17 +33,19 @@ def bundle(shapes):
     return cq.Compound.makeCompound(list(shapes))
 
 
-def pack_leads(x, y, end):
+def pack_leads(x, tails, end):
     # Preformed cable study. Each wire leaves the housing along -Z, turns
     # toward three and loops back to the pack. Exit X is an assumption.
-    wires, lengths = [], []
+    wires, lengths, exits = [], [], []
     radius = 1.85
-    z = -4.95-.40
+    z = J3_FACE-.40
     level = z-radius
-    turn, cy = x+2.20, y+2.65
-    for tail in (y-.80, y, y+.80):
+    # The northernmost wire takes the inner turn. Return order reverses
+    # at the pack edge, so pin 1 ends nearest twelve without a crossover.
+    turn, cy = x+2.20, tails[-1]+radius
+    for tail in tails:
         r = cy-tail
-        a, b = (x,tail,-4.95), (x,tail,z)
+        a, b = (x,tail,J3_FACE), (x,tail,z)
         c, d = (x+radius,tail,level), (turn,tail,level)
         e, f = (turn,cy+r,level), (end,cy+r,level)
         arc = radius/2**.5
@@ -53,9 +56,10 @@ def pack_leads(x, y, end):
             cq.Edge.makeThreePointArc(d, (turn+r,cy,level), e),
             cq.Edge.makeLine(e,f)])
         lengths.append(round(path.Length(),2))
+        exits.append(round(f[1],2))
         wires.append(cq.Workplane('XY', origin=a).circle(.30).sweep(path).val())
     assert min(a.distance(b) for a,b in combinations(wires,2)) >= .199
-    return bundle(wires), lengths
+    return bundle(wires), lengths, exits
 
 
 def overlap(a, b):
@@ -318,7 +322,8 @@ def model():
     add('Module shield', 'radio', STEEL, block(9.7, 10.5, -3.16, -3.15, rx, base+9.5, .45), -4, True)
     for label, x, y, w, h in [('Harvester', -8.85, 6.06, 5, 5), ('Solar coil', -4.84, 6.14, 1.8, 2.2),
                                ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8),
-                               ('Decoupling', 16.95, -8.40, 5.3, 3.8),
+                               # Keep the spare capacitor area between J3's lower tab and the RF strip.
+                               ('Decoupling', 16.95, -8.90, 5.3, 3.5),
                                ('Passives', -1.40, 11.05, 3.3, 2)]:
         add(label, 'power', BLACK if 'coil' not in label else IRON,
             block(w, h, -3.05, -.8, x, y, .24), -4)
@@ -341,10 +346,13 @@ def model():
     add('Sounder allowance', 'io', BLACK, piezo.cut(hole), -4)
     for label, x, y, w, h in [('Accelerometer', 2.6, -6.5, 3.15, 3.15), ('Magnetometer', 6.1, -6.5, 2.4, 2.4)]:
         add(label, 'io', IRON, block(w, h, -3.15, -.8, x, y, .25), -4)
-    # JST SUH pp. 1–2, top-entry BM03B-SURS-TF with plain SUHR-03V-S.
+    # JST SUH pp. 1–2, top-entry BM04B-SURS-TF with plain SUHR-04V-S.
     # Bound both pieces by the full header footprint and mated height.
-    plug_x, plug_y = mid+15.35, -3.45
-    add('Pack plug', 'io', '#e8e5cf', block(2.20,4.60,-4.95,-.8,plug_x,plug_y), -4)
+    plug_x, plug_y = mid+15.35, -3.85
+    # Pins 1/3 are the isolated thermistor pair, 2/4 the protected cell.
+    pin_y = [round(plug_y+i*.80,2) for i in (-1.5,-.5,.5,1.5)]
+    assert pin_y == [-5.05, -4.25, -3.45, -2.65]
+    add('Pack plug', 'io', '#e8e5cf', block(2.20,5.40,J3_FACE,-.8,plug_x,plug_y), -4)
     add('NFC chip', 'radio', '#c8853b', block(3.5, 2.8, -3.1, -.8, -15.15, 12.60, .12), -4)
     add('NFC tuning', 'radio', STEEL, bundle(block(1, .5, -1.35, -.8, -12.09, y)
                                              for y in (12.78, 13.78)), -4)
@@ -360,7 +368,11 @@ def model():
     add('Insulation', 'battery', '#c69251', block(27.2, 20.8, -3.5, -3.35, px, py, .75), -8)
     add('150 mAh allowance', 'battery', '#a1acb7',
         block(26.02, 19.75, -7.45, -3.65, px, py, .9), -13)
-    leads, lengths = pack_leads(plug_x, plug_y, px+13.01)
+    leads, lengths, exits = pack_leads(plug_x, pin_y, px+13.01)
+    assert len(leads.Solids()) == 4
+    for wire in leads.Solids():
+        assert wire.distance(solids['Pack plug'][0]) < 1e-6
+        assert wire.distance(solids['150 mAh allowance'][0]) < 1e-6
     add('Pack leads', 'battery', '#945636', leads, -13)
     add('Pack tape', 'battery', GOLD, block(2.1, 19.35, -7.47, -7.45, px+11.7, py, .35), -13, True)
     back = block(width, height, -9.8, -8.7, bx, by, 2.6)
@@ -495,19 +507,25 @@ def model():
     board_assy.export(str(OUT / (code+'-board.step')))
 
     clearance('Pack growth 0.75', block(26.02, 19.75, -8.2, -7.45, px, py))
+    clearance('Pack plug lands', bundle(
+        [block(1.10, .50, -.90, -.8, plug_x-.85, y) for y in pin_y] +
+        [block(1.70, 1.20, -.90, -.8, plug_x+.55, plug_y+s*2.50) for s in (-1,1)]),
+        ['Pack plug'])
     # No caseback during insertion. Sweep the mating face straight out.
-    clearance('Pack plug access', block(2.60, 5.00, -10, -4.95, plug_x, plug_y),
+    clearance('Pack plug access', block(2.60, 5.80, -10, J3_FACE, plug_x, plug_y),
               ['Caseback', 'Pack leads'])
-    # Space for a supplier-applied strain relief on the protected pack end.
-    relief = block(2.0, 2.8, -7.80, -6.60, px+14.01, plug_y+5.30)
+    # Allow .30 beyond the insulation of the two outer leads on each side.
+    relief = block(2.0, exits[0]-exits[-1]+1.20, -7.80, -6.60, px+14.01, (exits[0]+exits[-1])/2)
     clearance('Pack strain relief', relief, ['Pack leads'])
     tests['plug to insulation mm'] = round((plug_x-1.10)-(px+13.6),3)
-    tests['lead lengths at pins 1 to 3 mm'] = lengths
+    tests['lead lengths at pins 1 to 4 mm'] = lengths
+    tests['lead Y at pack edge in pin order mm'] = exits
     tests['lead to wall mm'] = round(leads.distance(solids['Frame'][0]),3)
     tests['lead to back mm'] = round(leads.distance(back),3)
     tests['strain relief to back mm'] = round(relief.distance(back),3)
     assert tests['plug to insulation mm'] >= .50
-    assert tests['lead to wall mm'] >= 1 and tests['strain relief to back mm'] >= .90
+    assert tests['lead to wall mm'] >= 2 and tests['lead to back mm'] >= 1.20
+    assert tests['strain relief to back mm'] >= .90
     clearance('Active rectangle', block(lcd.aw, lcd.ah, panel_top, lens, cx))
     # Screen the full land rectangles, not just the shell's folded SMT feet.
     clearance('USB shield lands', bundle(

@@ -67,7 +67,7 @@ def verify(path, copper, layout):
             counts[name] += 1
         clear[name] = round(min(y)-baseline, 6)
         assert clear[name] >= 3.80, (name,clear[name])
-    # 507 numbered pads plus exposed fiducials and unnumbered contacts.
-    assert counts == {'lands':517,'lines':layout['segments'],'In1.Cu':1,'In3.Cu':1,'In4.Cu':1}
+    # 508 numbered pads plus exposed fiducials and unnumbered contacts.
+    assert counts == {'lands':518,'lines':layout['segments'],'In1.Cu':1,'In3.Cu':1,'In4.Cu':1}
     print('Antenna edge to nearest copper in mm, IPC-2581',clear)
     return clear

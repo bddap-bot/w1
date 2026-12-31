@@ -9,7 +9,7 @@ The [e-peas AEM13920, v2.5](https://e-peas.com/documents/AEM13920/DS-AEM13920.pd
 | Function | Starting configuration |
 | --- | --- |
 | Solar | Connect one [ANYSOLAR KXOB25-05X3F](https://www.digikey.com/en/products/detail/anysolar-ltd/KXOB25-05X3F-TB/9990459) to SRC1. Set SRC1_MODE high and SRC1_CFG[4:0] to HLHLH for 80% of open-circuit voltage, 29 ms settling every 1.862 s. Start with 33 µH rated for at least 135 mA peak and 22 µF on BUFSRC1. Verify settling in dim light. Ground SRC2 and BUFSRC2, leave SWBOOST2 open (§5.2, tables 10, 12–13). |
-| Pouch | Target a keyed three-wire, 150 mAh, nominal 3.7 V pack rated for 4.2 V charging with independent cell protection and bonded thermistor. STO_CFG[2:0] = HLH selects nominal 3.00 V overdischarge, 3.30 V ready and 4.13 V overcharge. Start with 47 µF on STO and 10 µF on VINT (tables 10, 14). |
+| Pouch | Target a keyed four-wire, 150 mAh, nominal 3.7 V pack rated for 4.2 V charging with independent cell protection and bonded thermistor. STO_CFG[2:0] = HLH selects nominal 3.00 V overdischarge, 3.30 V ready and 4.13 V overcharge. Start with 47 µF on STO and 10 µF on VINT (tables 10, 14). |
 | Temperature | TH_REF through 22 kΩ to TH_MON, then the pack's 10 kΩ NTC, β = 3380 K, to ground. Nominal 0–45 °C charge window with that curve, sampled every 7.45 s (figure 12, tables 8, 15). Validate thresholds with tolerances and reject incompatible pack thermistors. |
 | Hardware control | Leave high straps open per §6.1.1 and ground low straps. Ground SHIP_MODE, VDDIO, SDA, SCL and LOAD_CFG[2:0]. Leave IRQ, ST_STO, SWBUCK and LOAD open. The internal buck tops out at 2.5 V. Keep charger control inaccessible to application code. |
 
@@ -24,17 +24,20 @@ The [e-peas AEM13920, v2.5](https://e-peas.com/documents/AEM13920/DS-AEM13920.pd
 
 ### Battery contact sequencing
 
-**A disconnected ground can overstress the temperature pins even with USB removed.** J3 must return the pack thermistor to protected pack negative. If positive and NTC make before ground, a charged pack can temporarily put its negative terminal below board ground. [Table 4](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13) limits TH_MON and TH_REF to −0.30…2.75 V. No permissible injection current is assumed.
+**Keep the temperature sensor electrically isolated from the cell and protection circuit inside the pack.** The [four-contact harness](assembly.md#j3-and-the-pack-lead) uses J3.2 and J3.4 for protected power and J3.1 and J3.3 for the thermistor. The returns meet on the PCB. Losing the power return now opens the battery circuit independently of the sensor, even if both thermistor contacts remain made.
 
-The [ideal divider check](electrical/check.py) holds STO fixed at the instant of contact. The isolated pack return is then STO minus pack voltage. With 10 kΩ from TH_MON to this return and R19 at 22 kΩ to TH_REF, the unloaded tap is (10 × TH_REF + 22 × return) / 32. With both pins floating, both can follow the return. The driven cases below bracket TH_REF between ground and its absolute ceiling solely to test sensitivity.
+The [contact check](electrical/check.py) enumerates every subset of the four contacts. Any make or break sequence, including contact bounce, visits only these static states. Numbers below identify the mated contacts. No timing, stray capacitance, leakage or charger behavior is implied.
 
-| STO / pack (V) | Return if ground is absent (V) | Ideal TH_MON range (V) |
-| --- | ---: | ---: |
-| 0 / 4.20 | −4.20 | −2.888 to −2.028 |
-| 3.30 / 4.20 | −0.90 | −0.619 to +0.241 |
-| 4.13 / 3.00 | +1.13 | +0.777 to +1.636 |
+| Complete paths | Mated contacts | Required simulator check |
+| --- | --- | --- |
+| Neither | None, 1, 2, 3, 4, 12, 14, 23, 34 | No unintended path or pin stress |
+| Protected power only | 24, 124, 234 | Inhibit charge with either or both sensor leads open |
+| Sensor only | 13, 123, 134 | A plausible temperature with the pack disconnected must be safe, including under USB and solar power |
+| Both | 1234 | Verify trip limits, loaded voltage and protection |
 
-These values flag risk. Actual voltages depend on contact timing, charge redistribution, stray capacitance and uncharacterized clamps. A series thermistor alone cannot guarantee the voltage limits. Require a proven ground-first, ground-last interface or qualified protection that preserves temperature measurement. Check open-ground and contact bounce on an isolated surrogate before powered qualification. Never apply these modeled excursions to U4. Keep pack connection on hold.
+With TH_REF driven and a nominal 10 kΩ thermistor, the ideal TH_MON tap is 10/32 of TH_REF. An open sensor leaves only R19 to TH_REF. Verify U4's actual response and sample timing. [Table 4](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13) limits TH_MON and TH_REF to −0.30…2.75 V. No permissible injection current is assumed.
+
+**Reject a pack-side ground tie.** With only 2 and 3 made, an incorrect tie references the thermistor to STO minus pack voltage. With empty STO and a 4.20 V pack, the ideal divider gives −2.888 to −2.028 V at TH_MON for a driven 0 to 2.75 V TH_REF, before any clamping. With just 1 and 2 made the same fault can route pack current through the sense return. Verify isolation off-board before connection. Never apply those modeled excursions to U4. Keep pack connection on hold until the harness, transients, temperature sensing and charge profile are qualified.
 
 ## Everyday charging
 
@@ -216,13 +219,13 @@ A first idle budget adds 275–460 nA typical for the AEM in sleep or supply wit
 
 | Net | Total track length | Squares | Vias | Assumed current | Modeled drop |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| STO | 55.53 mm | 186.88 | 5 | 160 mA | 38.98 mV |
+| STO | 56.00 mm | 187.71 | 5 | 160 mA | 39.14 mV |
 | VBUS | 17.42 mm | 105.56 | 0 | 70 mA | 9.24 mV |
 | VSAFE | 22.23 mm | 84.83 | 2 | 70 mA | 7.70 mV |
 | VLIM | 1.29 mm | 5.87 | 0 | 70 mA | 0.51 mV |
 | VIN5 | 8.81 mm | 27.28 | 2 | 70 mA | 2.67 mV |
 
-The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The four USB nets alone consume about 20.12 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 160 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 54.98 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
+The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The four USB nets alone consume about 20.12 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 160 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 55.14 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
 
 The supervisor senses STO at a branch upstream of U6. With the same trial resistances at 160 mA, the 16.30 mm of 0.45 mm In3 copper downstream of this junction, one via and the short rear segments contribute about 9.4 mV before ground offsets. This estimate follows the path to the converter and is already covered in the all-branch sum above. Check the actual drop and ripple at both pins. C20 connects to In3 through a single via and a 0.90 mm rear path at 0.15 mm width. Check current crowding and the return loop during startup and release.
 

@@ -143,9 +143,10 @@ def audit(pins, parts):
     net('U3', '1 2 3 4 5 6 7 8 9 10', 'UV OV - - VBUS VSAFE DVDT GND ILIM -')
     assert parts['U3'].value == 'TPS259474LRPWR'
     assert parts['U3'].pins['3'] == 'PG' and parts['U3'].pins['4'] == 'PGTH'
-    net('J3', '1 2 3', 'STO NTC GND')
-    assert parts['J3'].value == 'BM03B-SURS-TF(LF)(SN)'
-    only('NTC', 'J3.2 U4.38 R19.2')
+    net('J3', '1 2 3 4', 'GND STO NTC GND')
+    assert parts['J3'].value == 'BM04B-SURS-TF(LF)(SN)'
+    assert parts['J3'].pins == {'1':'NTC_RET', '2':'POS', '3':'NTC', '4':'NEG'}
+    only('NTC', 'J3.3 U4.38 R19.2')
     only('IMAX', 'U4.16 R18.1')
     only('VINT', 'U4.28 C15.1')
     net('PV1', 'POS NEG', 'PV GND')
@@ -181,7 +182,7 @@ def audit(pins, parts):
     assert parts['Q1'].value == 'PMZB220VPE'
     net('Q1', '1 2 3', 'BGATE STO MEAS')
     net('Q2', '1 2 3', 'BAT_EN GND BGATE')
-    only('STO', 'J3.1 U4.13 C16.1 U5.2 C17.1 U6.10 C19.1 Q1.2 R21.1')
+    only('STO', 'J3.2 U4.13 C16.1 U5.2 C17.1 U6.10 C19.1 Q1.2 R21.1')
     only('BAT_EN', 'U1.8 Q2.1 R22.1')
     only('BGATE', 'Q1.1 Q2.3 R21.2')
     only('MEAS', 'Q1.3 R23.1')
@@ -284,36 +285,38 @@ def thermal_screen():
 
 
 def ntc_contact_screen(parts):
-    """J3.1 and J3.2 made, J3.3 intermittent. Ideal voltage flags only."""
-    # AEM13920 v2.5 Table 4 and Fig. 12. Bracket driven TH_REF from
-    # ground to its absolute ceiling, then try an unbiased, floating pin.
-    # No assumed clamps, injection rating, pin capacitance or contact timing.
+    """All static J3 subsets. No contact timing, leakage or PMIC response model."""
+    # Separate two-terminal devices in the pack. Only the board joins
+    # their returns. A missing lead opens its pair in any make/break order.
+    j3 = parts['J3']
+    groups = dict(both_open=[], pack_only=[], ntc_only=[], both_connected=[])
+    for count in range(5):
+        for pads in combinations(sorted(j3.pins), count):
+            made = {j3.pins[p]: j3.nets[p] for p in pads}
+            sense = (made.get('NTC_RET'), made.get('NTC')) == ('GND', 'NTC')
+            pack = (made.get('POS'), made.get('NEG')) == ('STO', 'GND')
+            group = ('both_open', 'pack_only', 'ntc_only', 'both_connected')[2*sense+pack]
+            groups[group].append(''.join(pads) or 'none')
+    # Verify open-NTC inhibition with pack power present. Also test
+    # charger-only behavior with a valid-looking NTC but no complete pack.
+    assert set(groups['pack_only']) == {'24', '124', '234'}
+    assert set(groups['ntc_only']) == {'13', '123', '134'}
+    assert groups['both_connected'] == ['1234'] and len(groups['both_open']) == 9
+
+    # AEM13920 v2.5 Table 4 and Fig. 12. Bracket an ideal driven TH_REF
+    # from ground to its absolute ceiling. An open NTC leaves just R19.
     low, high = -.30, 2.75
     r19, ntc = ohms(parts['R19']), 10000  # nominal pack NTC at 25 °C
-
-    def sample(ret):
-        # With J3.3 open, pack negative follows STO minus pack voltage
-        # for an ideal two-terminal source and a momentarily stiff STO.
-        driven = [(ref*ntc + ret*r19)/(ntc+r19) for ref in (0, high)]
-        for ref, tap in zip((0, high), driven, strict=True):
-            assert isclose((ref-tap)/r19, (tap-ret)/ntc, abs_tol=1e-15)
-        # With TH_REF floating, both unloaded pins follow pack negative.
-        return dict(pack_return_V=round(ret, 6),
-                    ideal_driven_TH_MON_V=[round(v, 6) for v in driven],
-                    driven_risk=any(v < low or v > high for v in driven),
-                    floating_risk=ret < low or ret > high)
-
-    normal = sample(0)
-    empty = sample(-4.20)
-    # A zero-volt test source is a sentinel, not an open pack protector.
-    zero = sample(4.13)
-    assert not normal['driven_risk'] and not normal['floating_risk']
-    assert empty['driven_risk'] and empty['floating_risk'] and empty['ideal_driven_TH_MON_V'][1] < low
-    assert zero['driven_risk'] and zero['floating_risk'] and zero['ideal_driven_TH_MON_V'][0] > high
-    return dict(R19_ohm=r19, ntc_ohm=ntc, abs_limits_V=[low, high],
-                driven_TH_REF_V=[0, high], return_made=normal,
-                open_return=dict(empty_STO_full_pack=empty, STO_3V3_full_pack=sample(3.30-4.20),
-                                 STO_4V13_pack_3V=sample(4.13-3), zero_V_source_sentinel=zero))
+    divider = high*ntc/(ntc+r19)
+    assert 0 < divider < high and isclose((high-divider)/r19, divider/ntc)
+    # Negative control. If tied inside the pack, pins 2+3 alone reference
+    # the NTC to STO minus pack voltage. Try empty STO and a 4.2 V pack.
+    tied = [(ref*ntc - 4.20*r19)/(ntc+r19) for ref in (0, high)]
+    assert '23' in groups['both_open'] and max(tied) < low
+    return dict(made_contacts=groups, R19_ohm=r19, ntc_ohm=ntc, abs_limits_V=[low, high],
+                driven_TH_REF_V=[0, high], ideal_open_TH_MON_V=[0, high],
+                ideal_connected_TH_MON_V=[0, round(divider, 6)],
+                tied_return_fault_23_TH_MON_V=[round(v, 6) for v in tied])
 
 
 def supervisor_screen():
@@ -492,7 +495,8 @@ def negative_tests(pins, parts):
               ('R52','2','V3'), ('U17','1','VSAFE'), ('U17','2','ILIM'), ('U17','4','GND'), ('U17','EP','-'),
               ('R14','2','VSAFE'), ('R17','1','VSAFE'), ('C44','1','VLIM'),
               ('C43','1','VIN5'), ('R53','2','V3'), ('R54','2','V3'),
-              ('U13','5','V3'), ('U14','5','SENS'), ('J3','1','GND'), ('J3','2','STO'), ('J3','3','STO'),
+              ('U13','5','V3'), ('U14','5','SENS'),
+              ('J3','1','NTC'), ('J3','2','GND'), ('J3','3','STO'), ('J3','4','STO'),
               ('J2','A5','CC2'), ('J2','SH3','VBUS'),
               ('TVS1','2','VBUS'), ('TVS3','1','CC1'), ('Q3','2','V3'),
               ('D4','3','GREEN_K'), ('R42','1','RGB_B'), ('R43','2','BLUE_K'), ('R44','1','RGB_G'),
@@ -520,7 +524,15 @@ def negative_tests(pins, parts):
         except AssertionError:
             continue
         raise AssertionError(f'missed fault {ref}.{pad}')
-    return len(faults)
+    # A netlist-only check cannot catch a reversed pair of ground labels.
+    broken = deepcopy(parts)
+    row = broken['J3'].pins
+    row['1'], row['4'] = row['4'], row['1']
+    try:
+        audit(pins, broken)
+    except AssertionError:
+        return len(faults)+1
+    raise AssertionError('J3 thermistor return and pack negative interchanged')
 
 
 def main():

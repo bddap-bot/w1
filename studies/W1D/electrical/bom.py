@@ -76,11 +76,12 @@ def pair(element, key):
 
 def verify_pack(name, side, footprint):
     """Check JST SUH top-entry copper and circuit order in local KiCad axes."""
-    assert side == 'rear' and name == 'W1D:BM03B_SURS_TF'
-    assert pair(footprint,'at') == (115.35,103.45)
+    assert side == 'rear' and name == 'W1D:BM04B_SURS_TF'
+    assert pair(footprint,'at') == (115.35,103.85)
     expected = {
-        ('1',-.85,.80,1.10,.50), ('2',-.85,0,1.10,.50), ('3',-.85,-.80,1.10,.50),
-        ('',.55,2.10,1.70,1.20), ('',.55,-2.10,1.70,1.20),
+        ('1',-.85,1.20,1.10,.50), ('2',-.85,.40,1.10,.50),
+        ('3',-.85,-.40,1.10,.50), ('4',-.85,-1.20,1.10,.50),
+        ('',.55,2.50,1.70,1.20), ('',.55,-2.50,1.70,1.20),
     }
     for pad in fields(footprint,'pad'):
         assert pad[1:3] == ['smd','rect']
@@ -433,7 +434,7 @@ CANDIDATES = {
     'U17': ('TPS2553DRVR-1', 'DRV0006', 'Texas Instruments', 'TPS2553DRVR-1'),
     'J1': ('FH34SRJ-10S-0.5SH', 'FH34SRJ_10', 'Hirose', 'FH34SRJ-10S-0.5SH(50)'),
     'J2': ('USB4135-GF-A', 'USB4135_GF_A', 'GCT', 'USB4135-GF-A'),
-    'J3': ('BM03B-SURS-TF(LF)(SN)', 'BM03B_SURS_TF', 'JST', 'BM03B-SURS-TF(LF)(SN)'),
+    'J3': ('BM04B-SURS-TF(LF)(SN)', 'BM04B_SURS_TF', 'JST', 'BM04B-SURS-TF(LF)(SN)'),
     'D3': ('CUW Y3SH.B2', 'CUW_Y3SH_B2', 'ams OSRAM', 'CUW Y3SH.B2-GFJD-5J6T-Z242-Z'),
     'Y1': ('32768Hz 9pF', 'ABS06', 'Abracon', 'ABS06-32.768KHZ-9-T'),
     'BZ1': ('SMTB-0940-T-3V-R', 'SMTB_0940_T_3V_R', 'PUI Audio', 'SMTB-0940-T-3V-R'),
@@ -711,7 +712,7 @@ NOTES = {
     'J1': 'Verify latch access, contact order and reduced paste.',
     'J2': 'Six contacts and four SMT shell joints. Check coplanarity, wetting and mechanical load.',
     'TVS1 TVS2 TVS3': 'Pin 1 IO. 5.5 V standoff. Verify orientation and transient clamp performance.',
-    'J3': 'Factory lead SUHR-03V-S and 3 SSUH-003T-P0.15 crimps. Verify pin 1 positive, 2 NTC, 3 negative.',
+    'J3': 'Factory lead SUHR-04V-S and 4 SSUH-003T-P0.15 crimps. Verify isolated NTC 1–3, protected +2/−4.',
     'L1': 'Check mounted impedance beside strap and pouch.',
     'PV1': 'Positive at twelve. No stencil. Confirm separate local attachment and joint inspection.',
     'M1': 'Confirm inlet, annular pad, H1 alignment and stencil.',

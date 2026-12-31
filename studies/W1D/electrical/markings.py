@@ -23,6 +23,16 @@ def markings(scene, design):
     x,y = design['cad_reservations']['PV1']['center_mm']
     for pin, mark, dy in [('POS','+',10.8),('NEG','-',-10.8)]:
         yield label('PV1/'+pin, mark, x+4.5, y+dy, 'F')
+    # Circuit 1 is the sensor return. Point at its solder tail. Align the
+    # power marks with circuits 2 and 4 on the accessible side of the plug.
+    x,y = design['cad_reservations']['J3']['center_mm']
+    assert (x,y) == (15.35,-3.85)
+    assert design['parts']['J3']['nets'] == {'1':'GND','2':'STO','3':'NTC','4':'GND'}
+    yield ('(gr_poly (pts (xy 113.70 105.05)(xy 113.10 104.75)(xy 113.10 105.35))'
+           '(stroke (width 0)(type default))(fill yes)(layer "B.SilkS")'
+           f'(uuid "{uid("legend/J3/pin1")}"))')
+    yield label('J3/2', '+', x+2.25, y-.40)
+    yield label('J3/4', '-', x+2.25, y+1.20)
     for i in range(1, 15):
         ref = f'TP{i}'
         x, y = design['cad_reservations'][ref]['center_mm']

@@ -213,9 +213,9 @@ def lands(design, xy):
     passive('R11',-18.78,4.80,'L')
     # JST SUH p.1, top entry. Signal tails toward the flex slot, two
     # unconnected solder tabs toward three o'clock. Pin 1 toward six.
-    put('J3','BM03B_SURS_TF',(2.2,4.6),
-        [(-.85,y,1.10,.50) for y in (-.80,0,.80)] +
-        [(.55,y,1.70,1.20) for y in (-2.10,2.10)])
+    put('J3','BM04B_SURS_TF',(2.2,5.4),
+        [(-.85,y,1.10,.50) for y in (-1.20,-.40,.40,1.20)] +
+        [(.55,y,1.70,1.20) for y in (-2.50,2.50)])
     put('L1','AANI_CH_0029',(3.2,2.5),[(s*1.25,0,1.5,2) for s in (1,-1)])
     put('D4','APHF1608LSEEQBDZGKC',(.8,1.6),
         [(x,y,.4,.5) for x,y in [(-.35,-.65),(.35,-.65),(.35,.65),(-.35,.65)]], side='F')

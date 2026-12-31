@@ -5,8 +5,8 @@
 | Check | Current D2 result |
 | --- | --- |
 | Board | 45.90 × 31.40 × 0.80 mm. From the display toward the wrist, F.Cu, In1 GND, In2 signals, In3 V3 with STO and a short RUN crossing, In4 GND and B.Cu. |
-| Connectivity | 457 connected terminals on 97 nets. The 507 pads with identifiers also include 50 intentional opens. This count excludes unnumbered anchors and stencil apertures. |
-| Routing | 1,957 track segments and 319 through vias. KiCad checks the refilled copper and compares the board and schematic with the circuit. |
+| Connectivity | 458 connected terminals on 97 nets. The 508 pads with identifiers also include 50 intentional opens. This count excludes unnumbered anchors and stencil apertures. |
+| Routing | 1,959 track segments and 319 through vias. KiCad checks the refilled copper and compares the board and schematic with the circuit. |
 | Coverage | 138 component positions and 14 fixture contacts. The [library](library.py) emits 53 distinct footprint definitions including board features. |
 
 From the repository root, with the [build dependencies](../../../RELEASING.md) installed, run the following.
@@ -18,7 +18,7 @@ python3 studies/W1D/electrical/board.py --kicad
 python3 studies/W1D/electrical/bom.py
 ```
 
-Open `W1D-Schematic.pdf` in the verified electrical ZIP, `dist/W1D/electrical/W1D-Schematic.pdf` after a local verification, or the corresponding KiCad project. Matching labels connect across the sheet. A cross marks an intentional open, including internal high straps on U4. Use `design.json` for net membership, pad names, sensor addresses, peripheral allocation and CAD reservations. `checks.json` records the electrical screens and 120 rejected wiring and component faults plus 1,820 rejected swaps between distinct Raytac pin names. `layout.json` lists land assignments, [supply track estimates](../power.md#routed-supply-loss) and small pad-to-body gaps. Omit `--kicad` to build the schematic sources and run the Python checks without the PDF, KiCad ERC or XML round trip.
+Open `W1D-Schematic.pdf` in the verified electrical ZIP, `dist/W1D/electrical/W1D-Schematic.pdf` after a local verification, or the corresponding KiCad project. Matching labels connect across the sheet. A cross marks an intentional open, including internal high straps on U4. Use `design.json` for net membership, pad names, sensor addresses, peripheral allocation and CAD reservations. `checks.json` records the electrical screens and 122 rejected wiring, label and component faults plus 1,820 rejected swaps between distinct Raytac pin names. `layout.json` lists land assignments, [supply track estimates](../power.md#routed-supply-loss) and small pad-to-body gaps. Omit `--kicad` to build the schematic sources and run the Python checks without the PDF, KiCad ERC or XML round trip.
 
 [design.py](design.py) specifies the circuit. [pins.csv](pins.csv) supplies both U1 and the [Rust BSP](../../../firmware/bsp). Preserve pad order and leave unused nets as `-`. An independent transcription of the [Raytac K pin map](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=16) checks every CSV entry and symbol pin. This can catch mistakes shared by the firmware and circuit. Use the [first article plan](first-article.md) to review the remaining hardware checks. [check.py](check.py) checks critical connections, injects wiring mistakes, checks the nominal microphone path and assigns the two rows of fixture pads. [schematic.py](schematic.py) uses embedded review symbols and compares every connected terminal exported by KiCad against the source. Many pins have passive or bidirectional types. ERC and exact readback can miss a shared wrong pin assignment. Independent symbol, footprint and net review are required.
 

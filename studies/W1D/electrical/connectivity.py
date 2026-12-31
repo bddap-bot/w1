@@ -152,7 +152,7 @@ def orientation(pads):
     # D2 assembly drawing and connector conventions in board.md. A footprint
     # mirror can preserve the whole netlist while reversing physical order.
     for side, ref, pins, pitch in [(6, 'J1', '1 2 3 4 5 6 7 8 9 10', .50),
-                                    (6, 'J3', '1 2 3', .80),
+                                    (6, 'J3', '1 2 3 4', .80),
                                     (6, 'C13', '2 1', 2.40),
                                     (1, 'PV1', 'NEG POS', 21.60)]:
         points = dict(pads[side])
@@ -168,7 +168,7 @@ def orientation(pads):
         # Reversing X can leave a vertical row unchanged. The unnumbered
         # mounting tabs must land to its right when viewed through the LCD.
         if ref in ('J1', 'J3'):
-            dx, dy = {'J1': (2.50, 3.25), 'J3': (1.40, 2.10)}[ref]
+            dx, dy = {'J1': (2.50, 3.25), 'J3': (1.40, 2.50)}[ref]
             tabs = sorted((y, x) for pin, (x, y) in points.items() if pin.startswith(ref+'#'))
             assert len(tabs) == 2, (ref, tabs)
             mid = (row[0][1]+row[-1][1])/2

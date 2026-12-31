@@ -214,13 +214,12 @@ def check_coil(pads, parts, paths):
 
 
 def battery(paths):
-    # B.Cu escapes are negotiated with the rest of the board. Use In3
-    # for a direct battery feed instead of detouring around the flex slot.
-    vias = {(-49,35),(-9,75),(74,-53),(137,-49),(25,-104)}
-    # The old loop has one via-to-via link on the back with no lands.
-    # Retire it with the front and In2 links. Fail closed if it changes.
-    bypass = {(121,-89,121,-73), (121,-73,133,-61),
-              (133,-61,133,-53), (133,-53,137,-49)}
+    # Keep the converter and charger escapes. Replace both negotiated
+    # approaches to J3.2 with a short B.Cu connection to the In3 trunk.
+    vias = {(-49,35),(-9,75),(74,-53),(25,-104)}
+    bypass = {(121,-89,121,-73), (121,-73,128,-66), (128,-66,128,-54),
+              (128,-54,139,-43), (139,-43,145,-43), (145,-43,148,-43),
+              (148,-43,153,-38), (153,-38,153,-33), (153,-33,155,-31)}
     rear = []
     for route in paths:
         net, layer, *coords = route.split()
@@ -237,8 +236,10 @@ def battery(paths):
             yield route
     assert not vias and not bypass, (vias,bypass)
     yield from rear
+    yield 'STO B 145 -43 135 -43'
+    yield 'STO V 135 -43'
     for line in [
-        [(74,-53),(76,-53),(95,-72),(124,-72),(137,-59),(137,-49)],
+        [(74,-53),(76,-53),(95,-72),(124,-72),(135,-61),(135,-43)],
         [(-9,75),(-9,68),(14,45),(14,42),(49,7),(49,-29),(73,-53),(74,-53)],
         [(-49,35),(-42,35),(-9,68)],
         [(25,-104),(65,-104),(97,-72)],

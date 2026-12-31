@@ -118,6 +118,6 @@ The design IDs include package families. The following candidates clarify ambigu
 
 ## Count separately
 
-J3 covers only the top-entry [BM03B-SURS-TF(LF)(SN)](https://www.jst-mfg.com/product/pdf/eng/eSUH.pdf) header. Specify a protected three-wire LiPo with a bonded NTC and a factory-crimped SUHR-03V-S housing with three SSUH-003T-P0.15 contacts. Verify the [harness](../assembly.md#j3-and-the-pack-lead) before mating. Pin 1 is protected positive, 2 is NTC and 3 is protected negative. Mechanical fit alone cannot confirm wiring.
+J3 covers only the top-entry [BM04B-SURS-TF(LF)(SN)](https://www.jst-mfg.com/product/pdf/eng/eSUH.pdf) header. Specify a protected four-wire LiPo with a bonded NTC and a factory-crimped SUHR-04V-S housing with four SSUH-003T-P0.15 contacts. Verify the [harness](../assembly.md#j3-and-the-pack-lead) before mating. Protected positive is pin 2, protected negative is pin 4. The NTC connects between pins 1 and 3, electrically isolated from both battery terminals until the plug meets the PCB. Reject a shared pack-side return.
 
 Allow one LS013B7DH03 LCD with integral flex, two display pads, five insulating supports, insulation sheet and two pack adhesive strips. Budget the enclosure, front window, microphone gasket, caps, strap and retention hardware separately. Confirm the stackup and stencil, then independently review polarity, centroid and rotation against the assembler's preview. These reports provide no placement coordinates.
