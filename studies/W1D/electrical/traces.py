@@ -35,7 +35,7 @@ def inputs(pads, parts):
         # Hold the negotiated approaches on the east side of the IR
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
-        dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12}.get(pad.ref)
+        dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12, 'U15':-.09}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
         # Hold the two load-switch approach corridors on the coarse grid.
