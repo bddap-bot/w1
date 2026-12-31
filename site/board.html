@@ -57,6 +57,14 @@ input { margin:0; accent-color:var(--tint,var(--lime)); width:15px; height:15px 
 #info { padding-top:16px; border-top:1px solid var(--rule); overflow-wrap:anywhere }
 #info p { margin-top:6px; color:var(--soft); font-size:14px }
 #info .meta { margin:8px 0; font-size:12px }
+.review { border-left:2px solid var(--amber); padding-left:11px; margin:16px 0 }
+.review strong { display:block; font:600 14px/1.4 ui-monospace,monospace; color:var(--amber); user-select:all }
+.review small { display:block; margin-top:4px }
+.inspecting .layers { display:none }
+.inspecting .body { fill:#28463e }
+.inspecting .body.lit { fill:#4b684d }
+.inspecting .pad.first { stroke:#fff; stroke-width:.065; fill:#f48164 }
+.inspecting .pad.first.faint { opacity:.5 }
 #info a { display:flex; align-items:center; gap:8px; padding:10px 3px; border-bottom:1px solid var(--rule); font:13px/1.45 ui-monospace,monospace }
 #info a span { margin-left:auto; text-align:right; color:var(--soft) }
 #list { margin-top:14px; max-height:40vh; overflow:auto }
@@ -91,7 +99,8 @@ footer { color:var(--soft); padding:16px 0 32px; font-size:14px; border-top:1px 
     <div id="stats" class="stats"></div>
     <article>
       <div class="controls">
-        <div class="row"><button id="front" aria-pressed="true">Front view</button><button id="rear" aria-pressed="false">Rear view</button></div>
+        <div class="row"><button id="front" aria-pressed="true">Front view</button><button id="rear" aria-pressed="false">Rear view</button>
+          <button id="assembly" aria-pressed="false">Assembly</button></div>
         <div class="row"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="clear">Clear</button></div>
       </div>
       <div class="layers">
@@ -124,7 +133,7 @@ footer { color:var(--soft); padding:16px 0 32px; font-size:14px; border-top:1px 
 <script>
 'use strict'
 const $ = id => document.getElementById(id)
-const {features, parts, nets, outline, tracks, vias, keepouts, planes, thickness} = JSON.parse($('data').textContent)
+const {features, parts, assembly, nets, outline, tracks, vias, keepouts, planes, thickness} = JSON.parse($('data').textContent)
 const board = $('board'), scene = $('scene'), info = $('info')
 const colors = {'B.Cu':'#73cabc','F.Cu':'#f08b7a','In2.Cu':'#a4a1ef','In3.Cu':'#e793ce'}
 const optics = {D1:'IR IN', D3:'LIGHT', D2:'IR OUT'}
@@ -134,11 +143,10 @@ const midX=(left+right)/2, midY=-(north+bottom)/2
 const overhang=Math.max(0,left-features.J2.body[0])
 const viewW=right-left+2*overhang+1, viewH=north-bottom+3, viewY=midY-.7
 const hidden = Object.entries(planes).map(([layer,net])=>layer.slice(0,-3)+' '+net)
-$('planes').textContent='Hidden fills · '+hidden.join(' · ')
 for (const [name,value] of Object.entries({x:left,y:-north,width:right-left,height:north-bottom,rx:radius}))
   $('outline').setAttribute(name,value)
 const hint = $('hover').textContent
-let mirror = 1, selected = '', zoom = 1, cx = midX, cy = viewY
+let inspecting = false, mirror = 1, selected = '', zoom = 1, cx = midX, cy = viewY
 
 function html(parent, tag, text, style='') {
   const el = document.createElement(tag)
@@ -166,7 +174,8 @@ function target(ref,net,tip) {
 function draw() {
   scene.replaceChildren()
   scene.setAttribute('transform','scale('+mirror+' 1)')
-  const visible = [...document.querySelectorAll('input:checked')].map(box=>box.value)
+  const visible = inspecting ? [mirror===1?'F.Cu':'B.Cu', 'labels'] :
+    [...document.querySelectorAll('input:checked')].map(box=>box.value)
   scene.classList.toggle('unlabeled', !visible.includes('labels'))
   scene.classList.toggle('detail', zoom>=2.5)
   box(outline.body,{fill:'#173d37',stroke:'#7aa397','stroke-width':.08})
@@ -185,17 +194,17 @@ function draw() {
     const [x,y,r,b]=f.body
     shape('rect',{x,y,width:r-x,height:b-y,class:'body',...target(ref,'',ref+' · '+parts[ref].value)})
   }
-  for (const [net,layer,width,x1,y1,x2,y2] of tracks) if (visible.includes(layer)) {
+  for (const [net,layer,width,x1,y1,x2,y2] of tracks) if (!inspecting && visible.includes(layer)) {
     shape('line',{x1,y1,x2,y2,stroke:colors[layer],'stroke-width':width,class:'track',
       ...target('',net,net+' · '+layer+' · '+width+' mm')})
   }
-  if (visible.some(layer=>colors[layer])) for (const [net,cx,cy,size,hole] of vias) {
+  if (!inspecting && visible.some(layer=>colors[layer])) for (const [net,cx,cy,size,hole] of vias) {
     shape('circle',{cx,cy,r:(size+hole)/4,'stroke-width':(size-hole)/2,class:'via',...target('',net,net+' · Via · Ø'+hole+' mm drill')})
   }
   for (const [ref,f] of shown) {
     for (const [pin,x,y,outline] of f.pads) {
       const net=parts[ref]?.nets[pin]
-      const attrs=parts[ref]?{class:'pad',...target(ref,net,ref+(pin?'.'+pin:'')+' · '+parts[ref].value+(net?' · '+(net==='-'?'Open':net):''))}
+      const attrs=parts[ref]?{class:inspecting && pin==='1'?'pad first':'pad',...target(ref,net,ref+(pin?'.'+pin:'')+' · '+parts[ref].value+(net?' · '+(net==='-'?'Open':net):''))}
         : {fill:f.hole?'#0b1618':'#edbe76',stroke:'#819e98','stroke-width':.04}
       if (outline.ring) {
         const d=outline.ring.map(r=>`M${x-r},${y}a${r},${r} 0 1 0 ${2*r},0a${r},${r} 0 1 0 ${-2*r},0z`).join('')
@@ -209,7 +218,7 @@ function draw() {
       if (ref===selected && zoom>=2.5 && pin) tag(x,y+(ref==='D3' ? .13 : 0),pin,{class:'tag pin'})
     }
     const [x,y]=f.center
-    if (f.body && (f.body[2]-f.body[0]>=2 || (zoom>=2.5 && ref!==selected))) tag(x,y,ref)
+    if (f.body && (ref!==selected || zoom<2.5) && (f.body[2]-f.body[0]>=2 || zoom>=2.5)) tag(x,y,ref)
     if (optics[ref]) tag(x,-north-1.06,optics[ref],{class:'tag optic',...target(ref,'',parts[ref].cad)})
   }
   // Show signal paths on a selected part without lighting up the entire supply network.
@@ -221,9 +230,12 @@ function draw() {
   }
 }
 
+function destination(key) {
+  return inspecting && Object.hasOwn(parts,key) ? 'assembly/'+key : key
+}
 function link(list, name, key, detail) {
   const row=html(list,'a',name)
-  row.href='#'+key
+  row.href='#'+destination(key)
   html(row,'span',detail)
 }
 function describe() {
@@ -234,7 +246,19 @@ function describe() {
     html(info,'h2',ref+' · '+(part.cad || part.value))
     if (part.cad) html(info,'p',part.value)
     const [x,y]=f.center
-    html(info,'div',f.layer+' · X '+x+' · Y '+(-y)+' mm (front datum)','meta')
+    const side=f.layer==='F.Cu'?'Front':'Rear'
+    html(info,'div',side+' · X '+x+' · Y '+(-y)+' mm (front datum)','meta')
+    const item=assembly[ref]
+    if (item) {
+      const review=html(info,'div','','review')
+      html(review,'strong',item.code || 'Order code unresolved')
+      html(review,'small',[item.maker,item.group,item.status].filter(Boolean).join(' · '))
+      if (item.note) html(review,'p',item.note)
+    } else html(info,'p','Bare test contact · excluded from the BOM')
+    if (!inspecting) {
+      const inspect=html(info,'a','Inspect '+side.toLowerCase()+' face →')
+      inspect.href='#assembly/'+ref
+    }
     const list=html(info,'div','')
     list.id='list'
     for (const [pin,n] of Object.entries(part.nets)) {
@@ -257,6 +281,13 @@ function describe() {
       link(list,t,ref,parts[ref].cad||parts[ref].value)
     }
   } else {
+    if (inspecting) {
+      html(info,'h2',mirror===1?'Front assembly':'Rear assembly')
+      html(info,'p','Compare a straight-on photo with twelve up. Select a part to check the proposed code and pin order. Verify reel labels and orientation separately.')
+      for (const ref of ['U3','U17','U4','U5','U6','R20','J3','C13','D1','D2','D3','PV1'])
+        if (features[ref].layer===(mirror===1?'F.Cu':'B.Cu')) link(info,ref,ref,parts[ref].cad||parts[ref].value)
+      return
+    }
     html(info,'h2','At twelve o’clock')
     html(info,'p','Follow the optical paths along the top edge. Choose a part to inspect its pins, then a net to follow its copper.')
     for (const ref of Object.keys(optics)) link(info,ref,ref,parts[ref].cad+' →')
@@ -280,10 +311,27 @@ function scale(next,x=cx,y=cy) {
   frame()
   if (crossed) draw()
 }
+function face(sign) {
+  cx*=mirror*sign
+  mirror=sign
+  $('front').setAttribute('aria-pressed',mirror===1)
+  $('rear').setAttribute('aria-pressed',mirror===-1)
+}
 function select() {
-  const key=location.hash.slice(1)
+  const hash=location.hash.slice(1)
+  inspecting=hash.startsWith('assembly/')
+  const key=inspecting?hash.slice(9):hash
+  if (inspecting) {
+    const rear=Object.hasOwn(parts,key)?features[key].layer==='B.Cu':key==='rear'
+    face(rear?-1:1)
+  }
+  $('assembly').setAttribute('aria-pressed',inspecting)
+  board.parentElement.classList.toggle('inspecting',inspecting)
+  $('planes').textContent=inspecting?
+    (mirror===1?'Front':'Rear')+' face · Twelve up · Coral marks pad 1 · Traces and vias hidden':
+    'Hidden fills · '+hidden.join(' · ')
   $('component').value=Object.hasOwn(parts,key)?key:''
-  $('net').value=Object.hasOwn(nets,key)?key:''
+  $('net').value=!inspecting && Object.hasOwn(nets,key)?key:''
   selected=$('component').value || $('net').value
   $('hover').textContent=hint
   if ($('component').value) {
@@ -291,7 +339,7 @@ function select() {
     cx=mirror*center[0]
     cy=center[1]
     zoom=selected==='U1'?1.8:3.3
-    document.querySelector('input[value="'+layer+'"]').checked=true
+    if (!inspecting) document.querySelector('input[value="'+layer+'"]').checked=true
   } else {
     // Frame short routes such as PHOTO without losing the overall view for large buses.
     const points=tracks.filter(t=>t[0]===selected).flatMap(t=>[t.slice(3,5),t.slice(5,7)])
@@ -332,7 +380,7 @@ board.onpointermove=e=>{
 }
 board.onpointerup=e=>{
   if (drag?.id!==e.pointerId) return
-  if (drag.hit) location.hash=drag.hit
+  if (drag.hit) location.hash=destination(drag.hit)
   drag=null
 }
 board.onpointercancel=()=>drag=null
@@ -343,11 +391,17 @@ board.onwheel=e=>{
   const p=pointer(e)
   scale(zoom*(e.deltaY>0 ? .8 : 1.25),p.x,p.y)
 }
+function assemblyFace() { return mirror===1?'front':'rear' }
+$('assembly').onclick=()=>{
+  const ref=$('component').value
+  location.hash=inspecting?ref:'assembly/'+(ref||assemblyFace())
+}
 for (const [id,sign] of [['front',1],['rear',-1]]) $(id).onclick=()=>{
-  cx*=mirror*sign
-  mirror=sign
-  $('front').setAttribute('aria-pressed',mirror===1)
-  $('rear').setAttribute('aria-pressed',mirror===-1)
+  if (inspecting) {
+    if (mirror!==sign) location.hash='assembly/'+id
+    return
+  }
+  face(sign)
   frame()
   draw()
 }
@@ -355,13 +409,13 @@ for (const box of document.querySelectorAll('input')) box.onchange=draw
 $('plus').onclick=()=>scale(zoom*1.5)
 $('minus').onclick=()=>scale(zoom/1.5)
 $('fit').onclick=()=>scale(1)
-$('clear').onclick=()=>{ location.hash=''; select() }
+$('clear').onclick=()=>{ location.hash=inspecting?'assembly/'+assemblyFace():''; select() }
 for (const [id,data] of [['component',parts],['net',nets]]) {
   for (const name of Object.keys(data).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))) {
     const suffix=id==='net'?'':'  ·  '+(parts[name].cad || parts[name].value)
     $(id).add(new Option(name+suffix,name))
   }
-  $(id).onchange=()=>location.hash=$(id).value
+  $(id).onchange=()=>location.hash=destination($(id).value)
 }
 html($('stats'),'strong','D2 · '+(right-left).toFixed(1)+' × '+(north-bottom).toFixed(1)+' × '+thickness+' mm')
 for (const text of ['6 layers',Object.keys(parts).length+' references',tracks.length+' segments',vias.length+' vias'])

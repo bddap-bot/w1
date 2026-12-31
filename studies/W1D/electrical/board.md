@@ -4,6 +4,10 @@
 
 [Explore the current board](https://bddap-bot.github.io/w1/board/#PHOTO) or open `Board.html` in the electrical release. Pick a net to inspect its terminals and switch layers to follow its route. The browser shows the routed tracks without the filled power planes. Use KiCad to inspect the refill.
 
+For assembly review, select [U17 on the rear](https://bddap-bot.github.io/w1/board/#assembly/U17) or press **Assembly**. Match a photo taken straight on, with twelve at the top. Choosing a reference selects the correct face and hides other layers, traces and vias. Coral indicates numbered pad 1. Check the pin labels, [reel and device markings](bom.md#power-part-identification) and package drawing separately. The inspector reads the proposed order code, review group and inspection notes from the archived CSV files. The X and Y values are footprint origins in front coordinates even when looking at the rear. Use a net link to return to routing.
+
+With Chromium or Google Chrome installed, `make verify` checks the offline page, including which way [U7](https://bddap-bot.github.io/w1/board/#assembly/U7) faces. A missing browser prints an explicit skip.
+
 Rebuild from the repository root with the CAD dependencies, a C++17 compiler named `c++`, and KiCad 10.
 
 ```sh

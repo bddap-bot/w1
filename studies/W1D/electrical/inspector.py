@@ -1,8 +1,9 @@
 """Embed the D2 KiCad layout and its schematic in the offline board explorer."""
+import csv
 import json
 import sys
 
-from bom import fields, footprints, read_board, validate
+from bom import CONTACTS, fields, footprints, read_board, validate
 from design import HERE, OUT
 
 
@@ -29,12 +30,32 @@ def polygon(node, datum=0):
             for x,y in fields(one(node,'pts'), 'xy')]
 
 
+def assembly(folder, parts, actual):
+    """Use the same review tables included alongside the offline explorer."""
+    with (folder/'BOM-review.csv').open(encoding='utf-8', newline='') as stream:
+        groups = {row['Group']: row for row in csv.DictReader(stream)}
+    details = {}
+    with (folder/'placement-audit.csv').open(encoding='utf-8', newline='') as stream:
+        for row in csv.DictReader(stream):
+            ref, group = row['Reference'], row['Group']
+            item = groups[group]
+            assert ref not in details and ref in item['References'].split()
+            assert row['Design entry'] == parts[ref]['value']
+            assert (item['Draft footprint'], row['Side']) == actual[ref]
+            details[ref] = dict(group=group, maker=item['Manufacturer'],
+                                code=item['Manufacturer part number'],
+                                status=item['Qualification status'],
+                                note=row['Specific checks'])
+    assert details.keys() == parts.keys() - CONTACTS
+    return details
+
+
 def geometry(folder):
     board = read_board((folder/'W1D.kicad_pcb').read_text())
     layout = json.loads((folder/'layout.json').read_text())
     circuit = json.loads((folder/'design.json').read_text())
     parts = circuit['parts']
-    validate(parts, layout, footprints(board))
+    actual = validate(parts, layout, footprints(board))
     features = {}
     for fp in footprints(board):
         ref, = [v[1] for v in fields(fp,'property') if v[0] == 'Reference']
@@ -103,7 +124,8 @@ def geometry(folder):
     assert set(copper) == signals | planes.keys()
     assert all(t[1] in signals for t in tracks), 'A routed layer is hidden'
     thickness = float(one(one(board,'general'),'thickness')[0])
-    return dict(parts=parts, nets=circuit['nets'], outline=layout['outline'], thickness=thickness,
+    return dict(parts=parts, assembly=assembly(folder, parts, actual),
+                nets=circuit['nets'], outline=layout['outline'], thickness=thickness,
                 features=features, tracks=tracks, vias=vias, keepouts=keepouts, planes=planes)
 
 

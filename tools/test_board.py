@@ -1,0 +1,77 @@
+"""Smoke-test the actual offline board inspector in an installed Chromium."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+PROBE = """
+<script>
+window.onhashchange = null
+function check(condition, name) {
+  if (!condition) throw Error(name)
+}
+function openPart(ref, code) {
+  $('component').value = ref
+  $('component').onchange()
+  select()
+  check(inspecting && selected===ref && info.textContent.includes(code), ref)
+  const side=features[ref].layer
+  check([...scene.querySelectorAll('.pad')].every(p=>features[p.dataset.hit].layer===side), 'wrong face')
+  check(!scene.querySelector('.track,.via'), 'copper overlay')
+}
+try {
+  check(Object.keys(assembly).length===138, 'assembly count')
+  check($('component').value==='U17' && !inspecting, 'initial hash')
+  $('assembly').click()
+  select()
+  check(mirror===-1 && location.hash==='#assembly/U17', 'rear view')
+  check(info.textContent.includes('TPS2553DRVR-1') && info.textContent.includes('CJZ'), 'U17 variant')
+  openPart('R20','ERA2AEB1332X')
+  openPart('C5','Order code unresolved')
+  openPart('TP1','Bare test contact')
+  openPart('U7','LIS3DH')
+  const land=scene.querySelector('.first.lit').getBoundingClientRect()
+  const body=scene.querySelector('.body.lit').getBoundingClientRect()
+  check(land.width>0 && body.height>0 && land.right<body.left+body.width/2 &&
+        land.bottom<body.top+body.height/2, 'rear U7 pad 1 must be upper left')
+  openPart('PV1','Positive at twelve')
+  check(mirror===1 && $('front').getAttribute('aria-pressed')==='true', 'front view')
+  $('rear').click()
+  select()
+  check(mirror===-1 && !selected && info.textContent.includes('Rear assembly'), 'flip')
+  $('net').value='V3'
+  $('net').onchange()
+  select()
+  check(!inspecting && selected==='V3' && scene.querySelector('.track.lit'), 'resume routing')
+  document.body.dataset.audit = 'passed'
+  document.body.replaceChildren('Board inspection passed')
+} catch (error) {
+  document.body.replaceChildren('Inspection failed at '+error)
+}
+</script>
+"""
+
+
+def main():
+    browser = shutil.which('google-chrome') or shutil.which('chromium')
+    if not browser:
+        print('Skipping board browser checks. Install Chromium or Google Chrome to run them.')
+        return
+    page = Path('dist/pages/board/index.html').read_text()
+    assert page.count('</html>') == 1
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        probe = folder/'probe.html'
+        probe.write_text(page.replace('</html>', PROBE+'</html>'))
+        result = subprocess.run([browser, '--headless', '--disable-gpu', '--no-first-run',
+                                 '--disable-background-networking', '--disable-sync',
+                                 f'--user-data-dir={folder}/profile', '--dump-dom', probe.as_uri()+'#U17'],
+                                capture_output=True, text=True, timeout=60)
+        if result.returncode or '<body data-audit="passed">Board inspection passed' not in result.stdout:
+            raise RuntimeError((result.returncode, result.stderr[-800:], result.stdout[-400:]))
+    print('Chromium verified assembly codes, face isolation, rear U7 pin 1 and net navigation.')
+
+
+if __name__ == '__main__':
+    main()

@@ -9,6 +9,7 @@ verify: preview
 	# Regenerate the routed board and compare the checked inputs with the archive.
 	python3 studies/W1D/electrical/board.py --kicad
 	python3 tools/pages.py
+	python3 tools/test_board.py
 
 .PHONY: d2 preview virtual arm simulate
 d2:
