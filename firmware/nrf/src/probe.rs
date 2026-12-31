@@ -426,6 +426,7 @@ fn shutdown_requires_idle_spi_and_intact_gpio() {
     for (reg, value) in [
         (SPI + 0x500, 7),
         (SPI + 0x50c, 0),
+        (SPI + 0x510, 4),
         (SPI + 0x538, 1),
         (P0 + 0x504, 1 << 8),
         (P1 + 0x504, 1 << 9),
@@ -445,6 +446,7 @@ fn unsafe_spi_settings_and_stale_end_prevent_panel_start() {
         (SPI + 0x554, 2),
         (SPI + 0x508, 0),
         (SPI + 0x50c, 0),
+        (SPI + 0x510, 4),
     ] {
         let io = Io {
             stuck_register: Some(fault),

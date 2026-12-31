@@ -32,6 +32,8 @@ class Probe(Machine):
         assert self.read(ISER1) == 16 and self.read(RTC + 0x304) == 1 << 16
         assert self.read(RTC + 0x540) == 460801
         self.advance(460800)
+        if fault == 'wrap':
+            self.set(RTC + 0x504, 0xffffff)
         self.set(COMPARE, 1)
         self.final = True
         self.ticks_read = self.count = 0
@@ -45,7 +47,7 @@ class Probe(Machine):
             self.set(SPI + 0x200, 1 << 17)
         if fault == 'frequency':
             self.set(SPI + 0x524, 0x10000000)
-        for addr in (TICK, DISP, SPI + 0x508, COMPARE, RTC + 0x508):
+        for addr in (TICK, DISP, SPI + 0x508, SPI + 0x50c, COMPARE, RTC + 0x508):
             self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=addr, end=addr+3)
         for addr in (CHENCLR, ICER1, ICPR1, VCOM, DISP, SPI + 0x10):
             self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.observe, begin=addr, end=addr+3)
@@ -60,13 +62,32 @@ class Probe(Machine):
             self.ticks_read += 1
             if self.fault == 'stale':
                 self.set(TICK, 1)
+            elif self.fault == 'race' and self.ticks_read == 1:
+                self.advance(1)
             elif self.ticks_read == 3 and self.fault != 'frozen':
                 assert not self.read(TICK)
+                if self.fault == 'false_tick':
+                    self.set(TICK, 1)
+                    return
                 self.advance(1)
+                # Inject after the initial checks, while waiting to clear.
+                faults = {
+                    'counter_reset': (RTC + 0x504, 0),
+                    'late_mosi': (SPI + 0x50c, 4),
+                    'late_miso': (SPI + 0x510, 6),
+                    'late_frequency': (SPI + 0x524, 0x10000000),
+                    'late_rx': (SPI + 0x538, 1),
+                    'late_fork': (PPI + 0x910, 0),
+                    'late_latch': (P1 + 0x504, self.read(P1 + 0x504) | (1 << 9)),
+                }
+                if self.fault in faults:
+                    self.set(*faults[self.fault])
         elif addr == RTC + 0x508 and not self.stopped:
             self.set(addr, 255)
         elif addr == DISP and self.fault == 'disp' and DISP in self.steps:
             self.set(DISP, 0x11903)
+        elif addr == SPI + 0x50c and self.fault == 'drift' and self.wire:
+            self.set(addr, 4)  # route changed before disconnect
         elif addr == SPI + 0x508 and self.fault == 'disconnect' and self.wire:
             self.set(addr, 4)
         elif addr == COMPARE and self.fault == 'compare' and ICER1 in self.steps:
@@ -87,7 +108,7 @@ class Probe(Machine):
             assert self.read(SPI + 0x508) == self.read(SPI + 0x50c) == 1 << 31
             # Simulate a last rising edge racing the route disable.
             self.advance(1)
-            assert self.edges & 1
+            assert self.edges & 1 == int(self.fault != 'race')
             self.set(CHENSET, 0x80 | int(self.fault == 'ppi'))
             self.set(ISPR1, 0x30)
             self.set(ISER1, 0x30)
@@ -158,7 +179,14 @@ def main():
     assert u.steps[VCOM] - u.stop_at >= 64*64*2
     assert u.count - u.steps[DISP] >= 35*64*2
 
-    faults = dict(fork=CLOCK, latch=TRANSFER, frequency=TRANSFER, stale=CLOCK, frozen=CLOCK,
+    for case in ('race', 'wrap'):
+        u = Probe(image, 0x5a)
+        assert u.exercise(case) == OK and u.stopped and u.wire == b'\x20\0'
+        assert u.read(RTC + 0x504) == (1 if case == 'wrap' else 460804)
+
+    faults = dict(false_tick=CLOCK, counter_reset=CLOCK, late_mosi=TRANSFER, late_miso=TRANSFER,
+                  late_frequency=TRANSFER, late_rx=TRANSFER, late_fork=CLOCK, late_latch=TRANSFER,
+                  drift=TRANSFER, fork=CLOCK, latch=TRANSFER, frequency=TRANSFER, stale=CLOCK, frozen=CLOCK,
                   short=TRANSFER, timeout=TRANSFER, stalled=STALLED, disconnect=TRANSFER,
                   select=TRANSFER, release=TRANSFER, ptr=TRANSFER, length=TRANSFER, shorts=TRANSFER,
                   ppi=CLOCK, compare=CLOCK, pending=CLOCK, disp=CLOCK, stop=CLOCK)
@@ -168,8 +196,13 @@ def main():
         assert status == expected, (fault, hex(status), u.steps, u.wire, u.ticks_read,
                                     u.read(SPI + 0x548), u.read(SPI + 0x54c), u.selected_at)
         assert (u.selected_at is not None) == (fault == 'release')
-        if fault in ('fork', 'latch', 'frequency', 'stale', 'frozen', 'select', 'ptr', 'length', 'shorts'):
+        if fault.startswith('late_') or fault in ('false_tick', 'counter_reset', 'fork', 'latch',
+                                                  'frequency', 'stale', 'frozen', 'select',
+                                                  'ptr', 'length', 'shorts'):
             assert not u.steps and not u.wire
+        if fault == 'drift':
+            assert u.wire == b'\x20\0' and CHENCLR not in u.steps
+            assert u.read(SPI + 0x50c) == 4
         if fault == 'stalled':
             assert not u.read(SPI + 0x104) and u.read(SPI + 0x544)
         if fault not in ('compare', 'pending', 'disp', 'stop'):

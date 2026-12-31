@@ -215,6 +215,7 @@ impl Lcd {
             || io.read(SPIM + 0x554) != 0
             || io.read(SPIM + 0x508) & 0x8000_003f != LCD_SCLK.psel()
             || io.read(SPIM + 0x50c) & 0x8000_003f != LCD_SI.psel()
+            || io.read(SPIM + 0x510) & (1 << 31) == 0 // MISO must remain disconnected
         {
             return Err(Error::Transfer);
         }
@@ -250,6 +251,17 @@ impl Lcd {
             })
     }
 
+    fn check_clear_path(&self) -> Result<(), Error> {
+        Self::check_spi(&self.io)?;
+        if !Self::idle_latches(&self.io) {
+            return Err(Error::Transfer);
+        }
+        if self.phase == Phase::Running && !Self::armed(&self.io) {
+            return Err(Error::Tick);
+        }
+        Ok(())
+    }
+
     /// Finish a planned shutdown on stable supplies. Consumes the display.
     /// This checks registers, never the actual glass or power rails. It does
     /// not remove power. On any error withhold shutdown and require reset.
@@ -267,20 +279,21 @@ impl Lcd {
         if self.phase != Phase::Running {
             return Err(Error::Mode);
         }
-        Self::check_spi(&self.io)?;
-        if !Self::idle_latches(&self.io) {
-            return Err(Error::Transfer);
-        }
+        self.check_clear_path()?;
         let io = &mut self.io;
-        if !Self::armed(io) {
-            return Err(Error::Tick);
-        }
+        let before = io.read(super::refresh::COUNTER);
         // Clear a stale TICK. Allow a genuine tick at the first write.
         let cleared = (0..2).any(|_| {
             io.write(TICK, 0);
             io.read(TICK) == 0
         });
         if !cleared || !event(io, TICK, 1_000_000) {
+            return Err(Error::Tick);
+        }
+        // The event alone cannot distinguish a running RTC from a stuck
+        // flag. One increment may have raced the clear, including at wrap.
+        let ticks = super::refresh::elapsed(io.read(super::refresh::COUNTER), before);
+        if !(1..=2).contains(&ticks) {
             return Err(Error::Tick);
         }
 
@@ -316,11 +329,12 @@ impl Lcd {
     }
 
     pub(super) fn scrub(&mut self) -> Result<(), Error> {
+        // Settings can change during the tick wait. Check again before T5,
+        // then before disconnecting pins would hide a bad assignment.
+        self.check_clear_path()?;
         w1_bsp::display::clear_memory(self)?;
+        self.check_clear_path()?;
         let io = &mut self.io;
-        if io.read(ENABLE) != 0 || !Self::idle_latches(io) {
-            return Err(Error::Transfer);
-        }
         // Disconnect SCK and MOSI to their idle low GPIO latches.
         // Discard ENDRX, END, ENDTX and STARTED.
         for offset in [0x548, 0x544, 0x110, 0x118, 0x120, 0x14c] {
