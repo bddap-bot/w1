@@ -45,17 +45,25 @@ try {
   check(spacing.placement.contacts.length===0 && spacing.placement.checked.body>5000 &&
         spacing.placement.checked.pad>30000, 'placement coverage')
   openPart('R20','ERA2AEB1332X')
-  openPart('J1','LCD cable · fabrication hold')
-  check(cable.insertion_mm===1.30 && Math.abs(cable.sections.Stiffener.box_mm[2]-6.255)<1e-5 &&
+  openPart('J1','LCD cable · insertion path')
+  check(cable.insertion_mm===1.30 && Math.abs(cable.sections.Stiffener.box_mm[2]-6.395)<1e-5 &&
         cable.front['LCD module'].gap_mm>0, 'insertion sweep')
-  check(underCable.length===13 && ['U13','U14','U15'].every(k=>underCable.includes(k)),'LCD path review')
-  check(scene.querySelectorAll('.cable').length===2 &&
-        scene.querySelectorAll('.conflict').length===underCable.length,'LCD path overlay')
-  const hit=info.querySelector('.flex a[href="#assembly/U14"]')
-  check(hit && hit.textContent.includes('0.350 mm'), 'stiffener height')
+  check(cable.clear && Object.keys(cable.projected_overlap_mm2).length===0 &&
+        scene.querySelectorAll('.cable').length===2,'LCD path review')
+  const hit=info.querySelector('.flex a')
+  check(hit && hit.textContent.includes(cable.sections.Stiffener.closest), 'cable neighbor')
   hit.click()
   select()
-  check(selected==='U14' && info.querySelector('.flex a[href="#assembly/J1"]'), 'cable return')
+  check(selected===cable.sections.Stiffener.closest, 'cable neighbor link')
+  for (const [ref, code, sign] of [['U13','SN74LVC1G17DCKR',-1],['U14','SN74AUP2G17DCKR',1]]) {
+    openPart(ref,code)
+    const pin=scene.querySelector('.first.lit').getBoundingClientRect()
+    const chip=scene.querySelector('.body.lit').getBoundingClientRect()
+    check(mirror===1 && sign*(pin.x+pin.width/2-chip.x-chip.width/2)>0 &&
+          sign*(pin.y+pin.height/2-chip.y-chip.height/2)<0, ref+' front pad 1')
+  }
+  openPart('U15','TPS22918DBVR')
+  check(mirror===-1, 'IR switch on rear')
   openPart('C5','Order code unresolved')
   openPart('TP1','Bare test contact')
   openPart('U7','LIS3DH')
@@ -64,7 +72,7 @@ try {
   check(land.width>0 && body.height>0 && land.right<body.left+body.width/2 &&
         land.bottom<body.top+body.height/2, 'rear U7 pad 1 must be upper left')
   openPart('PV1','Positive at twelve')
-  check(!scene.querySelector('.cable,.conflict'), 'rear conflict on front face')
+  check(!scene.querySelector('.cable'), 'rear conflict on front face')
   check(mirror===1 && $('front').getAttribute('aria-pressed')==='true', 'front view')
   $('rear').click()
   select()

@@ -33,13 +33,6 @@ def internal(pad):
             or (pad.ref,pad.pin)==('C21','1'))
 
 
-def obstacles():
-    # Reserve only the component side. All via centres must also stay clear.
-    yield '-',0,-2.90,6.90,3.20,4.20,.205,.38
-    yield '-',0,-3.40,3.97,1.30,.64,.205,.38
-    yield '-',0,-5.00,8.50,.65,2.90,.205,.38
-
-
 def copper(parts, xy):
     """Bridge U6 to its capacitors on B.Cu per §10.1, with no switch vias."""
     assert parts['U6'][1:3] == (-2.9,5.5) and parts['L3'][1:3] == (-2.9,8.1)

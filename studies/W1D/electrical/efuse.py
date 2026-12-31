@@ -115,24 +115,6 @@ def internal(pad):
             or (pad.net=='VBUS' and pad.ref in ('U3','C11','R12')))
 
 
-def obstacles():
-    for _,x,y in HOLES:
-        for layer in range(3):
-            yield '-',layer,x,y,.01,.01,.455,.63
-    for net,face,width,*points in TRACKS:
-        if net == 'VLIM':
-            # Coarse corridor to R17. The fixed breakout lands farther west.
-            points[1:] = [(-15.765,7.505),(-15.28,7.02)]
-        # Include the full approach to the R16 toe as a routing obstacle.
-        if net=='ILIM':
-            assert points[-1] == (-15.86,-9.58)
-            points[-1] = (-15.72,-9.58)
-        for (x,y),(a,b) in zip(points,points[1:]):
-            if net=='VBUS' and y==-2.02:
-                continue
-            yield '-',int(face=='F'),(x+a)/2,(y+b)/2,abs(a-x)+width,abs(b-y)+width,.205,.38
-
-
 def copper(xy):
     for i,(net,x,y) in enumerate(HOLES):
         yield (f'(via (at {xy(x,y)})(size .5)(drill .25)(layers "F.Cu" "B.Cu")'

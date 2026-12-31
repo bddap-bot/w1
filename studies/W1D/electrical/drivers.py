@@ -1,4 +1,4 @@
-"""Rear optical drivers and switched sensor supply. Coordinates viewed through the LCD, +Y at twelve."""
+"""Optical drivers and switched sensor supply. Coordinates viewed through the LCD, +Y at twelve."""
 
 
 def drivers(put, passive, buffer):
@@ -37,12 +37,12 @@ def drivers(put, passive, buffer):
     passive('R41',-5.15,13.95,'R')
 
     # TI DBV0006A. Viewed through the board, input is upper right.
-    def load_switch(ref,x,y):
+    def load_switch(ref, at=None):
         put(ref,'DBV0006A',(3,3.05),
             [(1.30,y,1.1,.6) for y in (.95,0,-.95)] +
-            [(-1.30,y,1.1,.6) for y in (-.95,0,.95)],(x,y),radius=1/12)
+            [(-1.30,y,1.1,.6) for y in (-.95,0,.95)],at,radius=1/12)
 
-    load_switch('U8',15.49,2.10)
+    load_switch('U8',(15.49,2.10))
     passive('C27',17.90,2.93,'D')
     passive('C28',13.69,4.580,'L',True)
     passive('C26',13.07,1.34,'D')
@@ -54,18 +54,18 @@ def drivers(put, passive, buffer):
     passive('R51',19.42,4.82,'R')
     passive('R52',19.42,5.67,'R')
 
-    load_switch('U15',4.94,3.205)
-    passive('C41',7.30,3.84,'D')
-    passive('C40',2.52,2.23,'D')
-    passive('R35',7.30,1.94,'D')
-    put('U14','DCK0006A',(2.40,2.15),
-        [(1.1,y,.90,.4) for y in (.65,0,-.65)] +
-        [(-1.1,y,.90,.4) for y in (-.65,0,.65)],(4.30,-.750),radius=.125)
-    passive('C39',2.21,-.52,'D')
-    passive('R37',5.1,-2.46,'R')
-    passive('R34',3.03,-2.45,'R')
-    passive('R33',3.05,.955,'R')
-    passive('R32',5.11,.955,'R')
-    buffer('U13',7.835,-1.26)
-    passive('R31',6.95,-3.06,'R')
-    passive('C38',8.52,.54,'L')
+    load_switch('U15')
+    passive('C41')
+    passive('C40',direction='U')
+    passive('R35',direction='U')
+    # Front, pin 1 at upper right. U13 and U14 have opposite pin 1
+    # corners even though their footprint rotations are the same.
+    put('U14','DCK0006A',(2.15,2.40),
+        [(x,1.1,.4,.90) for x in (.65,0,-.65)] +
+        [(x,-1.1,.4,.90) for x in (-.65,0,.65)],side='F',radius=.125,rotation=90)
+    passive('C39',side='F')
+    for ref in ('R37','R34','R33','R32'):
+        passive(ref,direction='U',side='F')
+    buffer('U13')
+    passive('R31',side='F')
+    passive('C38',side='F')

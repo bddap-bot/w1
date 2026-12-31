@@ -100,36 +100,6 @@ def internal(pad):
             or (pad.ref in ('C2','C4','C16') and pad.pin=='2'))
 
 
-def obstacles():
-    # Fixed tracks and via annuli. Use conservative rectangular bounds.
-    for net,x,y in HOLES:
-        if (x,y) == (-14.37,6.325):
-            continue  # C15 return belongs to the detailed fanout
-        for layer in range(3):
-            launch = net=='PV' and layer==1
-            yield net if launch else '-',layer,x,y,.01,.01,.455,.63
-    for net,face,width,*points in TRACKS:
-        # Keep the global routing masks aligned with the coarse launches.
-        # The C45 bridge and C15 local return are added in the detail pass.
-        if points[0] in ((-7.24,7.90),(-5.84,7.90),(-14.37,5.55)):
-            continue
-        if net == 'VINT':
-            points = [points[0],(-13.96,7.06),(-14.27,6.75),(-14.27,6.60)]
-        if net == 'VIN5' and points[0] == (-14.14,4.37):
-            points[-2:] = [(-15.15,4.69),(-15.15,5.615)]
-        for (x,y),(a,b) in zip(points,points[1:]):
-            # Stop at C16's pad edge. Its STO terminal remains routable.
-            if net=='STO':
-                if x >= -7.79:
-                    continue
-                a = min(a,-7.79)
-            # Stop at R19.2, where the lead to the pack thermistor starts.
-            if net=='NTC' and a < -10.04:
-                assert (x,y,a,b)==(-9.90,8.93,-10.31,9.34)
-                a,b=-10.04,9.07
-            yield '-',int(face=='F'),(x+a)/2,(y+b)/2,abs(a-x)+width,abs(b-y)+width,.205,.38
-
-
 def copper(pads,xy):
     for i,(net,x,y) in enumerate(HOLES):
         yield (f'(via (at {xy(x,y)})(size .5)(drill .25)(layers "F.Cu" "B.Cu")'

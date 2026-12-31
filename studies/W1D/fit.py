@@ -314,7 +314,7 @@ def model():
     insertion = flex.INSERTION
     slot = block(2, 5.82, end-.20, end+.20, tip+.9)
     add('LCD connector', 'flex', '#e8e5cf',
-        block(3.8, 7, -1.8, -.8, tip+insertion-1.9).cut(slot), -4)
+        block(3.8, 7.15, -1.9, -.8, tip+insertion-1.9).cut(slot), -4)
     assert abs(solids['LCD connector'][1].xmax-tip-insertion) < 1e-6
     tests['J1 insertion mm'] = insertion
     tests['nominal bend mm'] = dict(start=round(profile.start, 3), stop=round(profile.stop, 3),
@@ -347,11 +347,32 @@ def model():
     add('BLE antenna zone', 'radio', '#d7c8a0', block(10.5, 3.8, -3.16, -3.15, rx, base+1.9), -4, True)
     add('Module shield', 'radio', STEEL, block(9.7, 10.5, -3.16, -3.15, rx, base+9.5, .45), -4, True)
     for label, x, y, w, h in [('Harvester', -8.85, 6.06, 5, 5), ('Solar coil', -4.84, 6.14, 1.8, 2.2),
-                               ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8),
-                               # Keep the spare capacitor area between J3's lower tab and the RF strip.
-                               ('Decoupling', 16.95, -8.90, 5.3, 3.5)]:
+                               ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8)]:
         add(label, 'power', BLACK if 'coil' not in label else IRON,
             block(w, h, -3.05, -.8, x, y, .24), -4)
+    # Buffer lead spans and molded projections. Reserve 0.10 mm solder lift.
+    for name, x, y, leads, mold, low, high, offset in [
+        ('Microphone clock buffer',22.25,-1,(2.15,2.4),(2.65,1.9),0,1.20,5),
+        ('Microphone and IR buffer',22.25,7.2,(2.15,2.4),(2.45,1.7),0,1.20,5),
+        ('IR supply switch',14.25,-8.925,(3,3.05),(2.25,3.55),-2.35,-.8,-4),
+    ]:
+        base_body = block(*leads, low, high, mid+x, y, .05)
+        flash = block(*mold, low, high, mid+x, y, .05)
+        add(name, 'io', IRON, base_body.fuse(flash).clean(), offset)
+    for name, x, y, w, h, t, front in [
+        ('Clock buffer bypass', 22.25, 1.4, 1.05, .55, .65, True),
+        ('Clock input bias', 22.25, -3.5, 1.05, .55, .50, True),
+        ('Data buffer bypass', 22.05, 4.7, 1.05, .55, .65, True),
+        ('Microphone data bias', 22.9, 10.2, .55, 1.05, .50, True),
+        ('IR input bias', 21.6, 10.2, .55, 1.05, .50, True),
+        ('Microphone data resistor', 22.9, 3.05, .55, 1.05, .50, True),
+        ('IR data resistor', 21.6, 3.05, .55, 1.05, .50, True),
+        ('IR switch bypass', 17.23, -7.75, 1.05, .55, .65, False),
+        ('IR ramp capacitor', 11.8, -9.62, .55, 1.05, .65, False),
+        ('IR enable bias', 10.99, -9.62, .55, 1.05, .50, False),
+    ]:
+        low, high = (0,t) if front else (-.8-t,-.8)
+        add(name, 'io', STEEL, block(w,h,low,high,mid+x,y,.05), 5 if front else -4)
     # Maximum TDK bodies with 0.10 mm allowed for solder lift. Derive
     # the positions of the rear lands from these reservations.
     add('V3 reservoir', 'power', IRON, block(3.5, 1.9, -2.80, -.8, mid-3.35, 10.25, .08), -4)
@@ -464,6 +485,18 @@ def model():
     span = (lcd.neck+.10)/2 + .20 + guard
     relief = flex.corner_inset(span, flex.SLOT_HALF-.10, flex.SLOT_RADIUS+.05)
     assert .056 < relief < .058
+    # An untwisted flex aligned with J1 can rotate as well as translate.
+    # Include the full lateral spread out to the far lip of the slot.
+    arm = flex.SLOT_RIGHT - (flex.TIP_X + insertion - 1.9)
+    def drift(degrees):
+        a = radians(degrees)
+        half = (lcd.neck+.10)/2
+        return half*sin(a)+arm*(1-cos(a)), .05+arm*sin(a)
+    assert drift(1.5)[1] > .20  # ordinary placement stress is insufficient
+    dx,dy = drift(.20)
+    assert dx <= .09 and dy <= .20
+    tests['J1 trial yaw and drift'] = dict(yaw_deg=.20, x_skew_mm=round(dx,5),
+                                           y_total_mm=round(dy,5))
     inset = relief + .09  # additional X skew at either edge
     motion = flex.slot_margin(lcd.tail, .20, inset=inset, insertion=True)
     assert motion['xz_gap_mm'] > guard, motion

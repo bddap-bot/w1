@@ -230,7 +230,7 @@ def assembly_spacing(pads, bodies, components):
         ('C11','R15'), ('C12','C43'), ('R2','U4'), ('U13','U14'),
         ('C28','U8'), ('R3','U8'), ('R49','U8'), ('C32','U5'),
         ('C19','U2'), ('C38','U13'), ('R6','U2'),
-        ('R32','U14'), ('R32','U15'), ('R33','U14'), ('R33','U15'),
+        ('R32','U14'), ('C40','U15'), ('R33','U14'), ('C41','U15'),
     }
     for a,b in combinations(family,2):
         if bodies[a][0] != bodies[b][0]:
@@ -427,23 +427,19 @@ def assembly_gaps(pads, components, reservations, parts):
     # Add DCK0005A note 6 and DCK0006A note 3. The lead spans
     # themselves receive no additional molding allowance.
     # The extra projection participates in the ordinary pad screen below.
-    def envelope(x, y, w, h, shift=.025):
-        # Bound each projection using |sin(theta)| <= |theta| in radians.
-        # Independent translations per axis and +/-1.5 degrees.
-        angle = 1.5*pi/180
-        return rect(x,y,w+2*shift+h*angle,h+2*shift+w*angle)
-
     mold = (1.75+2*.25,3.05+2*.25)
     single = (1.4+2*.25,2.15+2*.25)
     dual = (1.4+2*.15,2.15+2*.15)
-    flash = {'U5':mold[::-1], 'U8':mold, 'U15':mold, 'U2':single, 'U13':single, 'U14':dual}
-    trials = {ref:envelope(x,y,w,h) for ref,(side,x,y,w,h) in components.items() if side=='B'}
+    flash = {'U5':mold[::-1], 'U8':mold, 'U15':mold, 'U2':single, 'U13':single[::-1], 'U14':dual[::-1]}
+    placement, swept = placement_screen(pads, components, flash)
     for ref,size in flash.items():
         side,x,y,w,h = components[ref]
-        leads = (2.4,2.15) if ref in ('U2','U13','U14') else (3.05,3) if ref=='U5' else (3,3.05)
-        assert side=='B' and (w,h)==leads
+        if ref in ('U13','U14'):
+            assert (side,w,h)==('F',2.15,2.4)
+        else:
+            leads = (2.4,2.15) if ref=='U2' else (3.05,3) if ref=='U5' else (3,3.05)
+            assert side=='B' and (w,h)==leads
         bodies[ref] = (side,bodies[ref][1].union(rect(x,y,*size)))
-        trials[ref] = trials[ref].union(envelope(x,y,*size))
     # Include both solar buffer parts and the close VINT/series-resistor
     # pair. A clean copper check does not bound the assembled body gap.
     for ref in (*flash, 'U17', 'C13', 'C14', 'C45', 'C15', 'R17'):
@@ -451,8 +447,9 @@ def assembly_gaps(pads, components, reservations, parts):
         gap, other = min((area.distance(b),key) for key,(face,b) in bodies.items()
                          if key!=ref and face==side)
         assert gap >= .15-1e-6, (ref,other,gap)
-        trial = trials[ref]
-        stressed, near = min((trial.distance(b),key) for key,b in trials.items() if key!=ref)
+        trial = swept[ref]
+        stressed, near = min((trial.distance(b),key) for key,b in swept.items()
+                             if key!=ref and components[key][0]==side)
         copper, land = min((trial.distance(rect(p.x,p.y,p.w,p.h)),p.ref+'.'+p.pin)
                            for p in pads if p.ref!=ref and p.side==side)
         assert stressed > 0 and copper > 0, (ref,near,stressed,land,copper)
@@ -473,12 +470,11 @@ def assembly_gaps(pads, components, reservations, parts):
     assert gap >= .010-1e-6, ('C13 courtyard',closest,gap)
     print(f'C13 density C courtyard to {closest}: {gap:.4f} mm')
 
-    # Repeat the two crowded pairs with twice the independent offsets.
+    # Retain positive margins at the two crowded pairs under independent offsets.
     # C13 can foul the clock bypass C3 even with clear copper and mask.
     for a,b in [('C13','C3'), ('C15','R17')]:
         assert components[a][0] == components[b][0] == 'B'
-        first,second = (envelope(*components[ref][1:], shift=.050) for ref in (a,b))
-        gap = first.distance(second)
+        gap = swept[a].distance(swept[b])
         assert gap >= .020, (a,b,gap)
         print(f'{a} to {b} at ±50 µm and ±1.5°: {gap:.4f} mm projected gap')
 
@@ -504,8 +500,9 @@ def assembly_gaps(pads, components, reservations, parts):
             result[key] = dict(nearest=other, gap_mm=round(distance,5))
     test_placement_screen()
     spacing = assembly_spacing(pads, bodies, components)
-    spacing['placement'], swept = placement_screen(pads, components, flash)
+    spacing['placement'] = placement
     spacing['lcd_path'] = flex_room(parts, components, swept, pads)
+    assert spacing['lcd_path']['clear'], spacing['lcd_path']['projected_overlap_mm2']
     spacing['supports'] = support_room(support, parts['Insulation'], pads, components, swept)
     # Expand the package envelopes at the nominal antenna strip as well
     # as checking copper in antenna.py. U1 contains the antenna itself.
@@ -553,6 +550,12 @@ def flex_room(parts, components, swept, pads):
     # shared region at different times. Use the smaller gap there.
     tip[2] = round(tip[2]+stroke,5)
     assert tip[2] < left
+    # Same error budget as the slot sweep in fit.py. Reserve axial
+    # registration plus skew and lateral registration plus width error.
+    for section in sections.values():
+        a,b,c,d = section['box_mm']
+        section['box_mm'] = [a-.14,b-.25,c+.14,d+.25]
+    assert components['J1'][4] == 7.15
 
     envelope = dict(swept)
     for p in pads:
@@ -592,6 +595,12 @@ def flex_room(parts, components, swept, pads):
     assert overlaps({'test':probe},set()) == {'test':{'Stiffener':.32,'Folded tail':.32}}
     assert not overlaps({'front':probe,'clear':box(left,top,right,top+1)}, {'front'})
     refs = overlaps(envelope,front|{'J1'})
+    for zone in sections.values():
+        area = box(*zone['box_mm'])
+        gap, ref = min((area.distance(envelope[r]),r) for r in sorted(envelope)
+                       if r not in front and r!='J1')
+        zone.update(closest=ref, gap_mm=round(gap,6))
+        assert refs or gap>1e-6, ('rear flex contact',ref)
     print('Rear LCD path', sections, 'placement holds', sorted(refs))
     return dict(sections=sections, projected_overlap_mm2=refs, clear=not refs,
                 insertion_mm=stroke, front=checks)
@@ -849,8 +858,6 @@ def main():
         raise RuntimeError('Use Python with assertions enabled')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--kicad',action='store_true',help='Verify the engineering layout with KiCad 10')
-    parser.add_argument('--require-flex-clear',action='store_true',
-                        help='Reject a preview with parts under the display cable')
     args = parser.parse_args()
     text,nets = render(json.loads((OUT.parent/'scene.json').read_text()),
                        json.loads((OUT/'design.json').read_text()))
@@ -873,12 +880,6 @@ def main():
     write_library(text)
     if args.kicad:
         verify(nets)
-    path = json.loads((OUT/'layout.json').read_text())['assembly_spacing']['lcd_path']
-    if not path['clear']:
-        message = 'FABRICATION HOLD. Rear LCD path intersects ' + ', '.join(path['projected_overlap_mm2'])
-        if args.require_flex_clear:
-            raise SystemExit(message)
-        print(message)
     print('D2 routed engineering preview. Not for fabrication.')
 
 

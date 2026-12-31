@@ -137,11 +137,6 @@ const {features, parts, assembly, spacing, nets, outline, tracks, vias, keepouts
 const board = $('board'), scene = $('scene'), info = $('info')
 const colors = {'B.Cu':'#73cabc','F.Cu':'#f08b7a','In2.Cu':'#a4a1ef','In3.Cu':'#e793ce'}
 const cable=spacing.lcd_path
-const underCable=Object.keys(cable.projected_overlap_mm2)
-if (!cable.clear) {
-  const warning=html($('status'),'a',' · LCD cable overlaps '+underCable.length+' placements →')
-  warning.href='#assembly/J1'
-}
 const optics = {D1:'IR IN', D3:'LIGHT', D2:'IR OUT'}
 const [left,bottom,right,north,radius] = outline.body
 const midX=(left+right)/2, midY=-(north+bottom)/2
@@ -227,15 +222,10 @@ function draw() {
     if (f.body && (ref!==selected || zoom<2.5) && (f.body[2]-f.body[0]>=2 || zoom>=2.5)) tag(x,y,ref)
     if (optics[ref]) tag(x,-north-1.06,optics[ref],{class:'tag optic',...target(ref,'',parts[ref].cad)})
   }
-  if (inspecting && mirror===-1 && (!selected || selected==='J1' || underCable.includes(selected))) {
+  if (inspecting && mirror===-1 && (!selected || selected==='J1')) {
     for (const {box_mm} of Object.values(cable.sections)) {
       box([...box_mm,0],{fill:'#ff986a24', stroke:'#ffae82','stroke-width':.075,
         'stroke-dasharray':'.22 .10','pointer-events':'none', class:'cable'})
-    }
-    for (const ref of underCable) {
-      const [x,y,r,b]=features[ref].body
-      shape('rect',{x,y,width:r-x,height:b-y,stroke:'#ff9966',fill:'none',
-        'stroke-width':.075,'pointer-events':'none',class:'conflict'})
     }
   }
   // Show signal paths on a selected part without lighting up the entire supply network.
@@ -256,16 +246,12 @@ function link(list, name, key, detail) {
   html(row,'span',detail)
 }
 function spacingReview(parent, ref) {
-  if (mirror===-1 && !cable.clear && (!ref || ref==='J1' || underCable.includes(ref))) {
-    const warning=html(parent,'div','','review flex')
-    html(warning,'strong','LCD cable · fabrication hold')
-    html(warning,'small','Orange outlines mark packages or pads in the cable path during the last 1.30 mm of insertion. Dashed regions include both ends of travel. Heights are nominal.')
-    for (const key of underCable) {
-      if (ref && ref!=='J1' && key!==ref) continue
-      const zones=Object.keys(cable.projected_overlap_mm2[key])
-      const gap=Math.min(...zones.map(n=>cable.sections[n].flat_gap_mm))
-      link(warning,ref===key?'J1 · LCD cable':key,ref===key?'J1':key,gap.toFixed(3)+' mm')
-    }
+  if (mirror===-1 && (!ref || ref==='J1')) {
+    const motion=html(parent,'div','','review flex')
+    html(motion,'strong','LCD cable · insertion path')
+    html(motion,'small','Dashed outlines include the last '+cable.insertion_mm.toFixed(2)+' mm of travel. Each gap is measured in the board plane to the closest package or pad. Check alignment and latch access on physical parts.')
+    for (const [name,zone] of Object.entries(cable.sections))
+      link(motion,name+' · '+zone.closest,zone.closest,zone.gap_mm.toFixed(3)+' mm')
   }
   const {translation_mm,yaw_deg,nearest} = spacing.placement
   const tolerance=html(parent,'div','','review placement')

@@ -67,7 +67,13 @@ def face(parts):
     gold = sh.union_all([bars, *ribs, links, project('RGB status'), project('Edge foil')])
     ivory = (active - ink) | mark | project('ALS bypass')
     mic = project('Mic inlet').convex_hull
-    green = board - sh.union_all([screen, pv, gold, ivory, mic, project('Ambient light')])
+    # Show the two exposed buffers in graphite and the seven small parts
+    # alongside them in ivory. All features remain flush with the face.
+    ivory |= sh.union_all([project(name) for name in (
+        'Clock buffer bypass', 'Clock input bias', 'Data buffer bypass',
+        'Microphone data bias', 'IR input bias', 'Microphone data resistor', 'IR data resistor')])
+    green = board - sh.union_all([screen, pv, gold, ivory, mic, project('Ambient light'),
+                                  project('Microphone clock buffer'), project('Microphone and IR buffer')])
     return green, gold, ivory
 
 

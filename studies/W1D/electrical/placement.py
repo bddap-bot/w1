@@ -52,7 +52,7 @@ def sideled(pin, label, dx, dy):
         points = [(-a,b),(a,b),(a,-b),(c,-b),(c,d),(-a,d)]
         return ''.join(f'(xy {x+inward*u:.4f} {y+v:.4f})' for u,v in points)
 
-    # Anchor inside the wide leg. The router sees the enclosing rectangle.
+    # Anchor inside the wide leg.
     return (f'(pad "{pin}" smd custom (at {dx} {-dy})(size .08 .08)'
             f'(layers "B.Cu" "B.Mask"){label}(uuid "{uid("pad/D3/"+pin)}")'
             '(options (clearance outline)(anchor rect))'
@@ -182,15 +182,20 @@ def lands(design, xy):
             None if x is None else (x,y),side=side,radius=.25,
             rotation={'R':0,'L':180,'U':90,'D':-90}[direction])
 
-    def buffer(ref,x,y):
-        put(ref,'DCK0005A',(2.40,2.15),
-            [(-a,-b,.95,.4) for a,b in [(1.1,.65),(1.1,0),(1.1,-.65),(-1.1,-.65),(-1.1,.65)]],
-            (x,y),radius=.125)
+    def buffer(ref, at=None):
+        # Keep a single DCK0005A land pattern across the two faces.
+        row = [(-1.1,-.65),(-1.1,0),(-1.1,.65),(1.1,.65),(1.1,-.65)]
+        if ref=='U2':
+            put(ref,'DCK0005A',(2.40,2.15),[(x,y,.95,.4) for x,y in row],at,radius=.125)
+        else:
+            assert ref=='U13'
+            put(ref,'DCK0005A',(2.15,2.40),[(y,x,.4,.95) for x,y in row],
+                side='F',radius=.125,rotation=90)
 
     lines = []
     put('U1','MDBT50Q_1MV2',(10.7,15.7),raytac())
     # Rear Hirose contact 1 toward six accepts Sharp VSSA (terminal 10).
-    put('J1','FH34SRJ_10',(3.8,7),
+    put('J1','FH34SRJ_10',(3.8,7.15),
         [(-1.15, -.5*4.5+.5*i, .8,.3) for i in range(10)]
         + [(1.35, s*3.25,.8,.4) for s in (-1,1)])
     # GCT USB4135 A2, p.1. Flip the rear mounting pattern into LCD view.
@@ -224,7 +229,7 @@ def lands(design, xy):
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
     # NDKX01-00010-002 p. 4. Unpolarized crystal, 0.60 gap, 1.60 span.
     put('Y1','NX1610SA',(1.7,1.1),[(-.55,0,.5,1),(.55,0,.5,1)])
-    buffer('U2',1.80,5.800)
+    buffer('U2',(1.80,5.800))
     # LIS3DH fig. 12 and TN0018 §3.7. Expand each terminal 50 µm per side.
     put('U7','LGA16_3x3',(3.15,3.15),
         [(1.225,1-.5*i,.45,.35) for i in range(5)] +
@@ -255,7 +260,7 @@ def lands(design, xy):
     for ref,y in [('R53',2.55),('R54',1.65),('R5',.75),('R7',-.15),
                   ('C7',-1.05),('C8',-1.95),('C9',-2.85)]:
         passive(ref,-3.45,y,'L')
-    passive('C10',1.96,4.0,'L')
+    passive('C10',2.65,4.0,'L')
     passive('R6',.80,7.605,'L')
     passive('R8',3.98,9.12,'D')
     passive('R9',6.52,9.12,'D')

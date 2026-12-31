@@ -104,7 +104,7 @@ def verify_pack(name, side, footprint):
 def verify_load_switch(ref, footprint):
     """TI DBV0006A viewed through the LCD. KiCad Y increases toward six."""
     assert footprint[1]=='W1D:DBV0006A' and fields(footprint,'layer')==[['B.Cu']]
-    assert pair(footprint,'at') == {'U8':(115.49,97.90),'U15':(104.94,96.795)}[ref]
+    assert pair(footprint,'at') == {'U8':(115.49,97.90),'U15':(114.25,108.925)}[ref]
     body, = fields(footprint,'fp_rect')
     assert pair(body,'start')==(-1.50,-1.525) and pair(body,'end')==(1.50,1.525)
     nets = {'U8':'V3 GND SENS_EN CT1 SENS SENS','U15':'V3 GND IR_EN CT2 IR3 IR3'}
@@ -627,7 +627,8 @@ def validate(parts, layout, footprints):
             else:
                 kind,offset,w,h = TWO_PAD[ref]
                 assert name == 'W1D:'+kind
-            assert side == ('front' if ref=='C36' else 'rear')
+            front = {'C36','C38','C39','R31','R32','R33','R34','R37'}
+            assert side == ('front' if ref in front else 'rear')
             if name in ('W1D:C1005','W1D:C_GRM18_X7R'):
                 a,b = (.525,.275) if name == 'W1D:C1005' else (.90,.50)
                 rect, = fields(footprint, 'fp_rect')

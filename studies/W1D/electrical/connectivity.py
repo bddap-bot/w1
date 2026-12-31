@@ -568,9 +568,44 @@ def plane_faults(image, vias, barrels, original):
     return damaged
 
 
+def check_front_buffers(pads, expected):
+    """Probe exported positions independently of footprint rotations.
+
+    TI DCK0005A and DCK0006A, top views. Pin 1 is at opposite corners.
+    Include the unconnected land, both bypasses and all input/output pairs.
+    """
+    references = {
+        'U13': [(21.6,-2.1,'U13.1'), (22.25,-2.1,'MIC_CLK'), (22.9,-2.1,'GND'),
+                (22.9,.1,'CLK_SW'), (21.6,.1,'SENS')],
+        'U14': [(22.9,8.3,'SD_SW'), (22.25,8.3,'GND'), (21.6,8.3,'IR_RAW'),
+                (21.6,6.1,'IR_OUT'), (22.25,6.1,'V3'), (22.9,6.1,'SD_BUF')],
+        'C38': [(21.8,1.4,'SENS'), (22.7,1.4,'GND')],
+        'C39': [(21.6,4.7,'V3'), (22.5,4.7,'GND')],
+    }
+    front = dict(pads[1])
+
+    def matches(ref, points, nets):
+        row = references[ref]
+        return (sum(k.startswith(ref+'.') for k in points)==len(row) and
+                all(points.get(k)==pixel(100+x,y-100) and nets.get(k)==net
+                    for i,(x,y,net) in enumerate(row,1) for k in [f'{ref}.{i}']))
+
+    for ref in references:
+        assert matches(ref,front,expected), ('front circuit orientation',ref)
+        # Mirroring a row or omitting a pin must fail even if all remaining
+        # copper groups still agree with the schematic.
+        first,last = ref+'.1', ref+('.3' if ref.startswith('U') else '.2')
+        assert not matches(ref,front | {first:front[last], last:front[first]}, expected)
+        assert not matches(ref,{k:v for k,v in front.items() if k!=first}, expected)
+    assert not matches('U13',front,expected | {'U13.5':'V3'})
+    assert not matches('U14',front,expected | {'U14.5':'SENS'})
+    print('Verified front buffer pin positions, nets and local bypass connections')
+
+
 def verify(directory, schematic, copper_layers):
     vias = holes(directory/'W1D.drl')
     pads, expected, barrels = contacts(directory/'pads.d356', schematic, vias)
+    check_front_buffers(pads, expected)
     orientation(pads)
     groups, fault_groups = [], []
     planes = {'In1.Cu':'GND', 'In3.Cu':'V3', 'In4.Cu':'GND'}
