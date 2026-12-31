@@ -355,16 +355,30 @@ def verify_harvester(board):
     assert fields(coil,'layer') == [['B.Cu']]
     assert {(p[0],pair(p,'at'),pair(p,'size')) for p in fields(coil,'pad')} == {
         ('1',(0,-.80),(1.80,.60)), ('2',(0,.80),(1.80,.60))}
+    # C15 has a single ground via centred in its 0.80 mm gap. Read
+    # actual pad offsets and sizes, independently of the placement code.
+    c15, = [f for f in footprints(board) if ['Reference','C15'] in [p[:2] for p in fields(f,'property')]]
+    ((x,y,angle),) = fields(c15, 'at')
+    point = float(x), float(y)
+    assert angle == '-90' and isclose(point[0]-cx, -3.49) and isclose(point[1]-cy, -.34)
+    via, = [v for v in fields(board,'via') if pair(v,'at') == point]
+    assert fields(via,'net') == [['GND']] and fields(via,'layers') == [['F.Cu','B.Cu']]
+    assert float(fields(via,'drill')[0][0]) == .25
+    diameter = float(fields(via,'size')[0][0])
+    assert diameter == .50
+    for pad in fields(c15, 'pad'):
+        dx,dy,*_ = fields(pad,'at')[0]
+        assert float(dy) == 0
+        assert isclose(abs(float(dx)) - (pair(pad,'size')[0] + diameter)/2, .15)
     # Murata, GRM reflow table 2. Check both the land dimensions and gap.
-    for ref,series,angle,gap,length,width in [('C14',18,0,.70,.70,.90),('C15',15,-90,.50,.45,.60),
-                                               ('C16',18,90,.70,.70,.90)]:
+    for ref,angle in [('C14',0),('C16',90)]:
         cap, = [f for f in footprints(board) if ['Reference',ref] in [p[:2] for p in fields(f,'property')]]
-        assert cap[1]==f'W1D:C_GRM{series}' and fields(cap,'layer')==[['B.Cu']]
+        assert cap[1]=='W1D:C_GRM18' and fields(cap,'layer')==[['B.Cu']]
         for pad in fields(cap,'pad'):
             x,y,*rotation = fields(pad,'at')[0]
             assert float(y)==0 and int((rotation or [0])[0])==angle
-            assert round(float(x)*{'1':-2,'2':2}[pad[0]]-length,5)==gap
-            assert pair(pad,'size')==(length,width)
+            assert round(float(x)*{'1':-2,'2':2}[pad[0]]-.70,5)==.70
+            assert pair(pad,'size')==(.70,.90)
 
 
 # KiCad local coordinates, mm. Check the first pad at -offset for every orientation.
@@ -376,7 +390,7 @@ ERJ2RK = {
 }
 
 TWO_PAD = {
-    **dict.fromkeys(('C1','C25','C28'), ('C_GRM18_X7R',.775,.75,.90)),
+    **dict.fromkeys(('C1','C15','C25','C28'), ('C_GRM18_X7R',.775,.75,.90)),
     **dict.fromkeys('C2 C5 C6 C7 C8 C9 C10 C23 C24 C26 C27 C31 C32 C33 C34 C35 C36 C38 C39 C40 C41 C42'.split(),
                     ('C1005',.45,.45,.55)),
     **dict.fromkeys(('R21','R22','R23','R24','R25'), ('TNPW0402',.475,.55,.60)),
@@ -405,7 +419,7 @@ CANDIDATES = {
     'Q2 Q3 Q4 Q5 Q6': ('PMZB290UNE2', 'SOT883B', 'Nexperia', 'PMZB290UNE2YL'),
     'U7': ('LIS3DHTR', 'LGA16_3x3', 'STMicroelectronics', 'LIS3DHTR'),
     'U10': ('LIS2MDLTR', 'LGA12_2x2', 'STMicroelectronics', 'LIS2MDLTR'),
-    'C1 C25': ('10u', 'C_GRM18_X7R', 'Murata', 'GRM188Z71A106KA73D'),
+    'C1 C15 C25': ('10u', 'C_GRM18_X7R', 'Murata', 'GRM188Z71A106KA73D'),
     'C28': ('4u7', 'C_GRM18_X7R', 'Murata', 'GRM188Z71C475KE21D'),
     'C2 C10 C23 C24 C31 C32 C34 C35 C36 C38 C39': ('100n', 'C1005', 'TDK', 'C1005X7R1C104K050BC'),
     'C7': ('560p', 'C1005', 'Murata', 'GRM1555C1H561JA01D'),
@@ -433,7 +447,6 @@ CANDIDATES = {
     'C12': ('3n9', 'C_GRM15_C0G', 'Murata', 'GRM1555C1H392JE01D'),
     'C13': ('T520A476M010ATE045', 'T520_A', 'KEMET', 'T520A476M010ATE045'),
     'C14': ('4u7', 'C_GRM18', 'Murata', 'GRM188Z71C475KE21D'),
-    'C15': ('10u', 'C_GRM15', 'Murata', 'GRM155R60J106ME44D'),
     'C16': ('47u', 'C_GRM18', 'Murata', 'GRM188R60J476ME15D'),
     'C17 C44': ('220n', 'C1005_X7R', 'TDK', 'C1005X7R1A224K050BB'),
     'C18': ('100n', 'C1005_X7R', 'TDK', 'C1005X7R1C104K050BC'),
@@ -677,11 +690,11 @@ def requirements(ref, value, package):
             spec = 'C0G / 50 V / 5%'
         elif ref=='C7':
             spec = 'C0G / 50 V / 5% / measure DISP ramp'
-        elif ref in ('C1','C14','C25','C28'):
+        elif ref in ('C1','C14','C15','C25','C28'):
             spec = 'X7R (Murata) / '+('16 V' if ref in ('C14','C28') else '10 V')+' / 10% / verify effective capacitance'
         elif ref=='C37':
             spec = 'C0G / 50 V / 5% / check height and vibration'
-        elif ref in ('C15','C16'):
+        elif ref == 'C16':
             spec = 'X5R / 6.3 V / 20%'
         elif ref in ('C20','C21'):
             spec = 'X5R / 10 V / 20% / verify combined bias and temperature curves'
@@ -721,7 +734,7 @@ NOTES = {
     'C43': 'Low ESR, above 1 µF effective on VSAFE before R17.',
     'C14': 'Require 3.3–10 µF effective with C45 on BUFSRC1. Check ripple below 10%. Same reel as C28.',
     'C45': 'Parallel to C14. Verify 2.2 µF C43 reel and short return to C14.2.',
-    'C15': 'Require ≥5 µF effective on VINT including cold start. Hold substitutions, including ME15.',
+    'C15': 'Require ≥5 µF effective on VINT including cold start. Same reel as C1. Check tenting in land gap.',
     'C16': 'Verify ≥5 µF effective on STO including highest charging voltage.',
     'L2': 'Verify ≥9.9 µH effective, 135 mA peak and 10 MHz operation.',
     'L3': 'Require ≥2 A saturation. Verify hot inductance and fault peak.',
@@ -843,6 +856,7 @@ def verify_candidates(filename, parts, actual):
     assert seen['U1'][1] == 'MD-240A3-007'
     assert seen['Y1'] == ('NDK', 'NX1610SA 32.768kHz STD-MUD-3', 'unverified candidate')
     assert seen['C14'] == seen['C28']
+    assert seen['C15'] == seen['C1'] and groups['C15'] == groups['C1']
     assert seen['C45'] == seen['C43'] and groups['C45'] == groups['C43']
     assert len(rc) == 94
     passives.audit(rc)

@@ -431,6 +431,24 @@ def interrupted_rail(output, delays):
                 to_lcd_floor_uC=round(spent,3))
 
 
+def vint_buffer(parts):
+    """VINT at the typical AEM13920 cold-start threshold, see power.md."""
+    caps = rail.direct_caps(parts, 'VINT')
+    assert caps == {'C15': 10}
+    nominal = caps['C15']
+    low = nominal*.90*.85*.95
+    required = 5/low
+    # Approximate DC bias retention from the Murata AC 1 V plot.
+    trial = low*.76
+    # A separate sensitivity to reduced excitation. The manufacturer's
+    # zero-bias AC curve cannot predict the combined response.
+    small_signal = trial*.73
+    assert .68 < required < .69 and small_signal < 5 < trial
+    return dict(minimum_uF=5, min_retention=round(required, 5),
+                trial_2V30_uF=round(trial, 3), excitation_stress_uF=round(small_signal, 3),
+                needs_combined_measurement=True)
+
+
 def solar_buffer(parts):
     """AEM13920 Table 10. Check effective extremes, including the upper limit."""
     caps = rail.direct_caps(parts, 'PVBUF')
@@ -623,6 +641,7 @@ def metrics(parts):
                 converter_stress_mA=round(rail.converter_input_ma(max(rail.STEPS_MA)), 3),
                 sounder=sounder_screen(), cell_sense=sense_screen(), supervisor=supervisor_screen(parts),
                 u4_faults=strap_faults(parts['U4']), solar_buffer=solar_buffer(parts),
+                vint_buffer=vint_buffer(parts),
                 ntc_divider=thermal_screen(parts), ntc_contacts=ntc_contact_screen(parts),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 display_shutdown_screen=rail.display_shutdown(),

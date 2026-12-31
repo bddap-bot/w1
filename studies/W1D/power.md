@@ -38,7 +38,7 @@ For a sensitivity check only, use a single triangular current pulse from zero to
 
 The latter two cases can fail even with 3.3 µF. The 0.8 V stress also exceeds the modeled 5.28 µF lower corner before bias. Scope peak current, bursts, recovery between pulses, ground bounce, MPPT pauses and cold start with a panel simulator. Require ripple below 10% across the supported range. If measured current or effective capacitance requires more margin, revisit the bank within the upper limit.
 
-**Do not silently substitute C15.** Keep the [table 78](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=85) VINT candidate pending supply and electrical review. The [ME15 alternative](https://akizukidenshi.com/goodsaffix/GRM155R60J106ME15.pdf#page=2) also says 10 µF, 6.3 V, X5R, 0402. Its graph suggests only about 5.2 µF near 2.30 V. Applying ×0.80 tolerance and ×0.85 temperature gives 3.54 µF, below the 5 µF minimum. This calculation is specific to the alternative. Test the exact proposed part. Increasing nominal capacitance changes the [cold-start charge budget](#cold-start-charge-budget).
+**C15 uses the same 0603 part as C1 and C25.** At 2.30 V the [Murata curve](https://datasheet.octopart.com/GRM188Z71A106KA73D-Murata-datasheet-140705911.pdf#page=3) suggests about 76% retention with 1 V AC at 25 °C. Applying ×0.90 initial tolerance, ×0.85 temperature and ×0.95 ageing gives **5.52 µF** against the 5 µF minimum. The separate AC amplitude curve at zero DC bias shows about 27% loss at small excitation. Adding a hypothetical ×0.73 factor gives **4.03 µF**. These two curves cannot establish the combined response. Measure C15 under actual VINT bias, ripple amplitude, temperature and ageing. Confirm startup with weak illumination and after partial discharge. A passing nominal rating alone is insufficient.
 
 ### Charger strap faults
 
@@ -209,7 +209,7 @@ Each count covers 576 simulated cases. The 45 mA load is the [programmed-current
 
 **A short extra load can use up the 160 µs margin.** [U4 starts its internal VINT supply](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=28) before reading its configuration and sensing STO. Wired power can feed that start. C15 is behind U4. Adding it directly in parallel with C13 or assuming the normal battery charge current flows throughout reset would misrepresent the circuit.
 
-Keep the [recommended 10 µF nominal](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=17) for C15. Verify ≥5 µF effective, including at the typical 2.30 V startup threshold, and check leakage under weak illumination. If tolerance, temperature and ageing retain 80%, 85% and 95% respectively, bias must retain at least 77.4%. These independent factors are a screen. Obtain combined limits or measurements on the actual parts.
+Keep the [recommended 10 µF nominal](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=17) for C15. Verify ≥5 µF effective, including at the typical 2.30 V startup threshold, and check leakage under weak illumination. If tolerance, temperature and ageing retain 90%, 85% and 95% respectively, bias and excitation together must retain at least 68.8%. These independent factors are a screen. Obtain combined limits or measurements on the actual parts.
 
 Take the high-capacitance hard step above with zero ESR. The charge available for **extra** VIN5 draw before the first possible latch in a single continuous clamp is
 
@@ -217,7 +217,7 @@ Take the high-capacitance hard step above with zero ESR. The charge available fo
 
 Here `ton = C13 × Von / Ilimit` and `Vcut = VSAFE − R17 × Ilimit`. This assumes no load before Von. At 76.14 µF, 5.411 V, 171.93 mA limit and 45 mA baseline, the budget is **20.39 µC** for immediate onset or **92.14 µC** at 3.60 V. This counts only the extra charge drawn during current limiting. A long pulse may continue after limiting ends.
 
-Use 27.6 µC (12 µF × 2.30 V) and twice that as synthetic VIN5 pulses. The first is an illustrative VINT charge scale. Neither is a prediction or bound on charge at VIN5. Compare 4 mA during the pulse followed by 45 mA with the deliberate stress of a full 45 mA throughout. The [model](electrical/input_power.py) checks 16 cases against a piecewise solution and brackets both charge boundaries to ±1%.
+Use 27.6 µC (12 µF × 2.30 V) and twice that as synthetic VIN5 pulses. The first preserves a +20% aggregate stress even with a ±10% initial tolerance. Neither is a prediction or bound on charge at VIN5. Compare 4 mA during the pulse followed by 45 mA with the deliberate stress of a full 45 mA throughout. The [model](electrical/input_power.py) checks 16 cases against a piecewise solution and brackets both charge boundaries to ±1%.
 
 | Onset | Extra charge over 500 µs | 45 mA after pulse | 45 mA throughout |
 | --- | --- | --- | --- |
@@ -616,10 +616,10 @@ For charging from a fixed voltage through a dissipative switch, reserve C × V²
 | STO | 56.00 mm | 179.86 | 5 | 160 mA | 37.57 mV |
 | VBUS | 17.42 mm | 105.56 | 0 | 70 mA | 9.24 mV |
 | VSAFE | 22.23 mm | 84.83 | 2 | 70 mA | 7.70 mV |
-| VLIM | 1.29 mm | 5.87 | 0 | 70 mA | 0.51 mV |
-| VIN5 | 8.81 mm | 27.28 | 2 | 70 mA | 2.67 mV |
+| VLIM | 1.02 mm | 4.63 | 0 | 70 mA | 0.41 mV |
+| VIN5 | 8.96 mm | 27.68 | 2 | 70 mA | 2.70 mV |
 
-The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The four USB nets alone consume about 20.12 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 160 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 53.57 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
+The calculation puts every branch of a net in series. This overcounts branched tracks and leaves out pads, planes, ground return, contacts, wiring and component losses. The four USB nets alone consume about 20.05 mV of the 50 mV path allowance outside R17. Measure the full return path under load. At 160 mA, the STO screen and [two pack contacts](assembly.md#j3-and-the-pack-lead) account for about 53.57 mV before cell sag and the remaining path. Capture U5 VDD, U6 VIN and the pack terminals separately to check where the supervisor senses the drop. Review STO via count, trace width, ground continuity and plane necks before release.
 
 The supervisor senses STO at a branch upstream of U6. With the same trial resistances at 160 mA, the 16.30 mm of 0.45 mm In3 copper downstream of this junction, one via and about 2.08 mm of 0.40 mm rear traces contribute about 8.6 mV before ground offsets. This estimate follows the path to the converter and is already covered in the all-branch sum above. Check the actual drop and ripple at both pins. C20 connects to In3 through a single via and a [0.90 mm rear path at 0.40 mm width](electrical/board.md#copper-and-stencil-reconstruction). Check current crowding and the return loop during startup and release.
 

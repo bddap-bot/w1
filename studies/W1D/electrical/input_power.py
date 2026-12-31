@@ -90,8 +90,8 @@ def startup_screen(peak, rlo, rhi, caps, imin, imax):
 
 def cold_start(parts, peak, series, cap, limit):
     """How much extra VIN5 charge fits during one continuous U17 clamp?"""
-    # VINT is internal to U4. A constant, high-tolerance C15 to the typical
-    # cold-start threshold provides a scale only, not a USB load model.
+    # Keep the +20% aggregate stress at the typical threshold even with
+    # a tighter initial C15 tolerance. This is not a USB load model.
     assert parts['C15'].value == '10u' and parts['C15'].nets['1'] == 'VINT'
     reference = 10*1.20*2.30  # µC
     cutoff = peak-series*limit

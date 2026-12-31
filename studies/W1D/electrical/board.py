@@ -218,7 +218,9 @@ def assembly_gaps(pads, components, reservations, supports):
         assert (side,w,h)==('B',3,3.05)
         bodies[ref] = (side,bodies[ref][1].union(rect(x,y,*mold)))
         trials[ref] = trials[ref].union(envelope(x,y,*mold))
-    for ref in dbv:
+    # Include both solar buffer parts and the close VINT/series-resistor
+    # pair. A clean copper check does not bound the assembled body gap.
+    for ref in (*dbv, 'C14', 'C45', 'C15', 'R17'):
         side,area = bodies[ref]
         gap, other = min((area.distance(b),key) for key,(face,b) in bodies.items()
                          if key!=ref and face==side)
@@ -228,7 +230,8 @@ def assembly_gaps(pads, components, reservations, supports):
         copper, land = min((trial.distance(rect(p.x,p.y,p.w,p.h)),p.ref+'.'+p.pin)
                            for p in pads if p.ref!=ref and p.side==side)
         assert stressed > 0 and copper > 0, (ref,near,stressed,land,copper)
-        print(f'{ref} DBV maximum outline: {other} {gap:.4f} mm, '
+        category = 'DBV' if ref in dbv else 'charge circuit'
+        print(f'{ref} {category} maximum outline: {other} {gap:.4f} mm, '
               f'placement screen {near} {stressed:.4f} mm, pad {land} {copper:.4f} mm')
 
     for ref in components:

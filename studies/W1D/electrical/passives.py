@@ -45,7 +45,7 @@ def resistor(ref, label, package, maker, code):
 
 # Metric body and nominal thickness in hundredths of a mm.
 SIZES = {
-    **dict.fromkeys(('C1005', 'C1005_X7R', 'C_GRM15', 'C_GRM15_C0G', 'C_0402_Xtal'), ('1005', 50)),
+    **dict.fromkeys(('C1005', 'C1005_X7R', 'C_GRM15_C0G', 'C_0402_Xtal'), ('1005', 50)),
     **dict.fromkeys(('C_0603_Input', 'C_GRM18', 'C_GRM18_X7R'), ('1608', 80)),
     'C_0805': ('2012', 125), 'C_1206': ('3216', 160), 'C3216X5R1A107M160AC': ('3216', 160),
 }
@@ -82,9 +82,6 @@ def verify(ref, value, footprint, criteria, maker, code):
             assert code == label == 'T520A476M010ATE045'
         else:
             ceramic(label, package, criteria, maker, code)
-            if ref == 'C15':
-                # The same nominal 10 uF in ME15 is not bias-qualified for VINT.
-                assert code == 'GRM155R60J106ME44D'
     except AssertionError as exc:
         raise AssertionError((ref, value, footprint, criteria, maker, code)) from exc
 
@@ -101,7 +98,7 @@ def audit(positions):
     distinct = sorted(set(reels.values()))
     trials = [(ref, other) for ref, reel in reels.items() for other in distinct if other != reel]
     trials.extend([
-        ('C15', ('Murata', 'GRM155R60J106ME15D')),  # bias risk with same nominal fields
+        ('C15', ('Murata', 'GRM155R60J106ME15D')),  # 10 uF in an undersized package
         ('C11', ('TDK', 'C1608X5R1A475K080AC')),  # lower rating
         ('C43', ('TDK', 'C1608X5R1A225K080AC')),  # dielectric
         ('C19', ('TDK', 'C2012X7R1A106M125AC')),  # tolerance
