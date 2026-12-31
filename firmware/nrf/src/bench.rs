@@ -135,6 +135,7 @@ impl Watch {
         let rewrite = self.shown.is_some() && self.uptime / period != previous_hour;
         let now_ms = (self.uptime * 1000 / u64::from(HZ)) as u32;
         let changed = self.buttons.sample(now_ms, down);
+        let previous_mode = self.mode;
         let center = changed.pressed(Key::Two);
         let refresh = self.mode == Mode::Diagnostic && changed.pressed(Key::One);
         if center {
@@ -227,7 +228,9 @@ impl Watch {
         if changed_page {
             self.draw(lcd, checks, held);
         }
-        if rewrite {
+        // A settled page change restores even untouched columns after
+        // panel memory loss. Ordinary clock ticks still use dirty lines.
+        if rewrite || previous_mode != self.mode {
             lcd.refresh()?;
         } else if changed_page {
             lcd.flush()?;

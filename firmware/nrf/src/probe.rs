@@ -522,6 +522,37 @@ fn stale_stopped_quarantines_dma_but_leaves_inversion_running() {
 }
 
 #[test]
+fn a_running_panel_rechecks_control_and_inversion_on_both_sides_of_each_line() {
+    for (addr, value, expected) in [
+        (P0 + 0x720, 0, Error::Transfer),
+        (P0 + 0x718, 0, Error::Transfer),
+        (P1 + 0x504, 1 << 9, Error::Transfer),
+        (SPI + 0x510, 4, Error::Transfer),
+        (0x4000_0418, 0x10000, Error::Tick),
+        (0x4001_f910, 0, Error::Tick),
+        (0x4002_4344, 0, Error::Tick),
+        (0x4000_6510, 0, Error::Tick),
+    ] {
+        for late in [false, true] {
+            let mut port = Lcd::configure(Io::default()).unwrap();
+            Display::start(&mut port).unwrap();
+            if late {
+                port.select(true).unwrap();
+                port.write(&[0x80; 20]).unwrap();
+            }
+            port.io.registers.insert(addr, value);
+            if late {
+                assert_eq!(port.select(false), Err(expected));
+            }
+            assert_eq!(port.select(true), Err(expected));
+            assert_eq!(port.io.sent.len(), if late { 22 } else { 2 });
+            assert_eq!(port.io.read(SPI + 0x500), 0);
+            assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
+        }
+    }
+}
+
+#[test]
 fn missed_scs_release_requires_repaint_or_reset() {
     for drops in [1, 2] {
         let mut port = Lcd::configure(Io {

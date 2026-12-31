@@ -251,7 +251,7 @@ impl Lcd {
             })
     }
 
-    fn check_clear_path(&self) -> Result<(), Error> {
+    fn check_idle_path(&self) -> Result<(), Error> {
         Self::check_spi(&self.io)?;
         if !Self::idle_latches(&self.io) {
             return Err(Error::Transfer);
@@ -279,7 +279,7 @@ impl Lcd {
         if self.phase != Phase::Running {
             return Err(Error::Mode);
         }
-        self.check_clear_path()?;
+        self.check_idle_path()?;
         let io = &mut self.io;
         let before = io.read(super::refresh::COUNTER);
         // Clear a stale TICK. Allow a genuine tick at the first write.
@@ -331,9 +331,9 @@ impl Lcd {
     pub(super) fn scrub(&mut self) -> Result<(), Error> {
         // Settings can change during the tick wait. Check again before T5,
         // then before disconnecting pins would hide a bad assignment.
-        self.check_clear_path()?;
+        self.check_idle_path()?;
         w1_bsp::display::clear_memory(self)?;
-        self.check_clear_path()?;
+        self.check_idle_path()?;
         let io = &mut self.io;
         // Disconnect SCK and MOSI to their idle low GPIO latches.
         // Discard ENDRX, END, ENDTX and STARTED.
@@ -401,10 +401,10 @@ impl Panel for Lcd {
             return Err(Error::Stalled);
         }
         if high {
-            Self::check_spi(&self.io)?;
-            if asserted(&self.io) {
-                return Err(Error::Transfer);
+            if self.phase == Phase::Failed {
+                return Err(Error::Mode);
             }
+            self.check_idle_path()?;
             self.io.write(ENABLE, 7);
             set(&mut self.io, LCD_SCS, true);
             return if asserted(&self.io) && self.io.read(ENABLE) == 7 {
@@ -421,7 +421,10 @@ impl Panel for Lcd {
             set(&mut self.io, LCD_SCS, false);
             self.io.write(ENABLE, 0);
             if !asserted(&self.io) && self.io.read(ENABLE) == 0 {
-                return if attempt == 0 { Ok(()) } else { Err(Error::Transfer) };
+                if attempt != 0 {
+                    return Err(Error::Transfer);
+                }
+                return self.check_idle_path();
             }
         }
         self.stalled = true;
@@ -466,7 +469,9 @@ impl Panel for Lcd {
         if armed {
             io.write(RTC, 1);
         }
-        if !armed || !event(io, TICK, 1_000_000) {
+        // An event on its own does not confirm that both output paths
+        // survived the wait for the first edge.
+        if !armed || !event(io, TICK, 1_000_000) || !Self::armed(io) || !Self::idle_latches(io) {
             io.write(PPI + 0x508, 1);
             io.write(RTC + 0x004, 1);
             io.write(GPIOTE + 0x514, 0);

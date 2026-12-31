@@ -651,6 +651,45 @@ def check_rgb(u, exit_key, short_spi=False):
     assert not u.rgb() and u.samples == 2 and len(u.rgb_events) == (8 if short_spi else 5)
 
 
+def check_display_drift(image):
+    """Interrupt the first tick or a running line without breaking SPI END."""
+    for at_tick, register, value, pulses in [
+        (True, PPI + 0x910, 0, 2),
+        (False, GPIOTE + 0x510, 0, 2),
+        (False, RTC + 0x344, 0, 2),
+        (False, P0 + 0x720, 0, 3),
+        (False, SPI + 0x510, 6, 3),
+    ]:
+        u = Machine(image, 0xa5)
+
+        def drift(cpu, access, addr, size, word, data):
+            if u.edges == 1 and (at_tick or u.wire):
+                u.set(register, value)
+
+        addr = RTC + 0x100 if at_tick else SPI + 0x118
+        u.cpu.hook_add(UC_HOOK_MEM_READ, drift, begin=addr, end=addr+3)
+        u.execute(u.read(4), limit=45_000_000)
+        assert u.rgb_events == [(1, 'red')]*pulses and not u.rgb()
+        assert len(u.wire) == (0 if at_tick else 20)
+        assert u.selected_at is None and not u.read(SPI + 0x500)
+        assert not u.read(P0 + 0x504) & (1 << 8)
+
+
+def check_page_repair(u, reference):
+    # A retained CPU can have an intact RAM copy and entirely wrong glass.
+    u.screen[:] = [bytes(16)]*128
+    for watch in (u, reference):
+        watch.raw_edge(1)
+        assert not watch.dirty and watch.delay == 4
+        watch.compare()
+        assert watch.dirty == 128
+    assert u.screen == reference.screen and not u.pixel(2, 2)
+    u.edge(1)
+    assert not u.dirty and not u.samples
+    u.compare()
+    assert 0 < u.dirty < 128 and not u.samples
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     image = (root / 'target/clock/standalone.bin').read_bytes()
@@ -781,6 +820,9 @@ def main():
     check_sensors(boot(0xa5))
     check_sensors(boot(0x5a), stall=True)
     print('Switched IDs, missing or wrong parts, bus errors, power loss and stuck STOP passed.')
+    check_display_drift(image)
+    check_page_repair(boot(0xa5), boot(0x5a))
+    print('Five LCD path faults rejected and whole-panel upset repaired on mode change.')
     check_static_rewrite(boot(0x5a))
     print('Repaired two simulated panel upsets at the hourly deadline without repeating sensors.')
     check_factory_pages(boot(0xa5), boot(0x5a))
