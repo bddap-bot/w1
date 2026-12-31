@@ -689,6 +689,63 @@ def negative_tests(pins, parts):
     raise AssertionError('J3 thermistor return and pack negative interchanged')
 
 
+def usb_tables(model):
+    """Render the numeric checks from the same report shipped with the board."""
+    def span(pair, places):
+        return '–'.join(f'{v:.{places}f}' for v in pair)
+
+    yield ['U3 threshold', 'Rising (V)', 'Falling (V)', 'Rising with ±0.50% (V)'], [
+        [name, *(span(model[f'{key}_{case}_V'], 4) for case in ('static', 'release', 'stress'))]
+        for name, key in [('Undervoltage', 'uvlo'), ('Overvoltage', 'ovlo')]]
+
+    history = model['ovlo_history']
+    yield ['Settled peak at J2', *(f'{v:.2f} V' for v in history['return_V'])], [
+        [f'{peak:.2f} V', *map(str, counts)]
+        for peak, counts in zip(history['peak_V'], history['still_off'], strict=True)]
+
+    restart = model['usb_fault_restart']['routed_high_limit']
+    yield ['At the higher U17 current', 'Low UV corner', 'High UV corner'], [
+        [name, *(f'{case[key]:.{places}f} {unit}' for case in restart)]
+        for name, key, places, unit in (
+            ('Source resistance at DC crossing', 'critical_source_ohm', 4, 'Ω'),
+            ('Time to UV threshold', 'until_uv_us', 1, 'µs'),
+            ('Time from short to empty VSAFE in the model', 'until_empty_us', 1, 'µs'),
+            ('J2 recovery to highest rising UV threshold after isolation', 'source_recovery_us', 1, 'µs'))]
+
+    yield ['Immediate VIN5 demand', 'U17 time in limit', 'Excess during clamp', 'Excess with tail'], [
+        [f'{load} mA', f"{case['clamp_us']/1000:.3f} ms",
+         f"{case['clamp_excess_uC']:.2f} µC", f"{case['excess_uC']:.2f} µC"]
+        for load, case in zip((0, model['usb_total_test_mA']), model['u17_inrush'], strict=True)]
+
+    trial = model['unpopulated_adp7105']
+    yield ['Trial UV rise', 'Trial OV rise', 'Trial OV release'], [
+        [span(trial[key], 3)+' V' for key in ('uv_rise_V', 'ov_rise_V', 'ov_release_V')]]
+
+    filt = model['unpopulated_usb_filter']
+    cases = [path['cases'][-1] for path in filt['paths']]
+    assert all((x['J2_V'], x['duration_us']) == (8.6, 3) for x in cases)
+    a, b = (case['u17_input'] for case in cases)
+    assert [x['c11_uF'] for x in a] == [x['c11_uF'] for x in b]
+    assert [x['latched_off_V'] for x in a] == [x['latched_off_V'] for x in b]
+    yield [f"At 8.6 V for 3 µs, {filt['series_ohm'][0]:.3f} Ω series",
+           *(f"{x['c11_uF']:.2f} µF C11" for x in a)], [
+        ['U17 on, 4.30 Ω lower corner', *(f"{x['enabled_V']:.3f} V" for x in a)],
+        ['U17 on, 2.70 Ω lower corner', *(f"{x['enabled_V']:.3f} V" for x in b)],
+        ['U17 latched off, either path', *(f"{x['latched_off_V']:.3f} V" for x in a)]]
+
+
+def check_usb_tables(model):
+    # Keep emphasis and numeric column alignment independent of the values.
+    blocks = (HERE.parent / 'power.md').read_text().replace('**', '').split('\n\n')
+    for header, rows in usb_tables(model):
+        tables = [block.splitlines() for block in blocks if block.startswith('| '+header[0]+' |')]
+        expected = ['| '+' | '.join(row)+' |' for row in [header, *rows]]
+        if len(tables) != 1 or tables[0][:1]+tables[0][2:] != expected:
+            raise ValueError('Missing, duplicate or stale USB table in power.md. Expected rows\n'
+                             +'\n'.join(expected))
+    print('USB thresholds, source histories, fault timing, inrush and both trial tables match checks.json.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--kicad', action='store_true', help='Run ERC, compare exported nets and render the PDF')
@@ -705,6 +762,7 @@ def main():
                    kicad=args.kicad, modeled=metrics(parts))
     data = dict(parts={k: asdict(p) for k,p in parts.items()}, nets=nets, pads=pins, i2c=BUS,
                 peripherals=RESOURCES, cad_reservations=locations)
+    check_usb_tables(summary['modeled'])
     schematic.draw(parts)
     if args.kicad:
         usb_capture.self_test()

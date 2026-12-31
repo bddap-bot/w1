@@ -246,9 +246,9 @@ The multipliers apply to both bypass capacitors. Assume the same 5.411 to 6.5 V 
 
 | At the higher U17 current | Low UV corner | High UV corner |
 | --- | ---: | ---: |
-| Source resistance at DC crossing | 5.965 Ω | 5.174 Ω |
-| Time to UV threshold | 211.7 µs | 134.6 µs |
-| Time from short to empty VSAFE in the model | 307.4 µs | 231.7 µs |
+| Source resistance at DC crossing | 5.9666 Ω | 5.1725 Ω |
+| Time to UV threshold | 211.9 µs | 134.5 µs |
+| Time from short to empty VSAFE in the model | 307.7 µs | 231.6 µs |
 | J2 recovery to highest rising UV threshold after isolation | 34.7 µs | 29.9 µs |
 
 The source time constant is 6.5 Ω × (10 + 3.0613) µF before isolation and 6.5 Ω × 10 µF afterwards. Assume 50 µs from UV crossing to isolation, then allow U17 the full remaining VSAFE charge at constant limit current all the way to zero. Even this extrapolation cannot sustain 3 ms. Actual turnoff, residual charge, early recovery and retries depend on the devices. Source recovery does not give the time to re-enable.
@@ -284,7 +284,11 @@ The check uses the larger endpoint per interval, then repeats with both allowanc
 
 #### Regulator placement trial
 
-**Unpopulated. Keep the fabrication hold.** Study J2 → U3 → U17 → [ADP7105ACPZ-5.0-R7](https://www.analog.com/media/en/technical-documentation/data-sheets/ADP7105.pdf#page=6) → R17 → U4. This puts the startup ramp **after** the last hard switch. Keep the latch-off U17 and R14 at 133 kΩ. At U3 try R12 = 7.68 kΩ with R13 and R15 unchanged. At ±0.50% this gives UV rise 4.294–4.507 V, OV rise 5.612–5.897 V and OV release 5.104–5.382 V. It admits 5.50 V and releases at 5.00 V after an OV trip in the static model.
+**Unpopulated. Keep the fabrication hold.** Study J2 → U3 → U17 → [ADP7105ACPZ-5.0-R7](https://www.analog.com/media/en/technical-documentation/data-sheets/ADP7105.pdf#page=6) → R17 → U4. This puts the startup ramp **after** the last hard switch. Keep the latch-off U17 and R14 at 133 kΩ. At U3 try R12 = 7.68 kΩ with R13 and R15 unchanged. At ±0.50% the static model admits 5.50 V and releases at 5.00 V after an OV trip.
+
+| Trial UV rise | Trial OV rise | Trial OV release |
+| --- | --- | --- |
+| 4.294–4.507 V | 5.612–5.897 V | 5.104–5.382 V |
 
 | Candidate connection | Required review |
 | --- | --- |
