@@ -44,7 +44,7 @@ def inputs(pads, parts):
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
         dx = {'BZ1':.33, 'D2':.38, 'Q3':.025, 'R34':.04, 'R38':.285, 'R40':.135, 'C37':.12,
-              'U11':.03, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
+              'U11':.03, 'R6':.12, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
         # Keep the same approaches for the load switches, display buffer
@@ -718,8 +718,8 @@ def connect(pads, parts, xy):
         ('DISP',29,63):(2.9,6.45), ('DISP',29,62):(2.9,6.375),
         ('V3',29,50):(2.9,5.15), ('GND',7,63):(0.7,6.45),
         ('LCD_DISP',7,56):(0.7,5.8), ('LCD_DISP',13,56):(1.1,5.8),
-        ('LCD_DISP',14,73):(1.43,7.605), ('IR_RAW',14,80):(1.16,8.26),
-        ('GND',7,80):(.75,7.265), ('GND',4,73):(.41,7.605),
+        ('LCD_DISP',14,73):(1.31,7.605), ('IR_RAW',14,80):(1.16,8.26),
+        ('GND',7,80):(.68,7.35), ('GND',4,73):(.29,7.605),
         ('SD_SW',54,2):(5.4,-0.1), ('SD_BUF',32,2):(3.2,-0.1),
         ('IR_RAW',50,-16):(5.,-2.06), ('IR_RAW',54,-11):(5.4,-1.4), ('IR_RAW',54,-12):(5.4,-1.66),
         ('IR_OUT',32,-11):(3.2,-1.4), ('IR_OUT',32,-16):(3.2,-2.06),

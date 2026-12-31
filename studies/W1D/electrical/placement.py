@@ -256,7 +256,7 @@ def lands(design, xy):
                   ('C7',-1.05),('C8',-1.95),('C9',-2.85)]:
         passive(ref,-3.45,y,'L')
     passive('C10',1.96,4.0,'L')
-    passive('R6',.92,7.605,'L')
+    passive('R6',.80,7.605,'L')
     passive('R8',3.98,9.12,'D')
     passive('R9',6.52,9.12,'D')
     passive('R1',-17.46,6.005)
