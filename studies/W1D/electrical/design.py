@@ -73,7 +73,7 @@ def design():
     pair('R11', '5k1', 'CC2')
     pair('C11', '4u7 X5R 16V', 'VBUS')
     for i, net in enumerate(('VBUS', 'CC1', 'CC2'), 1):
-        add('TVS'+str(i), 'ESD441DPYR', 'IO GND', net+' GND')
+        add('TVS'+str(i), 'ESD441DPLR', 'IO GND', net+' GND')
     add('U3', 'TPS259474LRPWR', 'EN OVLO PG PGTH IN OUT DVDT GND ILM ITIMER',
         'UV OV - - VBUS VSAFE DVDT GND ILIM -', 'USB protection')
     pair('R12', '6k81 0.1%', 'VBUS', 'UV')

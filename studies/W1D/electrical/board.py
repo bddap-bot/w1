@@ -228,7 +228,7 @@ def assembly_spacing(pads, bodies, components):
     # and the microphone buffers. Include lands even on the same net.
     protected = {
         ('C11','R15'), ('C12','C43'), ('R2','U4'), ('U13','U14'),
-        ('C28','U8'), ('R3','U8'), ('R49','U8'),
+        ('C28','U8'), ('R3','U8'), ('R49','U8'), ('C32','U5'),
         ('R32','U14'), ('R32','U15'), ('R33','U14'), ('R33','U15'),
     }
     for a,b in combinations(family,2):
@@ -253,11 +253,12 @@ def assembly_spacing(pads, bodies, components):
                 below_guide=flagged, source='https://jlcpcb.com/help/article/minimum-spacing-for-smd-components')
 
 
-def placement_screen(pads, components, dbv=(), mold=None, *, report=True):
+def placement_screen(pads, components, flash, *, report=True):
     """Bound independent pick errors on both faces, including unclassified parts."""
     from itertools import combinations, product
     from math import cos, sin, radians
     from shapely.geometry import MultiPoint, box
+    from shapely.ops import unary_union
 
     angles = tuple(range(-3,4))  # half degrees
     shift = .050
@@ -274,13 +275,17 @@ def placement_screen(pads, components, dbv=(), mold=None, *, report=True):
 
     for ref,(_,x,y,w,h) in components.items():
         # Keep the narrower flash region distinct from the lead envelope.
-        for size in [(w,h), *([mold] if ref in dbv else [])]:
+        for size in ([(w,h),flash[ref]] if ref in flash else [(w,h)]):
             positions = [[(x+u,y+v) for u,v in corners(*size,radians(i/2))] for i in angles]
             # Between samples a corner follows an arc. Enclose the chord
             # plus the maximum sagitta in either coordinate. Translation
             # adds a square, not a disc. Convexification may overstate risk.
-            error = hypot(*size)/2*(1-cos(radians(.25)))
-            bound = expanded(sum(positions,[]),shift+error)
+            # Taking one convex hull across the full yaw range can
+            # invent contacts midway along a long side. Union the bounds
+            # of short intervals so separate orientations stay distinct.
+            fine = [[(x+u,y+v) for u,v in corners(*size,radians(i/8))] for i in range(-12,13)]
+            error = hypot(*size)/2*(1-cos(radians(1/16)))
+            bound = unary_union([expanded(a+b,shift+error) for a,b in zip(fine,fine[1:])])
             swept[ref] = swept[ref].union(bound) if ref in swept else bound
             samples.setdefault(ref,[]).append(positions)
 
@@ -291,17 +296,22 @@ def placement_screen(pads, components, dbv=(), mold=None, *, report=True):
     from functools import lru_cache
     @lru_cache(None)
     def at(ref,i):
-        from shapely.ops import unary_union
         return unary_union([expanded(group[i],shift) for group in samples[ref]])
 
     hits = []
+    nearest = {}
     checked = Counter()
     def compare(a,b,side,other,pin=None):
         if components[a][0] != side:
             return
         kind = 'body' if pin is None else 'pad'
         checked[kind] += 1
-        if swept[a].disjoint(other):
+        gap = swept[a].distance(other)
+        if a not in nearest or gap < nearest[a][0]:
+            nearest[a] = (gap,b,pin)
+        if pin is None and (b not in nearest or gap < nearest[b][0]):
+            nearest[b] = (gap,a,None)
+        if gap > 1e-9:
             return
         def witness():
             order = sorted(range(len(angles)),key=lambda i:abs(angles[i]))
@@ -326,7 +336,12 @@ def placement_screen(pads, components, dbv=(), mold=None, *, report=True):
               'potential contacts', len(hits))
         for row in hits:
             print('Placement review', *row['refs'], row['kind'], row['pin'], row['angles_deg'])
-    return dict(translation_mm=shift, yaw_deg=max(angles)/2, checked=checked, contacts=hits)
+        assert nearest.keys()==components.keys()
+        for ref,(gap,other,pin) in sorted(nearest.items(),key=lambda item:item[1][0])[:10]:
+            print('Closest after placement', ref, other, pin or 'body', round(gap,6), 'mm')
+    return dict(translation_mm=shift, yaw_deg=max(angles)/2, checked=checked, contacts=hits,
+                nearest={ref:dict(other=b, pin=pin, gap_mm=round(gap,6))
+                         for ref,(gap,b,pin) in nearest.items()})
 
 
 def test_placement_screen():
@@ -334,13 +349,13 @@ def test_placement_screen():
     # neighbors but combined translation and rotation can touch them.
     parts = {'A':('B',0,0,1,10), 'B':('B',.78,4.5,.2,.2), 'C':('F',0,0,1,10)}
     pads = [Pad('TP','1','GND',-.70,-4.5,.10,.20), Pad('A','1','GND',0,0,.5,.5)]
-    screen = placement_screen(pads,parts,report=False)
+    screen = placement_screen(pads,parts,{},report=False)
     assert screen['checked'] == {'body':1,'pad':3}
     assert [(row['refs'],row['kind']) for row in screen['contacts']] == [
         (['A','B'],'body'), (['A','TP'],'pad')]
     assert all(row['angles_deg'] and row['angles_deg'][0] for row in screen['contacts'])
     parts['B'] = ('B',.90,4.5,.2,.2)
-    assert not placement_screen(pads[1:],parts,report=False)['contacts']
+    assert not placement_screen(pads[1:],parts,{},report=False)['contacts']
 
 
 def assembly_gaps(pads, components, reservations, supports):
@@ -366,7 +381,7 @@ def assembly_gaps(pads, components, reservations, supports):
             assert side == bodies[ref][0]
             area = area.union(bodies[ref][1])
         bodies[ref] = (side,area)
-    # TI DBV0006A note 3. Up to 0.25 mm flash per molded edge.
+    # TI DBV0006A note 3 and DBV0005A note 4. Allow 0.25 mm per molded edge.
     # The 3.00 mm lead span does not itself receive a flash allowance.
     # The extra projection participates in the ordinary pad screen below.
     def envelope(x, y, w, h, shift=.025):
@@ -375,17 +390,17 @@ def assembly_gaps(pads, components, reservations, supports):
         angle = 1.5*pi/180
         return rect(x,y,w+2*shift+h*angle,h+2*shift+w*angle)
 
-    dbv = ('U8','U15')
     mold = (1.75+2*.25,3.05+2*.25)
+    flash = {'U5':mold[::-1], 'U8':mold, 'U15':mold}
     trials = {ref:envelope(x,y,w,h) for ref,(side,x,y,w,h) in components.items() if side=='B'}
-    for ref in dbv:
+    for ref,size in flash.items():
         side,x,y,w,h = components[ref]
-        assert (side,w,h)==('B',3,3.05)
-        bodies[ref] = (side,bodies[ref][1].union(rect(x,y,*mold)))
-        trials[ref] = trials[ref].union(envelope(x,y,*mold))
+        assert side=='B' and (w,h)==((3.05,3) if ref=='U5' else (3,3.05))
+        bodies[ref] = (side,bodies[ref][1].union(rect(x,y,*size)))
+        trials[ref] = trials[ref].union(envelope(x,y,*size))
     # Include both solar buffer parts and the close VINT/series-resistor
     # pair. A clean copper check does not bound the assembled body gap.
-    for ref in (*dbv, 'U17', 'C13', 'C14', 'C45', 'C15', 'R17'):
+    for ref in (*flash, 'U17', 'C13', 'C14', 'C45', 'C15', 'R17'):
         side,area = bodies[ref]
         gap, other = min((area.distance(b),key) for key,(face,b) in bodies.items()
                          if key!=ref and face==side)
@@ -395,7 +410,7 @@ def assembly_gaps(pads, components, reservations, supports):
         copper, land = min((trial.distance(rect(p.x,p.y,p.w,p.h)),p.ref+'.'+p.pin)
                            for p in pads if p.ref!=ref and p.side==side)
         assert stressed > 0 and copper > 0, (ref,near,stressed,land,copper)
-        category = 'DBV' if ref in dbv else 'charge circuit'
+        category = 'DBV' if ref in flash else 'charge circuit'
         print(f'{ref} {category} maximum outline: {other} {gap:.4f} mm, '
               f'placement screen {near} {stressed:.4f} mm, pad {land} {copper:.4f} mm')
 
@@ -443,7 +458,8 @@ def assembly_gaps(pads, components, reservations, supports):
             result[key] = dict(nearest=other, gap_mm=round(distance,5))
     test_placement_screen()
     spacing = assembly_spacing(pads, bodies, components)
-    spacing['placement'] = placement_screen(pads, components, dbv, mold)
+    spacing['placement'] = placement_screen(pads, components, flash)
+    assert not spacing['placement']['contacts'], spacing['placement']['contacts']
     return result, spacing
 
 

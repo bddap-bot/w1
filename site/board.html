@@ -239,6 +239,23 @@ function link(list, name, key, detail) {
   html(row,'span',detail)
 }
 function spacingReview(parent, ref) {
+  const {translation_mm,yaw_deg,nearest} = spacing.placement
+  const tolerance=html(parent,'div','','review placement')
+  html(tolerance,'strong',ref?'Closest after placement':'Tightest placement margins')
+  html(tolerance,'small','Modeled clearance with ±'+(translation_mm*1000)+' µm on each axis and ±'+yaw_deg+'° per part. Pads stay fixed. Solder spread is excluded.')
+  const closest = ref ? [ref] : Object.keys(nearest)
+    .filter(k=>features[k].layer===(mirror===1?'F.Cu':'B.Cu'))
+    .sort((a,b)=>nearest[a].gap_mm-nearest[b].gap_mm)
+  const seen=new Set()
+  for (const key of closest) {
+    const {other,pin,gap_mm}=nearest[key]
+    const pair=pin?key+'.'+other+'.'+pin:[key,other].sort().join('.')
+    if (seen.has(pair)) continue
+    seen.add(pair)
+    const target=other+(pin?' · pad '+pin:' · body')
+    link(tolerance,(ref?'':key+' → ')+target,ref?other:key,(gap_mm*1000).toFixed(1)+' µm')
+    if (seen.size===5) break
+  }
   if (ref && spacing.unclassified.includes(ref)) {
     html(parent,'small','Package outside the spacing table. Check adjacent parts manually.')
     return

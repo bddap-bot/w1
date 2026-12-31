@@ -173,7 +173,7 @@ def audit(pins, parts):
         only(f'CC{i}', f'J2.{"AB"[i-1]}5 R{9+i}.1 TVS{i+1}.1')
     for i, rail_name in enumerate(('VBUS', 'CC1', 'CC2'), 1):
         net(f'TVS{i}', '1 2', rail_name+' GND')
-        assert parts[f'TVS{i}'].value == 'ESD441DPYR'
+        assert parts[f'TVS{i}'].value == 'ESD441DPLR'
     only('VBUS', 'J2.A9 J2.B9 C11.1 TVS1.1 U3.5 R12.1')
     only('UV', 'U3.1 R12.2 R13.1')
     only('OV', 'U3.2 R13.2 R15.1')

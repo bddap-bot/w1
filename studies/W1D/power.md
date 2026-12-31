@@ -333,7 +333,7 @@ For a 2.50 µF effective C11, compare the minimum added resistance that holds VI
 | 6.5 V for 5 µs minimum | 2.903 Ω | 3.065 Ω |
 | 8.6 V for 3 µs minimum | 5.417 Ω | 5.586 Ω |
 
-The last row is deliberately outside the recommended OV pin range. [ESD441 DPY §5.6](https://www.ti.com/lit/ds/symlink/esd441.pdf#page=6) lists 8.6 V typical at 6 A for an 8/20 µs surge. That number only motivates a stress amplitude. The rectangular step predicts neither the waveform nor switch operation. **Do not apply these steps to hardware.**
+The last row is deliberately outside the recommended OV pin range. [ESD441 §5.6](https://www.ti.com/lit/ds/symlink/esd441.pdf#page=6) gives 7.6 V typical for the proposed DPL and 8.6 V typical for DPY at 6 A on an 8/20 µs surge. Keep 8.6 V as an independent high stress case. Neither value gives a maximum clamp voltage. The rectangular step predicts neither the waveform nor switch operation. **Do not apply these steps to hardware.**
 
 A [250 mA fuse](https://www.bourns.com/docs/product-datasheets/sf-0603fp-f.pdf#page=1) and [1.50 Ω CRCW0603-HP](https://www.vishay.com/docs/20043/crcwhpe3.pdf#page=1) illustrate the compromise. Use 1.095 Ω ±25% with a separate ±10% sensitivity, plus 1.31–1.69 Ω, giving 2.049–3.196 Ω. The fuse measurement covers only ≤25 mA at 25 °C. The [larger 0805 C11](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c2012x7r1e475k125ae.pdf) would need new lands and clearance. Both 2.50 and 0.90 µF are sensitivity values only.
 

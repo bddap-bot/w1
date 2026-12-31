@@ -60,13 +60,23 @@ def verify_usb(ref, name, side, footprint):
             assert (round(float(x)+3.45,4),float(y),float(w),float(h)) == expected.pop(pad[0])
         assert not expected
     if ref in ('TVS1','TVS2','TVS3'):
-        assert side == 'rear' and name == 'W1D:DPY0002A'
-        for pad in fields(footprint, 'pad'):
-            assert pad[1:3] == ['smd','roundrect']
+        # TI 4212149/B maximum package and 4217903/A land and stencil.
+        assert side == 'rear' and name == 'W1D:DPL0002'
+        body, = fields(footprint,'fp_rect')
+        assert pair(body,'start')==(-.175,-.325) and pair(body,'end')==(.175,.325)
+        pads = fields(footprint,'pad')
+        assert sorted(p[0] for p in pads)==['1','2']
+        for pad in pads:
+            assert pad[1:3] == ['smd','rect']
             assert fields(pad, 'layers') == [['B.Cu','B.Mask','B.Paste']]
-            assert fields(pad, 'size') == [['0.5','0.3']]
-            assert fields(pad, 'at')[0][:2] == ['0', {'1':'0.35','2':'-0.35'}[pad[0]]]
-            assert fields(pad, 'solder_mask_margin') == [['0.07']]
+            w,h = pair(pad,'size')
+            assert (w,h) == (.25,.28)
+            assert list(map(float,fields(pad,'at')[0][:2])) == [0,{'1':.22,'2':-.22}[pad[0]]]
+            assert fields(pad, 'solder_mask_margin') == [['0.025']]
+            # Screen full-size apertures on 100 µm foil. Do not carry
+            # this result over to 125 µm foil or reduced paste openings.
+            foil_limit = w*h/(2*(w+h)*.66)
+            assert .100 < foil_limit < .101 and .44-h-2*.025 >= .1099
 
 
 def pair(element, key):
@@ -457,7 +467,7 @@ CANDIDATES = {
     'C37': ('100n class I', 'C_1206', 'TDK', 'C3216C0G1H104J160AA'),
     'L2': ('33uH', 'LSQPB2016', 'Taiyo Yuden', 'LSQPB201616T330K'),
     'L3': ('2u2H', 'DFE201612E', 'Murata', 'DFE201612E-2R2M=P2'),
-    'TVS1 TVS2 TVS3': ('ESD441DPYR', 'DPY0002A', 'Texas Instruments', 'ESD441DPYR'),
+    'TVS1 TVS2 TVS3': ('ESD441DPLR', 'DPL0002', 'Texas Instruments', 'ESD441DPLR'),
     'U2 U13': ('SN74LVC1G17 DCK', 'DCK0005A', 'Texas Instruments', 'SN74LVC1G17DCKR'),
     'U3': ('TPS259474LRPWR', 'RPW0010A', 'Texas Instruments', 'TPS259474LRPWR'),
     'U4': ('10AEM13920J0001', 'AEM13920_QFN40', 'e-peas', '10AEM13920J0001'),
@@ -762,7 +772,7 @@ NOTES = {
     'R38 R39': 'Check LED current and optical output across rail limits.',
     'J1': 'Verify latch access, contact order and reduced paste.',
     'J2': 'Six contacts and four SMT shell joints. Check coplanarity, wetting and mechanical load.',
-    'TVS1 TVS2 TVS3': 'Pin 1 IO. 5.5 V standoff. Verify orientation and transient clamp performance.',
+    'TVS1 TVS2 TVS3': 'DPL package, marking E. Pin 1 IO. Verify 0201 placement, 100 µm stencil release and transient clamping.',
     'J3': 'Factory lead SUHR-04V-S and 4 SSUH-003T-P0.15 crimps. Verify isolated NTC 1–3, protected +2/−4.',
     'L1': 'Check mounted impedance beside strap and pouch.',
     'PV1': 'Positive at twelve. No stencil. Confirm separate local attachment and joint inspection.',

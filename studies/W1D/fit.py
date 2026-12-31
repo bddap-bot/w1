@@ -178,7 +178,7 @@ def model():
 
     # Offset the pressure vent toward the lamp to preserve the web beside
     # the IR window. U11 stays put. Keep the air probe within its span.
-    vent_x = 10.65
+    vent_x = 10.62
     assert abs(vent_x-11)+1.15/2 <= 1
     shell = shell.cut(block(1.7, 4, -2.65, -.95, vent_x, north, .8, 'Y'))
     add('Barometer', 'io', STEEL, block(2.65, 2.25, -2.65, -.8, 11, north-3.25, .2))
@@ -196,7 +196,7 @@ def model():
     # A rear-facing piezo opens into the space below the board. Leave
     # that air path open to the side even when the back is installed.
     shell = shell.cut(block(4, 3.0, -5.45, -3.45, right, 13.95, .55, 'X'))
-    lamp, detector, emitter = (mid+x for x in (-5.30, -11.15, 12.25))
+    lamp, detector, emitter = (mid+x for x in (-5.30, -11.15, 12.22))
     windows = [(detector, -1.95, 4.6, 4.25), (lamp, -1.65, 5.2, 4.3),
                (emitter, -1.4, 3.8, 3.5)]
     webs = [x2-x1-(w1+w2)/2 for (x1,_,w1,_),(x2,_,w2,_) in zip(windows, windows[1:])]

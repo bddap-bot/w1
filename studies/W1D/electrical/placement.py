@@ -200,14 +200,12 @@ def lands(design, xy):
         [(3.035,sign*y,1.2,w) for y,w in ((2.75,.8),(1.52,.76),(.50,.7)) for sign in (-1,1)] +
         [(x,sign*5.125,w,1.8) for x,w in ((-.60,1.5),(2.98,1.35)) for sign in (-1,1)],
         names=('B12','A12','B9','A9','A5','B5','SH1','SH2','SH3','SH4'))
-    # TI DPY0002A, pin 1 IO. Rear, adjacent to the signal toes.
-    # Leave .17 to the maximum U1 outline and .145 from each
-    # suppressor body to J2 copper, with the shell shifted outward.
+    # TI 4212149/B and 4217903/A. Pin 1 IO. Allow the maximum DPL
+    # outline and center the parts between J2 copper and the radio.
     for i,y,sign in [(1,-2.50,-1), (2,-1.20,1), (3,.10,-1)]:
-        x = -15.77
-        put(f'TVS{i}','DPY0002A',(.6,1),
-            [(0,-sign*.35,.5,.3),(0,sign*.35,.5,.3)], (x,y),
-            radius=1/6, mask=.07, rotation=180 if sign<0 else 0)
+        put(f'TVS{i}','DPL0002',(.35,.65),
+            [(0,-sign*.22,.25,.28),(0,sign*.22,.25,.28)], (-15.85,y),
+            mask=.025, rotation=180 if sign<0 else 0)
     # Compact ERJ2R lands beside J2. Gap 0.50, total span 1.40.
     put('R10','R_0402_CC',(1.05,.55),[(s*.475,0,.45,.46) for s in (1,-1)],
         (-18.76,-5.415),radius=.25,rotation=180)
@@ -289,7 +287,7 @@ def lands(design, xy):
     passive('R27',-3.17,-3.67)
     passive('R28',-1.93,-6.53,'R')
     passive('C31',4.05,-4.66)
-    passive('C32',5.92,-6.18,'D')
+    passive('C32',5.79,-6.18,'D')
     passive('C33',4.05,-8.10,'L')
     passive('C34',9.45,12.56)
     passive('C35',10.80,13.10,'D')

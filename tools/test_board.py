@@ -28,7 +28,7 @@ try {
   check(mirror===-1 && location.hash==='#assembly/U17', 'rear view')
   check(info.textContent.includes('TPS2553DRVR-1') && info.textContent.includes('CJZ'), 'U17 variant')
   openPart('C15','GRM188Z71A106KA73D')
-  const nearby=info.querySelector('a[href="#assembly/U4"]')
+  const nearby=info.querySelector('.review:not(.placement) a[href="#assembly/U4"]')
   // The 1.00 mm maximum C15 body overhangs the 0.90 mm lands.
   check(nearby && nearby.textContent.includes('0.120 / 1.00'),
         'C15 to U4 spacing '+(nearby?.textContent||'missing link'))
@@ -36,6 +36,14 @@ try {
   select()
   check(selected==='U4' && info.querySelector('a[href="#assembly/C15"]'), 'reciprocal spacing link')
   openPart('J2','Package outside the spacing table')
+  const neighbor=info.querySelector('.placement a')
+  check(neighbor && neighbor.textContent.includes('µm'), 'placement neighbor')
+  neighbor.click()
+  select()
+  check(selected===spacing.placement.nearest.J2.other,'nearest part link')
+  openPart('TVS1','ESD441DPLR')
+  check(spacing.placement.contacts.length===0 && spacing.placement.checked.body>5000 &&
+        spacing.placement.checked.pad>30000, 'placement coverage')
   openPart('R20','ERA2AEB1332X')
   openPart('C5','Order code unresolved')
   openPart('TP1','Bare test contact')

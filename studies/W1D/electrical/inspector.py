@@ -126,6 +126,10 @@ def geometry(folder):
     thickness = float(one(one(board,'general'),'thickness')[0])
     spacing = layout['assembly_spacing']
     assert spacing['family'].keys() | set(spacing['unclassified']) == parts.keys() - CONTACTS
+    placement = spacing['placement']
+    assert placement['nearest'].keys()==parts.keys()-CONTACTS
+    for a,row in placement['nearest'].items():
+        assert features[a]['layer']==features[row['other']]['layer'] and row['gap_mm'] > 0
     for row in spacing['below_guide']:
         a,b = row['refs']
         assert features[a]['layer'] == features[b]['layer'] and row['gap_mm'] < row['guide_mm']

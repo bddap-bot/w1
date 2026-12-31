@@ -23,6 +23,8 @@ def inputs(pads, parts):
     row = [p for p in pads if p.ref == 'J1' and p.pin]
     assert [p.pin for p in row] == [str(i) for i in range(1,11)]
     def approach(pad):
+        if pad.ref=='C32':
+            return replace(pad,x=round(pad.x+.13,6))
         if pad.ref == 'J1' and pad.pin:
             return replace(pad, net=row[-int(pad.pin)].net)
         if pad.ref in ('R53','R54','R5','R7','C7','C8','C9'):
@@ -35,14 +37,14 @@ def inputs(pads, parts):
         # Hold the negotiated approaches on the east side of the IR
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
-        dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12,
+        dx = {'BZ1':.33, 'D2':.38, 'R38':.285, 'R40':.135, 'C37':.12,
               'U2':.05, 'U15':-.02, 'R2':.035, 'U13':-.075}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
         # Keep the same approaches for the load switches, display buffer
         # and eFuse passives as their placement moves inside the grid.
         # Endpoints stay inside the shifted lands. Check actual copper after refill.
-        dy = {'U8':.15, 'U15':-.115, 'U2':-.06, 'C28':-.12, 'R49':-.075,
+        dy = {'U8':.15, 'U15':-.105, 'U2':-.06, 'C28':-.12, 'R49':-.065,
               'R15':.020, 'C12':.030, 'R3':.06, 'R32':.035, 'R33':.035, 'U14':.06}.get(pad.ref)
         if dy:
             assert abs(dy)+.05+.075 <= pad.h/2
@@ -68,10 +70,14 @@ def inputs(pads, parts):
             # clear of M1. The snapped launch stays within the real land.
             assert abs(9.5-pad.y)+.075 <= pad.h/2
             pad = replace(pad, y=9.46, h=1.30)
-        # Coarse USB targets sit inside the lands, up to 90 µm toward U1.
-        # detail_escapes keeps RESET clear of the outboard shield row.
-        shift = {'J2':.05, 'TVS1':.09, 'TVS2':.09, 'TVS3':.07,
-                 'R11':.05, 'R16':.08}.get(pad.ref)
+        # Use wider approach corridors at J2. The detail pass takes
+        # each connection to the actual 0.25 mm DPL land.
+        if pad.package=='DPL0002':
+            x = -15.70 if pad.ref=='TVS3' else -15.68
+            y = parts[pad.ref][2]
+            yield pad.net,0,x,round(y+(.35 if pad.y>y else -.35),6),.5,.3,.205,.38
+            continue
+        shift = {'J2':.05, 'R11':.05, 'R16':.14}.get(pad.ref)
         if shift:
             assert shift + .075 <= pad.w/2
             pad = replace(pad, x=round(pad.x+shift,6))
@@ -311,6 +317,12 @@ def detail_escapes(paths, pads, parts):
         'IR_TX In2 51 -29 25 -55': ['IR_TX In2 51 -29 38 -42', 'IR_TX In2 38 -42 38 -43',
                                      'IR_TX In2 38 -43 26 -55'],
         'IR_TX In2 25 -55 12 -55': ['IR_TX In2 26 -55 12 -55'],
+        # Replace doglegs into the three suppressors with short
+        # land-centered entries. The last few microns are set below.
+        'CC1 B -157 -16 -159 -14': ['CC1 B -157 -16 -164 -14'],
+        'CC1 B -159 -14 -164 -14': [],
+        'CC2 B -157 5 -158 4': ['CC2 B -157 5 -164 4'],
+        'CC2 B -158 4 -164 4': [],
         'VBUS B -168 10 -155 10': ['VBUS B -168 10 -167 9','VBUS B -167 9 -154 9'],
         'VBUS B -155 10 -152 7': ['VBUS B -154 9 -152 7'],
         # Keep the radio ground via out of the C13 ground land.
@@ -621,13 +633,12 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths = list(display_fanout(paths, pads))
     paths.append('GND B 101 72 105 72')
-    # List relevant coarse approaches for the detailed USB and IMAX pass.
     for path in paths:
         _,face,*coords = path.split()
-        if face in ('B','V') and any((-217<=x<=-148 and -108<=y<=63) or
-                                    (-145<=x<=-120 and 80<=y<=120)
+        if face in ('B','V') and any((-12<=x<=105 and -46<=y<=83) or
+                                    (120<=x<=179 and 33<=y<=63)
                                     for x,y in zip(map(int,coords[::2]),map(int,coords[1::2]))):
-            print('West approach',path)
+            print('Buffer approach',path)
     check_coil(pads, parts, paths)
     check_reference(paths)
     # Keep the complete crystal networks on the rear, including both
@@ -677,6 +688,13 @@ def connect(pads, parts, xy):
     for other in [(-15.1,8.0),buzz_via]:
         assert dist(key_via, other) >= .630
     fine = {
+        ('VBUS',-166,-22):(-16.52,-2.28), ('VBUS',-157,-22):(-15.85,-2.28),
+        ('VBUS',-155,-20):(-15.57,-2.), ('GND',-157,-29):(-15.85,-2.72),
+        ('GND',-157,-9):(-15.85,-.98), ('GND',-157,-3):(-15.85,-.12),
+        ('CC1',-157,-16):(-15.85,-1.42), ('CC1',-164,-14):(-16.38,-1.42),
+        ('CC2',-157,5):(-15.85,.32), ('CC2',-164,4):(-16.48,.32),
+        ('SENS_SDA',154,52):(15.40,5.25), ('SENS_SDA',126,52):(12.60,5.25),
+        ('DISP',22,55):(2.15,5.50), ('MIC_CLK',75,-16):(7.57,-1.60),
         ('KEY1',-146,78):(-14.6,8.), ('KEY1',-145,77):key_via, ('KEY1',-146,76):(-14.6,7.74),
         ('BUZZ',-141,80):(-14.,7.90), ('BUZZ',-141,82):buzz_via,
     }
