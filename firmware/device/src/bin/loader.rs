@@ -91,7 +91,17 @@ fn run() -> Result<(), Error> {
     let mut flash = unsafe { w1_nvm::claim(write_power)? };
     // A committed wipe also outranks a retained upload or health report.
     // Check keys first so a damaged intent can still be physically replaced.
-    let request = if command == 0 || keys.is_some() || w1_recovery::wipe_pending(&flash)? {
+    let request = if command == 0 || keys.is_some() {
+        0
+    } else if matches!(command, 2 | 3 | 6) {
+        // Do not sample entropy on an unclaimed watch. Let boot_if finish
+        // an authorized wipe, dispatch a staged trial or roll it back.
+        match w1_recovery::next_slot(&flash) {
+            Ok(_) => command,
+            Err(Error::Wiping | Error::Pending) => 0,
+            Err(e) => return Err(e),
+        }
+    } else if w1_recovery::wipe_pending(&flash)? {
         0
     } else {
         command

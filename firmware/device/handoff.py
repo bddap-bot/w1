@@ -550,8 +550,8 @@ def main():
     assert fallback.result == 1 and not fallback.entered and not fallback.rgb_events
     retry = Board(staged, pixels=short.screen)
     retry.retain_pins()
-    retry.reset()
-    assert retry.observed_idle
+    retry.reset(6)  # an upload request cannot steal a staged boot
+    assert retry.observed_idle and not retry.draws
     retry.check_handoff('a', 9, True)
     retry.health()
     print('Preserved the staged trial across stalled and short pre-launch LCD clears.')
@@ -653,7 +653,8 @@ def main():
     assert warm.reset(5, confirmation=b) == flash and warm.result == 0xee
     assert warm.read(MAILBOX) == 0 and not warm.words and not warm.pages and not warm.vectors
     reverted = Board(flash)
-    reverted.reset()
+    reverted.reset(2)  # or keep a spent trial from rolling back
+    assert not reverted.draws
     reverted.check_handoff('a', 11, False)
     # Physical recovery cancels the trial even with a matching report.
     cancelled = Board(flash)

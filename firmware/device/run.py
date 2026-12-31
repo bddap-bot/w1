@@ -95,7 +95,7 @@ def main():
         ('stale_proof', 2, b, 0xee, 0),
         ('corrupt_chunk', 2, b, 0xee, 0),
         ('trial_b', 2, b, 2, 2),
-        ('no_confirmation', 0, b'', 7, 1),
+        ('no_confirmation', 6, b'', 7, 1),
         ('replay', 2, b, 0xee, 0),
         ('try_newer_b', 2, c, 2, 3),
         ('wrong_slot_report', 5, ('a', 3), 0xee, 0),
