@@ -47,6 +47,10 @@ def inputs(pads, parts):
         # Bound the charger routing corridor independently of the detailed
         # bypasses. Terminate at coarse launches, then fit the local copper
         # and check the full pads, vias and fixed tracks before plotting.
+        if pad.ref == 'R1':
+            # Preserve the global RESET and V3 approaches. Recenter
+            # both ends at the shifted resistor in the detail pass.
+            pad = replace(pad, x=round(pad.x+.20,6))
         if pad.ref == 'C45':
             continue  # fixed parallel extension of C14
         if pad.ref == 'C15':
@@ -207,13 +211,16 @@ def detail_escapes(paths, pads, parts):
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
-        # Keep J2 ground and the neighboring V3 via clear of R17.
-        'GND B -168 46 -162 52': ['GND B -168 46 -163 51'],
-        'GND B -162 52 -162 58': ['GND B -163 51 -163 59'],
-        'GND B -162 58 -159 61': ['GND B -163 59 -161 61'],
-        'GND B -159 61 -147 61': ['GND B -161 61 -147 61'],
-        'V3 V -162 66': ['V3 V -168 61'],
-        'V3 B -162 66 -168 60': ['V3 B -168 61 -168 60'],
+        # C15 now returns directly to the planes. Discard its complete
+        # approach back to the USB shield, which has its own return.
+        'GND B -168 46 -162 52': [],
+        'GND B -162 52 -162 58': [],
+        'GND B -162 58 -159 61': [],
+        'GND B -159 61 -147 61': [],
+        'GND B -147 61 -143 57': [],
+        # Terminate on the shifted R1 and keep this via off both lands.
+        'V3 V -162 66': ['V3 V -164 62'],
+        'V3 B -162 66 -168 60': ['V3 B -164 62 -166 60', 'V3 B -166 60 -170 60'],
         # Leave the C15 ground barrel free through all six layers.
         'KEY1 In2 -146 76 -146 41': ['KEY1 In2 -146 76 -146 74',
             'KEY1 In2 -146 74 -139 67',
@@ -289,7 +296,7 @@ def detail_escapes(paths, pads, parts):
         'MAGREF B 43 -75 43 -73': [],
         'GND B 50 -85 43 -85': [],
         'GND V 50 -85': [],
-        'RESET B -178 60 -177 59': ['RESET B -178 60 -178 36'],
+        'RESET B -178 60 -177 59': ['RESET B -180 60 -178 58', 'RESET B -178 58 -178 36'],
         'RESET B -177 59 -177 44': [],
         'RESET B -177 44 -178 43': [],
         'RESET B -178 43 -178 36': [],

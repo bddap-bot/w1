@@ -261,7 +261,7 @@ def lands(design, xy):
     passive('R6',.92,7.3,'L')
     passive('R8',3.98,9.12,'D')
     passive('R9',6.52,9.12,'D')
-    passive('R1',-17.26,6.005)
+    passive('R1',-17.46,6.005)
     # Panasonic ANCTB21E EVQP7J, straight terminals without bosses.
     # The inner row 1/1′ carries the active-low signal and 2/2′ is ground.
     # Mirrored through the board, pin 1 faces twelve on the right buttons.
