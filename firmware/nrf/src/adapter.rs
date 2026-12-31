@@ -17,7 +17,8 @@ const END: u32 = SPIM + 0x118;
 const STOPPED: u32 = SPIM + 0x104;
 const ENABLE: u32 = SPIM + 0x500;
 pub(super) const MAX_POLLS: u32 = 64_000;
-pub(super) const MAX_WRITE: usize = 18;
+pub(super) const MAX_WRITE: usize = 20;
+const K500: u32 = 0x0800_0000;
 
 fn port(pin: Pin) -> u32 {
     0x5000_0000 + 0x300 * u32::from(pin.port)
@@ -49,9 +50,10 @@ pub enum Error {
     Clock,
     /// Unexpected inversion rate or a second request to start the LCD.
     Mode,
-    /// Missing LCD RTC2 tick or unreliable recovery RTC1. Reset before retrying.
+    /// Invalid inversion route, missing RTC2 tick or unreliable recovery RTC1.
+    /// Reset before retrying.
     Tick,
-    /// SPIM2 failed to complete a write or reported a short transfer.
+    /// SPIM2 configuration, completion or transfer length check failed.
     Transfer,
     /// SPIM2 did not acknowledge STOP. Reset before reusing the DMA buffer.
     Stalled,
@@ -106,9 +108,13 @@ impl Lcd {
         io.write(SPIM + 0x508, LCD_SCLK.psel());
         io.write(SPIM + 0x50c, LCD_SI.psel());
         io.write(SPIM + 0x510, 1 << 31);
-        io.write(SPIM + 0x524, 0x1000_0000);
+        // Sharp Table 6-3-1 requires 525 ns of SI hold on each bit.
+        io.write(SPIM + 0x524, K500);
         io.write(SPIM + 0x554, 0);
         io.write(SPIM + 0x538, 0);
+        if io.read(SPIM + 0x524) != K500 || io.read(SPIM + 0x554) != 0 {
+            return Err(Error::Transfer);
+        }
         Ok(Self {
             io,
             started: false,
@@ -122,11 +128,20 @@ impl Lcd {
         io.write(SPIM + 0x544, address);
         io.write(SPIM + 0x548, chunk.len() as u32);
         io.write(END, 0);
+        if io.read(END) != 0 {
+            return Err(Error::Transfer);
+        }
         io.write(SPIM + 0x010, 1);
-        if !event(io, END, MAX_POLLS) {
+        // At least 500 us of polling at 64 MHz for up to 320 us on the wire.
+        if !event(io, END, 32_000) {
             io.write(STOPPED, 0);
+            let cleared = io.read(STOPPED) == 0;
             io.write(SPIM + 0x014, 1);
-            if !event(io, STOPPED, MAX_POLLS) {
+            // Release SCS before waiting for STOPPED so an unresponsive
+            // peripheral cannot also delay COM inversion through that wait.
+            io.wait_us(3);
+            set(io, LCD_SCS, false);
+            if !cleared || !event(io, STOPPED, MAX_POLLS) {
                 self.stalled = true;
                 return Err(Error::Stalled);
             }
@@ -179,17 +194,29 @@ impl Panel for Lcd {
         // The first tick raises both pins together. Repeated SET keeps DISP high.
         let toggle = 3 | (LCD_VCOM.psel() << 8) | (3 << 16);
         let disp = 3 | (LCD_DISP.psel() << 8) | (1 << 16);
-        io.write(GPIOTE + 0x510, toggle);
-        io.write(GPIOTE + 0x514, disp);
-        io.write(PPI + 0x510, TICK);
-        io.write(PPI + 0x514, GPIOTE);
-        io.write(PPI + 0x910, GPIOTE + 0x034);
+        let route = [
+            (GPIOTE + 0x510, toggle),
+            (GPIOTE + 0x514, disp),
+            (PPI + 0x510, TICK),
+            (PPI + 0x514, GPIOTE),
+            (PPI + 0x910, GPIOTE + 0x034),
+            (RTC + 0x508, 32768 / (2 * u32::from(vcom_hz)) - 1),
+        ];
+        for (register, value) in route {
+            io.write(register, value);
+        }
         io.write(PPI + 0x504, 1);
-        io.write(RTC + 0x508, 32768 / (2 * u32::from(vcom_hz)) - 1);
         io.write(TICK, 0);
         io.write(RTC + 0x344, 1);
-        io.write(RTC, 1);
-        if !event(io, TICK, 1_000_000) {
+        // Don't let a stale TICK or a missing toggle path enable DISP.
+        let armed = route.iter().all(|&(reg, value)| io.read(reg) == value)
+            && io.read(PPI + 0x504) & 1 != 0
+            && io.read(RTC + 0x344) & 1 != 0
+            && io.read(TICK) == 0;
+        if armed {
+            io.write(RTC, 1);
+        }
+        if !armed || !event(io, TICK, 1_000_000) {
             io.write(PPI + 0x508, 1);
             io.write(RTC + 0x004, 1);
             io.write(GPIOTE + 0x514, 0);

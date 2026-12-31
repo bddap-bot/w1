@@ -28,6 +28,14 @@ impl Panel for Probe {
             self.transactions.push(Vec::new());
         } else {
             assert!(self.micros - self.last_data >= 2);
+            // Ideal 500 kHz wire time plus the requested SCS setup and hold.
+            // Keep even a full repaint below one 64 Hz EXTCOMIN half-period
+            // per transaction. This model has no CPU or DMA latency.
+            let high = self.micros - self.last_edge;
+            assert!(high * 128 < 1_000_000);
+            if self.enabled {
+                assert!(high >= 154);
+            }
         }
         self.last_edge = self.micros;
         self.selected = high;
@@ -42,7 +50,7 @@ impl Panel for Probe {
         assert!(self.micros - self.last_edge >= 6);
         assert_eq!(self.enabled, self.transactions.len() > 1);
         self.writes += 1;
-        self.micros += bytes.len() * 8;
+        self.micros += bytes.len() * 16;
         self.last_data = self.micros;
         if self.fail_on == Some(self.writes) {
             return Err("cable");
@@ -86,17 +94,17 @@ fn corners_and_nonconsecutive_columns_match_the_wire_format() {
     assert_eq!(d.flush(), Ok(0));
     d.pixel(127, 1, White);
     assert_eq!(d.flush(), Ok(1));
-    assert_eq!(bus.transactions.len(), 3);
+    assert_eq!(bus.transactions.len(), 4);
     let mut frame = vec![0x80, 0x80, 0x7f];
     frame.extend([0xff; 14]);
-    frame.extend([0xfe, 0, 0x01]);
-    frame.extend([0xff; 15]);
-    frame.extend([0xfd, 0, 0]);
+    frame.extend([0xfe, 0, 0]);
     assert_eq!(bus.transactions[1], frame);
     let mut one = vec![0x80, 1];
-    one.extend([0xff; 16]);
-    one.extend([0, 0]);
+    one.extend([0xff; 15]);
+    one.extend([0xfd, 0, 0]);
     assert_eq!(bus.transactions[2], one);
+    one[17] = 0xff;
+    assert_eq!(bus.transactions[3], one);
 }
 
 #[test]
@@ -112,15 +120,14 @@ fn all_pixels_map_to_their_expected_positions() {
         }
     }
     assert_eq!(d.flush(), Ok(128));
-    let packet = &bus.transactions[1];
-    assert_eq!(packet.len(), 2306);
-    assert_eq!(packet[0], 0x80);
-    assert_eq!(packet[2305], 0);
-    for (line, data) in packet[1..2305].chunks_exact(18).enumerate() {
-        assert_eq!(data[0].reverse_bits() as usize, line + 1);
-        assert_eq!(data[17], 0);
+    assert_eq!(bus.transactions.len(), 129);
+    for (line, data) in bus.transactions[1..].iter().enumerate() {
+        assert_eq!(data.len(), 20);
+        assert_eq!(data[0], 0x80);
+        assert_eq!(data[1].reverse_bits() as usize, line + 1);
+        assert_eq!(&data[18..], &[0, 0]);
         for i in 0..128 {
-            let dark = data[1 + i / 8] & (0x80 >> (i % 8)) == 0;
+            let dark = data[2 + i / 8] & (0x80 >> (i % 8)) == 0;
             assert_eq!(dark, black(line as i16, 127 - i as i16));
         }
     }
@@ -138,19 +145,23 @@ fn interrupted_clear_never_enables_the_panel() {
 
 #[test]
 fn interrupted_transfer_releases_select_and_repaints() {
-    for fault in 2..=5 {
+    for fault in [2, 3, 65, 129] {
         let mut bus = Probe {
             fail_on: Some(fault),
             ..Probe::default()
         };
         let mut d = Display::start(&mut bus).unwrap();
-        d.pixel(3, 19, Black);
-        d.pixel(4, 19, Black);
+        d.fill(Black);
         assert_eq!(d.flush(), Err("cable"));
         assert_eq!(d.flush(), Ok(128));
         assert_eq!(d.flush(), Ok(0));
         assert_eq!(d.get(3, 19), Some(Black));
-        assert_eq!(bus.transactions[2].len(), 2306);
+        assert_eq!(bus.transactions.len(), fault + 128);
+        for (n, packet) in bus.transactions[fault..].iter().enumerate() {
+            assert_eq!(packet.len(), 20);
+            assert_eq!(packet[1].reverse_bits() as usize, n + 1);
+            assert_eq!(&packet[2..], &[0; 18]);
+        }
         assert!(!bus.selected);
     }
 }

@@ -28,6 +28,7 @@ class Machine:
         self.adc_code = 1792 if fitted else 0
         self.screen = [bytes([255]*16)]*128
         self.wire = bytearray()
+        self.selected_at = None
         self.ctrl = bytearray(6)
         self.edges = 0
         self.cpu = u = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
@@ -70,6 +71,15 @@ class Machine:
             assert not output & (1 << 14)  # IR receiver enable
         else:
             assert not output & ((1 << 21) | (1 << 23))  # IR TX and flashlight
+            if mask & (1 << 8):  # SCS
+                if output & (1 << 8):
+                    assert self.selected_at is None
+                    self.selected_at = len(self.wire)
+                elif self.selected_at is not None:
+                    # One clear or one line per SCS pulse. A timeout may
+                    # release select without recording any data.
+                    assert len(self.wire) - self.selected_at in (0, 20 if self.edges else 2)
+                    self.selected_at = None
         for bank, bit, name in CATHODES:
             if port == bank and before & ~output & (1 << bit):
                 assert self.rgb() == [name]  # old cathode released first
@@ -86,12 +96,18 @@ class Machine:
             self.set(0x40000418, 0x10001)
         elif addr == RTC:
             assert self.wire == b'\x20\0'
+            assert self.selected_at is None and self.read(SPI + 0x500) == 0
+            assert not self.read(P0 + 0x504) & ((1 << 25) | (1 << 8) | (1 << 6) | (1 << 4))
+            assert not self.read(P1 + 0x504) & (1 << 9)
+            assert not self.read(RTC + 0x100)
             self.wire.clear()
             self.advance(1)
         elif addr == SPI + 0x10:
             assert not self.rgb()  # shut off even before a failed exit transfer
             size = self.read(SPI + 0x548)
-            assert self.read(SPI + 0x500) == 7 and 1 <= size <= 18
+            assert self.read(SPI + 0x500) == 7 and size == (20 if self.edges else 2)
+            assert self.read(SPI + 0x524) == 0x08000000 and self.read(SPI + 0x554) == 0
+            assert self.selected_at == len(self.wire) and not self.read(SPI + 0x118)
             self.wire.extend(cpu.mem_read(self.read(SPI + 0x544), size))
             self.set(SPI + 0x54c, size - int(self.short_spi))
             self.set(SPI + 0x118, 1)
@@ -166,18 +182,18 @@ class Machine:
 
     def receive_lcd(self):
         """Update the panel from LCD serial bytes in either boot mode."""
+        assert self.selected_at is None
         self.dirty = 0
-        if self.wire:
-            assert self.wire[0] == 128 and self.wire[-1] == 0
-            assert len(self.wire) >= 20 and len(self.wire) % 18 == 2
-            previous = -1
-            for i in range(1, len(self.wire)-1, 18):
-                x = int(f'{self.wire[i]:08b}'[::-1], 2) - 1
-                assert previous < x < 128 and self.wire[i + 17] == 0
-                previous = x
-                self.screen[x] = bytes(self.wire[i+1:i+17])
-                self.dirty += 1
-            self.wire.clear()
+        assert len(self.wire) % 20 == 0
+        previous = -1
+        for i in range(0, len(self.wire), 20):
+            assert self.wire[i] == 128 and self.wire[i+18:i+20] == b'\0\0'
+            x = int(f'{self.wire[i+1]:08b}'[::-1], 2) - 1
+            assert previous < x < 128
+            previous = x
+            self.screen[x] = bytes(self.wire[i+2:i+18])
+            self.dirty += 1
+        self.wire.clear()
 
     def pixel(self, x, y):
         return not (self.screen[x][15 - y//8] & (1 << (y % 8)))
@@ -286,8 +302,10 @@ def check_rgb(u, exit_key, short_spi=False):
         u.advance(u.delay)
         u.set(RTC + 0x140, 1)
         u.short_spi = True
-        u.execute()  # short DMA count on first command, then panic WFI
-        assert u.wire == b'\x80' and u.read(SPI + 0x500) == 0
+        u.execute()  # short DMA count on first line, then panic WFI
+        assert len(u.wire) == 20 and u.wire[0] == 0x80 and u.read(SPI + 0x500) == 0
+        assert u.selected_at is None
+        u.advance(128)  # inversion route still armed with the CPU asleep
     else:
         u.edge(exit_key)
         assert u.dirty and u.delay == 128 - u.edges % 128
@@ -302,6 +320,13 @@ def main():
         u = Machine(image, poison, fitted)
         u.resume(u.read(4))
         return u
+
+    broken = Machine(image, 0xa5)
+    broken.short_spi = True
+    broken.execute(broken.read(4))
+    assert broken.wire == b'\x20\0' and not broken.edges and broken.selected_at is None
+    assert not broken.read(SPI + 0x500) and not broken.read(PPI + 0x504)
+    assert not broken.read(GPIOTE + 0x510) and not broken.read(GPIOTE + 0x514)
 
     u = boot(0xa5)
     assert u.screen == boot(0x5a).screen

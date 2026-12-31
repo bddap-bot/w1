@@ -14,19 +14,14 @@ from fixture import INPUT, MAILBOX, OUT, RNG, ROOT, SECOND, SEED, THIRD, VECTORS
 
 def screen(trace):
     """Decode actual native line addresses and pixel order independently of Rust."""
-    assert trace[:2] == b'\x20\0'
+    assert trace[:2] == b'\x20\0' and (len(trace) - 2) % 20 == 0
     image = np.full((128, 128), 255, np.uint8)
-    pos = 2
-    while pos < len(trace):
+    for pos in range(2, len(trace), 20):
         assert trace[pos] == 0x80
-        pos += 1
-        while trace[pos]:
-            x = int(f'{trace[pos]:08b}'[::-1], 2) - 1
-            assert 0 <= x < 128 and trace[pos+17] == 0
-            bits = np.unpackbits(np.frombuffer(trace[pos+1:pos+17], dtype=np.uint8))
-            image[:, x] = bits[::-1] * 255
-            pos += 18
-        pos += 1
+        x = int(f'{trace[pos+1]:08b}'[::-1], 2) - 1
+        assert 0 <= x < 128 and trace[pos+18:pos+20] == b'\0\0'
+        bits = np.unpackbits(np.frombuffer(trace[pos+2:pos+18], dtype=np.uint8))
+        image[:, x] = bits[::-1] * 255
     return image
 
 
@@ -56,12 +51,13 @@ def main():
         raise SystemExit('Use a checkout without spaces and set W1_RENODE_MODEL to nrf52840.repl')
     repl = OUT / 'model.repl'
     # Retain the platform CPU, NVIC, CLOCK and GPIO. The fixture models
-    # SPIM2, TWIM0, RTC2, RNG and PPI as registers with explicit responses.
+    # SPIM2, TWIM0, RTC2, RNG, PPI and the GPIOTE route as registers.
     source = ''.join(line for line in model.read_text().splitlines(True) if 'ApplySVD' not in line)
-    source = re.sub(r'^(?:spi2|twi0|rtc2|rng|ppi):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
+    source = re.sub(r'^(?:spi2|twi0|rtc2|rng|ppi|gpiote):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
     for name, addr in [('fixture', MAILBOX), ('capture', MAILBOX + 0x1000),
                        ('samples', MAILBOX + 0x2000), ('part', 0x10000000), ('uicr', 0x10001000), ('nvmc', 0x4001e000), ('spim2', 0x40023000),
-                       ('twim0', 0x40003000), ('rng', RNG), ('rtc2', 0x40024000), ('ppi', 0x4001f000)]:
+                       ('twim0', 0x40003000), ('rng', RNG), ('rtc2', 0x40024000),
+                       ('ppi', 0x4001f000), ('gpiote', 0x40006000)]:
         source += f'\n{name}: Memory.ArrayMemory @ sysbus {addr:#x}\n    size: 0x1000\n'
     repl.write_text(source)
     rom = OUT / 'empty.bin'

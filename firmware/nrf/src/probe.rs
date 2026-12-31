@@ -23,6 +23,7 @@ pub(super) struct Io {
     adc_stages: usize,
     adc_delay_us: u16,
     spi_fault: bool,
+    lcd_stuck: Option<(u32, u32)>,
     stop_fault: bool,
     rtc_fault: bool,
     keys: &'static [(u32, u32)],
@@ -68,6 +69,11 @@ impl Io {
 
     pub fn write(&mut self, addr: u32, value: u32) {
         self.registers.insert(addr, value);
+        if let Some((target, stuck)) = self.lcd_stuck {
+            if addr == target {
+                self.registers.insert(addr, stuck);
+            }
+        }
         match addr {
             0x4000_0000 if !self.crystal_missing => {
                 self.registers.insert(0x4000_0100, 1);
@@ -156,6 +162,8 @@ impl Io {
             }
             0x4002_3010 => {
                 assert_eq!(self.read(SPI + 0x500), 7);
+                assert_eq!(self.read(SPI + 0x118), 0);
+                assert!(matches!(self.staged.len(), 2 | 20));
                 assert_eq!(self.read(SPI + 0x544), 0x2000_0800);
                 assert_eq!(self.read(SPI + 0x548) as usize, self.staged.len());
                 assert_ne!(self.read(P0 + 0x504) & (1 << 8), 0);
@@ -341,7 +349,7 @@ fn frame_traverses_spim_and_inversion_runs_without_cpu_writes() {
     assert_eq!(io.read(SPI + 0x508), 4);
     assert_eq!(io.read(SPI + 0x50c), 6);
     assert_eq!(io.read(SPI + 0x510), 1 << 31);
-    assert_eq!(io.read(SPI + 0x524), 0x1000_0000);
+    assert_eq!(io.read(SPI + 0x524), 0x0800_0000);
     assert_eq!(io.read(SPI + 0x554), 0);
     assert_eq!(io.read(SPI + 0x500), 0);
     assert_eq!(io.read(P0 + 0x504) & (1 << 8), 0);
@@ -377,6 +385,75 @@ fn conflicting_clock_and_no_tick_fail_closed() {
 }
 
 #[test]
+fn unsafe_spi_settings_and_stale_end_prevent_panel_start() {
+    for fault in [(SPI + 0x524, 0x1000_0000), (SPI + 0x554, 2)] {
+        let io = Io {
+            lcd_stuck: Some(fault),
+            ..Io::default()
+        };
+        assert!(matches!(Lcd::configure(io), Err(Error::Transfer)));
+    }
+    let mut port = Lcd::configure(Io {
+        lcd_stuck: Some((SPI + 0x118, 1)),
+        ..Io::default()
+    })
+    .unwrap();
+    assert!(matches!(Display::start(&mut port), Err(Error::Transfer)));
+    assert!(port.io.sent.is_empty());
+    assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
+    assert_eq!(port.io.read(0x4002_4000), 0);
+    assert!(!port.io.disp && !port.io.vcom);
+}
+
+#[test]
+fn incomplete_route_or_stale_tick_never_starts_rtc2() {
+    for fault in [
+        (0x4000_6510, 0),
+        (0x4000_6514, 0),
+        (0x4001_f510, 0),
+        (0x4001_f514, 0),
+        (0x4001_f910, 0),
+        (0x4001_f504, 0),
+        (0x4002_4508, 0),
+        (0x4002_4344, 0),
+        (0x4002_4100, 1),
+    ] {
+        let mut port = Lcd::configure(Io {
+            lcd_stuck: Some(fault),
+            ..Io::default()
+        })
+        .unwrap();
+        assert!(matches!(Display::start(&mut port), Err(Error::Tick)));
+        assert_eq!(port.io.sent, [0x20, 0]);
+        assert_eq!(port.io.read(0x4002_4000), 0);
+        assert_eq!(port.io.read(0x4001_f508), 1);
+        assert_eq!(port.io.read(0x4000_6514), 0);
+        assert_eq!(port.io.read(0x4000_6510), 0);
+        assert!(!port.io.disp && !port.io.vcom);
+    }
+}
+
+#[test]
+fn stale_stopped_quarantines_dma_but_leaves_inversion_running() {
+    let mut port = Lcd::configure(Io::default()).unwrap();
+    Display::start(&mut port).unwrap();
+    port.io.spi_fault = true;
+    port.io.stop_fault = true;
+    port.io.lcd_stuck = Some((SPI + 0x104, 1));
+    port.select(true);
+    assert_eq!(port.write(&[0x80; 20]), Err(Error::Stalled));
+    assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
+    assert_eq!(port.io.read(SPI + 0x014), 1);
+    assert_eq!(port.write(&[0x20, 0]), Err(Error::Stalled));
+    assert_eq!(port.io.staged, [0x80; 20]);
+    for _ in 0..128 {
+        let previous = port.io.vcom;
+        port.io.tick();
+        assert!(port.io.disp && port.io.vcom != previous);
+    }
+}
+
+#[test]
 fn dma_retry_requires_stop_acknowledgement() {
     for stalled in [false, true] {
         let mut port = Lcd::configure(Io {
@@ -397,10 +474,10 @@ fn dma_retry_requires_stop_acknowledgement() {
         port.io.spi_fault = false;
         port.select(true);
         if stalled {
-            assert_eq!(port.write(&[0x80]), Err(Error::Stalled));
+            assert_eq!(port.write(&[0x80; 20]), Err(Error::Stalled));
             assert_eq!(port.io.staged, [0x20, 0]);
         } else {
-            assert_eq!(port.write(&[0x80]), Ok(()));
+            assert_eq!(port.write(&[0x80; 20]), Ok(()));
         }
     }
 }

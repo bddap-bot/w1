@@ -30,7 +30,7 @@ pub trait Panel {
     fn select(&mut self, high: bool);
     /// Wait at least this long.
     fn delay_us(&mut self, micros: u16);
-    /// Send MSB first, mode 0, 1 MHz. Wait for the last bit before returning.
+    /// Send MSB first, mode 0, 500 kHz. Wait for the last bit before returning.
     /// Leave SI and SCLK low when idle, including after a transport error.
     fn write(&mut self, bytes: &[u8]) -> Result<(), Self::Error>;
     /// Raise DISP and start the independent 50% duty EXTCOMIN clock together.
@@ -49,13 +49,10 @@ pub struct Display<'a, P: Panel> {
     dirty: u128,
 }
 
-fn transaction<P: Panel>(
-    panel: &mut P,
-    send: impl FnOnce(&mut P) -> Result<(), P::Error>,
-) -> Result<(), P::Error> {
+fn transaction<P: Panel>(panel: &mut P, bytes: &[u8]) -> Result<(), P::Error> {
     panel.select(true);
     panel.delay_us(8);
-    let result = send(panel);
+    let result = panel.write(bytes);
     panel.delay_us(3);
     panel.select(false);
     panel.delay_us(8);
@@ -67,7 +64,7 @@ impl<'a, P: Panel> Display<'a, P> {
     /// Call once per power-up, after satisfying the [`Panel`] preconditions.
     pub fn start(panel: &'a mut P) -> Result<Self, P::Error> {
         panel.delay_us(30);
-        transaction(panel, |bus| bus.write(&[0x20, 0]))?;
+        transaction(panel, &[0x20, 0])?;
         panel.delay_us(30);
         panel.enable(VCOM_HZ)?;
         panel.delay_us(60);
@@ -120,28 +117,25 @@ impl<'a, P: Panel> Display<'a, P> {
         }
     }
 
-    /// Send dirty lines in a single transaction. Returns the number of lines
+    /// Send each dirty line in its own transaction. Returns the number of lines
     /// sent, including zero when the bus was left idle. After a transfer
     /// error the next flush repaints the entire image.
     pub fn flush(&mut self) -> Result<usize, P::Error> {
-        if self.dirty == 0 {
-            return Ok(0);
-        }
+        // Sharp §6-6-5 forbids multiple EXTCOMIN transitions while SCS is high.
+        // One 20-byte line takes 320 us on the wire, vs 7812.5 us per edge.
         let count = self.dirty.count_ones() as usize;
-        let result = transaction(self.panel, |bus| {
-            bus.write(&[0x80])?;
-            let mut remaining = self.dirty;
-            while remaining != 0 {
-                let n = remaining.trailing_zeros() as usize;
-                remaining &= remaining - 1;
-                let mut packet = [0; LINE_BYTES + 2];
-                packet[0] = (n as u8 + 1).reverse_bits();
-                packet[1..=LINE_BYTES].copy_from_slice(&self.lines[n]);
-                bus.write(&packet)?;
+        while self.dirty != 0 {
+            let n = self.dirty.trailing_zeros() as usize;
+            let mut packet = [0; LINE_BYTES + 4];
+            packet[0] = 0x80;
+            packet[1] = (n as u8 + 1).reverse_bits();
+            packet[2..2 + LINE_BYTES].copy_from_slice(&self.lines[n]);
+            if let Err(error) = transaction(self.panel, &packet) {
+                self.dirty = u128::MAX;
+                return Err(error);
             }
-            bus.write(&[0])
-        });
-        self.dirty = if result.is_ok() { 0 } else { u128::MAX };
-        result.map(|_| count)
+            self.dirty &= self.dirty - 1;
+        }
+        Ok(count)
     }
 }
