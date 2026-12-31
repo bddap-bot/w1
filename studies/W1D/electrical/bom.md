@@ -87,6 +87,21 @@ Evidence reviewed 2026-12-30 for [issue 11](https://github.com/bddap-bot/w1/issu
 - **Display.** [Sharp lists LS013B7DH03](https://sharpsecd.com/memory-in-pixel-lcds-product). The distributor records conflict. [DigiKey 425-2903-ND](https://www.digikey.com/en/products/detail/sharp-microelectronics/LS013B7DH03/5300387) lists Active and [Mouser 852-LS013B7DH03](https://www.mouser.in/en/ProductDetail/Sharp-Microelectronics/LS013B7DH03?qs=La0%252B8xZSm19d3Mbp4mkNrQ%3D%3D) lists Obsolete. Keep the exact unsuffixed part provisional. Confirm supply and the current delivery drawing with Sharp or a franchised distributor. Check the [actual glass, tail and latch](../display.md) before committing the board. No drop-in alternative has been qualified.
 - **Barometer.** [ST lists LPS22HBTR](https://www.st.com/en/mems-and-sensors/lps22hb.html) as active and in volume production in the 2 × 2 × 0.8 mm HLGA-10L package. Confirm actual lots and assembly availability. Check any substitute against the land pattern, port, straps and driver.
 
+## Watch crystal
+
+Specify **NX1610SA, 32.768 kHz, STD-MUD-3** as a set. The [NDK data sheet, pp. 2–4](https://www.ndk.com/en/products/upload/lineup/pdf/NDKX01-00010_en.pdf#page=2) assigns 9 pF to this option. STD-MUD-1 and STD-MUD-2 have different loads. Confirm the reel code, supply and two-pass reflow profile before approval. The [assembly audit](bom.py) checks both copper lands, paste and mask layers and the maximum body on the emitted board.
+
+| Check | NDK candidate | [Nordic LFXO specification](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html?contentId=nMcWjYNN6DO_ZYBp6LNyMg) |
+| --- | --- | --- |
+| Load | 9 pF target | 12.5 pF maximum |
+| Series resistance | 90 kΩ maximum | 100 kΩ maximum |
+| Shunt capacitance | 1.6 pF maximum in the [NDK catalog](https://www.ndk.com/images/products/catalog/c_NX1610SA_e.pdf) | 2 pF maximum |
+| Drive | 0.1 µW typical, 0.5 µW maximum | 0.5 µW maximum |
+
+**Still on hold.** The detailed NDK sheet omits shunt capacitance. Require confirmation against the supplied specification. Check drive at the crystal since there is no headroom between the published maxima. Trace lengths alone cannot establish oscillator margin.
+
+With 13 pF on each side, 4 pF typical at each chip pin and **assumed** 1 pF per side for the module and board, the two equal legs in series give 9 pF. With ±5% capacitor tolerance alone this spans 8.675–9.325 pF. Actual module and board parasitics, coupling across XL1 and XL2 and unequal legs remain unknown. The crystal's internal shunt capacitance is a separate parameter. Tune C3 and C4 from [measurements](first-article.md#watch-clock) on the assembled board.
+
 ## Ordering-code checks
 
 The design IDs include package families. The following candidates clarify ambiguous suffixes and supplier notes. Confirm current drawings, availability, reel orientation and the assembler's library entry before freezing any selection.
@@ -113,7 +128,7 @@ The design IDs include package families. The following candidates clarify ambigu
 - **USB input.** Check [TPS259474LRPWR](https://www.ti.com/product/TPS25947/part-details/TPS259474LRPWR) at U3. C11 on exposed VBUS uses [C1608X5R1C475K080AC](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X5R1C475K080AC), 4.7 µF, 16 V. C43 on VSAFE uses [C1608X7R1A225K080AC](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1A225K080AC), 2.2 µF, 10 V. Keep the reels separate despite identical copper. The larger AE variant exceeds the modeled body limit. Verify 1–10 µF total at J2 and over 1 µF effective directly at U3 OUT. Check the [ERA2A divider, current setting and C12 slew](../power.md#everyday-charging).
 - **Charge branch.** Keep the latch-off suffix on [TPS2553DRVR-1](https://www.ti.com/product/TPS2553-1/part-details/TPS2553DRVR-1) at U17. Require 133 kΩ R14 within 2% including drift and at least 100 nF effective at C44. Qualify [CRCW06034R30FKEAHP](https://www.vishay.com/docs/20043/crcwhpe3.pdf), 4.30 Ω, against the [thermal and reverse-pulse cases](../power.md#charge-branch-protection). C13 uses [T520A476M010ATE045](https://yageogroup.com/content/datasheet/asset/file/KEM_T2076_T52X-530#page=23), 47 µF, 10 V polymer, positive pad 1 on VIN5. Confirm availability of the exact 45 mΩ variant. Verify at least 22 µF effective, polarity, impedance over frequency and leakage after unplugging.
 - **Storage and regulation.** Review [10AEM13920J0001](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf) charging modes with the pack supplier. Check L2 and L3 for saturation, heating and startup. Verify the [C19–C21 candidates](../power.md#converter-capacitance) after DC bias, ageing and temperature. C20 and C21 together target 33 µF effective. Check the opposite extreme at startup. The [diagnostic divider](../power.md#switched-pack-measurement) requires 30 kΩ R23 and 2 kΩ R24, both 0.1% and 25 ppm/K.
-- **Other passives.** Verify pulse and temperature derating, especially the 100 mW minimum R38 and R39. Check [C37](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C3216C0G1H104J160AA) height and microphone pickup. Use at least 16 V for C26 and C40. Y1 remains open pending crystal load, ESR and startup checks. The 13 pF C3 and C4 values are trials. Choose C5 and C6 after measuring the mounted NFC coil.
+- **Other passives.** Verify pulse and temperature derating, especially the 100 mW minimum R38 and R39. Check [C37](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C3216C0G1H104J160AA) height and microphone pickup. Use at least 16 V for C26 and C40. Choose C5 and C6 after measuring the mounted NFC coil.
 - **Solar.** Count PV1 once. Its lands omit paste. Qualify [factory attachment after ordinary SMT](../assembly.md#solar-assembly) before fitting glass, adhesive or pack. The separate operation needs supplier confirmation.
 
 ## Count separately

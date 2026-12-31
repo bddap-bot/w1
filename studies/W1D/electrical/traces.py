@@ -80,6 +80,12 @@ def inputs(pads, parts):
                 w,h = (.54,.64) if pad.w<pad.h else (.64,.54)
             assert pad.w + 2*abs(x-pad.x) <= w and pad.h + 2*abs(y-pad.y) <= h, pad
             pad = replace(pad, x=x, y=y, w=w, h=h)
+        if pad.ref=='Y1':
+            # Reserve wide approaches on the outside of both XL pads.
+            # Even after snapping, the targets must lie on real copper.
+            x = round(pad.x + {'1':-.175, '2':.175}[pad.pin], 6)
+            assert abs(round(x,1)-pad.x) < pad.w/2 and pad.h == 1
+            pad = replace(pad, x=x, w=.75, h=1.4)
         if pad.ref in ('C3','C4'):
             # Keep the sensitive crystal exits and ground returns reserved
             # independently of the smaller copper and paste lands.
@@ -151,6 +157,10 @@ def inputs(pads, parts):
         # all through-vias against the maximum package dimensions.
         if ref in ('U7','U10'):
             rect[2:] = [3,3] if ref=='U7' else [2,2]
+        if ref=='Y1':
+            # Give the clock can a 0.15 mm lateral and 0.05 mm
+            # vertical guard in addition to the normal via clearance.
+            rect[2:] = [2,1.2]
         yield '-',int(side=='F'),*rect,0,.25
 
 
@@ -423,6 +433,12 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths.append('GND B 101 72 105 72')
     check_coil(pads, parts, paths)
+    # Keep the complete crystal networks on the rear, including both
+    # capacitor branches. The plot reconstruction checks every terminal.
+    for net in ('XL1', 'XL2'):
+        branches = [p.split() for p in paths if p.startswith(net+' ')]
+        assert branches and all(p[1]=='B' for p in branches), (net, branches)
+        print(net, 'rear clock routes in 0.1 mm units', [p[2:] for p in branches])
     # Finish the short B.Cu connections between the large power lands
     # and their vias. Keep the narrower clearances of signal breakouts
     # out of the main pack feed and the local converter return loops.

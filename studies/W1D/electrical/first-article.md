@@ -26,6 +26,14 @@ Advance only on documented PASS. Missing evidence or an undefined limit means HO
 
 **Unqualified limits.** The [startup and cutoff simulations](../power.md#input-transients) cannot set production limits. In particular, check delayed startup with high C13 and the voltage tail after U3 opens. [U4.15 at 5.50 V](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=13) is an absolute maximum. Require operating margin including measurement error. Qualify fault tests on dedicated engineering samples only.
 
+## Watch clock
+
+Before accepting stage 6, qualify [Y1 and C3/C4](bom.md#watch-crystal) on dedicated samples. Require the approved crystal lot, traceable time reference, measured rail ramp and a previously approved startup deadline. The Nordic 0.25 s figure is typical. A software polling limit cannot establish a physical timing specification.
+
+- Repeat cold starts, brownout recovery and reset at the voltage and temperature limits, including concurrent supported loads. Record time to crystal selection, first RTC tick and sustained inversion. Check that the temporary RC source cannot satisfy the crystal test.
+- Count the buffered EXTCOMIN signal at J1 against the reference. At 64 Hz a 512-cycle reciprocal measurement spans about eight seconds. Log uncertainty, drift and missing edges through sleep, flash activity and recovery. Apply the tighter of the agreed timekeeping, radio and panel limits. Check drive separately.
+- Qualify startup margin and drive with an oscillator specialist. An ordinary probe on XL1 or XL2 can change the load enough to invalidate the result. Include actual pack and case proximity. Repeat after reflow or changes to module, stackup, crystal or load capacitors.
+
 ## Private first boot
 
 **Hold after a successful wipe.** The [loader](../../../firmware/device/src/bin/loader.rs) checks display startup before saving an owner, then sends the QR to the write-only LCD. Verify that a failed initial clear leaves the unit unclaimed or the wipe pending. Fail the first QR line separately. The owner may already be durable despite a blank screen. A completed wipe creates another key. Neither condition establishes a private first boot.

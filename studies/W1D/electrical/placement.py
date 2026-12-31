@@ -223,7 +223,8 @@ def lands(design, xy):
     # Each 2 mm contact gets the 0.60 mm exposed toe from fit.py.
     put('PV1','KXOB25_05X3F',(8,23),
         [(0,dy,7.4,2.6) for dy in (10.8,-10.8)], side='F',names=('POS','NEG'))
-    put('Y1','ABS06',(2,1.2),[(-.725,0,.75,1.4),(.725,0,.75,1.4)],(-12.27,2.01))
+    # NDKX01-00010-002 p. 4. Unpolarized crystal, 0.60 gap, 1.60 span.
+    put('Y1','NX1610SA',(1.7,1.1),[(-.55,0,.5,1),(.55,0,.5,1)])
     buffer('U2',1.80,5.60)
     # LIS3DH fig. 12 and TN0018 §3.7. Expand each terminal 50 µm per side.
     put('U7','LGA16_3x3',(3.15,3.15),

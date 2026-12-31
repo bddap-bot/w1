@@ -355,6 +355,9 @@ def model():
     add('Charge switch', 'power', BLACK, block(2.1, 2.1, -1.75, -.8, mid-17.02, 8.48, .12), -4)
     # C13 case A maximum height 1.8 mm plus 0.10 mm trial solder lift.
     add('USB reservoir', 'power', IRON, block(1.8, 3.4, -2.7, -.8, mid-15.095, 3.08, .08), -4)
+    # NDKX01-00010-002 p. 4. Bound the package at maximum size and
+    # add 0.10 mm for the solder joint.
+    add('Watch crystal', 'io', STEEL, block(1.70, 1.10, -1.40, -.8, mid-12.27, 2.01), -4)
     # Maximum TPS3840 DBV body and the two local 0402 capacitors on the rear.
     add('Supervisor', 'power', IRON, block(3.05, 3, -2.25, -.8, mid+8.05, -7.75, .12), -4)
     for name,x,y in [('Supervisor bypass', 8.45, -5.40), ('Supervisor delay', 7.50, -10.10)]:

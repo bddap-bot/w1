@@ -471,6 +471,7 @@ def reservations(parts):
                             span_mm=[round(max(a)-min(a), 4) for a in [x, y, z]])
     assert loc['M1']['span_mm'] == [3.5, 2.65, 1.1]
     assert loc['U1'] == dict(side='rear', center_mm=[-9.95,-6.95], span_mm=[10.7,15.7,2.35])
+    assert loc['Y1'] == dict(side='rear', center_mm=[-12.27,2.01], span_mm=[1.7,1.1,.6])
     assert loc['J2']['center_mm'] == [-19.85,-.50]
     assert loc['C13'] == dict(side='rear', center_mm=[-15.095,3.08], span_mm=[1.8,3.4,1.9])
     mic = bounds('Microphone')

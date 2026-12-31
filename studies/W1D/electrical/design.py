@@ -35,7 +35,7 @@ def design():
 
     pair('C1', '10u', 'V3')
     pair('C2', '100n', 'V3')
-    pair('Y1', '32768Hz 9pF', 'XL1', 'XL2')
+    pair('Y1', '32768Hz 9pF', 'XL1', 'XL2', 'Watch crystal')
     pair('C3', '13p trial', 'XL1')
     pair('C4', '13p trial', 'XL2')
     pair('L1', 'AANI-CH-0029', 'NFC1', 'NFC2', 'NFC chip')

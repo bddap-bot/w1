@@ -437,7 +437,7 @@ CANDIDATES = {
     'J2': ('USB4135-GF-A', 'USB4135_GF_A', 'GCT', 'USB4135-GF-A'),
     'J3': ('BM04B-SURS-TF(LF)(SN)', 'BM04B_SURS_TF', 'JST', 'BM04B-SURS-TF(LF)(SN)'),
     'D3': ('CUW Y3SH.B2', 'CUW_Y3SH_B2', 'ams OSRAM', 'CUW Y3SH.B2-GFJD-5J6T-Z242-Z'),
-    'Y1': ('32768Hz 9pF', 'ABS06', 'Abracon', 'ABS06-32.768KHZ-9-T'),
+    'Y1': ('32768Hz 9pF', 'NX1610SA', 'NDK', 'NX1610SA 32.768kHz STD-MUD-3'),
     'BZ1': ('SMTB-0940-T-3V-R', 'SMTB_0940_T_3V_R', 'PUI Audio', 'SMTB-0940-T-3V-R'),
     'M1': ('SPH0641LU4H-1', 'SPH0641LU4H_1', 'Syntiant', 'SPH0641LU4H-1'),
 }
@@ -538,6 +538,19 @@ def validate(parts, layout, footprints):
                 assert pair(pad,'size')==(4.4,2.1) and fields(pad,'layers')==[['B.Cu','B.Mask','B.Paste']]
         if ref == 'J3':
             verify_pack(name, side, footprint)
+        if ref == 'Y1':
+            # NDKX01-00010-002 p. 4. Check the emitted pattern independently.
+            assert side=='rear' and name=='W1D:NX1610SA'
+            assert pair(footprint,'at')==(87.73,97.99)
+            body, = fields(footprint,'fp_rect')
+            assert pair(body,'start')==(-.85,-.55) and pair(body,'end')==(.85,.55)
+            lands = fields(footprint,'pad')
+            assert sorted(p[0] for p in lands)==['1','2']
+            for pad in lands:
+                assert pad[1:3]==['smd','rect']
+                assert pair(pad,'at')==({'1':-.55,'2':.55}[pad[0]],0)
+                assert pair(pad,'size')==(.50,1.00)
+                assert fields(pad,'layers')==[['B.Cu','B.Mask','B.Paste']]
         if ref in ('C3','C4'):
             assert side=='rear' and name=='W1D:C_0402_Xtal'
             for pad in fields(footprint,'pad'):
@@ -660,7 +673,7 @@ def requirements(ref, value, package):
     if ref in ('L2', 'L3'):
         return 'inductor', value, 'check saturation, RMS current, DCR and height'
     if ref == 'Y1':
-        return 'crystal', value, 'verify load, ESR, tolerance and startup'
+        return 'crystal', value, 'confirm 9 pF STD-MUD-3, shunt, ESR, drive, startup and installed accuracy'
     if 'TBD' in value:
         return 'selection TBD', value, value+' / select device and verify pin mapping'
     return 'design ID', value, 'confirm exact ordering code, package, polarity and lifecycle'
@@ -754,6 +767,7 @@ def verify_candidates(filename, parts, actual):
     assert seen['C2'] == seen['C18'] == seen['C36']
     assert seen['C8'] == seen['C9'] == seen['C27'] == seen['C41']
     assert seen['U1'][1] == 'MD-240A3-007'
+    assert seen['Y1'] == ('NDK', 'NX1610SA 32.768kHz STD-MUD-3', 'unverified candidate')
     # Panasonic's E24 code 681 means 680 ohms, not 681 ohms.
     assert seen['R13'][1] == 'ERA2AEB681X' and seen['R18'][1] == 'ERA2AEB152X'
     assert seen['R19'][1] == 'ERA2AEB2262X'
