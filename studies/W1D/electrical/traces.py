@@ -329,6 +329,10 @@ def detail_escapes(paths, pads, parts):
     })
     paths = list(paths)
     for net, start, end, sections in [
+        # Lift the front clock trace over BUZZ and KEY1 before it drops
+        # to In2. Hold both endpoints fixed so the inner bus stays put.
+        ('SENS_SCL', (-134,91), (-151,80),
+         [('F', [(-137,88),(-143,88),(-147,84),(-147,83),(-150,80),(-151,80)])]),
         ('KEY3', (110,-95), (72,-104),
          [('In2', [(103,-102),(103,-104)]), ('F', [(72,-104)])]),
         ('KEY3', (23,-99), (-96,-87),
