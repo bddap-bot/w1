@@ -40,6 +40,7 @@ The inert board includes a 0.75 growth allowance and a rear sounder block at max
 | Interface | Nominal gap | Remaining under stated allowances |
 | --- | ---: | ---: |
 | Glass to window | 1.175 | 0.585 |
+| Glass to frame | 1.464 | 0.514 after 0.20 print error, 0.40 board float, 0.20 placement and 0.15 edge error |
 | Pouch to back | 1.25 | 0.05 including growth |
 | Pouch to strap pocket wall | 0.975 | 0.225 |
 | Sounder to frame | 0.796 | 0.096 after 0.20 print error, 0.40 board float and 0.10 placement error |

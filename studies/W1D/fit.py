@@ -15,6 +15,7 @@ OUT = Path(__file__).resolve().parents[2] / 'dist/W1D'
 DARK, BLACK, IRON = '#164043', '#101e23', '#38575b'
 GOLD, STEEL, GREEN = '#ffbb4e', '#b0bec3', '#057664'
 BORDER = 2.8
+DATUM_X = 11.8  # Right end of the mounting area in model coordinates.
 SOLAR_W, SOLAR_H = 8, 23
 EXTENSION = 2.0  # Keep the existing electrical datum and grow north and east.
 PCB_RADIUS = 1.2
@@ -103,19 +104,19 @@ def model():
     code = 'D2'
     parts, solids, tests = [], {}, {}
     assy = cq.Assembly(name=code)
-    left = 11.8-lcd.w-BORDER
+    left = DATUM_X-lcd.w-BORDER
     right = left+width
     # Mid is the electrical X origin. The new case centre is (1,1)
-    # relative to this datum, leaving the LCD, slot, solar lands and J2 fixed.
+    # relative to this datum, leaving the slot, solar lands and J2 fixed.
     bx, by = (left+right)/2, EXTENSION/2
     mid = bx-EXTENSION/2
     north, south = by+height/2, by-height/2
     edge, base = north-1.4, south+1.4
     bw, bh = width-2.8, height-2.8
-    sun_x, sun_y = 11.8+BORDER+SOLAR_W/2, (lcd.h-SOLAR_H)/2
+    sun_x, sun_y = DATUM_X+BORDER+SOLAR_W/2, (lcd.h-SOLAR_H)/2
     pv_base, lens = .10, 2.4
     top, bottom = lens+.6, -9.8
-    cx = 11.8-lcd.offset
+    cx = flex.EXIT_X-lcd.offset
 
     def add(label, group, color, shape, explode=0, ink=False):
         assert shape.isValid() and shape.Volume() > 0, label
@@ -207,9 +208,9 @@ def model():
     add('Frame', 'case', DARK, shell, 2)
     cover = block(width-.06, height-.06, lens, top, bx, by, 2.6)
     pcb = block(bw, bh, -.8, 0, bx, by, PCB_RADIUS)
-    slot_w = 1.78
-    flex_slot = block(slot_w, lcd.neck+1.45, -2, 1, 11.9+slot_w/2, 0, .45)
-    aisle = (11.8+sun_x-4)/2
+    slot_w = flex.SLOT_RIGHT-flex.SLOT_LEFT
+    flex_slot = block(slot_w, lcd.neck+1.45, -2, 1, flex.SLOT_LEFT+slot_w/2, 0, .45)
+    aisle = (DATUM_X+sun_x-4)/2
 
     def mic_bore(radius, z, length):
         return cq.Solid.makeCylinder(radius, length, (aisle, 7.15, z))
@@ -242,15 +243,19 @@ def model():
     add('Board', 'board', GREEN, pcb)
 
     panel_top = .50+lcd.t
-    gx = 11.8-lcd.w/2
-    add('Edge pads', 'display', IRON, bundle(block(lcd.w-3, .88, 0, .5, gx, s*(lcd.h/2-.8))
+    gx = flex.EXIT_X-lcd.w/2
+    # Keep the adhesive registered to the board, clear of the fiducials.
+    pad_x = DATUM_X-lcd.w/2
+    assert 1.50-abs(gx-pad_x) >= 1.15-1e-6
+    assert abs(flex.EXIT_X-mid-9.40) < 1e-6 and abs(pad_x-mid+5.40) < 1e-6
+    add('Edge pads', 'display', IRON, bundle(block(lcd.w-3, .88, 0, .5, pad_x, s*(lcd.h/2-.8))
                                              for s in [-1, 1]), 6)
     add('LCD module', 'display', BLACK, block(lcd.w, lcd.h, .5, panel_top, gx), 6)
     add('Active area', 'display', '#c6d1b3', block(lcd.aw, lcd.ah, panel_top, panel_top+.01, cx), 6, True)
     add('Clock artwork', 'display', '#142724',
         bundle(artwork(cx, lcd.aw, lcd.ah, panel_top+.01)), 6, True)
     add('Edge foil', 'display', IRON, block(.65, lcd.h-2, panel_top, panel_top+.01,
-                                          (11.8+cx+lcd.aw/2)/2), 6, True)
+                                          (flex.EXIT_X+cx+lcd.aw/2)/2), 6, True)
     lands = [block(7.4, 2.6, 0, pv_base, sun_x, sun_y+sign*10.8) for sign in (-1, 1)]
     add('Solar end lands', 'solar', GOLD, bundle(lands))
     pv = pv_base + 1.8
@@ -378,9 +383,14 @@ def model():
         assert trial.isValid() and trial.distance(tongue) < 1e-6
         clearance(f'Flex {length:.2f} mm', trial, ['Folded tail'])
         gap = trial.distance(pcb)
-        assert gap >= .12, (length, gap)
+        assert gap >= .29, (length, gap)
         tests[f'Flex {length:.2f} mm to PCB'] = round(gap, 4)
         tests[f'Flex {length:.2f} mm first arc deg'] = round(candidate.turn_deg, 3)
+    for tolerance in (.10, .20):
+        gap = flex.slot_margin(lcd.tail, tolerance)
+        tests[f'Flex slot margin at ±{tolerance:.2f} mm exit error'] = round(gap, 4)
+        if tolerance == .10:
+            assert gap > .03, gap
     for key, stroke, probe, stem in travel:
         skip = [key, key+' stem', key+' body']
         assert probe.distance(stem) < 1e-6 and probe.intersect(stem).Volume() < 1e-6
@@ -440,10 +450,10 @@ def model():
     glass = solids['LCD module'][1]
     panel = solids['SolarBIT'][1]
     margins = [glass.xmin-left, glass.ymin-south, panel.xmin-glass.xmax]
-    assert all(abs(gap-BORDER)<1e-5 for gap in margins)
+    assert all(abs(measured-target)<1e-5 for measured,target in zip(margins, (2.45, 2.80, 3.15)))
     outer = [north-glass.ymax, right-panel.xmax, north-panel.ymax]
     assert all(abs(gap-BORDER-EXTENSION)<1e-5 for gap in outer)
-    tests['left, bottom and panel gap mm'] = BORDER
+    tests['left border, bottom border and panel gap mm'] = [round(v, 2) for v in margins]
     tests['top and right border mm'] = BORDER+EXTENSION
     tests['solar footer mm'] = round(panel.ymin-glass.ymin, 3)
     clearance('NFC land and package envelope', block(4.5, 3.25, -3.3, -.8, -15.15, 12.60), ['NFC chip'])

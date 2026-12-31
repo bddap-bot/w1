@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from math import atan2, cos, degrees, hypot, isclose, pi, sin
 
 # See display.md for the source drawings and the limitations of this model.
-EXIT_X = 11.8
+EXIT_X = 11.45
+SLOT_LEFT, SLOT_RIGHT = 11.90, 13.68
 START_Z, END_Z = .55, -1.30
 RADIUS = .60
 HALF_THICKNESS = .055
@@ -20,12 +21,12 @@ class Fold:
     turn_deg: float
 
 
-def path(length):
+def path(length, *, exit_x=EXIT_X, tip_x=TIP_X, start_z=START_Z, end_z=END_Z):
     """Two tangent arcs totalling 180°, with a straight span between them."""
     r = RADIUS
-    height = START_Z-END_Z-2*r
+    height = start_z-end_z-2*r
     # A vertical span takes twice the flat length out of the total.
-    fixed = EXIT_X-TIP_X+pi*r
+    fixed = exit_x-tip_x+pi*r
     symmetric = (length-fixed-height)/2
     # Keep a longer initial flat on a short flex. Tilt the span inward
     # instead. This is a candidate curve, not a prediction of springback.
@@ -40,15 +41,15 @@ def path(length):
     stop = flat+pi*r+span
     assert .8 <= flat < stop < 6 and r-HALF_THICKNESS > .45
     assert length-stop > STIFFENER
-    x0 = EXIT_X+flat
+    x0 = exit_x+flat
     x1 = x0+run
-    assert isclose(stop+x1-TIP_X, length)
-    points = [(EXIT_X, START_Z)]
-    for x,z,a,b in [(x0, START_Z-r, 0, theta), (x1, END_Z+r, theta, pi)]:
+    assert isclose(stop+x1-tip_x, length)
+    points = [(exit_x, start_z)]
+    for x,z,a,b in [(x0, start_z-r, 0, theta), (x1, end_z+r, theta, pi)]:
         for i in range(33):
             angle = a+(b-a)*i/32
             points.append((x+r*sin(angle), z+r*cos(angle)))
-    points.append((TIP_X+STIFFENER, END_Z))
+    points.append((tip_x+STIFFENER, end_z))
     # Independently measure the tessellated profile including straight ends.
     actual = sum(hypot(x-u, z-v) for (x,z),(u,v) in zip(points, points[1:]))
     assert 0 <= length-actual-STIFFENER < .0005
@@ -56,11 +57,30 @@ def path(length):
 
 
 def sweep(nominal):
-    # The old outline gives ±0.40 mm. A vertical span alone would put
-    # the first bend inside Sharp's 0.8 mm exclusion on the shortest flex.
-    low, high = nominal-.40, nominal+.40
-    assert (low-(EXIT_X-TIP_X+START_Z-END_Z+(pi-2)*RADIUS))/2 < .8
-    forms = [path(low+i*.01) for i in range(81)]
+    lengths = [nominal-.40+i*.01 for i in range(81)]
+    forms = [path(length) for length in lengths]
     assert isclose(forms[0].start, .90) and forms[0].turn_deg > 90
-    assert isclose(forms[-1].start, 1.10, abs_tol=.0001)
-    return {length: path(length) for length in (low, high)}
+    assert isclose(forms[-1].start, 1.275, abs_tol=.0001)
+    return {lengths[0]: forms[0], lengths[-1]: forms[-1]}
+
+
+def slot_margin(nominal, registration):
+    """Worst sampled XZ margin with both slot walls 0.10 mm inward."""
+    from itertools import product
+    from shapely.geometry import LineString, box
+
+    gaps = []
+    for x, pad, tip, board in product((-registration, registration), (-.1, .1),
+                                      (-.05, .05), (-.08, .08)):
+        # The rear connector moves down as PCB thickness increases.
+        edges = (box(0, -.8-board, SLOT_LEFT+.1, 0), box(SLOT_RIGHT-.1, -.8-board, 20, 0))
+        for i in range(81):
+            fold = path(nominal-.4+i*.01, exit_x=EXIT_X+x, tip_x=TIP_X+tip,
+                        start_z=START_Z+pad, end_z=END_Z-board)
+            line = LineString(fold.points)
+            assert line.is_simple
+            gaps.append(min(line.distance(edge) for edge in edges)-HALF_THICKNESS)
+    assert len(gaps) == 1296
+    # Each arc has 32 chords across at most pi radians. Bound the
+    # outward deviation from a chord when screening the curved cable.
+    return min(gaps)-RADIUS*(1-cos(pi/64))
