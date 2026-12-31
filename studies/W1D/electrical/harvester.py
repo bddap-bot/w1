@@ -8,6 +8,8 @@ from schematic import uid
 VIA_GRID = tuple(product((-1.1,0,1.1), repeat=2))
 # Remove internal planes under SWBOOST1 including the inductor terminal.
 PVSW_BOUNDS = (-8.96, 4.90, -5.97, 6.85)
+# §13.1. Limit capacitance at TH_REF from U4.40 through R19.1.
+TH_REF_BOUNDS = (-9.62, 7.98, -8.88, 9.68)
 
 
 def harvester(put):

@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 import antenna
 import connectivity
-from harvester import PVSW_BOUNDS, vias
+from harvester import PVSW_BOUNDS, TH_REF_BOUNDS, vias
 from library import write_library
 from markings import markings, TARGETS
 from placement import lands, Pad
@@ -76,6 +76,7 @@ def exclusions():
     yield 'BLE margin', COPPER[:-1], (-21.95,-14.7,23.95,-10.7)
     yield 'RF matching', ('B.Cu',), (-12.25,-10.9,-10.65,-9.7)
     yield 'Solar boost switch', COPPER[:-1], PVSW_BOUNDS
+    yield 'Thermistor reference', COPPER[:-1], TH_REF_BOUNDS
     yield 'NFC coil', COPPER[:-1], (-19.55,10.4,-14.85,16.7)
 
 

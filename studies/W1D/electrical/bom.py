@@ -734,7 +734,7 @@ NOTES = {
     'R45': 'Verify 4 kHz SPL, pin current, high drive mode and stuck DC on BZ1.',
     'U1': 'Verify land pattern, RF clearance and oscillator.',
     'U3': 'Check latch-off, PG and PGTH, corner stencil, VBUS transient, ILIM and turn-off time.',
-    'U4': 'Qualify both input profiles with protected cell.',
+    'U4': 'Inspect grounded straps 9–11, 23, 27 and 30. Verify charge profile and NTC inhibition on both inputs with a simulator.',
 }
 
 

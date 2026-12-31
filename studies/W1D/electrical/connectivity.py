@@ -418,6 +418,14 @@ def verify(directory, schematic, copper_layers):
         path = directory/('W1D-'+name.replace('.', '_')+'.gbr')
         side = {1:"Top", 6:"Bot"}.get(layer, "Inr")
         image = plot(path, f"Copper,L{layer},{side}")
+        # Independent plot coordinates. Cover U4.40 and R19.1 plus
+        # their complete short connection, inset from the keepout edges.
+        ref = image.crop((*pixel(90.42, -90.36), *pixel(91.08, -91.98)))
+        if name == 'B.Cu':
+            assert all(image.getpixel(pixel(*p)) for p in
+                       [(90.90,-91.515), (90.90,-90.98), (90.71,-90.66)])
+        else:
+            assert not ref.getbbox(), (name, 'copper under TH_REF')
         if layer in (1, 6):
             stencil(directory, side, pads[layer], vias)
         side_groups = components(image, pads[layer], vias)

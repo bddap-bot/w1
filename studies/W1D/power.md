@@ -22,6 +22,23 @@ The [e-peas AEM13920, v2.5](https://e-peas.com/documents/AEM13920/DS-AEM13920.pd
 - **Use effective component values.** [Tables 10 and 78](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=17) give example capacitor families and operating limits. C14, C15 and C16 start at 22, 10 and 47 µF respectively. Require at least 3.3, 5 and 5 µF respectively after DC bias, temperature, tolerance and ageing. Check C15 at cold start and C16 through the full charging range. Measure ripple at BUFSRC1 against the 10% target. Check both charge paths with simultaneous peripherals, including noise coupled into the crystal from VIN5 and IMAX.
 - **Inductance is a hard limit.** Without I²C the boost timing is ×3. [Table 37](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=51) warns of permanent damage below 9.9 µH effective. The smaller [Taiyo Yuden LSQPB201616T330K](https://www.mouser.com/pdfDocs/LS_ferrite_all_e2.pdf#page=49) is a 33 µH ±10% candidate with 270 mA saturation and 240 mA temperature-rise ratings. Its 13 MHz minimum self-resonant frequency alone cannot qualify the required 10 MHz switching performance. Verify inductance at peak current and temperature, winding and core losses, EMI and interaction with L3 before accepting it.
 
+### Charger strap faults
+
+Check the **assembled** QFN joints even if the USB clock face works. The [circuit audit](electrical/check.py) decodes 18 configuration leads in register order, including the skipped pins between the solar bits. CI injects every single ground-to-open or open-to-ground change. The [board check](electrical/bom.py) compares each actual land with the circuit. These checks cannot detect a real solder defect.
+
+[e-peas tables 14–15](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=34) give these nominal storage profiles. The last column assumes the manufacturer's reference thermistor and divider. Use the [D2 temperature screen](#pack-temperature-screening) only for the intended profile.
+
+| Assembly condition | STO[2:0] | Discharge / ready / upper, V | Reference charge range, °C |
+| --- | --- | --- | --- |
+| Intended | HLH | 3.00 / 3.30 / 4.13 | 0 to 45 |
+| Pin 22 bridged to ground | HLL | 3.51 / 3.60 / 3.90 | 0 to 45 |
+| Pin 23 open | HHH | 2.61 / 2.70 / 3.90 | −40 to 85 |
+| Pin 24 bridged to ground | LLH | 3.00 / 3.21 / 3.90 | 0 to 45 |
+
+A lower upper threshold can coexist with loss of the intended thermal protection. Require independent temperature protection in the pack. On an approved simulator measure the actual taper, cutoff and inhibition on both sources across several monitoring cycles. Verify that measured bands distinguish all three faults after uncertainty. Repeat after sleep, mechanical stress and thermal cycling. Quarantine ambiguous results. [§6.1.1 and table 8](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=31) describe periodic sampling, typically 1.86 s for the GPIO and 7.45 s for temperature.
+
+An open on pin 27 selects ZMPP while pin 1 floats. Also inspect pin 30, which sets solar timing. A missing joint at 9, 10 or 11 can select 0.6, 0.9 or 1.5 V respectively on a buck with no fitted inductor. Verify cold startup separately since [§6.6.1](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=35) restricts LOAD configuration changes to RESET.
+
 ### Pack temperature screening
 
 Require a **factory-fitted isolated thermistor with an approved resistance curve**. Target 10 kΩ at 25 °C and B25/50 of 3950 K. Use the min/max resistance data for [Analog Technologies ATH10KR55B3950K, pp. 3–5](https://www.analogtechnologies.com/document/ATH10KR55B3950K.pdf#page=3) as an electrical reference. Specify the curve at the plug, including the leads. A beta label alone does not define it. That reference has a glass bead and bare leads. Require pack-maker insulation, strain relief, thermal bonding, pressure relief, clearance for swelling and dimensional approval of the finished pack. Never press a hard bead into the pouch or crimp its bare wires into J3.
@@ -315,6 +332,14 @@ The [TPS3840PL33DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf#page=6) moni
 
 A first idle budget adds 275–460 nA typical for the AEM in sleep or supply with its buck disabled, 75 nA for the converter and 300 nA for the supervisor. That gives **0.65–0.84 µA** for these three ICs under their respective datasheet conditions. Add protector current, leakage, thermistor sampling, light-load conversion loss, self-discharge and the watch itself before estimating runtime.
 
+#### Reconnect and weak-source startup
+
+The [startup checks](electrical/check.py) cover three independent cases. They use constant capacitance and lumped path resistance. Scope both sides of the pack connector, U5.2, RUN and V3 on an approved simulator. Include contact bounce, protector reclosure, partial discharge and temperature extremes.
+
+1. **Fast reconnect.** [TPS3840 §§6.5–6.6](https://www.ti.com/lit/ds/symlink/tps3840.pdf#page=7) condition POR behavior on slew ≤100 mV/µs and timing on <100 mV/µs. With C16, C17 and C19 totaling 57.22 µF and a 4.20 V step from zero, initial slope is 4.20/(R × C). Paths of 0.25, 0.50 and 1 Ω give 294, 147 and 73 mV/µs. This flags a timing uncertainty. Check for unintended RUN pulses. Increasing series resistance would also reduce loaded voltage.
+2. **Pack disconnected with NTC present.** With the panel dark, assume STO starts at 4.13 V and must stay above the nominal 3.30 V falling threshold. Credit the entire nominal USB charge current even at the top of charge. Maximum energy in this example is `½ Csto (4.13² − 3.30²) + 4.13 × Icharge × t`. Compare with `½ Cout V²` at two points in the [typical TPS63900 ramp](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11). At 500 µs, 245 µJ is available and 147 µF needs 238 µJ for 1.8 V. At 2 ms, **452 µJ is available but 662 µJ is required** for 3 V. Even 100% conversion would require effective capacitance ≤100.39 µF at the latter point. Include actual bias, precharge, ramp stretching, charger pulses, loads and conversion loss. Require a stable start or a stable off state, with no restart loop.
+3. **Residual rail voltage.** U5 gates the converter. The processor has a separate reset pin. At 1 mA constant draw and about 76 µF, V3 could still be around 2.19 V after 61.94 ms without converter output. The LCD is outside its operating window and a processor reset is not assured. [TI §7.3.3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=12) describes restarting into a prebiased output. Check RESET, application progress, DISP and inversion through the whole interruption. Confirm a healthy boot and intact flash on recovery.
+
 ### Routed supply loss
 
 [board.py](electrical/board.py) reads the generated track endpoints, widths and via counts back into the `supply_tracks` entry of `layout.json`. The following sensitivity test assumes 1.25 mΩ per square and 2 mΩ per via. A square is one track width of length. These are trial resistance values until a stack-up, finished copper thickness and plating are specified.
@@ -343,7 +368,7 @@ The supervisor senses STO at a branch upstream of U6. With the same trial resist
 
 At 4.13 V, C19 retains about 8.2 µF. Applying the low tolerance and a separate 15% temperature loss leaves 6.3 µF. At 3.0 V, the output pair retains about 76 µF. Multiplying by 0.80 and 0.85 gives 51.7 µF. A further hypothetical 5% loss leaves **49.1 µF**. At the 3.3 V upper limit, applying all three factors gives **44.7 µF**.
 
-Check startup separately. [TI §7.3.3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11) describes a typical 500 mA switch peak limit in the first phase. Charging a constant 147 µF from zero to 1.8 V in 500 µs would require 529 mA average output current before load. Actual capacitance falls with bias and switch peak differs from average output current. Allow for a longer ramp. Scope STO, RUN and V3 together with a cold, high-impedance pack near restart. Check regulator startup, supervisor cycling and the timing of LCD and processor resets with and without a prebiased output.
+Check startup separately. [TI §7.3.3](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11) describes a typical 500 mA switch peak limit in the first phase. [Table 6.5](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=5) lists 350–830 mA at 3.6 V with unrestricted input. Include probe loading in the 10 pF CFG pin limit in §6.3. Charging a constant 147 µF from zero to 1.8 V in 500 µs would require 529 mA average output current before load. Actual capacitance falls with bias and switch peak differs from average output current. Allow for a longer ramp. Scope STO, RUN and V3 together with a cold, high-impedance pack near restart. Check regulator startup, supervisor cycling and the timing of LCD and processor resets with and without a prebiased output.
 
 These are sensitivity calculations. Temperature, DC bias, ageing and production spread can interact. The plots give typical behavior and cannot establish a guaranteed minimum. Verify capacitance with bias on mounted samples at the charge and rail extremes, across temperature and life. Check leakage, startup and both polarities of the full load step. Require 5 µF input and 33 µF output after derating. If the parts fall short, qualify higher effective capacitance and recheck inrush, startup and fit.
 

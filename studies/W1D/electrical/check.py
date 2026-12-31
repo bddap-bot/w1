@@ -35,6 +35,50 @@ RAYTAC_PINS = tuple("""
 """.split())
 
 
+# AEM13920 v2.5 tables 1–3 and 12–16. List physical leads MSB first.
+# VINT (28), GND (36) and TH_MON (38) interrupt the source bit order.
+STRAPS = {
+    'storage': ((24,23,22), 'STO2 STO1 STO0', 'HLH'),
+    'load': ((11,10,9), 'LOAD2 LOAD1 LOAD0', 'LLL'),
+    'solar': ((31,30,29,27,26), 'S1CFG4 S1CFG3 S1CFG2 S1CFG1 S1CFG0', 'HLHLH'),
+    'unused': ((39,37,35,34,33), 'S2CFG4 S2CFG3 S2CFG2 S2CFG1 S2CFG0', 'HHHHH'),
+    'modes': ((25,32), 'SRC1_MODE SRC2_MODE', 'HH'),
+}
+
+
+def strap_bits(part, row):
+    pins, labels, _ = STRAPS[row]
+    assert [part.pins[str(i)] for i in pins] == labels.split(), row
+    levels = [part.nets[str(i)] for i in pins]
+    assert set(levels) <= {'-', 'GND'}, (row, levels)
+    return ''.join('H' if n == '-' else 'L' for n in levels)
+
+
+def strap_faults(part):
+    """Single assembly faults. Report nominal profiles, never physical trip limits."""
+    def flip(pin, row):
+        bad = deepcopy(part)
+        old = bad.nets[str(pin)]
+        bad.nets[str(pin)] = 'GND' if old == '-' else '-'
+        return strap_bits(bad, row)
+
+    # Only the intended profile and single changes from it.
+    profiles = {'HLH': (3., 3.30, 4.13), 'LLH': (3., 3.21, 3.90),
+                'HHH': (2.61, 2.70, 3.90), 'HLL': (3.51, 3.60, 3.90)}
+    rows = {}
+    for pin in STRAPS['storage'][0]:
+        bits = flip(pin, 'storage')
+        assert profiles[bits][2] <= 3.90
+        rows[str(pin)] = dict(bits=bits, thresholds_V=profiles[bits],
+                              reference_charge_C=(-40,85) if bits=='HHH' else (0,45))
+    assert rows['23']['bits'] == 'HHH'
+    assert flip(27, 'solar')[-3:] == 'HHH' and part.nets['1'] == '-'
+    buck = {'LLH': .6, 'LHL': .9, 'HLL': 1.5}
+    return dict(intended_V=profiles[strap_bits(part, 'storage')], storage_flip=rows,
+                load_open_V={str(i):buck[flip(i, 'load')] for i in (9,10,11)},
+                open_27='ZMPP selected with pin 1 floating')
+
+
 def audit(pins, parts):
     module = parts['U1']
     assert module.value == 'MDBT50Q-1MV2'
@@ -160,10 +204,10 @@ def audit(pins, parts):
         assert parts[ref].value == val
         net(ref,'1 2',node+' GND')
     assert parts['U4'].value == '10AEM13920J0001' and parts['L2'].value == '33uH'
-    net('U4', '1 32 33 34 35 37 39', '- - - - - - -')
-    net('U4', '5 6 7 8 9 10 11 12 13 14 17 18 19 20 21 36 40 EP',
-        '- GND GND GND GND GND GND - STO - GND - GND GND - GND TH_REF GND')
-    net('U4', '24 23 22 25 31 30 29 27 26', '- GND - - - GND - GND -')
+    net('U4', '1 5 6 7 8 12 13 14 17 18 19 20 21 36 40 EP',
+        '- - GND GND GND - STO - GND - GND GND - GND TH_REF GND')
+    for row, (_, _, expected) in STRAPS.items():
+        assert strap_bits(parts['U4'], row) == expected, row
     assert parts['U5'].value == 'TPS3840PL33DBVR'  # Active-low push-pull, 3.3 V
     only('DELAY', 'U5.5 C18.1')
     net('U5', '1 2 3 4 5', 'RUN STO GND - DELAY')
@@ -350,7 +394,46 @@ def ntc_contact_screen(parts):
                 tied_return_fault_23_TH_MON_V=[round(v, 6) for v in tied])
 
 
-def supervisor_screen():
+def pack_start(parts, usb_charge, restart_s):
+    """Separate sensitivities, not a converter or protector transient model."""
+    def uf(*refs):
+        assert all(parts[ref].nets['2']=='GND' for ref in refs)
+        return sum(float(parts[ref].value[:-1]) * {'u':1, 'n':.001}[parts[ref].value[-1]]
+                   for ref in refs)
+
+    csto = uf('C16', 'C17', 'C19')
+    cout = uf('C20', 'C21')
+    assert isclose(csto, 57.22) and cout == 147
+    # A discharged bank, ideal step through a lumped path. TI TPS3840
+    # §§6.5–6.6 specify POR and timing conditions at U5.2.
+    slew = [4.20/(r*csto) for r in rail.PATHS]
+    assert min(slew) < .100 < max(slew)
+    # Disconnected pack, valid NTC, panel dark. Credit full initial STO
+    # energy above the nominal trip and unrestricted continuous charging
+    # at the nominal setting. Use the maximum voltage for all added charge.
+    full = 4.13
+    reserve = .5*csto*(full**2-3.30**2)
+    stages = []
+    for us, v in [(500,1.8), (2000,3.0)]:
+        available = reserve+usb_charge*full*us
+        needed = .5*cout*v**2
+        limit = 2*available/v**2
+        assert isclose(cout/limit, needed/available)
+        assert (needed > available) == (us==2000)
+        stages.append(dict(us=us, output_V=v, optimistic_input_uJ=round(available,2),
+                           c20_c21_uJ=round(needed,2), ideal_limit_uF=round(limit,2),
+                           limit_at_80pct_uF=round(.8*limit,2)))
+    # A partially charged V3 can outlast a short supervisor shutdown.
+    _, c20, c21 = rail.converter_caps(rail.TARGET)
+    residual = rail.TARGET-1000*restart_s/(c20+c21)  # 1 mA, constant C at 3 V
+    assert 1.8 < residual < rail.LCD_MIN
+    return dict(sto_uF=csto, v3_uF=cout, path_ohm=rail.PATHS,
+                attach_mV_per_us=[round(v*1000,2) for v in slew],
+                to_100mV_per_us_ohm=round(4.20/(csto*.100),4),
+                charger_only=stages, v3_after_delay_at_1mA_V=round(residual,3))
+
+
+def supervisor_screen(parts):
     """TI TPS3840 Rev E §§6.5, 7.3.2. Bounds on the RC term alone."""
     falling = (3.3*.985, 3.3*1.015)
     rising = (falling[0]+.175, falling[1]+.225)
@@ -360,7 +443,8 @@ def supervisor_screen():
     rc = (-log(.36)*350e3*60e-9, -log(.26)*650e3*120e-9)
     nominal = 618937*100e-9 + 50e-6
     assert rc[0] < nominal < rc[1]
-    return dict(fall_V=[round(x,4) for x in falling], rise_V=[round(x,4) for x in rising],
+    start = pack_start(parts, 50/ohms(parts['R18']), nominal)
+    return dict(pack_start=start, fall_V=[round(x,4) for x in falling], rise_V=[round(x,4) for x in rising],
                 nominal_delay_ms=round(1000*nominal,3),
                 modeled_rc_only_ms=[round(1000*x,3) for x in rc])
 
@@ -438,7 +522,8 @@ def metrics(parts):
     assert all(rail.LCD_MIN < lo < hi < rail.LCD_MAX for lo,hi in bounds.values())
     return dict(sto_trace_test_mA=rail.STO_TEST_MA,
                 converter_stress_mA=round(rail.converter_input_ma(max(rail.STEPS_MA)), 3),
-                sounder=sounder_screen(), cell_sense=sense_screen(), supervisor=supervisor_screen(),
+                sounder=sounder_screen(), cell_sense=sense_screen(), supervisor=supervisor_screen(parts),
+                u4_faults=strap_faults(parts['U4']),
                 ntc_divider=thermal_screen(parts), ntc_contacts=ntc_contact_screen(parts),
                 output_target_uF=rail.TARGET_UF, output_target_50us_by_mA_V=bounds,
                 all_on_mA=rail.D2_ON_MA, gpio_subtotal_mA=round(rail.gpio_ma(rail.RGB_OHMS), 3),
@@ -520,7 +605,7 @@ def negative_tests(pins, parts):
               ('R8','1','GND'), ('R9','1','GND'), ('R8','1','RESET'), ('R9','1','LCD_DISP'),
               ('R13','2','GND'), ('R15','2','V3'), ('R16','2','V3'), ('U3','3','VSAFE'),
               ('U3','4','GND'), ('U3','10','GND'),
-              ('U4','32','GND'), ('C16','1','V3'), ('R18','2','STO'), ('U4','23','-'), ('U4','38','GND'), ('U7','7','GND'),
+              ('C16','1','V3'), ('R18','2','STO'), ('U4','38','GND'), ('U7','7','GND'),
               ('U10','5','SENS'), ('U10','6','-'), ('U10','8','V3'), ('U10','10','V3'),
               ('C31','1','V3'), ('C32','2','-'), ('C33','1','SENS'), ('C33','2','SENS'),
               ('Q5','1','V3'), ('Q6','1','V3'), ('Q5','3','SDA_SW'), ('Q6','2','SENS_SCL'), ('R51','2','V3'),
@@ -548,6 +633,10 @@ def negative_tests(pins, parts):
               ('R23','1','STO'), ('R24','2','V3'), ('R25','2','BAT_DIV'),
               ('C22','1','BAT_SENSE'), ('C22','2','V3'),
               ('U1','32','VBUS'), ('R41','2','V3'), ('R23','2','STO')]
+    # Each high lead grounded or low lead open must block a release.
+    for leads, _, expected in STRAPS.values():
+        faults.extend(('U4', str(pin), 'GND' if bit == 'H' else '-')
+                      for pin,bit in zip(leads, expected, strict=True))
     for ref, pad, bad in faults:
         broken = deepcopy(parts)
         broken[ref].nets[pad] = bad
