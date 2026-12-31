@@ -46,8 +46,7 @@ class OutcomeUnknown(ConnectionError):
     """The final request may have taken effect. Never replay it automatically."""
 
 
-async def upload(client, apps, version, credential, size=20, progress=None, *,
-                 timeout=890, link_errors=()):
+async def upload(client, apps, version, credential, size=20, progress=None, *, timeout=890):
     committing = False
     try:
         async with asyncio.timeout(timeout):
@@ -69,18 +68,42 @@ async def upload(client, apps, version, credential, size=20, progress=None, *,
             if await read_status(client) != (slot, floor, len(data), 1):
                 raise ValueError('no matching staged receipt')
             return slot
-    except (OSError, ValueError, *link_errors) as err:
+    except (Exception, asyncio.CancelledError) as err:
         if not committing:
             raise
+        # Even a user interrupt at the last write cannot undo staging.
+        if isinstance(err, asyncio.CancelledError):
+            asyncio.current_task().uncancel()
         raise OutcomeUnknown(
             f'Slot {slot.upper()} v{version} may already be staged. '
             'Check the watch before retrying.'
         ) from err
 
 
+async def connected_upload(link, *args, **kwargs):
+    """Keep a receipt or the original upload failure across disconnect."""
+    slot = failure = None
+    try:
+        async with link as client:
+            try:
+                slot = await upload(client, *args, **kwargs)
+            except (Exception, asyncio.CancelledError) as err:
+                failure = err
+                raise
+    except (Exception, asyncio.CancelledError) as err:
+        if err is failure or (failure is None and slot is None):
+            raise
+        # A second exception came from __aexit__. Report it separately.
+        if isinstance(err, asyncio.CancelledError):
+            asyncio.current_task().uncancel()
+        print(f'\nDisconnect interrupted ({type(err).__name__}).', file=sys.stderr)
+    if failure is not None:
+        raise failure
+    return slot
+
+
 async def run(opts):
     from bleak import BleakClient, BleakScanner
-    from bleak.exc import BleakError
     if sys.stdin.isatty():
         raise ValueError('pipe the enrollment credential on stdin')
     credential = sys.stdin.buffer.read(71)
@@ -101,10 +124,10 @@ async def run(opts):
             print(f'\r{percent:3}% sent{suffix}', end='', flush=True, file=sys.stderr)
             last = percent
 
-    async with BleakClient(watches[0], pair=False, timeout=15) as client:
-        slot = await upload(client, {'a': opts.a, 'b': opts.b}, opts.version, credential,
-                            opts.write_size, progress, link_errors=(BleakError,))
-        print(f'\nThe peer reported slot {slot.upper()} v{opts.version} staged. Check the watch for trial boot.')
+    link = BleakClient(watches[0], pair=False, timeout=15)
+    slot = await connected_upload(link, {'a': opts.a, 'b': opts.b}, opts.version, credential,
+                                  opts.write_size, progress)
+    print(f'\nThe peer reported slot {slot.upper()} v{opts.version} staged. Check the watch for trial boot.')
 
 
 if __name__ == '__main__':
@@ -124,5 +147,7 @@ if __name__ == '__main__':
     except OutcomeUnknown as err:
         print(f'\nUpload outcome unknown. {err}', file=sys.stderr)
         sys.exit(3)
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        sys.exit('\nUpload interrupted.')
     except (BleakError, OSError, ValueError, subprocess.SubprocessError) as err:
         sys.exit(f'\nUpload stopped. {err or type(err).__name__}')

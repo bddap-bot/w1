@@ -73,6 +73,9 @@ class Connection:
         assert phase == int(len(frame) == 4)
         if phase and self.fault == 'receipt':
             raise ConnectionError('simulated lost acknowledgement')
+        if phase and self.fault == 'cancel':
+            asyncio.current_task().cancel()
+            await asyncio.sleep(0)
 
 
 async def main():
@@ -156,18 +159,21 @@ async def main():
     flash = await install(flash, first, 34, 2, 244, 'b')
     # Lose the response after the final flash write. The host cannot
     # infer failure from a timeout. The receiver already staged a trial.
-    lost = Connection(flash, 37, fault='receipt')
-    try:
-        await upload.upload(lost, APPS, 3, first, size=244)
-    except upload.OutcomeUnknown:
-        trial = Board(lost.snapshot())
-        pending = trial.reset()
-        trial.check_handoff('a', 3, True)
-        reverted = Board(pending)
-        flash = reverted.reset()
-        reverted.check_handoff('b', 2, False)
-    else:
-        raise AssertionError('Missing receipt went unnoticed')
+    for index, version, fault in [(37, 3, 'receipt'), (42, 4, 'cancel')]:
+        lost = Connection(flash, index, fault=fault)
+        try:
+            await asyncio.create_task(upload.upload(lost, APPS, version, first, size=244))
+        except upload.OutcomeUnknown as err:
+            assert f'Slot A v{version}' in str(err)
+            trial = Board(lost.snapshot())
+            pending = trial.reset()
+            trial.check_handoff('a', version, True)
+            reverted = Board(pending)
+            flash = reverted.reset()
+            reverted.check_handoff('b', 2, False)
+        else:
+            raise AssertionError('Missing receipt went unnoticed')
+    print('Lost receipt and host cancellation after commit both allowed rollback to B v2.')
 
     async def revoked(flash, credential, nonce):
         peer = Connection(flash, nonce)

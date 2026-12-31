@@ -1,5 +1,7 @@
 """Exercise the actual host signer and acknowledged writes with an in-memory peer."""
 import asyncio
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 import struct
 import tempfile
@@ -46,6 +48,41 @@ class Peer:
                 raise ConnectionError()
 
 
+async def interrupt():
+    asyncio.current_task().cancel()
+    await asyncio.sleep(0)
+    raise AssertionError('Expected cancellation')
+
+
+class Link(Peer):
+    def __init__(self, fault, cleanup):
+        super().__init__(fault)
+        self.cleanup = cleanup
+        self.exits = 0
+
+    async def __aenter__(self):
+        if self.fault == 'connect':
+            raise RadioError()
+        return self
+
+    async def __aexit__(self, *exc):
+        self.exits += 1
+        if self.cleanup == 'cancel':
+            await interrupt()
+        if self.cleanup == 'error':
+            raise RadioError()
+
+    async def write_gatt_char(self, *args, **kwargs):
+        await super().write_gatt_char(*args, **kwargs)
+        if self.fault == ('commit' if self.commits else 'data'):
+            await interrupt()
+
+    async def read_gatt_char(self, uuid):
+        if self.commits and self.fault == 'receipt':
+            await interrupt()
+        return await super().read_gatt_char(uuid)
+
+
 class TestUpload(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
@@ -54,8 +91,33 @@ class TestUpload(unittest.TestCase):
         self.b.write_bytes(struct.pack('<II', 0x20040000, 0x90209) + b'\xfe\xe7')
 
     def send(self, peer, version=3, size=20, **kwargs):
-        return asyncio.run(upload.upload(peer, {'b': self.b}, version, CREDENTIAL, size,
-                                         link_errors=(RadioError,), **kwargs))
+        return asyncio.run(upload.upload(peer, {'b': self.b}, version, CREDENTIAL, size, **kwargs))
+
+    def test_interrupt_and_disconnect(self):
+        def send(link):
+            return asyncio.run(upload.connected_upload(link, {'b': self.b}, 3, CREDENTIAL))
+
+        failed = Link('connect', 'cancel')
+        with self.assertRaises(RadioError):
+            send(failed)
+        self.assertEqual((failed.commits, failed.exits), (0, 0))
+        for cleanup in (None, 'error', 'cancel'):
+            for fault in ('data', 'commit', 'receipt', 'ack', None):
+                with self.subTest(fault=fault, cleanup=cleanup), redirect_stderr(StringIO()) as log:
+                    link = Link(fault, cleanup)
+                    if fault == 'data':
+                        with self.assertRaises(asyncio.CancelledError):
+                            send(link)
+                    elif fault:
+                        with self.assertRaisesRegex(upload.OutcomeUnknown, 'Slot B v3') as caught:
+                            send(link)
+                        cause = ConnectionError if fault == 'ack' else asyncio.CancelledError
+                        self.assertIsInstance(caught.exception.__cause__, cause)
+                    else:
+                        self.assertEqual(send(link), 'b')
+                    self.assertEqual(link.commits, int(fault != 'data'))
+                    self.assertEqual(link.exits, 1)
+                    self.assertEqual('Disconnect interrupted' in log.getvalue(), bool(cleanup))
 
     def test_transfer(self):
         for size in (20, 71, 244):
