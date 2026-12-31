@@ -172,7 +172,11 @@ def model():
             travel.append((key, stroke, cap.translate((-sign*(.05+stroke), 0, 0)),
                            stem.translate((-sign*stroke, 0, 0))))
 
-    shell = shell.cut(block(1.7, 4, -2.65, -.95, 11, north, .8, 'Y'))
+    # Offset the pressure vent toward the lamp to preserve the web beside
+    # the IR window. U11 stays put. Keep the air probe within its span.
+    vent_x = 10.65
+    assert abs(vent_x-11)+1.15/2 <= 1
+    shell = shell.cut(block(1.7, 4, -2.65, -.95, vent_x, north, .8, 'Y'))
     add('Barometer', 'io', STEEL, block(2.65, 2.25, -2.65, -.8, 11, north-3.25, .2))
     # Recess the inner corner around the maximum piezo body. Keep the
     # same 0.65 wall as the button lips and preserve the outer silhouette.
@@ -188,11 +192,11 @@ def model():
     # A rear-facing piezo opens into the space below the board. Leave
     # that air path open to the side even when the back is installed.
     shell = shell.cut(block(4, 3.0, -5.45, -3.45, right, 13.95, .55, 'X'))
-    lamp, detector, emitter = (mid+x for x in (-5.30, -11.15, 12.60))
+    lamp, detector, emitter = (mid+x for x in (-5.30, -11.15, 12.25))
     windows = [(detector, -1.95, 4.6, 4.25), (lamp, -1.65, 5.2, 4.3),
                (emitter, -1.4, 3.8, 3.5)]
     webs = [x2-x1-(w1+w2)/2 for (x1,_,w1,_),(x2,_,w2,_) in zip(windows, windows[1:])]
-    webs += [emitter-1.9-11-.85, 11-.85-lamp-2.60]  # pressure vent
+    webs += [emitter-1.9-vent_x-.85, vent_x-.85-lamp-2.60]  # pressure vent
     tests['minimum edge window web mm'] = round(min(webs), 3)
     assert min(webs) >= .89
     for x, z, w, h in windows:
@@ -338,11 +342,25 @@ def model():
         add(name, 'power', STEEL, block(1.05, .55, -1.35, -.8, mid+x, y, .05), -4)
     # PUI SMTB-0940-T-3V-R p. 3, maximum planform and height plus
     # 0.10 solder allowance. The drawing does not dimension the port centre.
-    sx, sy = mid+19.20, 11.20
+    sx, sy = mid+18.87, 11.15
     port_x, port_y = sx+3, sy+3
     piezo = block(9.30, 9.30, -3.20, -.8, sx, sy)
     assert abs(piezo.distance(pcb)) < 1e-6
-    assert block(9.30, 9.30, -.80, 0, sx, sy).cut(pcb).Volume() < 1e-6
+    # Sweep both placement axes independently. Bound the extra projection
+    # of a rotated square along either axis by its maximum support.
+    theta = radians(.25)
+    span = 9.30*(cos(theta)+sin(theta)) + 2*.10
+    sweep = block(span, span, -.80, 0, sx, sy)
+    assert sweep.cut(pcb).Volume() < 1e-6
+    # Measure to the curved perimeter and every opening on the actual
+    # solid. Containment alone misses a board routed 0.20 inward.
+    def rim_gap(shape):
+        return min(e.distance(shape) for e in pcb.Edges() if e.BoundingBox().zmin > -1e-6)
+    nominal = rim_gap(block(9.30, 9.30, -.80, 0, sx, sy))
+    remaining = rim_gap(sweep)-.20
+    tests['sounder to routed edge mm'] = dict(nominal=round(nominal,4), xy_each=.10,
+                                              yaw_deg=.25, edge=.20, remaining=round(remaining,4))
+    assert remaining >= .01, tests['sounder to routed edge mm']
     hole = cq.Solid.makeCylinder(.25, .30, (port_x, port_y, -3.30))
     add('Sounder allowance', 'io', BLACK, piezo.cut(hole), -4)
     for label, x, y, w, h in [('Accelerometer', 2.6, -6.5, 3.15, 3.15), ('Magnetometer', 6.1, -6.5, 2.4, 2.4)]:
@@ -425,7 +443,7 @@ def model():
         key = 'Key '+str(k+1) if k < 3 else 'Reset'
         key_x = mid+(21.87 if k < 3 else -19.87)
         clearance(key+' land envelope', block(2.5, 5, -.95, -.8, key_x, y), [key+' body'])
-    clearance('Barometer corridor', block(1.15, 2.4, -2.375, -1.225, 11, north-.85, .56, 'Y'))
+    clearance('Barometer corridor', block(1.15, 2.4, -2.375, -1.225, vent_x, north-.85, .56, 'Y'))
     clearance('Sounder lands', bundle(block(4.40, 2.10, -.95, -.8, sx, sy+i)
                                        for i in (-3.95,3.95)), ['Sounder allowance'])
     clearance('Sounder port', block(1.60, 1.60, -4.65, -3.20, port_x, port_y))

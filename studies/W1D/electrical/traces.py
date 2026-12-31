@@ -19,6 +19,12 @@ FLEX_SLOT = (9.85, -5.48, 11.97, 5.48, .55)
 def inputs(pads, parts):
     small = {(p.ref, p.pin): p for p in pads if p.package == 'C1005'}
     for pad in pads:
+        # Hold the negotiated approaches on the east side of the IR
+        # cluster. Recenter the LED escapes below, then check the final
+        # tracks against the full shifted lands in KiCad.
+        dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11}.get(pad.ref)
+        if dx:
+            pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
         # Coarse USB targets sit inside the lands, up to 90 µm toward U1.
         # detail_escapes keeps RESET clear of the outboard shield row.
         shift = {'J2':.05, 'TVS1':.09, 'TVS2':.09, 'TVS3':.07,
@@ -154,6 +160,10 @@ def detail_escapes(paths, pads, parts):
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
+        'IR_K B 113 149 113 145': ['IR_K B 109 149 109 145'],
+        'IR_K B 113 145 120 138': ['IR_K B 109 145 116 138'],
+        'IR_K B 120 138 123 138': ['IR_K B 116 138 123 138'],
+        'IR_A B 140 149 150 149': ['IR_A B 136 149 150 149'],
         # Carry the switched sensor bus past the corner before turning.
         'SD_SW F 96 60 118 60': ['SD_SW F 96 60 124 60'],
         'SD_SW F 118 60 121 57': ['SD_SW F 124 60 127 57'],

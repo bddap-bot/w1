@@ -42,7 +42,8 @@ The inert board includes a 0.75 growth allowance and a rear sounder block at max
 | Glass to frame | 1.464 | 0.514 after 0.20 print error, 0.40 board float, 0.20 placement and 0.15 edge error |
 | Pouch to back | 1.25 | 0.05 including growth |
 | Pouch to strap pocket wall | 0.975 | 0.225 |
-| Sounder to frame | 0.796 | 0.096 after 0.20 print error, 0.40 board float and 0.10 placement error |
+| Sounder to frame | ≥1.10 | ≥0.329 after 0.20 print error, 0.40 board float, ±0.10 per axis and 0.029 for yaw |
+| Sounder to PCB outline | 0.374 | 0.016 after ±0.10 per axis, ±0.25° yaw and 0.20 contour error |
 | Maximum radio to frame | 0.75 | 0.05 after 0.20 board travel, 0.20 differential print error, 0.20 outline and 0.10 placement |
 | Solar to window | 0.90 | 0.15 after 0.20 depth, 0.10 board thickness, 0.10 window deflection, 0.30 cell and 0.05 solder |
 

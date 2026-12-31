@@ -31,9 +31,9 @@ def drivers(put, passive, buffer):
 
     switch('Q3',12.28,13.40,1)
     switch('Q4',-6.70,13.96,1)
-    passive('R38',14.02,13.08,'D')
+    passive('R38',13.76,13.08,'D')
     passive('R39',-3.30,13.95,'R')
-    passive('R40',13.17,13.08,'D')
+    passive('R40',13.06,13.08,'D')
     passive('R41',-5.15,13.95,'R')
 
     # TI DBV0006A. Viewed through the board, input is upper right.

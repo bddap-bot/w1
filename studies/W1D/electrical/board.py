@@ -213,6 +213,9 @@ def assembly_gaps(pads, components, reservations, supports):
             choices.append((area.distance(support),'Bonded supports'))
         distance, other = min(choices)
         assert distance >= .12-1e-6, (p.ref,p.pin,other,distance)
+        if p.ref == 'D2':
+            neighbor = {'K':'U11', 'A':'BZ1'}[p.pin]
+            assert area.distance(bodies[neighbor][1]) >= .17-1e-6, (p.pin,neighbor)
         if distance < .20:
             key = p.ref+'.'+p.pin if p.pin else f'{p.ref} anchor {p.y}'
             result[key] = dict(nearest=other, gap_mm=round(distance,5))
@@ -406,6 +409,8 @@ def verify(nets):
         cli('drc', '--format', 'json', '--refill-zones', '--save-board', '-o', 'report.json')
         report = json.loads((directory/'report.json').read_text())
         warnings = Counter(v['type'] for v in report['violations'])
+        for failure in (report['violations'] + report['unconnected_items'])[:12]:
+            print(failure['description'], failure['items'])
         assert not warnings, warnings
         missing = Counter(re.search(r'\[([^]]+)\]',v['items'][0]['description'])[1]
                           for v in report['unconnected_items'])

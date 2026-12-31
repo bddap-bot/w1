@@ -530,7 +530,7 @@ def validate(parts, layout, footprints):
         if ref == 'BZ1':
             # PUI drawing p. 3. KiCad Y toward six. Two lands with a 5.80 gap.
             assert side=='rear' and name=='W1D:SMTB_0940_T_3V_R'
-            assert pair(footprint,'at')==(119.20,88.80)
+            assert pair(footprint,'at')==(118.87,88.85)
             for pad in fields(footprint,'pad'):
                 assert pad[1:3]==['smd','rect']
                 assert pair(pad,'at')==(0,{'1':3.95,'2':-3.95}[pad[0]])

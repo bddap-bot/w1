@@ -78,11 +78,13 @@ A central 0.40 diameter beam widening by 20° on each side clears the nominal su
 
 ## Piezo sounder
 
-Mount BZ1 on the rear at (19.20, 11.20). Viewed from the rear with twelve up, rotate the [PUI SMTB-0940-T-3V-R top view, p. 3](https://api.puiaudio.com/filename/SMTB-0940-T-3V-R.pdf#page=3) 90° counterclockwise. The Ø0.5 sound hole then faces the back near the upper right corner **in through-display coordinates**. Its location at (22.20, 14.20) is an estimate. The drawing does not locate its center. Keep the air path to the right wall opening clear. Check output at 4 kHz with the case off, then with the case on against a wrist surrogate.
+Mount BZ1 on the rear at (18.87, 11.15). Viewed from the rear with twelve up, rotate the [PUI SMTB-0940-T-3V-R top view, p. 3](https://api.puiaudio.com/filename/SMTB-0940-T-3V-R.pdf#page=3) 90° counterclockwise. The Ø0.5 sound hole then faces the back near the upper right corner **in through-display coordinates**. Its location at (21.87, 14.15) is an estimate. The drawing does not locate its center. Keep the air path to the right wall opening clear. Check output at 4 kHz with the case off, then with the case on against a wrist surrogate.
 
-The 4.40 × 2.10 lands are centered at X = 19.20 and Y = 7.25 (PIEZO) and 15.15 (GND). The upper land stops 0.50 short of the board edge. Centered on a land, each nominal 3.40 wide contact leaves 0.50 of copper on either side. The nominal 6.40 contact gap against a 5.80 land gap leaves 0.30 at each heel. Verify solder coverage and registration with the assembler.
+The 4.40 × 2.10 lands are centered at X = 18.87 and Y = 7.20 (PIEZO) and 15.10 (GND). The upper land stops 0.55 short of the board edge. Centered on a land, each nominal 3.40 wide contact leaves 0.50 of copper on either side. The nominal 6.40 contact gap against a 5.80 land gap leaves 0.30 at each heel. Verify solder coverage and registration with the assembler.
 
-The maximum 9.30 square body, 2.30 tall plus 0.10 for solder, clears the relieved frame by 0.796. Its upper right corner clears the rounded PCB edge by only 0.046. A 0.10 shift directly outward could produce 0.054 overhang before board outline error. The body also comes within 0.15 of the IR transmitter anode land. Confirm actual placement, board tolerances, panel breakaway and solder clearances before fabrication.
+The maximum 9.30 square body, 2.30 tall plus 0.10 for solder, clears the rounded PCB edge by 0.374. The fit check expands that square for ±0.10 per placement axis and ±0.25° yaw, checks containment and measures distance to every routed edge. Allowing 0.20 inward contour error leaves just 0.016. Treat those limits as assumptions until the fabricator and assembler confirm them. Reject larger errors or panel breakaway features in this area pending a fresh check.
+
+Check the joints separately. The maximum body comes within 0.17 of the IR anode land. The drawing's general ±0.50 tolerance applied to the contact gap would reduce the centered heel margin to 0.05 before placement. Inspect heel wetting, rotation and contact registration on both ends.
 
 ## Microphone
 
@@ -112,9 +114,9 @@ Vishay [demonstrates the same receiver](https://www.vishay.com/docs/47159/ss4410
 | --- | ---: | ---: | ---: | ---: |
 | IR receiver | −11.15 | 0.525 | 0.525 | 35° |
 | White LED | −5.30 | 0.750 | 0.550 | 18° |
-| IR transmitter | +12.60 | −0.140 | 1.120 | 9° |
+| IR transmitter | +12.25 | −0.140 | 1.120 | 9° |
 
-The IR checks target the manufacturer's half-sensitivity and half-intensity angles. The cone starts at the centre of each optical face. For the white LED a separate rectangular test expands from the entire 2.10 × 0.44 face at 4° on each side. Check the short remaining distance to the board at the top of this opening. The model also tests all four combinations of ±0.40 lateral and ±0.20 vertical offsets of each central cone relative to its opening. The narrowest wall between adjacent openings is 0.90. These offsets exclude tilt, longitudinal movement and package tolerance. The 0.14 transmitter lens overhang requires protection in handling, panelization and case assembly.
+The IR checks target the manufacturer's half-sensitivity and half-intensity angles. The cone starts at the centre of each optical face. For the white LED a separate rectangular test expands from the entire 2.10 × 0.44 face at 4° on each side. Check the short remaining distance to the board at the top of this opening. The model also tests all four combinations of ±0.40 lateral and ±0.20 vertical offsets of each central cone relative to its opening. The narrowest wall between adjacent openings is 0.90. The transmitter window tracks the lens. The pressure vent sits 0.35 toward the lamp from the sensor center. Verify the pressure response with the frame installed. These offsets exclude tilt, longitudinal movement and package tolerance. The 0.14 transmitter lens overhang requires protection in handling, panelization and case assembly.
 
 These are geometric checks of nominal parts. Confirm the actual die positions, polarity, the OSRAM stepped stencil and both Vishay footprints before fabrication. Test divergence, light output, IR sensitivity, reflections, self-interference and range bare, cased and worn. Keep all pads and routing outside [Raytac’s 3.8 mm strip](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=13). Check all layers and measure BLE performance in the final assembly.
 
