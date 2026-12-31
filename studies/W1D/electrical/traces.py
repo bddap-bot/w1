@@ -38,6 +38,11 @@ def inputs(pads, parts):
         dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
+        if pad.ref == 'C37':
+            # Keep the approach below KEY1 while leaving the ground via
+            # clear of M1. The snapped launch stays within the real land.
+            assert abs(9.5-pad.y)+.075 <= pad.h/2
+            pad = replace(pad, y=9.46, h=1.30)
         # Coarse USB targets sit inside the lands, up to 90 µm toward U1.
         # detail_escapes keeps RESET clear of the outboard shield row.
         shift = {'J2':.05, 'TVS1':.09, 'TVS2':.09, 'TVS3':.07,

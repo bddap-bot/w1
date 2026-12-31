@@ -1,5 +1,5 @@
 """SPH0641LU4H-1 Rev B pp. 9–10. Coordinates in mm viewed through the LCD."""
-from math import asin, cos, pi, sin
+from math import asin, cos, pi, radians, sin
 
 from schematic import uid
 
@@ -12,9 +12,36 @@ def microphone(put):
     put('M1','SPH0641LU4H_1',(3.5,2.65),
         [(a,-.8375,.522,.725),(b,-.8375,.522,.725),(-.71,0,1.625,1.625),
          (b,.8375,.522,.725),(a,.8375,.522,.725)])
-    # C3216C0G1H104J160AA. TDK reflow PA/PB/PC = 2.1/1.0/1.3.
-    put('C37','C_1206',(3.2,1.6),
-        [(1.55,0,1,1.3),(-1.55,0,1,1.3)],(11.96,9.46))
+    # C3216C0G1H104J160AA maximum body. Select the narrow end of
+    # the TDK reflow PC range to leave room for KEY1 above both lands.
+    put('C37','C_1206',(3.4,1.8),
+        [(1.55,0,1,1.10),(-1.55,0,1,1.10)],(11.96,9.64))
+
+
+def check_pair(components, pads):
+    """Conservative Y separation at independent inward translation and yaw."""
+    side, mx, my, mw, mh = components['M1']
+    face, cx, cy, cw, ch = components['C37']
+    assert side == face == 'B' and abs(mx-cx) < .20 and cy > my
+    assert (mw,mh,cw,ch) == (3.50,2.65,3.40,1.80)
+    cap = sorted((p for p in pads if p.ref == 'C37'), key=lambda p: p.x)
+    assert len(cap) == 2 and all(p.side == face and p.y == cy for p in cap)
+    left,right = cap
+    gap = right.x-left.x-(left.w+right.w)/2
+    assert 2.00 <= gap <= 2.40 and abs(left.x+right.x-2*cx) < 1e-6
+    assert all(1.00 <= p.w <= 1.20 and 1.10 <= p.h <= 1.60 for p in cap)
+
+    # Knowles Rev B p. 9 maximum microphone and TDK maximum capacitor.
+    # Over ±1 degree the projection increases monotonically with |angle|.
+    travel, yaw = .05, radians(1)
+    width, height = mw+.10+cw, mh+.10+ch
+    nominal_centres = cy-my-height/2
+    separation = cy-my-2*travel-(height*cos(yaw)+width*sin(yaw))/2
+    assert nominal_centres >= .20 and separation >= .05, (nominal_centres, separation)
+    print(f'M1/C37 maximum bodies: {nominal_centres:.4f} mm, '
+          f'{separation:.4f} mm at assumed placement and yaw limits')
+    return dict(max_body_gap_mm=round(nominal_centres,5), position_each_mm=travel,
+                yaw_each_deg=1, remaining_mm=round(separation,5))
 
 
 def annulus(dx,dy,label):

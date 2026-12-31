@@ -15,6 +15,7 @@ from harvester import PVSW_BOUNDS, TH_REF_BOUNDS, vias
 from library import write_library
 from markings import markings, TARGETS
 from placement import lands, Pad
+from microphone import check_pair
 from optics import LANDS
 from traces import FLEX_SLOT, connect
 from schematic import OUT, uid
@@ -350,6 +351,7 @@ def render(scene, design):
             assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
         assert pad.y-pad.h/2 >= base-1e-6
     gaps = assembly_gaps(pads, components, design['cad_reservations'], parts['Bonded supports'])
+    mic_clearance = check_pair(components, pads)
     routes, optical = connect(pads,components,xy)
     routes.extend(vias(components,xy))
     lines.extend(routes)
@@ -360,7 +362,7 @@ def render(scene, design):
     # Regression limits for the linear copper sensitivity model only.
     assert tracks['STO']['modeled_drop_mV'] < 40
     assert sum(t['modeled_drop_mV'] for n,t in tracks.items() if n!='STO') < 25
-    report = dict(supply_tracks=tracks, placed=placed,
+    report = dict(supply_tracks=tracks, placed=placed, microphone_bypass=mic_clearance,
                   connected_pads=sum(map(len,design['nets'].values())),
                   assembly_gaps_under_0_2_mm=gaps, optical_lands=optical, outline=dict(body=body, slot=cutout),
                   status='Unqualified engineering layout. Refill zones before checking. No fabrication.',

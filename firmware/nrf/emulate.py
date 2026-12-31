@@ -383,6 +383,8 @@ class MotionRig:
             assert tx[1:] == b'\x47'
         if reg == 0x23:
             assert self.count == [6, 0] and tx[1:] == b'\x82'
+            assert self.status == -1
+            self.status = 0  # first conversion after the new settling delay
             assert self.u.motion[0x20:0x24] == bytes([0x47, 0, 0, 0x80])
         if reg == 0x1f and not any(tx[1:]):
             self.closed += 1
@@ -408,7 +410,7 @@ class MotionRig:
             assert not self.status and slot < 6
             self.status = 1
             return b'\x88' if not slot or (active and self.fault == 'overrun') else b'\x08'
-        assert self.status == 1
+        assert self.status == 1, (self.fault, self.status, active, slot)
         self.status = -2
         self.count[active] += 1
         sample = [-100, 200, -250] if not active else [-83, -160, 0]
