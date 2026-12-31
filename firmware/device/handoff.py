@@ -352,6 +352,40 @@ class Board(Machine):
         return self.vectors, self.version
 
 
+def check_qr_refresh(u, expected):
+    """No new key generation or journal writes while an owner reads the QR."""
+    period = 128 * 60 * 60
+    mask = 0xffffff
+    writes = (u.words, u.pages.copy(), u.draws)
+    assert u.read(0xe000e104) == 1 << 4 and u.read(RTC + 0x304) == 1 << 16
+    assert u.read(RTC + 0x540) == period+1
+    u.advance(period-12)
+    u.execute()  # unrelated wake
+    assert not u.wire and u.read(RTC + 0x540) == period+1
+    for hours in (1, 36, 37):
+        # Jump ahead on the second pass to exercise delayed service and
+        # rearming across the 24-bit wrap with the same retained framebuffer.
+        u.screen = [bytes(16)]*128
+        u.advance(hours*period + 1 - u.edges)
+        u.set(RTC + 0x140, 1)
+        u.execute(limit=8_000_000)
+        u.receive_lcd()
+        assert u.dirty == 128 and u.screen == expected
+        assert u.read(RTC + 0x540) == ((hours+1)*period+1) & mask
+        assert not u.read(RTC + 0x140)
+        assert writes == (u.words, u.pages, u.draws) and u.read(MAILBOX + 8) == 4
+    # A short transfer must signal failure, not retry on every wake.
+    u.short_line = True
+    u.advance(period)
+    u.set(RTC + 0x140, 1)
+    u.execute(limit=48_000_000)
+    assert u.read(MAILBOX + 8) == 0xed and not u.rgb()
+    assert u.rgb_events == [(u.edges, 'red')]*3
+    assert writes == (u.words, u.pages, u.draws)
+    assert u.read(SPI + 0x500) == 0 and u.selected_at is None
+    print('Rewrote simulated QR across wake, RTC wrap and short DMA without owner changes.')
+
+
 def check_unowned(flash):
     """Observe the fixture before first boot. No command can re-blank a watch."""
     pins = (18, 18)
@@ -461,6 +495,7 @@ def main():
     u.receive_lcd()
     pixels = u.screen.copy()
     assert 0 < u.dirty <= 128 and pixels != [b'\xff'*16]*128
+    check_qr_refresh(u, pixels)
     dark = Board(flash, pixels=pixels)
     assert dark.reset() == flash and dark.result == 1 and dark.screen == pixels
     assert not dark.transfers and not dark.edges

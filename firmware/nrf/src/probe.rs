@@ -349,6 +349,20 @@ impl Io {
 }
 
 #[test]
+fn full_refresh_rewrites_an_unchanged_frame_then_idles() {
+    let mut port = Lcd::configure(Io::default()).unwrap();
+    let mut screen = Display::start(&mut port).unwrap();
+    screen.pixel(127, 19, Color::Black);
+    assert_eq!(screen.flush(), Ok(1));
+    assert_eq!(screen.flush(), Ok(0));
+    assert_eq!(screen.refresh(), Ok(128));
+    assert_eq!(screen.flush(), Ok(0));
+    let sent = &port.io.sent;
+    assert_eq!(sent.len(), 2 + 20 + 128 * 20);
+    assert_eq!(&sent[2..22], &sent[sent.len() - 20..]);
+}
+
+#[test]
 fn frame_traverses_spim_and_inversion_runs_without_cpu_writes() {
     let mut port = Lcd::configure(Io::default()).unwrap();
     let mut screen = Display::start(&mut port).unwrap();

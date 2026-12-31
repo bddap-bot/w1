@@ -18,6 +18,10 @@ core::arch::global_asm!(include_str!("startup.s"));
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 mod adapter;
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod refresh;
+#[cfg(all(not(test), target_arch = "arm", target_os = "none"))]
+pub use refresh::wait_for_refresh;
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 mod battery;
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 pub use battery::{AdcError, Battery};

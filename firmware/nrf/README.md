@@ -131,6 +131,14 @@ The [Sharp LS013B7DH03 specification LD-2023X05](https://www.sharpsde.com/filead
 
 **Bench gate.** Scope SCS, SCLK, SI, DISP after U2 and EXTCOMIN at J1. Check the 50 ns rise/fall limits, startup, idle levels, transfer failure, reset and brownout. A wedged CPU while selected, a stopped LFCLK, System OFF or an app reconfiguring the peripherals can defeat the timing above. D2 shares the LCD rail with the MCU. Pin pull-downs cannot perform Sharp’s power-off sequence (p. 23, §6-2), which requires clearing pixel memory and keeping the controls low for at least 30 µs before removing power. The [shutdown calculation](../../studies/W1D/power.md#display-shutdown-reserve) flags insufficient time even for the low interval alone in the stress case. Qualify reset with the rail still up separately from actual rail loss. Neither case is proven safe.
 
+### Static images
+
+[Sharp LD-2023X05 p. 8, items 5 and 6](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=10) warns about image retention and loss of display data after static discharge. The English time limits disagree. The Japanese text gives two hours at normal temperature and humidity. The reference clock and enrollment screen use **one hour** as a conservative rewrite interval. Confirm the interval and effectiveness with the supplied panel revision, including at temperature extremes.
+
+The clock uses elapsed time independent of user time edits. Static diagnostics reuse their cached results. The simulator loader sleeps between QR redraws with RTC2 compare 0 and IRQ 36 reserved. A wake before the deadline does not count as a refresh. Both paths send 128 independent lines, 2,560 bytes per rewrite, with the normal inversion circuit still running. The loader keeps the QR framebuffer in RAM while it is visible and never requests a fresh credential for a refresh. A transfer failure invokes the normal LCD fault indication. A stopped clock or a reset can still prevent redraw.
+
+The [clock test](emulate.py) corrupts both ends of an unchanged black panel. The [loader test](../device/handoff.py) corrupts the whole QR, simulates an early wake, crosses the 24-bit counter wrap and injects a short transfer. These are scripted register and memory tests. Check real image retention, timing and current on the assembled watch.
+
 ## Switched sensors
 
 Claim `Sensors` once at cold startup. Only the live session implements `I2c`. Share one session across several measurements to avoid repeated startup. Each new session power cycles U8 and loses sensor configuration.

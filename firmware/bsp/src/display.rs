@@ -124,6 +124,14 @@ impl<'a, P: Panel> Display<'a, P> {
         }
     }
 
+    /// Rewrite all 128 native lines, including unchanged pixels. Use for
+    /// periodic static refresh or to recover after a suspected panel upset.
+    /// Keep the independent inversion clock running throughout.
+    pub fn refresh(&mut self) -> Result<usize, P::Error> {
+        self.dirty = u128::MAX;
+        self.flush()
+    }
+
     /// Send each dirty line in its own transaction. Returns the number of lines
     /// sent, including zero when the bus was left idle. After a transfer
     /// error the next flush repaints the entire image.

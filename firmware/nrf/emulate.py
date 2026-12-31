@@ -536,6 +536,27 @@ def check_sensors(u, stall=False):
     assert u.delay == 128 and u.dirty and u.samples == 1
 
 
+def check_static_rewrite(u):
+    """Damage a static diagnostic image and recover from the RAM copy."""
+    for key in (1, 1, 2, 2):
+        u.edge(key)
+        u.edge(key)
+    black = [bytes(16)] * 128
+    assert u.screen == black and u.samples == 1
+    motion = u.motion_reads.copy()
+    u.screen[0] = b'\xff'*16
+    u.screen[-1] = b'\xff'*16
+    for _ in range(59):
+        u.compare()
+        assert u.dirty == 0
+    assert u.edges == 59*60*128 and u.screen != black
+    u.compare()
+    assert u.dirty == 128 and u.screen == black and u.delay == 7680
+    u.compare()
+    assert u.dirty == 0 and u.samples == 1
+    assert u.motion_reads == motion and not u.rgb_events and not u.sensors
+
+
 def check_factory_pages(u, clock):
     """Exit each page after a minute and compare to a second clock with no diagnostics."""
     # On the rotated panel one transmitted line is an upright column.
@@ -757,6 +778,8 @@ def main():
     check_sensors(boot(0xa5))
     check_sensors(boot(0x5a), stall=True)
     print('Switched IDs, missing or wrong parts, bus errors, power loss and stuck STOP passed.')
+    check_static_rewrite(boot(0x5a))
+    print('Repaired two simulated panel upsets at the hourly deadline without repeating sensors.')
     check_factory_pages(boot(0xa5), boot(0x5a))
     check_rgb(boot(0xa5), 1)
     check_rgb(boot(0x5a), 2, short_spi=True)

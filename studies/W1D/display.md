@@ -68,4 +68,6 @@ Treat ±0.10 mm as a proposed assembly target for the flex exit, including glass
 
 [Firmware #14](https://github.com/bddap-bot/w1/issues/14). With EXTMODE high, generate 64 Hz EXTCOMIN independently of app execution. This lies within both old 54–65 Hz and current 54–80 Hz limits. Verify initialization, sleep and recovery with a scope (§§6-2–6-3, pp. 20–25).
 
+For static pages and QR enrollment, the [reference software](../../firmware/nrf/README.md#static-images) rewrites every line hourly in addition to continuous inversion. Confirm the panel revision's refresh and environmental limits. See [Sharp p. 8](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=10).
+
 [Availability #11](https://github.com/bddap-bot/w1/issues/11). [Sharp](https://sharpsecd.com/memory-in-pixel-lcds-product) lists the module. [Arrow](https://www.arrow.com/en/products/ls013b7dh03/sharp.html) says active while [Mouser](https://hu.mouser.com/en/ProductDetail/Sharp-Microelectronics/LS013B7DH03?qs=La0%252B8xZSm19d3Mbp4mkNrQ%3D%3D) says obsolete. Secure samples before committing to tooling.

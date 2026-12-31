@@ -1,4 +1,9 @@
-use super::adapter::{config, event, restore_pins, CLOCK, GPIOTE, RTC};
+use super::adapter::{config, event, restore_pins, CLOCK, GPIOTE};
+use super::refresh::{elapsed, schedule, HZ, REFRESH_TICKS};
+#[cfg(not(test))]
+use super::refresh::COUNTER;
+#[cfg(test)]
+use super::refresh::MASK;
 #[cfg(not(test))]
 use super::mmio::Io;
 #[cfg(test)]
@@ -12,17 +17,12 @@ use w1_bsp::{
     pins::*,
 };
 
-const HZ: u32 = w1_bsp::display::VCOM_HZ as u32 * 2;
 const MINUTE: u32 = 60 * HZ;
 const DAY: u32 = 1440 * MINUTE;
-const MASK: u32 = 0xff_ffff;
-const COUNTER: u32 = RTC + 0x504;
-const COMPARE: u32 = RTC + 0x140;
 const PORT: u32 = GPIOTE + 0x17c;
 const ISER0: u32 = 0xe000_e100;
 const ICPR0: u32 = 0xe000_e280;
 const GPIO_IRQ: u32 = 1 << 6;
-const RTC_IRQ: u32 = 1 << (36 - 32);
 
 pub(super) fn initialize(io: &mut Io) -> [bool; 2] {
     restore_pins(io);
@@ -42,10 +42,6 @@ pub(super) fn check_motion(bus: &mut MotionBus) -> bool {
         .is_ok()
 }
 
-fn elapsed(now: u32, start: u32) -> u32 {
-    now.wrapping_sub(start) & MASK
-}
-
 pub(super) fn wait(controls: &mut Controls, raw: [bool; 3], start: u32, delay: u32) {
     let io = &mut controls.0;
     let pins = [KEY1, KEY2, KEY3];
@@ -53,27 +49,15 @@ pub(super) fn wait(controls: &mut Controls, raw: [bool; 3], start: u32, delay: u
         io.write(config(pin), 0);
     }
     io.write(PORT, 0);
-    io.write(COMPARE, 0);
     io.read(PORT);
-    io.read(COMPARE);
     io.write(ICPR0, GPIO_IRQ);
-    io.write(ICPR0 + 4, RTC_IRQ);
     io.write(ISER0, GPIO_IRQ);
-    io.write(ISER0 + 4, RTC_IRQ);
     io.write(GPIOTE + 0x304, 1 << 31);
-    io.write(RTC + 0x304, 1 << 16);
     for (pin, pressed) in pins.into_iter().zip(raw) {
         io.write(config(pin), (if pressed { 2 } else { 3 }) << 16);
     }
-    let spent = elapsed(io.read(COUNTER), start);
-    if spent >= delay {
-        return;
-    }
-    // CC written at N+1 may never fire. Give it three ticks, then recheck
-    // with both wake sources armed. PRIMASK keeps pending IRQs pending for WFI.
-    let target = delay.max(spent + 3);
-    io.write(RTC + 0x540, (start + target) & MASK);
-    if elapsed(io.read(COUNTER), start) < target && controls.pressed() == raw {
+    // A pending interrupt can wake WFI even with PRIMASK set.
+    if schedule(io, start, delay) && controls.pressed() == raw {
         controls.0.sleep();
     }
 }
@@ -143,7 +127,11 @@ impl Watch {
         let delta = elapsed(counter, self.last);
         self.last = counter;
         self.day = (self.day + delta) % DAY;
+        // Key edits and midnight never defer the maintenance rewrite.
+        let period = u64::from(REFRESH_TICKS);
+        let previous_hour = self.uptime / period;
         self.uptime += u64::from(delta);
+        let rewrite = self.uptime / period != previous_hour;
         let now_ms = (self.uptime * 1000 / u64::from(HZ)) as u32;
         let changed = self.buttons.sample(now_ms, down);
         let center = changed.pressed(Key::Two);
@@ -234,12 +222,18 @@ impl Watch {
                 .fold(0, |bits, k| (bits << 1) | u32::from(k)),
             _ => 0,
         };
-        if self.shown != Some((self.mode, value)) {
+        let changed_page = self.shown != Some((self.mode, value));
+        if changed_page {
             self.draw(lcd, checks, held);
-            lcd.flush()?;
-            self.shown = Some((self.mode, value));
         }
-        let mut delay = interval - self.day % interval;
+        if rewrite {
+            lcd.refresh()?;
+        } else if changed_page {
+            lcd.flush()?;
+        }
+        self.shown = Some((self.mode, value));
+        let remaining = REFRESH_TICKS - (self.uptime % period) as u32;
+        let mut delay = remaining.min(interval - self.day % interval);
         if let Some(ticks) = next_rgb {
             delay = delay.min(ticks);
         }

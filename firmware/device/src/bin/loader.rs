@@ -280,11 +280,23 @@ fn run() -> Result<(), Error> {
     if !write_power() {
         return Err(Error::Flash);
     }
-    match lcd.flush() {
-        Ok(_) => status(2, 4),
-        Err(fault) => startup_fault(0xed, fault),
+    if let Err(fault) = lcd.flush() {
+        startup_fault(0xed, fault);
+        return Ok(());
     }
-    Ok(())
+    status(2, 4);
+    loop {
+        // SAFETY: terminal enrollment screen. Only the running display
+        // owns RTC2. No other enabled IRQ, app dispatch or live key token.
+        unsafe { w1_nrf::wait_for_refresh() };
+        if !write_power() {
+            return Err(Error::Flash);
+        }
+        if let Err(fault) = lcd.refresh() {
+            startup_fault(0xed, fault);
+            return Ok(());
+        }
+    }
 }
 
 #[no_mangle]
