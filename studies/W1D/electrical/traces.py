@@ -647,15 +647,31 @@ def connect(pads, parts, xy):
         'GND B -52 2 -53 2',
         'GND B -53 2 -60 -5',
     }
+    # Centre KEY1 between the SCL and BUZZ barrels off the coarse grid.
+    # Lift both elbows to preserve the 45° entry and exit. Check the
+    # neighbours before emitting segments, then check all layers in KiCad.
+    assert {'KEY1 V -145 77', 'SENS_SCL V -151 80', 'BUZZ V -141 82',
+            'KEY1 B -146 78 -145 77', 'KEY1 In2 -145 77 -146 76'} <= set(paths)
+    key_via = (-14.527,7.735)
+    for other in [(-15.1,8.0),(-14.1,8.2)]:
+        assert dist(key_via, other) >= .630
+    key_points = {(-146,78):(-14.6,7.808), (-145,77):key_via, (-146,76):(-14.6,7.662)}
+
+    def point(net, coords):
+        u,v = map(int,coords)
+        if net == 'KEY1' and (u,v) in key_points:
+            return xy(*key_points[u,v])
+        return xy(u/10,v/10)
+
     lines = []
     for i,route in enumerate(paths):
         net,kind,*coords = route.split()
-        start = xy(*(int(d)/10 for d in coords[:2]))
+        start = point(net,coords[:2])
         key = f'(net "{net}")(uuid "{uid("route/"+str(i))}"))'
         if kind=='V':
             lines.append(f'(via (at {start})(size .5)(drill .25)(layers "F.Cu" "B.Cu"){key}')
         else:
-            end = xy(*(int(d)/10 for d in coords[2:]))
+            end = point(net,coords[2:])
             if route in returns:
                 returns.remove(route)
                 width = .32
