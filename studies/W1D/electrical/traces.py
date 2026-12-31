@@ -774,4 +774,18 @@ def connect(pads, parts, xy):
     lines.extend(harvester.copper(pads,xy))
     lines.extend(buck.copper(parts,xy))
     lines.extend(efuse.copper(xy))
+    from os import getenv
+    if getenv('W1D_ROUTE_DIAGNOSTICS'):
+        import json, re
+        copper = []
+        for l in lines:
+            net = re.search(r'\(net "([^"]+)"',l)[1]
+            layer = re.search(r'\(layer "(\w+)\.Cu"',l)
+            values = [float(t) for t in re.findall(r'-?\d+(?:\.\d+)?', l.split('(layer')[0])]
+            copper.append([net,layer[1] if layer else 'V',*values])
+        for name, records in [('controls',obstacles.splitlines()),('grid',routes.stdout.splitlines()),
+                              ('details',paths), ('lands',[list(vars(p).values()) for p in pads]),
+                              ('bodies',list(parts.items())), ('copper', copper)]:
+            for i in range(0,len(records),24):
+                print('D2 route',name,i,json.dumps(records[i:i+24],separators=(',',':')))
     return lines, clearances(pads, paths)

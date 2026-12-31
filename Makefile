@@ -7,7 +7,7 @@ check:
 verify: override D2_CHECK_FLAGS := --kicad
 verify: preview
 	# Regenerate the routed board and compare the checked inputs with the archive.
-	python3 studies/W1D/electrical/board.py --kicad
+	W1D_ROUTE_DIAGNOSTICS=1 python3 studies/W1D/electrical/board.py --kicad
 	python3 tools/pages.py
 	python3 tools/test_board.py
 
