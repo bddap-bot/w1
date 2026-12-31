@@ -35,12 +35,12 @@ def inputs(pads, parts):
         # Hold the negotiated approaches on the east side of the IR
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
-        dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12, 'U15':-.09}.get(pad.ref)
+        dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12, 'U2':.04}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
-        # Hold the two load-switch approach corridors on the coarse grid.
+        # Hold the load-switch and display-buffer approaches on the coarse grid.
         # Endpoints stay inside the shifted lands. Check actual copper after refill.
-        dy = {'U8':.15, 'U15':-.10, 'C28':-.07, 'R49':-.02}.get(pad.ref)
+        dy = {'U8':.15, 'U15':-.10, 'U2':-.07, 'C28':-.07, 'R49':-.02}.get(pad.ref)
         if dy:
             assert abs(dy)+.05+.075 <= pad.h/2
             pad = replace(pad, y=round(pad.y+dy,6))
@@ -200,10 +200,6 @@ def detail_escapes(paths, pads, parts):
         'AUX1 In2 -89 87 -89 86': ['AUX1 In2 -75 101 -97 101'],
         'AUX1 In2 -89 86 -94 81': ['AUX1 In2 -97 101 -117 81'],
         'AUX1 In2 -94 81 -128 81': ['AUX1 In2 -117 81 -128 81'],
-        # Take IR_RAW through the channel between the actual U15 rows.
-        # Slide the diagonal entrance and vertical run east by 0.10 mm.
-        'IR_RAW B 39 50 44 45': ['IR_RAW B 39 50 40 50', 'IR_RAW B 40 50 45 45'],
-        'IR_RAW B 44 45 44 17': ['IR_RAW B 45 45 45 18', 'IR_RAW B 45 18 44 17'],
         # Center the XL2 junction under the crystal, and continue XL1
         # to the middle of the other land. Keep both final turns at 45°.
         'XL1 B -130 20 -133 20': ['XL1 B -128 20 -133 20'],
