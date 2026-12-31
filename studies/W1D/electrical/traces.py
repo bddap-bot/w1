@@ -344,6 +344,16 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths.append('GND B 101 72 105 72')
     check_coil(pads, parts, paths)
+    # Finish the short B.Cu connections between the large power lands
+    # and their vias. Keep the narrower clearances of signal breakouts
+    # out of the main pack feed and the local converter return loops.
+    power = {
+        'STO B 145 -43 135 -43',                       # J3 to In3
+        'STO B -9 75 -9 69', 'STO B -9 69 -7 67',     # In3 to C19
+        'V3 B -51 67 -51 58',                          # C20 to V3 plane
+        'GND B -7 57 -7 49', 'GND B -51 41 -51 49',   # C19 and C20
+        'GND B -9 103 -18 103',                        # C21
+    }
     lines = []
     for i,route in enumerate(paths):
         net,kind,*coords = route.split()
@@ -353,8 +363,13 @@ def connect(pads, parts, xy):
             lines.append(f'(via (at {start})(size .5)(drill .25)(layers "F.Cu" "B.Cu"){key}')
         else:
             end = xy(*(int(d)/10 for d in coords[2:]))
-            width = {'STO':.45, 'RUN':.15}[net] if kind=='In3' else .15
+            if route in power:
+                power.remove(route)
+                width = .40
+            else:
+                width = {'STO':.45, 'RUN':.15}[net] if kind=='In3' else .15
             lines.append(f'(segment (start {start})(end {end})(width {width})(layer "{kind}.Cu"){key}')
+    assert not power, power
     lines.extend(compass_loop(pads,xy))
     lines.extend(harvester.copper(pads,xy))
     lines.extend(buck.copper(parts,xy))

@@ -275,10 +275,51 @@ def stencil(directory, side, pads, vias):
     print(side, count, 'mask openings and', sum(tally.values()), 'paste windows')
 
 
+def power_bridges(image, positions, expected, barrels):
+    """Look for at least 0.36 mm of copper across six land-to-via gaps."""
+    # IPC land centre, plotted drill and long axis of the connection.
+    for pin,land,hole,x,y,horizontal in [
+        ('J3.2', (114.50,-104.25), (113.50,-104.30), 13.85,-4.30, True),
+        ('C19.1', (99.30,-93.30), (99.10,-92.50), -.90,7.18, False),
+        ('C19.2', (99.30,-95.10), (99.30,-94.30), -.70,5.38, False),
+        ('C20.1', (94.90,-93.30), (94.90,-94.20), -5.10,6.18, False),
+        ('C20.2', (94.90,-95.10), (94.90,-95.90), -5.10,4.42, False),
+        ('C21.2', (98.20,-89.75), (99.10,-89.70), -1.22,10.30, True),
+    ]:
+        assert barrels[hole] == expected[pin]
+        assert max(abs(a-b) for a,b in zip(positions[pin],pixel(*land))) <= 1, pin
+        # Probe inside the gap, avoiding both pad and annulus. Sample
+        # 60 µm along the trace. Coordinates are independent of traces.py.
+        u,v = pixel(100+x, y-100)
+        a,b = (.03,.18) if horizontal else (.18,.03)
+        w,h = round(a*SCALE), round(b*SCALE)
+        patch = image.crop((u-w, v-h, u+w+1, v+h+1))
+        assert patch.getextrema()[0] > 0, ('power bridge', pin)
+
+
 def check_faults(image, pads, vias, inner, expected, barrels, side_groups):
     # Introduce physical defects only in the in-memory plots. The schematic,
     # pad locations and all net labels remain unchanged.
     positions = dict(pads)
+    power_bridges(image, positions, expected, barrels)
+    # Neck C20's output to about 0.15 mm between the pad and its via.
+    # A simple open/short test cannot distinguish this from the design.
+    narrow = image.copy()
+    u,v = pixel(94.90, -93.82)
+    draw = ImageDraw.Draw(narrow)
+    half, edge, length = round(.075*SCALE), round(.21*SCALE), round(.04*SCALE)
+    for sign in (-1, 1):
+        x0,x1 = sorted((u+sign*half, u+sign*edge))
+        draw.rectangle((x0,v-length,x1,v+length), fill=0)
+    compare(inner + components(narrow, pads, vias), expected | barrels)
+    try:
+        power_bridges(narrow, positions, expected, barrels)
+    except AssertionError as error:
+        assert error.args[0] == ('power bridge', 'C20.1')
+    else:
+        raise AssertionError('undetected output neck')
+    print('Verified six power bridges and rejected a narrowed C20 connection')
+    del draw, narrow
     x, y = positions['TP1.1']
     for fault in ('short', 'open'):
         bad = image.copy()
