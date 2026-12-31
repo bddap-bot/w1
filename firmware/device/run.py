@@ -210,6 +210,10 @@ def main():
             # Unlike a scripted reset, no GPIO stimulus reasserts the
             # unpressed keys. A low input schedules the debounce interval.
             assert stall == 2 and wake in (now + 4, now + 128), name
+        elif expected == 4:
+            # Only an enrollment or completed wipe may park on the QR.
+            assert not version and addr == 0 and stall == 0, name
+            assert wake == now + 3600 * 128, (name, wake)
         else:
             assert wake == (now + 128 if version else 0) and stall == 0, name
         if expected == 8 or name in ('no_command_wipe', 'rng_timeout'):

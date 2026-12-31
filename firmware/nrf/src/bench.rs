@@ -131,7 +131,8 @@ impl Watch {
         let period = u64::from(REFRESH_TICKS);
         let previous_hour = self.uptime / period;
         self.uptime += u64::from(delta);
-        let rewrite = self.uptime / period != previous_hour;
+        // Startup just cleared the panel, even with a nonzero RTC epoch.
+        let rewrite = self.shown.is_some() && self.uptime / period != previous_hour;
         let now_ms = (self.uptime * 1000 / u64::from(HZ)) as u32;
         let changed = self.buttons.sample(now_ms, down);
         let center = changed.pressed(Key::Two);
