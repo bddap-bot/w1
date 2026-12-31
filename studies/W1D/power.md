@@ -462,6 +462,27 @@ Starting at 3.00 V, integrate the same capacitance curves down to 2.70 V. Only 3
 
 These loads are hypothetical. A zero means the assumed load consumed the modeled charge, with no guarantee that a real load persists down to ground. Actual off time also depends on the fault, CT discharge and U6 behavior. Test interruptions starting in sleep, during display writes and under simultaneous activity. Capture the voltage minimum and physical reset separately. Require correct display recovery even when firmware never restarts.
 
+#### Review a rail interruption
+
+**A running CPU can coexist with a failed screen.** D2 connects both U1 supply pins to V3. In [normal voltage mode](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/power.html) the highest VDD power-fail setting is 2.8 V. At ±5% it can trip at 2.66 V, below the LCD minimum, or 2.94 V, above our 2.915 V static low corner. The System ON brownout range is 1.57–1.63 V. A 2.43 V dip could leave apparently healthy software talking to a panel that lost state. Software readback cannot see lost pixels. Keep the [flash write interlock](../../firmware/nvm/src/driver.rs) for [Nordic erratum 242](https://docs.nordicsemi.com/r/bundle/errata_nrf52840_rev3/page/err/nrf52840/rev3/latest/anomaly_840_242.html).
+
+On an approved simulator with the cell and glass disconnected, use [rail_capture.py](electrical/rail_capture.py) for the **slow** sequence. Record synchronized `time_us,STO_V,RUN_V,V3_V,clipped` at U5.2, U6.1 and U1.28 with local ground references. Set zero at the applied stimulus. Include at least 10 ms before it and 250 ms after the last recovery. Use uniform samples at most 5 µs apart with overload flags (0 for unclipped). Bound channel error, missed peaks including bandwidth and relative skew effects on voltage comparisons, and total interval uncertainty including trigger error. If those bounds cannot be justified, repeat at higher bandwidth. The example bounds below illustrate the syntax.
+
+```sh
+python3 studies/W1D/electrical/rail_capture.py dip.csv --expect cycle --rails-v -0.5 5 --error-mv 3 --unseen-mv 2 --time-us 1
+```
+
+| Expect | Controlled stimulus and required result |
+| --- | --- |
+| `steady` | Apply simultaneous load or switch sources. Record the stimulus separately. STO stays above 3.3495 V, RUN high and V3 at 2.70–3.30 V throughout. |
+| `off` | From discharged, apply a weak source. Hold STO at 2.90 to below 3.2505 V from 10 ms onward for at least 250 ms. RUN and V3 stay low. |
+| `start` | From discharged, raise STO and require a single enable followed by one clean output rise. |
+| `cycle` | Deliberately interrupt a running board. Take STO below 3.2505 V before RUN falls. Require V3 to fall after disable, discharge and stay off for at least 1 ms before re-enable. Require one clean restart. |
+
+These conservative **fixture criteria** are separate from component limits. Use 0.10 V for discharged, 4.20 V maximum STO and 0.10 V allowance below ground or for RUN above STO. Bracket RUN between 0.4 and 1.2 V within 25 µs. Allow 250 ms from disable to discharge. Require STO above 3.5745 V continuously for at least 20 ms just before enable and above 3.3495 V after it. V3 must begin rising after enable and reach its operating window within 20 ms. Check the time brackets in the JSON before adding the supplied timing error. An ambiguous crossing, repeated transition, partial discharge or unexplained excursion means hold. Exit 1 also covers malformed input. The partial interruption flag specifically identifies excursions proven below 2.70 V with the guarded minimum still above 1.63 V. A cleared flag proves neither reset nor valid power.
+
+Also capture fast STO slew, U5 output margins, U1.30, physical reset, firmware progress, flash contents and the [separate panel timing](display.md#shutdown-capture). Repeat with realistic source impedances and longer observation windows. A clean sequence cannot prove the stimulus, eliminate slower cycling or qualify the LCD. Keep the glass disconnected until the shutdown gap below is resolved.
+
 ### Display shutdown reserve
 
 **Hold powered glass tests until the shutdown path is qualified.** U5 turns off U6 without warning the MCU. Reset, a blank DISP pin and orderly power removal are three separate events. The [Sharp off sequence, figure 6-2-2, p. 23](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=25) calls for a memory clear (T5) while DISP is high, a guard of one SCLK period (T7) after SCS falls and at least 30 µs with the control signals low (T6) before supply removal. Neither a processor reset nor additional capacitance issues the clear.

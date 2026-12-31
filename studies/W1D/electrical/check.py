@@ -12,6 +12,7 @@ from design import HERE, OUT, design
 from input_power import ohms, usb_limits
 import schematic
 import lcd_capture
+import rail_capture
 import usb_capture
 import usb_inrush
 
@@ -484,6 +485,16 @@ def supervisor_screen(parts):
     """TI TPS3840 Rev E §§6.5, 7.3.2. Bounds on the RC term alone."""
     falling = (3.3*.985, 3.3*1.015)
     rising = (falling[0]+.175, falling[1]+.225)
+    assert tuple(round(x, 4) for x in (*falling, rising[1])) == (
+        rail_capture.FALL_MIN, rail_capture.FALL_MAX, rail_capture.RISE_MAX)
+    assert (rail.LCD_MIN, rail.LCD_MAX) == (rail_capture.LCD_MIN, rail_capture.LCD_MAX)
+    # nRF52840 POWER normal voltage mode, maximum VDD threshold and +/-5% tolerance.
+    # Even without hysteresis or propagation delay, the early-warning and
+    # no-false-alarm requirements leave no nominal threshold in common.
+    warning = (2.8*.95, 2.8*1.05)
+    static_floor = rail.TARGET-rail.STATIC
+    assert rail_capture.BOR_MAX < warning[0] < rail.LCD_MIN < static_floor < warning[1]
+    assert rail.LCD_MIN/.95 > static_floor/1.05
     # TPS63900 EN. Compare at the low end of the asserted supply range.
     assert .2 < .4 and .8*falling[0] > 1.2
     # Sensitivity only. Assume C18 retains 60–120 nF after all effects.
@@ -491,7 +502,8 @@ def supervisor_screen(parts):
     nominal = 618937*100e-9 + 50e-6
     assert rc[0] < nominal < rc[1]
     start = pack_start(parts, 50/ohms(parts['R18']), (rc[0], nominal, rc[1]))
-    return dict(pack_start=start, fall_V=[round(x,4) for x in falling], rise_V=[round(x,4) for x in rising],
+    return dict(pack_start=start, highest_pof_setting_range_V=[round(x, 3) for x in warning],
+                fall_V=[round(x,4) for x in falling], rise_V=[round(x,4) for x in rising],
                 nominal_delay_ms=round(1000*nominal,3),
                 modeled_rc_only_ms=[round(1000*x,3) for x in rc])
 
@@ -808,6 +820,7 @@ def main():
         usb_capture.self_test()
         usb_inrush.self_test()
         lcd_capture.self_test()
+        rail_capture.self_test()
         schematic.verify(parts)
     for name, obj in [('design', data), ('checks', summary)]:
         (OUT / (name+'.json')).write_text(json.dumps(obj, indent=2)+'\n')

@@ -22,7 +22,7 @@ CAD = ['D2.step', 'D2-board.step', 'D2.json', 'rail.txt', 'D2-fixture.zip']
 
 # Offline capture commands and the complete local imports of their self-tests.
 CAPTURE_DIR = Path('studies/W1D/electrical')
-ANALYZERS = ('lcd_capture.py', 'usb_capture.py', 'usb_inrush.py')
+ANALYZERS = ('lcd_capture.py', 'rail_capture.py', 'usb_capture.py', 'usb_inrush.py')
 CAPTURE_FILES = (*ANALYZERS, 'scope.py', 'input_power.py', 'usb_filter.py')
 
 
@@ -78,7 +78,11 @@ def test_capture_files():
         verify('usb_inrush.py', '\r\n'.join(port).encode('utf-8-sig'),
                '--rails-a -0.5 1 --error-ma 1 --unseen-ma 2',
                1, dict(rails_a=[-.5, 1], error_ma=1, unseen_ma=2))
-        print('Three offline analyzers verified against synthetic records and exact input bytes.')
+        rail = subprocess.check_output([*python, '-c',
+            'from rail_capture import synthetic; print(chr(10).join(synthetic("partial")))'], cwd=scripts)
+        verify('rail_capture.py', rail, '--expect cycle --rails-v -0.5 5 --error-mv 3 --unseen-mv 2 --time-us 1',
+               1, dict(expect='cycle', rails_v=[-.5, 5], error_mv=3, unseen_mv=2, time_us=1))
+        print('Four offline analyzers verified against synthetic records and exact input bytes.')
 
 
 def notes(archive, rev, *, electrical=False):
