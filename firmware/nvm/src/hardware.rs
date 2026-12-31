@@ -13,7 +13,7 @@ impl<P: Fn() -> bool> Bus for Mmio<P> {
     }
 
     fn load(&self, addr: usize) -> u32 {
-        // SAFETY: The private controller supplies aligned FICR, NVMC, ACL or flash addresses.
+        // SAFETY: The private controller supplies aligned FICR, POWER, NVMC, ACL or flash addresses.
         unsafe { read_volatile(addr as *const u32) }
     }
 
@@ -44,7 +44,10 @@ impl<P: Fn() -> bool> Bus for Mmio<P> {
 /// hardware reset after a failed operation before handing off control.
 /// `write_power` must be a bounded, non-panicking check that does not
 /// touch the controlled resources. It can run with write mode enabled.
-/// Polling cannot guarantee power during an operation already in flight.
+/// Keep the power-fail comparator disabled and exclusively owned while
+/// using this handle (nRF52840 anomaly 242). The callback must use an
+/// independent source of admission. Polling cannot guarantee power during
+/// an operation already in flight.
 pub unsafe fn claim(write_power: impl Fn() -> bool) -> Result<impl LoaderFlash, Error> {
     Controller::new(Mmio(write_power, PhantomData))
 }

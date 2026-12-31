@@ -3,6 +3,8 @@ use w1_recovery::{Error, Flash, Slot, FLASH_SIZE, PAGE, USER_DATA};
 const PART: usize = 0x1000_0100;
 const PAGE_SIZE: usize = 0x1000_0010;
 const PAGES: usize = 0x1000_0014;
+const EVENTS_POFWARN: usize = 0x4000_0108;
+const POFCON: usize = 0x4000_0510;
 const READY: usize = 0x4001_e400;
 const CONFIG: usize = 0x4001_e504;
 const ERASEPAGE: usize = 0x4001_e508;
@@ -52,6 +54,9 @@ impl<B: Bus> Controller<B> {
         }
         let device = Self { bus, failed: false };
         device.idle()?;
+        if !device.pof_clear() {
+            return Err(Error::Flash);
+        }
         // A non-reset ACL may already block a read, write or erase.
         // Refuse before accessing either journal or any application data.
         for i in 0..8 {
@@ -81,18 +86,29 @@ impl<B: Bus> Controller<B> {
         self.wait()
     }
 
+    fn pof_clear(&self) -> bool {
+        // nRF52840 anomaly 242. The loader starts with the comparator
+        // disabled and owns that setting. Never clear a pending warning
+        // or borrow POFWARN as the source of write permission.
+        self.bus.load(POFCON) & 1 == 0 && self.bus.load(EVENTS_POFWARN) == 0
+    }
+
+    fn admitted(&self) -> bool {
+        self.bus.write_power() && self.pof_clear()
+    }
+
     fn command(&mut self, addr: usize, data: Option<u32>) -> Result<(), Error> {
         // An erase can last much longer than a power sample taken on
         // packet receipt. Refusal poisons this handle even if power returns.
         self.failed = true;
-        if !self.bus.write_power() {
+        if !self.admitted() {
             return Err(Error::Flash);
         }
         let mode = if data.is_some() { WRITE } else { ERASE };
         self.bus.store(CONFIG, mode);
         self.wait()?;
         // If permission disappeared while enabling, still restore READ.
-        let enabled = self.bus.load(CONFIG) == mode && self.bus.write_power();
+        let enabled = self.bus.load(CONFIG) == mode && self.admitted();
         if enabled {
             match data {
                 Some(word) => self.bus.store(addr, word),
@@ -114,7 +130,7 @@ impl<B: Bus> Controller<B> {
         }
         // Completion can be durable even when we refuse to acknowledge
         // it. Let recovery inspect the actual journal after reset.
-        if !self.bus.write_power() {
+        if !self.admitted() {
             return Err(Error::Flash);
         }
         self.failed = false;

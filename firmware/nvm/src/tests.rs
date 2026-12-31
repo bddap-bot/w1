@@ -10,6 +10,9 @@ struct Mock {
     geometry: [u32; 3],
     acl: [u32; 32],
     config: u32,
+    pofcon: u32,
+    warning: u32,
+    warn_on_enable: bool,
     busy: Cell<usize>,
     writes: Vec<(usize, u32)>,
     ignore: Option<usize>,
@@ -24,6 +27,9 @@ impl Default for Mock {
             geometry: [0x52840, 4096, 256],
             acl: [0; 32],
             config: 0,
+            pofcon: 0,
+            warning: 0,
+            warn_on_enable: false,
             busy: Cell::new(0),
             writes: Vec::new(),
             ignore: None,
@@ -47,6 +53,8 @@ impl Bus for Mock {
             PAGE_SIZE => self.geometry[1],
             PAGES => self.geometry[2],
             CONFIG => self.config,
+            POFCON => self.pofcon,
+            EVENTS_POFWARN => self.warning,
             _ if (ACL..ACL + 128).contains(&addr) => self.acl[(addr - ACL) / 4],
             READY => {
                 let busy = self.busy.get();
@@ -90,7 +98,12 @@ impl Bus for Mock {
             return;
         }
         match addr {
-            CONFIG => self.config = value,
+            CONFIG => {
+                self.config = value;
+                if value != READ && self.warn_on_enable {
+                    self.warning = 1;
+                }
+            }
             ERASEPAGE => {
                 assert_eq!(self.config, ERASE);
                 let start = value as usize;
@@ -155,6 +168,41 @@ fn reject_invalid_ranges_and_alignment_before_writes() {
         assert_eq!(f.read(addr, len), Err(Error::Flash));
     }
     assert!(f.bus.writes.is_empty());
+}
+
+#[test]
+fn power_warning_never_overrides_the_nvmc_erratum() {
+    for (pofcon, warning) in [(1, 0), (0, 1), (1, 1)] {
+        let bus = Mock {
+            pofcon,
+            warning,
+            ..Mock::default()
+        };
+        assert!(Controller::new(bus).is_err());
+        let mut f = Controller::new(Mock::default()).unwrap();
+        f.bus.pofcon = pofcon;
+        f.bus.warning = warning;
+        assert_eq!(f.program_word(START, 0), Err(Error::Flash));
+        assert!(f.bus.writes.is_empty());
+    }
+    for mode in [ERASE, WRITE] {
+        let mut f = Controller::new(Mock {
+            // A threshold setting by itself does not enable the comparator.
+            pofcon: 8,
+            warn_on_enable: true,
+            ..Mock::default()
+        })
+        .unwrap();
+        let result = if mode == WRITE {
+            f.program_word(START, 0)
+        } else {
+            f.erase_page(START)
+        };
+        assert_eq!(result, Err(Error::Flash));
+        assert_eq!(f.bus.writes, [(CONFIG, mode), (CONFIG, READ)]);
+        assert_eq!(f.bus.warning, 1);
+        assert!(f.protect_for_app().is_err());
+    }
 }
 
 #[test]

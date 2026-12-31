@@ -50,6 +50,7 @@ class Board(Machine):
         self.missing_tick = False
         self.lose_power_on_tick = False
         self.lose_power_on_scrub = False
+        self.pof_at_scrub = None
         self.lose_power_on_lock = False
         self.lose_power_on_page = None
         self.lose_power_on_word = None
@@ -216,6 +217,8 @@ class Board(Machine):
                 if self.stall_qr:
                     return
             scrub = self.entered is None and not self.draws
+            if scrub and self.pof_at_scrub:
+                self.set(self.pof_at_scrub, 1)
             if scrub and self.lose_power_on_scrub:
                 self.set(MAILBOX + 9*4, 0)
             if (scrub and self.stall_clear) or (not scrub and self.stall):
@@ -410,6 +413,20 @@ def main():
     assert weak.reset() == staged and weak.result == 0xee
     assert not weak.words and not weak.pages and weak.entered is None
     assert not weak.acl_writes and weak.transfers == 1
+    # nRF52840 anomaly 242. A stale register at reset or a late fault
+    # during preparation must not consume or launch this staged trial.
+    for reg in (0x40000510, 0x40000108):
+        for late in (False, True):
+            unsafe = Board(staged)
+            if late:
+                unsafe.pof_at_scrub = reg
+            else:
+                unsafe.set(reg, 1)
+            assert unsafe.reset() == staged and unsafe.result == 0xee
+            assert unsafe.read(reg) == 1 and unsafe.transfers == int(late)
+            assert not unsafe.words and not unsafe.pages and not unsafe.acl_writes
+            assert unsafe.entered is None and not unsafe.read(RUNSTATUS)
+    print('Enabled POF or pending POFWARN blocked flash before and after trial preparation.')
     # After the clear the trial needs a crystal-backed watchdog.
     # A running RC oscillator must not authorize app entry.
     no_timer = Board(staged, pixels=short.screen)

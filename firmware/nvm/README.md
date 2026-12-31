@@ -20,6 +20,10 @@ The loader supplies a bounded check of write power. For every word and page the 
 
 The simulator uses a volatile fixture flag. [Mock tests](src/tests.rs) reject one sample at each boundary of both operations. [Unicorn](../device/handoff.py) withdraws permission during display clearing, ACL setup and both early and final confirmation words. [Interactive tests](../device/interactive.py) interrupt a packet and the first page of a resumed wipe. A physical implementation still needs a power supervisor, enough reserve to finish an operation in flight and reset tests during that interval. Polling can miss a short dip.
 
+**nRF52840 [anomaly 242](https://docs.nordicsemi.com/r/bundle/errata_nrf52840_rev3/page/err/nrf52840/rev3/latest/anomaly_840_242.html).** A power warning during flash erase or programming can hang affected CPUs. Keep the [POWER comparator](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/power.html) disabled throughout loader flash ownership. Require POFCON bit 0 clear and EVENTS_POFWARN clear when claiming the controller and at every admission check. Refuse a pending event even with the comparator off. Leave it intact and require reset. No callback, interrupt or other writer may re-enable the comparator. A clear event does not prove the rail is healthy.
+
+The tests inject both register states at boot and before writing the trial marker. They also inject a late warning during NVMC mode selection and require restoration of read mode without issuing a flash command. Verify silicon build codes, independent supply monitoring and the full reset path on hardware. The emulator does not reproduce a physical CPU hang.
+
 ## Application write protection
 
 After the final journal write and before arming the watchdog or entering either slot, the loader consumes the adapter with `LoaderFlash::protect_for_app`. It uses the [nRF52840 ACL](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/acl.html) with permission 1 to allow execution and reads and block flash writes and page erases. Each region covers at most half the 1 MiB of flash. End addresses are exclusive.
