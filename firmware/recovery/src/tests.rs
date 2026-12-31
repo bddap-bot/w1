@@ -412,12 +412,76 @@ fn ambiguous_commit_words_neither_launch_nor_erase() {
         assert_eq!(f.bytes(), original.bytes());
         request_wipe(&mut f, gesture()).unwrap();
         assert_eq!(boot(&mut f, false), Ok(Action::ResumeWipe));
-        if marker == WIPE {
-            assert_eq!(enroll(&mut f, &KEY), Err(Error::Seed));
-        }
+        assert_eq!(enroll(&mut f, &KEY), Err(Error::Seed));
         enroll(&mut f, &NEW).unwrap();
         assert_eq!(boot(&mut f, false), Ok(Action::Recover));
     }
+}
+
+#[test]
+fn a_damaged_journal_cannot_hide_the_other_owner_during_wipe() {
+    let mut base = stable();
+    base.0[USER_DATA] = 0;
+    for page in [JOURNAL, JOURNAL + PAGE] {
+        for offset in [0, 8, 16, 47, 64, 96] {
+            let mut f = base.clone();
+            f.0[page + offset] ^= 1;
+            assert_eq!(boot(&mut f, false), Err(Error::Journal));
+            assert_eq!(boot(&mut f, true), Ok(Action::Recover));
+            request_wipe(&mut f, gesture()).unwrap();
+            let pending = f.clone();
+            assert_eq!(enroll(&mut f, &KEY), Err(Error::Seed));
+            assert_eq!(pending.bytes(), f.bytes());
+            assert_eq!(boot(&mut f, false), Ok(Action::ResumeWipe));
+            enroll(&mut f, &NEW).unwrap();
+            assert_eq!(f.0[USER_DATA], 0xff);
+            assert_eq!(Journal::current(&f).unwrap().owner, owner(&NEW));
+        }
+    }
+    // Neither raw field may authorize anything. Reject both candidates.
+    base.0[JOURNAL + 16..JOURNAL + 48].copy_from_slice(&owner(&NEW));
+    request_wipe(&mut base, gesture()).unwrap();
+    for seed in [&KEY, &NEW] {
+        assert_eq!(enroll(&mut base, seed), Err(Error::Seed));
+    }
+    enroll(&mut base, &[44; 32]).unwrap();
+}
+
+#[test]
+fn partial_erase_of_wipe_record_cannot_trigger_another_automatic_wipe() {
+    let mut pending = stable();
+    request_wipe(&mut pending, gesture()).unwrap();
+    let mut last = pending.clone();
+    enroll(&mut last, &NEW).unwrap();
+    // Immediately before the last erase, the new journal is already
+    // committed. Restore the original intent page to model this point.
+    last.0[WIPE..USER_DATA].copy_from_slice(&pending.0[WIPE..USER_DATA]);
+    assert_eq!(boot(&mut last, false), Ok(Action::ResumeWipe));
+    // Try every single bit that can still rise during a page erase.
+    let mut tested = 0;
+    for addr in WIPE..WIPE + 100 {
+        for bit in 0..8 {
+            let mask = 1u8 << bit;
+            if last.0[addr] & mask != 0 {
+                continue;
+            }
+            let mut torn = last.clone();
+            torn.0[addr] |= mask;
+            assert_eq!(boot(&mut torn, false), Err(Error::Journal));
+            assert_eq!(boot(&mut torn, true), Ok(Action::Recover));
+            assert_eq!(enroll(&mut torn, &[44; 32]), Err(Error::Journal));
+            torn.0[addr] ^= mask;
+            assert_eq!(torn.bytes(), last.bytes());
+            tested += 1;
+        }
+    }
+    std::println!("Partial wipe erase: {tested} distinct single-bit faults held");
+    // A new physical gesture can recover an interrupted final erase.
+    last.0[WIPE + 4] ^= 1;
+    request_wipe(&mut last, gesture()).unwrap();
+    assert_eq!(enroll(&mut last, &NEW), Err(Error::Seed));
+    enroll(&mut last, &[44; 32]).unwrap();
+    assert_eq!(boot(&mut last, false), Ok(Action::Recover));
 }
 
 fn wire(challenge: [u8; 16], version: u32) -> Vec<u8> {

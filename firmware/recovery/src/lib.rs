@@ -12,7 +12,7 @@ mod sim;
 pub mod transport;
 
 pub use flash::Flash;
-use flash::{clear, read, wiping, write, Journal, Phase};
+use flash::{clear, mark_wipe, read, wipe_keys, write, Journal, Phase};
 #[cfg(any(test, feature = "signing"))]
 pub use image::sign_header;
 pub use image::{inspect, owner, verify, Boot, ImageInfo, HEADER, MAX_PAYLOAD};
@@ -142,21 +142,11 @@ impl Confirmation {
 /// Commit the destructive intent before touching any app, data or journal page.
 /// Once committed, only a complete wipe and new enrollment clear the intent.
 pub fn request_wipe(f: &mut impl Flash, _: Confirmation) -> Result<(), Error> {
-    match wiping(f) {
-        Ok(true) => return Ok(()),
-        Ok(false) | Err(Error::Journal) => {}
-        Err(e) => return Err(e),
+    match wipe_keys(f) {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) | Err(Error::Journal) => mark_wipe(f),
+        Err(e) => Err(e),
     }
-    let prior = match Journal::records(f) {
-        Ok(Some(j)) => Some(j.owner),
-        Ok(None) | Err(Error::Journal) => None,
-        Err(e) => return Err(e),
-    };
-    clear(f, WIPE, USER_DATA)?;
-    if let Some(key) = prior {
-        write(f, WIPE + 4, &key)?;
-    }
-    write(f, WIPE, &0u32.to_le_bytes())
 }
 
 /// Accept a seed from a trusted, local CSPRNG. On success the caller displays it
@@ -167,9 +157,10 @@ pub fn enroll(f: &mut impl Flash, fresh_seed: &[u8; 32]) -> Result<(), Error> {
         return Err(Error::Seed);
     }
     let owner = owner(fresh_seed);
-    let wipe = wiping(f)?;
-    if wipe {
-        if read(f, WIPE + 4, 32)? == owner {
+    let wipe = wipe_keys(f)?;
+    let pending = wipe.is_some();
+    if let Some(keys) = wipe {
+        if keys.chunks_exact(32).any(|key| key == owner) {
             return Err(Error::Seed);
         }
         clear(f, Slot::A.start(), WIPE)?;
@@ -186,7 +177,7 @@ pub fn enroll(f: &mut impl Flash, fresh_seed: &[u8; 32]) -> Result<(), Error> {
         phase: Phase::Ready,
     }
     .save(f)?;
-    if wipe {
+    if pending {
         clear(f, WIPE, USER_DATA)?;
     }
     Ok(())

@@ -152,6 +152,27 @@ async def main():
         else:
             raise AssertionError('Revoked owner accepted')
 
+    # Tear one record while the other still knows the current owner.
+    # The physical gesture must not let a repeated RNG stream re-enroll it.
+    for page in (0xe0000, 0xe1000):
+        corrupt = bytearray(flash)
+        corrupt[page + 16] ^= 1
+        bad = Board(bytes(corrupt), rng=SEED)
+        blocked = bad.reset(keys=WIPE_KEYS)
+        assert bad.result == 0xee and bad.draws == 32 and bad.transfers == 1
+        assert not bad.entered and not bad.wire and bad.pages == [0xe2000]
+        assert blocked[:0xe2000] == corrupt[:0xe2000] and blocked[0xe3000:] == corrupt[0xe3000:]
+        retry = Board(blocked, rng=SEED)
+        assert retry.reset() == blocked and retry.result == 0xee and not retry.pages
+        assert retry.draws == 32 and retry.transfers == 1 and not retry.wire
+        # A damaged exclusion with a zero marker cannot authorize erasure.
+        damaged = bytearray(blocked)
+        damaged[0xe2004] ^= 1
+        hold = Board(bytes(damaged))
+        assert hold.reset() == damaged and hold.result == 0xee
+        assert not hold.words and not hold.pages and not hold.transfers and not hold.entered
+    print('A surviving owner blocked repeated enrollment after either journal copy was damaged.')
+
     flash, second = enroll(flash, SECOND, keys=WIPE_KEYS)
     assert second != first
     await revoked(flash, first, 35)

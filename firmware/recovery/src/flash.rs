@@ -58,8 +58,47 @@ fn committed(marker: u32) -> Result<bool, Error> {
     }
 }
 
-pub(crate) fn wiping(f: &impl Flash) -> Result<bool, Error> {
-    committed(word(read(f, WIPE, 4)?, 0))
+// The two journal pages can disagree or one can be torn. Preserve both
+// owner fields only as exclusions. Never grant authority from these bytes.
+const OWNER: core::ops::Range<usize> = 16..48;
+const EXCLUSIONS: usize = 64;
+
+fn wipe_digest(keys: &[u8]) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(b"W1D-WIPE1")
+        .chain_update(keys)
+        .finalize()
+        .into()
+}
+
+/// None means no durable request. A damaged commit or incomplete erase
+/// with the zero marker still present requires a new physical gesture.
+pub(crate) fn wipe_keys(f: &impl Flash) -> Result<Option<&[u8]>, Error> {
+    if !committed(word(read(f, WIPE, 4)?, 0))? {
+        return Ok(None);
+    }
+    let (keys, check) = read(f, WIPE + 4, EXCLUSIONS + 32)?.split_at(EXCLUSIONS);
+    if wipe_digest(keys) != check {
+        return Err(Error::Journal);
+    }
+    Ok(Some(keys))
+}
+
+/// Only called with fresh physical authorization. Read both fields before
+/// erasing anything, even if a commit word or checksum is inconsistent.
+pub(crate) fn mark_wipe(f: &mut impl Flash) -> Result<(), Error> {
+    let mut keys = [0xff; EXCLUSIONS];
+    for (dest, addr) in keys.chunks_exact_mut(32).zip([JOURNAL, JOURNAL + PAGE]) {
+        dest.copy_from_slice(read(f, addr + OWNER.start, dest.len())?);
+    }
+    clear(f, WIPE, USER_DATA)?;
+    write(f, WIPE + 4, &keys)?;
+    write(f, WIPE + 4 + EXCLUSIONS, &wipe_digest(&keys))?;
+    write(f, WIPE, &0u32.to_le_bytes())?;
+    if wipe_keys(f)? != Some(keys.as_slice()) {
+        return Err(Error::Flash);
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -122,7 +161,7 @@ impl Journal {
         }
         Ok(Some(Self {
             seq,
-            owner: buf[16..48].try_into().unwrap(),
+            owner: buf[OWNER].try_into().unwrap(),
             stable,
             version,
             floor,
@@ -131,13 +170,9 @@ impl Journal {
     }
 
     pub fn load(f: &impl Flash) -> Result<Option<Self>, Error> {
-        if wiping(f)? {
+        if wipe_keys(f)?.is_some() {
             return Err(Error::Wiping);
         }
-        Self::records(f)
-    }
-
-    pub fn records(f: &impl Flash) -> Result<Option<Self>, Error> {
         let a = Self::load_page(f, JOURNAL)?;
         let b = Self::load_page(f, JOURNAL + PAGE)?;
         match (a, b) {
@@ -169,7 +204,7 @@ impl Journal {
         let mut buf = [0; COMMIT];
         buf[..8].copy_from_slice(MAGIC);
         buf[8..16].copy_from_slice(&seq.to_le_bytes());
-        buf[16..48].copy_from_slice(&self.owner);
+        buf[OWNER].copy_from_slice(&self.owner);
         let slot: u32 = match self.stable {
             None => 0,
             Some(Slot::A) => 1,

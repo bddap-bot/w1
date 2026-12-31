@@ -12,7 +12,13 @@ This `no_std` Rust crate implements enrollment, signed installation, one trial b
 4. Before trial dispatch the loader records that the candidate has spent its single attempt. The [test loader](../nrf/README.md#trial-watchdog) arms the nRF52840 watchdog before dispatch. A trusted health path calls `confirm` with that precise slot and version after startup succeeds. The next reset without confirmation selects the previous verified image, or returns to recovery if there was none. Failed trials still consume their versions. Sign a new, higher version to retry.
 5. The [D2 adapter](../nrf/src/recovery.rs) samples the keys after reset release. Hold only the middle button through reset to cancel an unconfirmed trial and bypass the app. Release all keys. Tap the middle button again to stay in recovery without wiping, or wait until the 15-second window expires. To **erase the watch**, press the two outer buttons together, hold both continuously for just over five seconds, then release both within that window. Wait for a fresh enrollment QR. The loader passes the measured duration to `Confirmation::from_hold` and uses the resulting token for `request_wipe`. There is no wipe command on the update link. These controls have only been exercised in simulation.
 
-An interrupted wipe blocks all dispatch once its intent word is durable. The previous owner remains active if the cut precedes that point. An ambiguous, partially programmed wipe or journal commit word blocks dispatch and automatic erasure. Re-enter physical recovery and explicitly confirm the wipe again. The next `enroll` erases both slots, the two journal pages and all modeled user data, then commits a new owner before clearing the intent. Validate the random source, reset routing, key timing and flash behavior on silicon. Sensitive memory clearing, protected storage, watchdog isolation and BLE access control remain open.
+### Interrupted factory reset
+
+A fresh physical confirmation copies both 32-byte public key fields from the journal pages, even if one record is corrupt. Those bytes can only **reject** a repeated candidate. They never authorize enrollment or dispatch. If neither copy survives, the loader cannot recognize a repeated key from that lost history. A qualified independent random source is essential.
+
+The wipe page holds a 4-byte intent word, the two fields in page order, and a 32-byte SHA-256 checksum of ASCII `W1D-WIPE1` followed by those 64 bytes. The loader writes the zero intent word last. Before that point the existing journal still governs. A committed intent blocks all dispatch. A partially programmed marker or a damaged committed record blocks automatic erasure too. Re-enter physical recovery and explicitly confirm another wipe. The checksum detects accidental damage. Hardware isolation is still required.
+
+While a valid wipe is pending, `enroll` rejects either saved key before touching app or user data. A fresh candidate erases both slots, both journal pages and all modeled user data, then commits a new owner before clearing intent. This unshipped format replaces the earlier simulator record. Recreate old test fixtures from blank flash. Validate entropy, reset routing, key timing and flash behavior on silicon. Sensitive memory clearing, protected storage, watchdog isolation and BLE access control remain open.
 
 ## Private first boot
 
@@ -38,7 +44,7 @@ The model follows the [nRF52840 memory geometry](https://docs.nordicsemi.com/r/b
 | 0x40000–0x8ffff | Slot A, vector table at 0x40200 |
 | 0x90000–0xdffff | Slot B, vector table at 0x90200 |
 | 0xe0000–0xe1fff | Two alternating 4 KiB recovery journal pages |
-| 0xe2000–0xe2fff | Independent wipe intent and previous public key when available |
+| 0xe2000–0xe2fff | Wipe intent, two public key exclusions and checksum |
 | 0xe3000–0xfffff | 116 KiB user data |
 
 Each 320 KiB slot holds a 512-byte header followed by the exact binary, at most 327,168 bytes. Integer fields are unsigned little-endian. Version zero is reserved. Rebuild the app for the selected slot.
@@ -65,4 +71,4 @@ cargo test --locked --release -p w1-recovery -- --nocapture
 cargo build --locked --release -p w1-recovery --target thumbv7em-none-eabihf
 ```
 
-[Tests](src/tests.rs) simulate a cut at every erase and word-program boundary in seven short traces, including completion. They also stream a maximum-length image, reject malformed packages and exercise recovery after corruption. The model assumes atomic successful operations between cuts. It does not establish behavior under torn erases, partial words, repeated brownouts, wear, physical tampering or power loss on silicon.
+[Tests](src/tests.rs) simulate a cut at every erase and word-program boundary in seven short traces, including completion. They also stream a maximum-length image, reject malformed packages and exercise recovery after corruption. Additional tests damage one journal copy at a time and try every possible single-bit erase in one pending wipe record. These are selected fault patterns. Validate torn erases, partial words, repeated brownouts and wear on silicon.
