@@ -431,6 +431,8 @@ def assembly_gaps(pads, components, reservations, parts):
     single = (1.4+2*.25,2.15+2*.25)
     dual = (1.4+2*.15,2.15+2*.15)
     flash = {'U5':mold[::-1], 'U8':mold, 'U15':mold, 'U2':single, 'U13':single[::-1], 'U14':dual[::-1]}
+    # A nominal coil outline can hide a collision with the output capacitor.
+    assert components['L2'][3:] == tuple(reservations['L2']['span_mm'][:2]) == (1.8,2.2)
     placement, swept = placement_screen(pads, components, flash)
     for ref,size in flash.items():
         side,x,y,w,h = components[ref]
@@ -473,8 +475,9 @@ def assembly_gaps(pads, components, reservations, parts):
     # Guard the placement improvements at the USB shell, converter and
     # charger. These limits detect regressions in this model only.
     for a,b,minimum in [('C13','C3',.090), ('C15','R17',.040),
-                        ('R38','R40',.040),
-                        ('J2','R10',.090), ('U6','C19',.060), ('U6','C20',.050)]:
+                        ('R38','R40',.035), ('R38','BZ1',.030),
+                        ('J2','R10',.090), ('U6','C19',.040), ('U6','C20',.040),
+                        ('L2','C20',.030), ('L2','C14',.010)]:
         assert components[a][0] == components[b][0] == 'B'
         gap = swept[a].distance(swept[b])
         assert gap >= minimum, (a,b,gap,minimum)

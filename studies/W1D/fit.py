@@ -347,7 +347,7 @@ def model():
     add('BLE antenna zone', 'radio', '#d7c8a0', block(10.5, 3.8, -3.16, -3.15, rx, base+1.9), -4, True)
     add('Module shield', 'radio', STEEL, block(9.7, 10.5, -3.16, -3.15, rx, base+9.5, .45), -4, True)
     for label, x, y, w, h in [('Harvester', -8.85, 6.06, 5, 5), ('Solar coil', -4.84, 6.14, 1.8, 2.2),
-                               ('Buck boost', -.85, 5.50, 2.6, 2.6), ('Power coil', -.85, 8.10, 2.2, 1.8)]:
+                               ('Buck boost', -.80, 5.50, 2.6, 2.6), ('Power coil', -.80, 8.10, 2.2, 1.8)]:
         add(label, 'power', BLACK if 'coil' not in label else IRON,
             block(w, h, -3.05, -.8, x, y, .24), -4)
     # Buffer lead spans and molded projections. Reserve 0.10 mm solder lift.

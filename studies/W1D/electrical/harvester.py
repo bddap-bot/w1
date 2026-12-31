@@ -19,7 +19,8 @@ def harvester(put):
     put('U4','AEM13920_QFN40',(5,5),lands+[(0,0,3.60,3.60)],radius=.40,
         names=tuple(str(i) for i in range(1,41))+('EP',))
     # Taiyo Yuden LSQPB2016: two .60 lands, 1.00 gap and 1.80 width.
-    put('L2','LSQPB2016',(1.6,2.0),[(0,.80,1.8,.60),(0,-.80,1.8,.60)])
+    # LSQPB201616T330K maximum width and length, including +0.20 mm.
+    put('L2','LSQPB2016',(1.8,2.2),[(0,.80,1.8,.60),(0,-.80,1.8,.60)])
     # Murata GRM reflow table 2, ±.20 envelopes. Check the largest bodies.
     put('C14','C_GRM18',(1.8,1.0),[(s*.70,0,.70,.90) for s in (-1,1)],
         (-6.54,7.90),radius=.25)

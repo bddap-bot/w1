@@ -10,14 +10,14 @@ def converter(put, passive):
     # Murata J(E)TE243A-0006-01 p. 5. 2.4 mm span and .80 mm inner gap.
     put('L3','DFE201612E',(2.2,1.8),[(x,0,.8,1.8) for x in (.8,-.8)])
     # TDK C2012 reflow dimensions. Include maximum body in collision checks.
-    # Leave the power paths straight. The copper ends up to 0.05 mm
-    # off centre within the 1.20 mm lands on either side of U6.
-    for ref,x in [('C19',-.65),('C20',-5.14)]:
+    # Balance the placement error budget between L2, C20, U6 and C19.
+    # Keep the V3 and STO vias fixed within the existing escape channels.
+    for ref,x in [('C19',-.62),('C20',-5.08)]:
         put(ref,'C_0805',(1.45,2.2),[(0,k,1.2,.8) for k in (.9,-.9)],
             (x,5.8),radius=.125,rotation=-90)
     put('C21','C3216X5R1A107M160AC',(3.5,1.9),[(-1.55,0,1,1.3),(1.55,0,1,1.3)],
         rotation=180)
-    passive('R20',-3.4,3.5)
+    passive('R20',-3.35,3.5)
 
 
 def exposed_pad(label):
@@ -31,20 +31,20 @@ def exposed_pad(label):
 
 def copper(parts, xy):
     """Bridge U6 to its capacitors on B.Cu per §10.1, with no switch vias."""
-    assert parts['U6'][1:3] == (-2.9,5.5) and parts['L3'][1:3] == (-2.9,8.1)
+    assert parts['U6'][1:3] == (-2.85,5.5) and parts['L3'][1:3] == (-2.85,8.1)
     tracks = [
-        ('STO',.4,(-1.9,6.65),(-.7,6.65)),
-        ('V3',.4,(-3.9,6.65),(-5.1,6.65)),
+        ('STO',.4,(-1.85,6.65),(-.65,6.65)),
+        ('V3',.4,(-3.85,6.65),(-5.1,6.65)),
         ('V3',.45,(-5.1,6.65),(-5.1,7.4),(-4.9,7.6),(-4.9,10.25)),
         ('GND',.4,(-.7,4.9),(-1.4,4.9),(-2,5.5),(-3.8,5.5),(-4.4,4.9),(-5.1,4.9)),
-        ('GND',.35,(-2.9,6.65),(-2.9,5.5)),
-        ('GND',.25,(-3.4,4.35),(-3.4,5.5)),
-        ('GND',.25,(-2.4,4.35),(-2.4,5.5)),
-        ('GND',.25,(-2.9,3.5),(-2.9,5.5)),
-        ('SET3',.2,(-3.9,3.5),(-3.9,4.35)),
+        ('GND',.35,(-2.85,6.65),(-2.85,5.5)),
+        ('GND',.25,(-3.35,4.35),(-3.35,5.5)),
+        ('GND',.25,(-2.35,4.35),(-2.35,5.5)),
+        ('GND',.25,(-2.85,3.5),(-2.85,5.5)),
+        ('SET3',.2,(-3.85,3.5),(-3.85,4.35)),
     ]
     for s,net in [(1,'LX1'),(-1,'LX2')]:
-        x,t = -2.9+s*.5,-2.9+s*.8
+        x,t = -2.85+s*.5,-2.85+s*.8
         tracks.append((net,.32,(x,6.65),(x,7.05),(t,7.35),(t,8.1)))
     for i,(net,width,*points) in enumerate(tracks):
         for j,(a,b) in enumerate(zip(points,points[1:])):

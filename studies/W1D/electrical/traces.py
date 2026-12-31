@@ -38,7 +38,7 @@ def check_escapes(paths, pads, parts):
     assert [p.net for p in row] == ['LCD_SCLK','LCD_SI','LCD_SCS','LCD_VCOM',
                                     'DISP','V3','V3','V3','GND','GND']
     run = {(p.ref,p.pin,p.side,round(p.x,3),round(p.y,3)) for p in pads if p.net=='RUN'}
-    assert run == {('U5','1','B',7.1,-6.45), ('U6','1','B',-1.9,4.35)}, run
+    assert run == {('U5','1','B',7.1,-6.45), ('U6','1','B',-1.85,4.35)}, run
     length = inner = 0
     for layer,*points in ROUTES['RUN']:
         if layer=='V':
@@ -193,7 +193,9 @@ def connect(pads, parts, xy):
         ('DISP',22,55):(2.2,5.675),
         ('DISP',29,63):(2.9,6.45), ('DISP',29,62):(2.9,6.375),
         ('V3',29,50):(2.9,5.15), ('GND',7,63):(0.7,6.45),
-        ('LCD_DISP',7,56):(0.7,5.8), ('LCD_DISP',13,56):(1.1,5.8),
+        ('RUN',-19,44):(-1.85,4.35),
+        ('LCD_DISP',16,53):(1.65,5.30),
+        ('LCD_DISP',7,56):(0.78,5.8), ('LCD_DISP',13,56):(1.1,5.8),
         ('LCD_DISP',14,73):(1.31,7.605), ('IR_RAW',14,80):(1.16,8.26),
         ('GND',7,80):(.68,7.35), ('GND',4,73):(.29,7.605),
         ('SENS_SDA',37,-28):(3.69,-3.05), ('SENS_SDA',18,-28):(1.96,-3.04),
