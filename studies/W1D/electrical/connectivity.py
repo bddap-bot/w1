@@ -15,6 +15,7 @@ from scipy.ndimage import find_objects, label, minimum_filter
 
 # 10 µm grid. Both plot and drill outputs use mm with negative Y.
 SCALE = 100
+VIA_RADIUS = .125  # T1 drill, checked against the Excellon header below
 
 
 def pixel(x, y):
@@ -92,7 +93,7 @@ def plot(path, function, polarity="Positive"):
 def holes(path):
     # D2 uses one size for through vias and one non-plated acoustic port.
     lines = [s for s in path.read_text().splitlines() if not s.startswith(';')]
-    assert lines[:9] == ['M48', 'FMAT,2', 'METRIC', 'T1C0.250', 'T2C0.600', '%', 'G90', 'G05', 'T1']
+    assert lines[:9] == ['M48', 'FMAT,2', 'METRIC', f'T1C{2*VIA_RADIUS:.3f}', 'T2C0.600', '%', 'G90', 'G05', 'T1']
     assert lines[-3:] == ['T2', 'X111.15Y-92.85', 'M30']
     text = path.read_text()
     assert 'Plated,PTH,ViaDrill\nT1C' in text and 'NonPlated,NPTH,ComponentDrill\nT2C' in text
@@ -237,7 +238,8 @@ def components(image, pads, vias):
     """Drill the image, then identify islands by four-neighbour flood fill."""
     draw = ImageDraw.Draw(image)
     for x, y in vias:
-        draw.ellipse([pixel(x-.125, y+.125), pixel(x+.125, y-.125)], fill=0)
+        r = VIA_RADIUS
+        draw.ellipse([pixel(x-r, y+r), pixel(x+r, y-r)], fill=0)
     assert not image.crop((*pixel(110.85, -92.55), *pixel(111.45, -93.15))).getbbox()
     ids, count = label(np.asarray(image))
     groups = defaultdict(list)
@@ -293,14 +295,57 @@ def compare(groups, expected, rear=None):
     return len(islands)
 
 
+def via_clearance(openings, vias, layer):
+    """Check the full projected drill disk against the rasterized openings."""
+    # The search extends well beyond a bore. Report the minimum only if
+    # it lies inside that radius, including when a plot is mostly empty.
+    reach = round(.6*SCALE)
+    nearest, worst = reach, None
+    for hole in vias:
+        x, y = pixel(*hole)
+        left, top = max(0, x-reach), max(0, y-reach)
+        rows, cols = np.nonzero(openings[top:y+reach+1, left:x+reach+1])
+        if not rows.size:
+            continue
+        distance = float(np.hypot(rows + top-y, cols + left-x).min())
+        if distance < nearest:
+            nearest, worst = distance, hole
+    gap = nearest/SCALE - VIA_RADIUS
+    # Allow half a pixel per axis for rounding each of the two coordinates.
+    # This grid guard is separate from physical mask and drill tolerances.
+    assert gap > hypot(1, 1)/SCALE, ('via opening', layer, worst, gap)
+    return gap, worst
+
+
+def check_via_openings(image, vias, layer):
+    openings = np.asarray(image)
+    gap, hole = via_clearance(openings, vias, layer)
+    assert hole is not None, ('no nearby openings', layer)
+    print(f'{layer} minimum sampled drill-edge gap {gap:.3f} mm at {hole}')
+    # Inject a radial or diagonal intrusion, leaving the centre clear.
+    # Both would pass a test that only sampled the centre of each drill.
+    x, y = pixel(*hole)
+    damaged = openings.copy()
+    dx, dy = (9, 0) if layer.endswith('mask') else (8, 8)
+    damaged[y+dy:y+dy+3, x+dx:x+dx+8] = 1
+    assert not damaged[y, x]
+    try:
+        via_clearance(damaged, [hole], layer)
+    except AssertionError as error:
+        assert error.args[0][:3] == ('via opening', layer, hole)
+        assert error.args[0][3] < 0
+    else:
+        raise AssertionError(('accepted opening over drill edge', layer, hole))
+
+
 def stencil(directory, side, pads, vias):
     """Assign every printed paste window to exactly one exposed land."""
     face = 'F' if side == 'Top' else 'B'
     mask = plot(directory/f'W1D-{face}_Mask.gbr', f'Soldermask,{side}', 'Negative')
     paste = plot(directory/f'W1D-{face}_Paste.gbr', f'Paste,{side}')
-    # The negative mask plot draws openings. Require tented via centres.
-    for hole in vias:
-        assert not mask.getpixel(pixel(*hole)) and not paste.getpixel(pixel(*hole)), hole
+    # Negative mask plots draw the openings, as do positive paste plots.
+    check_via_openings(mask, vias, side+' mask')
+    check_via_openings(paste, vias, side+' paste')
     ids, count = label(np.asarray(mask))
     port = pixel(111.15, -92.85)
     exposed = {ids[port[1], port[0]]: 'H1'}
