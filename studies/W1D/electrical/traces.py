@@ -22,7 +22,7 @@ def inputs(pads, parts):
         # Hold the negotiated approaches on the east side of the IR
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
-        dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.04}.get(pad.ref)
+        dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
         # Coarse USB targets sit inside the lands, up to 90 µm toward U1.
@@ -164,6 +164,33 @@ def detail_escapes(paths, pads, parts):
         'IR_K B 113 145 120 138': ['IR_K B 109 145 116 138'],
         'IR_K B 120 138 123 138': ['IR_K B 116 138 123 138'],
         'IR_A B 140 149 150 149': ['IR_A B 136 149 150 149'],
+        # At the upper right, move BUZZ off the anode. Stack the SDA,
+        # SCL and KEY1 vias along X=16.2 west of the piezo land. Keep
+        # SWDIO clear of both C37 and the inner-layer clock trace.
+        'BUZZ V 131 152': ['BUZZ V 127 152'],
+        'BUZZ F 85 152 131 152': ['BUZZ F 85 152 127 152'],
+        'BUZZ In2 131 152 211 72': ['BUZZ In2 127 152 207 72', 'BUZZ In2 207 72 211 72'],
+        'SENS_SCL V 166 79': ['SENS_SCL V 162 81'],
+        'SENS_SCL F 169 76 166 79': ['SENS_SCL F 167 76 162 81'],
+        'SENS_SCL F 221 76 169 76': ['SENS_SCL F 221 76 167 76'],
+        'SENS_SCL In2 166 79 168 77': ['SENS_SCL In2 162 81 168 75'],
+        'SENS_SCL In2 168 77 168 71': ['SENS_SCL In2 168 75 168 71'],
+        'SDA_SW V 163 73': ['SDA_SW V 162 74'],
+        'SDA_SW B 158 60 166 68': ['SDA_SW B 158 60 162 64'],
+        'SDA_SW B 166 68 166 70': ['SDA_SW B 162 64 162 74'],
+        'SDA_SW B 166 70 163 73': [],
+        'SDA_SW F 163 73 171 73': ['SDA_SW F 162 74 163 73', 'SDA_SW F 163 73 171 73'],
+        'SDA_SW In2 148 88 163 73': ['SDA_SW In2 148 88 162 74'],
+        'KEY1 V 162 84': ['KEY1 V 162 88'],
+        'KEY1 In2 201 51 168 84': ['KEY1 In2 201 51 164 88'],
+        'KEY1 In2 168 84 162 84': ['KEY1 In2 164 88 162 88'],
+        'KEY1 B 162 84 142 104': ['KEY1 B 162 88 146 104'],
+        'KEY1 B 142 104 126 104': ['KEY1 B 146 104 126 104'],
+        'SWDIO V 127 88': ['SWDIO V 125 89'],
+        'SWDIO F 137 83 132 83': ['SWDIO F 137 83 131 83'],
+        'SWDIO F 132 83 127 88': ['SWDIO F 131 83 125 89'],
+        'SWDIO B 127 88 125 86': ['SWDIO B 125 89 122 86'],
+        'SWDIO B 125 86 99 86': ['SWDIO B 122 86 99 86'],
         # Carry the switched sensor bus past the corner before turning.
         'SD_SW F 96 60 118 60': ['SD_SW F 96 60 124 60'],
         'SD_SW F 118 60 121 57': ['SD_SW F 124 60 127 57'],
@@ -236,34 +263,6 @@ def detail_escapes(paths, pads, parts):
                 paths.append(f'{net} {layer} {x} {y} {u} {v}')
                 x,y = u,v
         assert (x,y)==end
-    # Trial the east-side via exits on the negotiated grid and expose
-    # the adjacent copper when reviewing this local reroute.
-    redirects = {('SDA_SW', 163,73):(162,72), ('SENS_SCL',166,79):(162,79),
-                 ('BUZZ',131,152):(127,152)}
-    for old in paths:
-        net,layer,*coords = old.split()
-        x,y = map(int,coords[:2])
-        u,v = map(int,coords[-2:])
-        if (min(x,u)<=185 and max(x,u)>=100 and min(y,v)<=167 and max(y,v)>=55):
-            print('EAST',old)
-        a,b = redirects.get((net,x,y),(x,y))
-        c,d = redirects.get((net,u,v),(u,v))
-        if (a,b,c,d)==(x,y,u,v):
-            continue
-        if layer == 'V':
-            edits[old] = [f'{net} V {a} {b}']
-        else:
-            k = min(abs(a-c),abs(b-d))
-            e,f = a+k*((c>a)-(c<a)), b+k*((d>b)-(d<b))
-            edits[old] = [f'{net} {layer} {i} {j} {s} {t}'
-                          for i,j,s,t in [(a,b,e,f),(e,f,c,d)] if (i,j)!=(s,t)]
-    # Take the data line directly north before its layer change.
-    edits.update({'SDA_SW B 158 60 166 68':['SDA_SW B 158 60 162 64'],
-                  'SDA_SW B 166 68 166 70':['SDA_SW B 162 64 162 72'],
-                  'SDA_SW B 166 70 163 73':[]})
-    for old in paths:
-        if old in edits and old.split()[0] in ('SDA_SW','SENS_SCL','BUZZ'):
-            print('VIA-EXIT',old,'->',edits[old])
     # Extra return beside the antenna end of the radio, outside R16.
     paths.extend(['GND V -152 -104', 'GND B -152 -104 -149 -107', 'GND B -149 -107 -146 -107'])
     final = []

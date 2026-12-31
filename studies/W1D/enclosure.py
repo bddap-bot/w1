@@ -34,7 +34,7 @@ def margins(shapes):
     assert budget('pack to back', cell.zmin-box('Caseback').zmax, growth=GROWTH,
                   rear_depth=.20, pack_stack=.15, back_flex=.10) > 0
     assert budget('sounder to frame', shapes['Sounder allowance'].distance(shapes['Frame']),
-                  print_xy=.20, board_float=.40, placement_xy=.10*2**.5, yaw=.029) > .30
+                  print_xy=.20, board_float=.40, placement_xy=.10*2**.5, yaw=.029) >= .329
     # Measure board travel toward six o'clock against the printed stops.
     board = shapes['Board']
     frame = shapes['Frame']
