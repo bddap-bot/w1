@@ -24,18 +24,18 @@ The [fold model](flex.py) keeps at least 0.90 mm straight to respect the 0.80 mm
 | 13.63 | 1.075 | 90° | 3.610 |
 | 14.03 | 1.275 | 90° | 3.810 |
 
-CAD checks both length extremes against the installed solids. At nominal placement even the longest tail clears the PCB by 0.445 mm. A separate XZ check samples 81 lengths in 0.01 mm increments at all 16 combinations of exit X error, pad height ±0.10, seated tip X ±0.05 and board thickness ±0.08 mm. Both slot walls move inward by 0.10 mm. The socket follows the rear face. The calculation subtracts half the flex thickness and a further 0.00073 mm allowance for approximating arcs with chords.
+CAD checks both length extremes against the installed solids. At nominal placement even the longest tail clears the PCB by 0.445 mm. A separate XZ check samples 81 lengths in 0.01 mm increments at all 16 combinations of exit X error, pad height ±0.10, seated tip X ±0.05 and board thickness ±0.10 mm. Move each long wall inward by 0.20 mm to cover a 0.20 mm width loss plus an assumed 0.10 mm slot centre shift in either direction. The socket follows the rear face. The calculation subtracts half the flex thickness and a further 0.00073 mm allowance for approximating arcs with chords.
 
 | Actual exit X error | Samples | Minimum modeled margin |
 | --- | ---: | ---: |
-| ±0.10 mm | 1,296 | +0.234 mm |
-| ±0.20 mm | 1,296 | +0.184 mm |
+| ±0.10 mm | 1,296 | +0.264 mm |
+| ±0.20 mm | 1,296 | +0.187 mm |
 
-The [1.98 × 10.92 mm slot](electrical/board.md) extends to X = +11.83 mm toward the solar strip, leaving 0.72 mm nominally to the panel. Check the **outer edges of the tail** too. A third sweep at ±0.20 mm exit error assumes the following assembly envelope.
+The [2.12 × 10.96 mm slot](electrical/board.md) extends to X = +11.97 mm toward the solar strip, leaving 0.58 mm nominally to the panel. Check the **outer edges of the tail** too. A third sweep at ±0.20 mm exit error assumes the following assembly envelope.
 
 - The full neck is at most 9.57 mm wide. Its centre stays within 0.20 mm laterally of the slot centre. Include a further 0.05 mm for clearance when computing the occupied half-span of 5.035 mm.
-- Move both end walls 0.10 mm inward to ±5.36 mm and allow R0.50 mm corners. At the occupied half-span the circular corner intrudes another 0.03163 mm in X. Allow another 0.09 mm of X displacement at either edge for skew relative to the computed fold.
-- With both long walls inset by those two amounts in addition to their 0.10 mm tolerance, the least XZ clearance is 0.0626 mm. Any closer point outside the checked Y band would have to be at least 0.05 mm away laterally. This gives a **0.05 mm clearance screen** for the sampled shapes inside this envelope.
+- Use the [shortest assumed slot](electrical/board.md#fabrication-checks), 10.76 mm. The lateral allowance above is relative to the actual slot centre. At ±5.38 mm ends and R0.60 mm corners, the circular corner intrudes another 0.05688 mm in X. Allow another 0.09 mm of X displacement at either edge for skew relative to the computed fold.
+- With both long walls inset by those two amounts in addition to their 0.20 mm allowance, the least XZ clearance is 0.0674 mm. Any closer point outside the checked Y band would have to be at least 0.05 mm away laterally. This gives a **0.05 mm clearance screen** for the sampled shapes inside this envelope.
 
 Measure the narrowest opening, tool radius, burrs, neck and both cable edges. Reject builds outside the qualified envelope. The model does not predict how a real flex twists to seat in the connector.
 

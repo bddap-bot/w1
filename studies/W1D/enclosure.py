@@ -10,7 +10,6 @@ import trimesh
 HERE = Path(__file__).resolve().parent
 SPLIT = -1.90
 GROWTH = .75
-SHIM = .40
 
 
 def margins(shapes):
@@ -28,7 +27,7 @@ def margins(shapes):
         return value
 
     # Independent worst directions. A negative margin is a release blocker.
-    stack = dict(print_depth=.20, board_thickness=.08, cover_flex=.10)
+    stack = dict(print_depth=.20, board_thickness=.10, cover_flex=.10)
     assert budget('LCD to cover', cover-glass.zmax, **stack, glass=.11, pads=.10) >= .5
     assert budget('LCD to frame', shapes['LCD module'].distance(shapes['Frame']),
                   print_xy=.20, board_float=.40, glass_placement=.20, glass_edge=.15) > .5
@@ -44,10 +43,9 @@ def margins(shapes):
     assert board.translate((0,-travel-.01,0)).intersect(frame).Volume() > 1e-5
     radio = shapes['Raytac module']
     assert budget('radio to frame', radio.distance(frame), board_float=travel,
-                  print_differential=.20, board_edge=.10, placement=.10) >= .05
+                  print_differential=.20, board_edge=.20, placement=.10) >= .05
     gap = cover-box('SolarBIT').zmax
-    budget('solar to cover', gap, **stack, cell=.30, solder=.05)
-    assert budget('solar with shim', gap+SHIM, **stack, cell=.30, solder=.05, shim=.05) > .10
+    assert budget('solar to cover', gap, **stack, cell=.30, solder=.05) > .10
     assert budget('pack to strap boss', shapes['150 mAh allowance'].distance(shapes['Frame']),
            print_xy=.20, pack_placement=.15, board_float=.4) >= .2
     # Relative radial errors, including bore shrink, not separate X and Y errors.
@@ -205,11 +203,6 @@ def kit(out, solids, mid, block, bundle, pcb_radius):
         box(glass.xmax, solar.xmin, -2, 2, 0, .4)).clean()
     clear('height gauge', deck, upper)
     clear('cover over gauge', deck, shapes['Clear cover'])
-    rim = shapes['Clear cover'].BoundingBox()
-    x,y = (rim.xmin+rim.xmax)/2, (rim.ymin+rim.ymax)/2
-    shim = block(rim.xlen, rim.ylen, rim.zmin, rim.zmin+SHIM, x, y, 2.6).cut(
-        block(rim.xlen-1.50, rim.ylen-1.50, rim.zmin-1, rim.zmax+1, x, y, 1.85))
-    clear('shim', shim, upper)
 
     with TemporaryDirectory() as work:
         work = Path(work)
@@ -237,7 +230,6 @@ def kit(out, solids, mid, block, bundle, pcb_radius):
             write(f'07-reset-{gap:.2f}', caps['Reset', gap], 90)
         write('08-height-gauge', deck)
         write('09-tab', shapes['Band end 1'])
-        write('10-shim', shim)
         assembly = cq.Assembly(name='D2 inert fit')
         for name, obj in [('Tray', lower), ('Bezel', upper), ('Blank', blanks['rest']),
                           ('Height gauge', deck), ('Caseback', shapes['Caseback']),

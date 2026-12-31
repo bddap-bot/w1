@@ -61,6 +61,21 @@ def electrical_inputs():
         yield f'W1D.pretty/{package}.kicad_mod'
 
 
+def check_kit(archive, expected):
+    """Check the complete inert kit inventory and match its report to this build."""
+    parts = {'01-tray', '02-bezel', '03-cover', '04-back', '05-board-rest', '05-board-pressed',
+             '06-key-0.05', '06-key-0.15', '07-reset-0.05', '07-reset-0.15', '08-height-gauge', '09-tab'}
+    members = {name+'.stl' for name in parts}
+    members.update(('checks.json', 'README.md', 'D2-inert.step', 'LICENSE-MIT', 'LICENSE-APACHE'))
+    names = archive.namelist()
+    if len(names) != len(members) or set(names) != members or archive.testzip():
+        raise ValueError('Missing, duplicate, unexpected or damaged fit kit member')
+    if any(not item.file_size for item in archive.infolist()):
+        raise ValueError('Empty fit kit member')
+    if json.loads(archive.read('checks.json')) != expected:
+        raise ValueError('Fit kit and CAD checks disagree')
+
+
 def package():
     rev = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     html = (OUT / MEDIA[0]).read_bytes()
@@ -70,15 +85,17 @@ def package():
     with ZipFile(OUT / MEDIA[2]) as z:
         if z.testzip() or z.read(MEDIA[1]) != (OUT / MEDIA[1]).read_bytes():
             raise ValueError('Exported 3MF and print archive disagree')
-    dims = json.loads((OUT / 'D2.json').read_text())['outside_mm']
+    model = json.loads((OUT / 'D2.json').read_text())
+    dims = model['outside_mm']
+    if ' × '.join(map(str, dims))+' mm' not in (ROOT / 'site/index.html').read_text():
+        raise ValueError('Print dimensions on site disagree with CAD')
     DEST.mkdir(exist_ok=True)
     for name in MEDIA:
         copyfile(OUT / name, DEST / name)
     kit = DEST / 'W1D-Enclosure.zip'
     copyfile(OUT / 'D2-enclosure.zip', kit)
     with ZipFile(kit) as z:
-        if z.testzip() or not any(name.lower().endswith('.stl') for name in z.namelist()):
-            raise ValueError('Missing or damaged fit kit')
+        check_kit(z, model['enclosure'])
     with ZipFile(OUT / 'D2-fixture.zip') as z:
         if z.testzip() or len(json.loads(z.read('checks.json'))['contacts']) != 14:
             raise ValueError('Damaged fixture study')

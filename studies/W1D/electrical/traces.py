@@ -11,6 +11,10 @@ from markings import TARGETS
 from optics import clearances
 from schematic import uid
 
+# Board coordinates of the finished unplated opening, cross-checked
+# against the extracted CAD outline before routing.
+FLEX_SLOT = (9.85, -5.48, 11.97, 5.48, .55)
+
 
 def inputs(pads, parts):
     small = {(p.ref, p.pin): p for p in pads if p.package == 'C1005'}
@@ -124,11 +128,14 @@ def inputs(pads, parts):
     for layer,side in enumerate(('B','F','In2')):
         for x,y in TARGETS.get(side,[]):
             yield '-',layer,x,y,2,2,.23,.405
-        # Give negotiation 0.20 mm on the solar side for the provisional
-        # STO and C26 escapes. Both move in the detail pass. KiCad checks
-        # the full 1.98 mm routed slot on every layer after zone fill.
-        coarse = round(1.98-.20, 2)
-        for x,y,w,h in [(round(9.85+coarse/2,2),0,coarse,10.92),(11.15,7.15,.6,.6)]:
+        # Contract the coarse flex obstacle on the solar side by 0.34
+        # and at each end by 0.02 for provisional STO, C26 and SD_SW.
+        # KiCad checks the full routed slot after the detail pass.
+        left, bottom, right, top, _ = FLEX_SLOT
+        coarse = round(right-left-.34, 2)
+        assert top == -bottom
+        slot = (round(left+coarse/2,2), 0, coarse, round(top-bottom-.04,2))
+        for x,y,w,h in [slot,(11.15,7.15,.6,.6)]:
             yield '-',layer,x,y,w,h,.49,.66
     # Preserve the SCL escape between the accelerometer and compass.
     yield '-',0,2.6,-6.9,.7,.7,0,.42
@@ -147,6 +154,10 @@ def detail_escapes(paths, pads, parts):
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
+        # Carry the switched sensor bus past the corner before turning.
+        'SD_SW F 96 60 118 60': ['SD_SW F 96 60 124 60'],
+        'SD_SW F 118 60 121 57': ['SD_SW F 124 60 127 57'],
+        'SD_SW F 121 57 139 57': ['SD_SW F 127 57 139 57'],
         # Keep the 0.8 mm C26 return, heading south instead of west.
         'GND V 123 9': ['GND V 131 1'],
         'GND B 123 9 131 9': ['GND B 131 1 131 9'],

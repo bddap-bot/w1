@@ -118,7 +118,7 @@ def model():
     edge, base = north-1.4, south+1.4
     bw, bh = width-2.8, height-2.8
     sun_x, sun_y = DATUM_X+BORDER+SOLAR_W/2, (lcd.h-SOLAR_H)/2
-    pv_base, lens = .10, 2.4
+    pv_base, lens = .10, 2.8
     top, bottom = lens+.6, -9.8
     cx = flex.EXIT_X-lcd.offset
 
@@ -181,7 +181,8 @@ def model():
     # Recess only the radio span. Two stops on the straight board
     # edge take registration loads instead of the overhanging module.
     rx = left+13.4
-    shell = shell.cut(relief.intersect(block(13.1, 4, -4.35, .40, rx, south)))
+    # 0.55 mm wall over the antenna. Preserve both corner stops.
+    shell = shell.cut(block(13.1, 1.45, -4.25, .35, rx, south+.55+1.45/2))
     for x in (-19.55, 21.55):
         shell = shell.fuse(block(2.0, .60, -1.85, .30, mid+x, base-.50))
     # A rear-facing piezo opens into the space below the board. Leave
@@ -401,14 +402,14 @@ def model():
     for tolerance in (.10, .20):
         gap = flex.slot_margin(lcd.tail, tolerance)
         tests[f'Flex slot margin at ±{tolerance:.2f} mm exit error'] = round(gap, 4)
-        assert gap > (.23 if tolerance == .10 else .18), gap
+        assert gap > (.26 if tolerance == .10 else .18), gap
     # Bound the edge of the full neck, including a 50 µm Y guard. If the
     # XZ clearance in that whole band also exceeds 50 µm, no wall of the
     # rounded slot can approach within 50 µm in 3D for these sampled folds.
     guard = .05
     span = (lcd.neck+.10)/2 + .20 + guard
     relief = flex.corner_inset(span, flex.SLOT_HALF-.10, flex.SLOT_RADIUS+.05)
-    assert .031 < relief < .032
+    assert .056 < relief < .058
     inset = relief + .09  # additional X skew at either edge
     margin = flex.slot_margin(lcd.tail, .20, inset=inset)
     assert margin > guard, margin
@@ -551,7 +552,7 @@ def model():
     tests['solar to RF band in plan mm'] = round(solar_edge-base-3.8, 3)
     assert solar_edge > 3.8+base
     assert abs(pcb.distance(solids['Frame'][0])-.20) < 1e-6
-    for name, limit in [('Frame', .65), ('Insulation', .20), ('Bonded supports', .195)]:
+    for name, limit in [('Frame', .75), ('Insulation', .20), ('Bonded supports', .195)]:
         gap = radio.distance(solids[name][0])
         assert gap >= limit-1e-6, (name,gap)
         tests['U1 maximum body to '+name+' mm'] = round(gap, 4)

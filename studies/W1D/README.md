@@ -10,7 +10,7 @@ Keep the body close to the combined size of the display module and solar panel. 
 
 | Part | Nominal dimensions |
 | --- | --- |
-| Cased watch, including controls, without cable or band | **48.7 × 34.2 × 12.8 mm** |
+| Cased watch, including controls, without cable or band | **48.7 × 34.2 × 13.2 mm** |
 | Bare assembly with USB-C receptacle, button stems and nominal pack | 47.22 × 31.54 × 9.40 mm |
 | PCB | 45.9 × 31.4 × 0.8 mm, 1.2 mm corner radius |
 | [Sharp LCD](display.md) | 30.30 × 26.60 mm glass with 128 × 128 pixels in a 23.04 mm square |
@@ -18,7 +18,7 @@ Keep the body close to the combined size of the display module and solar panel. 
 
 The border measures 2.45 mm on the left, 2.80 mm below the glass and 4.80 mm on the top and right. The extra space at the upper right accommodates the [rear piezo sounder](assembly.md#piezo-sounder). A 3.15 mm channel between the two modules carries the front sensors, RGB indicator and flex. The 8 × 23 mm solar panel shares the upper edge of the 30.30 × 26.60 mm glass. A nonconductive W1 mark occupies the 3.6 mm below the panel. This keeps the solar lands clear of the Bluetooth antenna strip. Centering the shorter panel vertically would put its lower land inside that strip. The visible pixels are offset within the module.
 
-The panel clears the slot by 0.92 mm and leaves 3.4 mm to both the top and right PCB edges. The active display covers 31.9% of the watch face. The trial uses a six-layer board with two-sided assembly. Confirm stackup, assembly sequence and cost with a fabricator.
+The panel clears the slot by 0.58 mm and leaves 3.4 mm to both the top and right PCB edges. The active display covers 31.9% of the watch face. The trial uses a six-layer board with two-sided assembly. Confirm stackup, assembly sequence and cost with a fabricator.
 
 ## What the model checks
 
@@ -26,7 +26,7 @@ The panel clears the slot by 0.92 mm and leaves 3.4 mm to both the top and right
 
 - The glass clears the frame by 1.46 mm in the nominal model. Measure corner relief, shimming, retention, edge load and print errors before fitting glass.
 - The solar lands clear the Bluetooth antenna strip by 0.60 mm. The Bluetooth antenna faces six o’clock. The [optical paths](https://bddap-bot.github.io/w1/fit/#optics) point out of the opposite edge. The plastic transmitter lens projects 0.14 mm beyond the board. The LCD sits in front of the radio. Check every copper layer against the module guide and test through the complete case on a wrist.
-- The 0.11 mm flex has a 1.075 mm nominal straight lead and a 0.60 mm center radius. [Tail position matters](display.md#cable-length-tolerance). A 0.20 mm error can consume the slot clearance. The connector slot and control bodies are approximations. Verify the 0.05 mm button cap gap, latch access, polarities, cable boots, optical cones, microphone loss and pressure equalization. Test insulating barriers and compliant glass retention before assembly.
+- The 0.11 mm flex has a 1.075 mm nominal straight lead and a 0.60 mm center radius. [Tail position matters](display.md#cable-length-tolerance). The ±0.20 mm exit error sweep includes a 0.05 mm clearance screen at the corners. The connector slot and control bodies are approximations. Verify the 0.05 mm button cap gap, latch access, polarities, cable boots, optical cones, microphone loss and pressure equalization. Test insulating barriers and compliant glass retention before assembly.
 - The rear placement blocks reserve space for major functions. The [board](electrical/board.md) includes the USB-C receptacle, input protection, solar charger, converter, supervisor, four-wire battery socket, sense circuit and sounder. Qualify the pack, harness, barometer vent, sound path, passives and charging path. Validate NFC coupling and the optical stack. Neither the case nor USB-C opening has a water or sweat rating.
 
 ## Power and recovery
@@ -54,7 +54,7 @@ Open `dist/W1D/W1D-Fit-Lab.html` locally in a WebGL 2 browser. Click or tap a pa
 
 `D2.step` contains the cased assembly and `D2-board.step` contains the uncased solids. These represent space reservations. The nominal size of a group spans all its pieces. Keep generated files out of version control.
 
-The bench kit uses a nominal 12.8 mm stack. A 0.4 mm cover shim increases it to 13.2 mm when necessary. Check the fit with inert parts only.
+The 13.2 mm bench kit incorporates the solar clearance in the bezel. The microphone gasket spans 2.8 mm. Check the fit with inert parts only.
 
 ## Repeat the browser rendering test
 

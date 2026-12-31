@@ -155,7 +155,7 @@ function start() {
   }
   const budgetParts = {
     'LCD': 'LCD module', 'cover': 'Clear cover', 'lens': 'Clear cover', 'frame': 'Frame', 'strap boss': 'Frame',
-    'sounder': 'Sounder allowance', 'pack': '150 mAh allowance', 'back': 'Caseback', 'solar': 'SolarBIT', 'mic': 'Microphone', 'PCB': 'Board', 'gasket': 'Mic gasket', 'shim': 'Clear cover',
+    'sounder': 'Sounder allowance', 'pack': '150 mAh allowance', 'back': 'Caseback', 'solar': 'SolarBIT', 'mic': 'Microphone', 'PCB': 'Board', 'gasket': 'Mic gasket',
   }
   let selected, lit = false, lastPress
   const key1 = byId('key1')

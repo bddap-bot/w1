@@ -63,7 +63,7 @@ The last row leaves **no allowance for edge, placement or copper tolerance**. Ch
 
 ## Fabrication checks
 
-[JLCPCB’s six-layer options](https://jlcpcb.com/6-layer-pcb/) include 0.80 mm. The [fabrication table](https://jlcpcb.com/capabilities/pcb-capabilities) lists ±0.10 thickness below 1.00 and ±0.20 ordinary routed outline tolerance, or ±0.10 for precision routing. These alone can exceed the support margin at BZ1. A standard 0.25 drill in a 0.50 via stays outside the small-diameter surcharge combinations in the drilling table. Confirm copper, finish, via fill, stack and two-sided assembly together before budgeting.
+[JLCPCB’s six-layer options](https://jlcpcb.com/6-layer-pcb/) include 0.80 mm. The [fabrication table](https://jlcpcb.com/capabilities/pcb-capabilities) lists ±0.10 thickness below 1.00 and ±0.20 ordinary routed outline tolerance. The ±0.10 high-precision option lists a minimum 50 × 50 board and at least three tooling holes. Do not count on it for this 45.90 × 31.40 board. Non-plated slot size tolerance is ±0.20. Verify slot centre registration, end radii and the [folded tail](../display.md#cable-length-tolerance) separately. These alone can exceed the support margin at BZ1. A standard 0.25 drill in a 0.50 via stays outside the small-diameter surcharge combinations in the drilling table. Confirm copper, finish, via fill, stack and two-sided assembly together before budgeting.
 
 The project rules add 0.15 clearance between pads on different nets. A second set of checks reserves 0.09 between an unrelated trace and a solder-mask opening. Add the local expansion to the copper rule for the TVS parts (0.07), Q1–6 (0.05) and the fiducials (0.50). U3 and U17 use 0.035, covered by the general 0.125. Check mask registration, same-net gaps and paste separately. Review the 0.10 mask bridges at Q1–6 against the selected process and color. Black or white mask can require larger gaps.
 
@@ -86,7 +86,7 @@ All dimensions are millimeters. Viewed through the display side, the board cente
 | Feature | Geometry |
 | --- | --- |
 | Board | 45.90 × 31.40 × 0.80, R1.20 corners. X −21.95 to +23.95 and Y −14.70 to +16.70 |
-| Flex opening | 1.98 × 10.92, R0.45 corners, centered at (+10.84, 0) |
+| Flex opening | 2.12 × 10.96, R0.55 corners, centered at (+10.91, 0) |
 | Acoustic inlet H1 | Ø0.60 unplated bore at (+11.15, +7.15). Keep this drill separate from the ground ring on M1 and register their centers. |
 | Radio | No pads, vias, tracks or copper pours across the full width from Y = −14.70 to −10.90 on all six layers. Additional B.Cu exclusion from X = −12.25 to −10.65 and Y = −10.90 to −9.70. |
 | Edge optics | D1, D2 and D3 use dedicated rear lands. The U16 centre paddle has a separate routing restriction. Confirm polarity looking at the actual underside of the assembled board. |

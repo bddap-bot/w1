@@ -4,8 +4,8 @@ from math import atan2, cos, degrees, hypot, isclose, pi, sin, sqrt
 
 # See display.md for the source drawings and the limitations of this model.
 EXIT_X = 11.45
-SLOT_LEFT, SLOT_RIGHT = 11.90, 13.88
-SLOT_HALF, SLOT_RADIUS = 5.46, .45
+SLOT_LEFT, SLOT_RIGHT = 11.90, 14.02
+SLOT_HALF, SLOT_RADIUS = 5.48, .55
 START_Z, END_Z = .55, -1.30
 RADIUS = .60
 HALF_THICKNESS = .055
@@ -78,10 +78,10 @@ def slot_margin(nominal, registration, *, inset=0):
     from shapely.geometry import LineString, box
 
     gaps = []
-    left, right = SLOT_LEFT+.1+inset, SLOT_RIGHT-.1-inset
+    left, right = SLOT_LEFT+.20+inset, SLOT_RIGHT-.20-inset
     assert SLOT_LEFT < left < right < SLOT_RIGHT
     for x, pad, tip, board in product((-registration, registration), (-.1, .1),
-                                      (-.05, .05), (-.08, .08)):
+                                      (-.05, .05), (-.10, .10)):
         # The rear connector moves down as PCB thickness increases.
         edges = (box(0, -.8-board, left, 0), box(right, -.8-board, 20, 0))
         for i in range(81):
