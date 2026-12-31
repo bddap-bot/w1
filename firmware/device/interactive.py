@@ -145,6 +145,7 @@ async def main():
     wrong_clock.set(0x40000418, 0x10000)
     assert wrong_clock.reset() == pending and wrong_clock.result == 0xea
     assert not wrong_clock.transfers and not wrong_clock.draws and not wrong_clock.vectors
+    assert wrong_clock.rgb_events == [(0, 'red')]*2 and not wrong_clock.rgb()
     for fault, expected in [('stall', 0xea), ('lose_power_on_tick', 0xee)]:
         blocked = Board(pending, rng=THIRD)
         setattr(blocked, fault, True)

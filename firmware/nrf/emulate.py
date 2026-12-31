@@ -323,10 +323,22 @@ def main():
 
     broken = Machine(image, 0xa5)
     broken.short_spi = True
-    broken.execute(broken.read(4))
+    broken.execute(broken.read(4), limit=45_000_000)
+    assert broken.rgb_events == [(0, 'red')]*3 and not broken.rgb()
     assert broken.wire == b'\x20\0' and not broken.edges and broken.selected_at is None
     assert not broken.read(SPI + 0x500) and not broken.read(PPI + 0x504)
     assert not broken.read(GPIOTE + 0x510) and not broken.read(GPIOTE + 0x514)
+
+    # A running RC source or a previously requested but stopped
+    # LFCLK must never be accepted as a working crystal.
+    for register, state in [(0x40000418, 0x10000), (0x40000414, 1)]:
+        no_clock = Machine(image, 0xa5)
+        no_clock.set(register, state)
+        no_clock.execute(no_clock.read(4), limit=32_000_000)
+        assert no_clock.rgb_events == [(0, 'red')]*2 and not no_clock.rgb()
+        assert not no_clock.wire and not no_clock.edges and not no_clock.samples
+        assert not no_clock.read(0x40000008) and not no_clock.read(0x40000518)
+    print('Startup faults signaled twice for LFCLK and three times for LCD, then D4 off.')
 
     u = boot(0xa5)
     assert u.screen == boot(0x5a).screen

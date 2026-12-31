@@ -271,6 +271,14 @@ fn pattern<P: Panel>(lcd: &mut Display<P>, black: impl Fn(i16, i16) -> bool) {
     }
 }
 
+#[cfg(not(test))]
+fn stop_on_fault(controls: &mut Controls, fault: super::Error) -> ! {
+    controls.signal_startup_fault(fault);
+    loop {
+        controls.0.sleep();
+    }
+}
+
 /// Run the D2 watch with cold peripherals at reset or simulator handoff.
 ///
 /// # Safety
@@ -282,8 +290,9 @@ fn pattern<P: Panel>(lcd: &mut Display<P>, black: impl Fn(i16, i16) -> bool) {
 pub unsafe fn run_bench() -> ! {
     let mut controls = unsafe { Controls::claim() };
     let [reset, crystal] = initialize(&mut controls.0);
-    let mut panel = unsafe { super::Lcd::claim() }.expect("LFCLK");
-    let mut lcd = Display::start(&mut panel).expect("LCD");
+    let mut panel =
+        unsafe { super::Lcd::claim() }.unwrap_or_else(|e| stop_on_fault(&mut controls, e));
+    let mut lcd = Display::start(&mut panel).unwrap_or_else(|e| stop_on_fault(&mut controls, e));
     let mut bus = unsafe { MotionBus::claim() };
     let checks = [reset, crystal, check_motion(&mut bus)];
     let mut battery = unsafe { super::Battery::claim() };

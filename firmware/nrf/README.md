@@ -40,6 +40,17 @@ The [D2 cathodes](../../studies/W1D/electrical/check.py) sink current through se
 
 RTC2 keeps LCD inversion running independently. Software turns off the LED. Late wakes skip elapsed colors, but a halted CPU or clock could leave one channel on until reset.
 
+### Blank screen at startup
+
+D4 gives a short red signal when the simulated loader or bench clock detects one of these faults. It runs once on the CPU and leaves the LED off. It does not rely on the low-frequency clock, the LCD or an application timer. The loader suppresses it when the simulated power check fails.
+
+| Red flashes | First checks |
+| --- | --- |
+| Two | 32.768 kHz crystal startup, clock source, recovery timer or display inversion route |
+| Three | LCD interface configuration, SPI completion or DMA transfer length |
+
+The loader also uses these signals if the clear before launch or the final enrollment transfer fails. A blank screen does not tell you whether an owner was committed. See [private first boot](../recovery/README.md#private-first-boot). No signal can diagnose missing power or detect glass disconnected from an otherwise working write-only transport. Verify visibility and pulse length on hardware. CPU loops impose lower bounds only.
+
 ### Startup and timing
 
 - Startup holds the auxiliary outputs and switched rails off. It reads both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html), requests the [32 MHz crystal](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/clock.html), checks the source and releases it. The clock never writes UICR or flash. Physical reset still depends on provisioning P0.18. A successful readback cannot prove switch continuity.
@@ -110,7 +121,7 @@ fn read(
 
 The loader checks both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html) for P0.18 before dispatch. It never programs them. The [key adapter](src/recovery.rs) uses the same active-low [GPIO](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/gpio.html) inputs as the clock. All three come from one port snapshot. Ordinary boots do not start a recovery timer.
 
-On an empty journal, KEY2 at reset selects [first activation](../README.md#run-the-actual-thumb-binaries). Release all keys, press only KEY2 again for at least one second after debounce, then release. The loader waits for a new reset on timeout, a held button or an incomplete gesture. It checks simulated write power again after consent and after obtaining fresh entropy. A committed wipe intent follows its own resume path.
+On an empty journal, KEY2 at reset selects [first activation](../README.md#run-the-actual-thumb-binaries). Release all keys, press only KEY2 again for at least one second after debounce, then release. The loader waits for a new reset on timeout, a held button or an incomplete gesture. It rechecks simulated write power after consent, clock startup, the last entropy sample and the first inversion tick. A committed wipe intent follows its own resume path.
 
 For a watch with an owner, use these steps.
 

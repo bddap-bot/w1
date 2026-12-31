@@ -30,8 +30,8 @@ Advance only on documented PASS. Missing evidence or an undefined limit means HO
 
 Before accepting stage 6, qualify [Y1 and C3/C4](bom.md#watch-crystal) on dedicated samples. Require the approved crystal lot, traceable time reference, measured rail ramp and a previously approved startup deadline. The Nordic 0.25 s figure is typical. A software polling limit cannot establish a physical timing specification.
 
-- Repeat cold starts, brownout recovery and reset at the voltage and temperature limits, including concurrent supported loads. Record time to crystal selection, first RTC tick and sustained inversion. Check that the temporary RC source cannot satisfy the crystal test.
-- Count the buffered EXTCOMIN signal at J1 against the reference. At 64 Hz a 512-cycle reciprocal measurement spans about eight seconds. Log uncertainty, drift and missing edges through sleep, flash activity and recovery. Apply the tighter of the agreed timekeeping, radio and panel limits. Check drive separately.
+- Repeat cold starts, brownout recovery and reset at the voltage and temperature limits, including concurrent supported loads. Record time to crystal selection, first RTC tick and sustained inversion. Check that the temporary RC source cannot satisfy the crystal test. Check the [red startup signals](../../../firmware/nrf/README.md#blank-screen-at-startup) and subsequent LED shutdown under controlled faults.
+- Count the EXTCOMIN signal at J1 against the reference. At 64 Hz a 512-cycle reciprocal measurement spans about eight seconds. Log uncertainty, drift and missing edges through sleep, flash activity and recovery. Apply the tighter of the agreed timekeeping, radio and panel limits. Check drive separately.
 - Qualify startup margin and drive with an oscillator specialist. An ordinary probe on XL1 or XL2 can change the load enough to invalidate the result. Include actual pack and case proximity. Repeat after reflow or changes to module, stackup, crystal or load capacitors.
 
 ## Private first boot

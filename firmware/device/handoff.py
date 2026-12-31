@@ -321,6 +321,11 @@ def main():
         assert idle.reset(cmd, keys=gesture) == flash and idle.result == expected
         assert idle.unowned() and not idle.entered and not idle.transfers
         assert not idle.words and not idle.pages and not idle.draws
+    no_clock = Board(flash)
+    no_clock.set(0x40000418, 0x10000)
+    assert no_clock.reset(keys=ACTIVATE_KEYS) == flash and no_clock.result == 0xec
+    assert no_clock.rgb_events == [(0, 'red')]*2 and not no_clock.rgb()
+    assert no_clock.unowned() and not no_clock.transfers and not no_clock.draws
     weak = Board(flash)
     assert weak.reset(keys=ACTIVATE_KEYS, lose_power_at=800) == flash
     assert weak.result == 0xee and weak.unowned() and not weak.draws
@@ -343,6 +348,8 @@ def main():
         assert blocked.reset(keys=ACTIVATE_KEYS) == flash and blocked.result == expected, fault
         assert blocked.unowned() and blocked.transfers == 1
         assert not blocked.words and not blocked.pages and not blocked.entered
+        count = {'missing_tick': 2, 'lose_power_on_tick': 0}.get(fault, 3)
+        assert blocked.rgb_events == [(0, 'red')]*count and not blocked.rgb()
         assert Board(flash).reset() == flash
     print('LCD startup faults and power loss at the first tick left the watch unowned.')
 
@@ -353,6 +360,7 @@ def main():
     unseen = dark.reset(keys=ACTIVATE_KEYS)
     assert dark.result == 0xed and dark.transfers == 2 and unseen != flash
     assert not dark.unowned()
+    assert dark.rgb_events == [(1, 'red')]*3 and not dark.rgb()
     locked = Board(unseen)
     assert locked.reset() == unseen and locked.result == 1 and not locked.transfers
     replaced = Board(unseen, rng=SEED)
@@ -380,10 +388,21 @@ def main():
     staged = blocked.reset(2, update('a', 9, 10), 10)
     assert blocked.result == 1 and blocked.entered is None and blocked.transfers == 1
     assert not blocked.read(RUNSTATUS) and blocked.screen == pixels and not blocked.edges
+    assert blocked.rgb_events == [(0, 'red')]*3 and not blocked.rgb()
     short = Board(staged, pixels=blocked.screen)
     short.short_spi = True
     assert short.reset() == staged and short.result == 1 and short.entered is None
     assert not short.read(RUNSTATUS) and short.transfers == 1 and short.screen == pixels
+    # After the clear the trial needs a crystal-backed watchdog.
+    # A running RC oscillator must not authorize app entry.
+    no_timer = Board(staged, pixels=short.screen)
+    no_timer.set(0x40000418, 0x10000)
+    failed = no_timer.reset()
+    assert no_timer.result == 0xef and not no_timer.entered and not no_timer.read(RUNSTATUS)
+    assert no_timer.rgb_events == [(0, 'red')]*2 and not no_timer.rgb()
+    fallback = Board(failed)
+    fallback.reset()
+    assert fallback.result == 1 and not fallback.entered and not fallback.rgb_events
     retry = Board(staged, pixels=short.screen)
     retry.reset()
     retry.check_handoff('a', 9, True)

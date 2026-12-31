@@ -43,6 +43,15 @@ fn interactive<F: Flash>(mut rx: Receiver<'_, F>) -> Result<(), Error> {
     }
 }
 
+fn startup_fault(code: u32, fault: w1_nrf::Error) {
+    status(2, code);
+    if input(9) == 1 {
+        // SAFETY: terminal path on simulated D2 only. No live key token,
+        // no other LED owner and no application dispatch before reset.
+        unsafe { w1_nrf::Controls::claim() }.signal_startup_fault(fault);
+    }
+}
+
 fn run() -> Result<(), Error> {
     // Decline even to claim NVMC on an unintended target. The fixture ID
     // is only an accident guard, never a security boundary or a secret.
@@ -119,10 +128,12 @@ fn run() -> Result<(), Error> {
         _ => return Err(Error::Format),
     }
     // An empty journal is not permission to enroll on incidental power.
+    let mut scrub_fault = None;
     match boot_if(&mut flash, keys.is_some(), || {
         // SAFETY: Cold simulated D2, stable rails, no other LCD owner.
         // A failed transfer blocks dispatch until reset, preserving DMA RAM.
-        unsafe { w1_nrf::Lcd::clear_before_handoff() }.is_ok()
+        scrub_fault = unsafe { w1_nrf::Lcd::clear_before_handoff() }.err();
+        scrub_fault.is_none()
     })? {
         Action::Boot(app) => {
             if keys.is_some() {
@@ -134,9 +145,15 @@ fn run() -> Result<(), Error> {
                 status(2, 0xeb);
                 return Ok(());
             }
-            if app.trial && watchdog.arm().is_err() {
-                status(2, 0xef);
-                return Ok(());
+            if app.trial {
+                if let Err(error) = watchdog.arm() {
+                    if error == w1_nrf::WatchdogError::Clock {
+                        startup_fault(0xef, w1_nrf::Error::Clock);
+                    } else {
+                        status(2, 0xef);
+                    }
+                    return Ok(());
+                }
             }
             status(2, if app.trial { 2 } else { 7 });
             status(6, app.version);
@@ -157,14 +174,18 @@ fn run() -> Result<(), Error> {
         }
         Action::Recover => {
             let Some(keys) = keys else {
-                status(2, 1);
+                if let Some(fault) = scrub_fault {
+                    startup_fault(1, fault);
+                } else {
+                    status(2, 1);
+                }
                 return Ok(());
             };
             drop(watchdog);
             let held = match keys.wait_for_wipe() {
                 Ok(held) => held,
-                Err(_) => {
-                    status(2, 0xec);
+                Err(fault) => {
+                    startup_fault(0xec, fault);
                     return Ok(());
                 }
             };
@@ -191,8 +212,8 @@ fn run() -> Result<(), Error> {
                     status(2, 8);
                     return Ok(());
                 }
-                Err(_) => {
-                    status(2, 0xec);
+                Err(fault) => {
+                    startup_fault(0xec, fault);
                     return Ok(());
                 }
             }
@@ -207,9 +228,12 @@ fn run() -> Result<(), Error> {
     // A resumed wipe may be the first code to need LFCLK on this boot.
     // SAFETY: cold LCD and exclusive LFCLK after consuming any key token.
     // No dispatch on this path. Keep DMA storage reserved through reset.
-    let Ok(mut panel) = (unsafe { w1_nrf::Lcd::claim() }) else {
-        status(2, 0xea);
-        return Ok(());
+    let mut panel = match unsafe { w1_nrf::Lcd::claim() } {
+        Ok(panel) => panel,
+        Err(fault) => {
+            startup_fault(0xea, fault);
+            return Ok(());
+        }
     };
     if input(9) != 1 {
         return Err(Error::Flash);
@@ -224,9 +248,13 @@ fn run() -> Result<(), Error> {
     // Require a completed clear and an inversion tick before committing
     // ownership. RTC2 and PPI keep the blank panel inverting during flash
     // operations. A pending wipe remains pending on startup failure.
-    let Ok(mut lcd) = Display::start(&mut panel) else {
-        status(2, 0xea);
-        return Ok(());
+    let mut lcd = match Display::start(&mut panel) {
+        Ok(lcd) => lcd,
+        Err(fault) => {
+            drop(seed);
+            startup_fault(0xea, fault);
+            return Ok(());
+        }
     };
     if input(9) != 1 {
         return Err(Error::Flash);
@@ -235,7 +263,10 @@ fn run() -> Result<(), Error> {
     // Never send even one credential line until the new owner is durable.
     qr::draw(&mut lcd, seed.as_bytes());
     drop(seed);
-    status(2, if lcd.flush().is_ok() { 4 } else { 0xed });
+    match lcd.flush() {
+        Ok(_) => status(2, 4),
+        Err(fault) => startup_fault(0xed, fault),
+    }
     Ok(())
 }
 

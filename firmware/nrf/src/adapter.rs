@@ -320,6 +320,25 @@ impl Controls {
         set(&mut self.0, FLASH, on);
     }
 
+    /// Indicate a terminal startup fault once, even without LFCLK or LCD.
+    ///
+    /// Two red pulses mean clock or timer trouble. Three mean LCD mode
+    /// or transport failure. Durations are lower bounds from the CPU loop.
+    /// Use only on a powered board before parking for reset.
+    pub fn signal_startup_fault(&mut self, fault: Error) {
+        let count = match fault {
+            Error::Clock | Error::Tick => 2,
+            Error::Mode | Error::Transfer | Error::Stalled => 3,
+        };
+        self.rgb(false, false, false);
+        for _ in 0..count {
+            self.rgb(true, false, false);
+            self.0.wait_us(40_000);
+            self.rgb(false, false, false);
+            self.0.wait_us(40_000);
+        }
+    }
+
     /// Set the individual red, green and blue channels.
     pub fn rgb(&mut self, red: bool, green: bool, blue: bool) {
         for (pin, on) in [(RGB_R, red), (RGB_G, green), (RGB_B, blue)] {

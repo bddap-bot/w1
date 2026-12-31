@@ -488,6 +488,27 @@ fn dma_retry_requires_stop_acknowledgement() {
 }
 
 #[test]
+fn startup_faults_are_bounded_and_leave_the_led_off() {
+    for (fault, count) in [
+        (Error::Clock, 2),
+        (Error::Tick, 2),
+        (Error::Mode, 3),
+        (Error::Transfer, 3),
+        (Error::Stalled, 3),
+    ] {
+        let mut controls = Controls::configure(Io::default());
+        controls.signal_startup_fault(fault);
+        let io = controls.0;
+        assert_eq!(io.power_waits, [(false, 40_000)].repeat(2 * count));
+        assert_eq!(io.read(P0 + 0x504), 1 << 24);
+        assert_eq!(io.read(P1 + 0x504), (1 << 8) | 1);
+        assert_eq!(io.read(0x4000_0008), 0);
+        assert_eq!(io.read(SPI + 0x500), 0);
+        assert!(io.sent.is_empty());
+    }
+}
+
+#[test]
 fn active_low_buttons_and_rgb_active_high_white() {
     let mut controls = Controls::configure(Io::default());
     // PIN_CNF for D4 uses H0S1 on all three cathodes. FLASH drives a MOSFET.
