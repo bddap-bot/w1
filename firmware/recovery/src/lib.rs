@@ -139,6 +139,12 @@ impl Confirmation {
     }
 }
 
+/// Check for committed physical authorization before handling a link request.
+/// A damaged record requires a new physical gesture and returns an error.
+pub fn wipe_pending(f: &impl Flash) -> Result<bool, Error> {
+    Ok(wipe_keys(f)?.is_some())
+}
+
 /// Commit the destructive intent before touching any app, data or journal page.
 /// Once committed, only a complete wipe and new enrollment clear the intent.
 pub fn request_wipe(f: &mut impl Flash, _: Confirmation) -> Result<(), Error> {

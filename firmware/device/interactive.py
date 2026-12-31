@@ -169,8 +169,10 @@ async def main():
         damaged = bytearray(blocked)
         damaged[0xe2004] ^= 1
         hold = Board(bytes(damaged))
-        assert hold.reset() == damaged and hold.result == 0xee
+        assert hold.reset(6) == damaged and hold.result == 0xee
         assert not hold.words and not hold.pages and not hold.transfers and not hold.entered
+        # Only a new physical gesture can authorize replacing the damaged record.
+        enroll(bytes(damaged), SECOND, keys=WIPE_KEYS)
     print('A surviving owner blocked repeated enrollment after either journal copy was damaged.')
 
     flash, second = enroll(flash, SECOND, keys=WIPE_KEYS)
@@ -197,13 +199,14 @@ async def main():
         assert blocked.reset() == pending and blocked.result == expected
         assert blocked.transfers == 1 and not blocked.pages and not blocked.words
     repeated = Board(pending, rng=SECOND)
-    assert repeated.reset() == pending and repeated.result == 0xee
+    assert repeated.reset(5, confirmation=(0x40200, 1)) == pending and repeated.result == 0xee
     assert repeated.transfers == 1 and not repeated.wire and not repeated.vectors
     # Stop during the first page of a long wipe. Leave intent durable
     # and never show the abandoned credential. Retry from real flash state.
     weak = Board(pending, rng=THIRD[::-1])
     weak.lose_power_on_page = 1
-    partial = weak.reset()
+    # Stale upload request at reset. The authorized wipe still goes first.
+    partial = weak.reset(6)
     assert weak.result == 0xee and weak.pages == [0x40000] and not weak.words
     assert weak.transfers == 1 and not weak.wire and not weak.vectors
     assert partial != pending and partial[0x41000:] == pending[0x41000:]

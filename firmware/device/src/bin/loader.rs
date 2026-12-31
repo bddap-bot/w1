@@ -89,7 +89,13 @@ fn run() -> Result<(), Error> {
     // A physical request takes priority over stale commands or incoming data.
     let keys = unsafe { w1_nrf::RecoveryKeys::sample() };
     let mut flash = unsafe { w1_nvm::claim(write_power)? };
-    let request = if keys.is_some() { 0 } else { command };
+    // A committed wipe also outranks a retained upload or health report.
+    // Check keys first so a damaged intent can still be physically replaced.
+    let request = if command == 0 || keys.is_some() || w1_recovery::wipe_pending(&flash)? {
+        0
+    } else {
+        command
+    };
     match request {
         2 | 3 | 6 => {
             // Public fixture challenge, time and power supplied by the emulator.

@@ -110,8 +110,9 @@ def main():
         ('revoked_owner', 2, a, 0xee, 0),
         ('empty_after_wipe', 0, b'', 1, 0),
         ('rng_timeout', 0, b'', 0xee, 0),
-        ('blocked_resume', 0, b'', 0xea, 0),
-        ('repeat_owner', 0, b'', 0xee, 0),
+        # Retained link and confirmation commands must yield to a committed wipe.
+        ('blocked_resume', 6, b'', 0xea, 0),
+        ('repeat_owner', 5, a, 0xee, 0),
         ('resume_wipe', 0, b'', 4, 0),
     ]
     lines = ['mach create', f'machine LoadPlatformDescription @{repl}', f'sysbus LoadBinary @{rom} 0',

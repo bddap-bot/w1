@@ -450,9 +450,12 @@ fn a_damaged_journal_cannot_hide_the_other_owner_during_wipe() {
 #[test]
 fn partial_erase_of_wipe_record_cannot_trigger_another_automatic_wipe() {
     let mut pending = stable();
+    assert_eq!(wipe_pending(&pending), Ok(false));
     request_wipe(&mut pending, gesture()).unwrap();
+    assert_eq!(wipe_pending(&pending), Ok(true));
     let mut last = pending.clone();
     enroll(&mut last, &NEW).unwrap();
+    assert_eq!(wipe_pending(&last), Ok(false));
     // Immediately before the last erase, the new journal is already
     // committed. Restore the original intent page to model this point.
     last.0[WIPE..USER_DATA].copy_from_slice(&pending.0[WIPE..USER_DATA]);
@@ -467,6 +470,7 @@ fn partial_erase_of_wipe_record_cannot_trigger_another_automatic_wipe() {
             }
             let mut torn = last.clone();
             torn.0[addr] |= mask;
+            assert_eq!(wipe_pending(&torn), Err(Error::Journal));
             assert_eq!(boot(&mut torn, false), Err(Error::Journal));
             assert_eq!(boot(&mut torn, true), Ok(Action::Recover));
             assert_eq!(enroll(&mut torn, &[44; 32]), Err(Error::Journal));

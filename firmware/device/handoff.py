@@ -636,6 +636,23 @@ def main():
     launch('b', 12, trial=True, stall=True)
     launch('a', 11)  # simulated watchdog reset after B stalled on the display
     b = launch('b', 13, trial=True)
+    # Branch twice from the same spent trial with an exact matching report.
+    # The still-running watchdog must block even the first journal write.
+    warm = Board(flash)
+    warm.set(RUNSTATUS, 1)
+    assert warm.reset(5, confirmation=b) == flash and warm.result == 0xee
+    assert warm.read(MAILBOX) == 0 and not warm.words and not warm.pages and not warm.vectors
+    reverted = Board(flash)
+    reverted.reset()
+    reverted.check_handoff('a', 11, False)
+    # Physical recovery cancels the trial even with a matching report.
+    cancelled = Board(flash)
+    other = cancelled.reset(5, confirmation=b, keys=CANCEL_KEYS)
+    assert cancelled.result == 1 and cancelled.words and not cancelled.vectors
+    restored = Board(other)
+    assert restored.reset() == other
+    restored.check_handoff('a', 11, False)
+    print('Retained watchdog and physical recovery both preempted a matching trial report.')
     # Programming a partial confirmation still rolls back. Losing
     # admission on the final commit word leaves the new clock durable.
     sample = Board(flash)
