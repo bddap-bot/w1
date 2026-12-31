@@ -119,7 +119,9 @@ impl<B: Bus> LoaderFlash for Controller<B> {
             // registers are write-once. Check the extent before enabling.
             self.bus.store(base, start as u32);
             self.bus.store(base + 4, size as u32);
-            if self.bus.load(base) != start as u32 || self.bus.load(base + 4) != size as u32 {
+            let addr_diff = self.bus.load(base) ^ start as u32;
+            let size_diff = self.bus.load(base + 4) ^ size as u32;
+            if addr_diff | size_diff != 0 {
                 return Err(Error::Flash);
             }
             self.bus.store(base + 8, WRITE_DISABLE);

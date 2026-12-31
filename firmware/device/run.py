@@ -31,7 +31,11 @@ def physical_entry(lines, gesture):
     # the busy poll so the test does not need hundreds of millions of reads.
     def observe():
         if gesture != 'wipe':
-            lines.extend(['sysbus WriteDoubleWord 0x60002108 1', 'sysbus ReadBytes 0x60002100 8'])
+            # The native peripherals take word accesses. Copy their
+            # values to unused fixture RAM for one monitor record.
+            lines.extend(['sysbus WriteDoubleWord 0x60002100 `sysbus ReadDoubleWord 0x50000810`',
+                          'sysbus WriteDoubleWord 0x60002104 `sysbus ReadDoubleWord 0x40011504`',
+                          'sysbus ReadBytes 0x60002100 8'])
 
     # On first use the loader scans both empty slots and the user area
     # before the debounce timer starts. Keep KEY2 pressed through that scan.
@@ -171,6 +175,7 @@ def main():
         raise ValueError(f'Unexpected Renode output. See {OUT}/raw.log')
     for name, _, _, expected, version in cases:
         if name in observed:
+            print(name, 'loader result', hex(struct.unpack('<6I', records[3])[0]))
             observations = []
             for _ in range(3):
                 level, tick = struct.unpack('<2I', records.pop(0))

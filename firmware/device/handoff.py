@@ -2,7 +2,7 @@
 import subprocess
 import sys
 
-from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
+from unicorn import UcError, UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL, UC_PROT_READ
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC,
                                UC_ARM_REG_PRIMASK, UC_ARM_REG_R0)
 
@@ -209,10 +209,10 @@ class Board(Machine):
             self.cpu.mem_write(INPUT, data)
         try:
             self.execute(self.read(4), limit=150_000_000)
-        except AssertionError:
+        except (AssertionError, UcError):
             pc = self.cpu.reg_read(UC_ARM_REG_PC)
             print('Failed boot', hex(pc), 'state', self.read(MAILBOX + 8),
-                  'entry', self.entered, 'ACL writes', self.acl_writes,
+                  'entry', self.entered, 'ACL fault', hex(self.acl_fault or 0), 'ACL writes', self.acl_writes,
                   'WDT', self.read(RUNSTATUS), 'VTOR', self.read(VTOR),
                   'LR', hex(self.cpu.reg_read(UC_ARM_REG_LR)), flush=True)
             if 0 <= pc < 0x40000:
