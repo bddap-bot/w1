@@ -151,8 +151,9 @@ def connect(pads, parts, xy):
     # and their vias. Keep the narrower clearances of signal breakouts
     # out of the main pack feed and the local converter return loops.
     power = {
-        'STO B 145 -43 135 -43',                       # J3 to In3
-        'STO B -9 75 -9 69', 'STO B -9 69 -7 67',     # In3 to C19
+        'STO B 145 -43 135 -43', 'STO B 135 -43 135 -36',  # J3 to In3
+        'GND B 145 -20 145 -27', 'GND B 145 -27 153 -27',  # J3 pack return
+        'STO B -11 75 -11 67', 'STO B -4 75 -4 67',       # In3 to C19
         'V3 B -51 67 -51 58',                          # C20 to V3 plane
         'GND B -7 57 -7 49', 'GND B -51 41 -51 49',   # C19 and C20
         'GND B -9 103 -18 103',                        # C21
@@ -160,7 +161,6 @@ def connect(pads, parts, xy):
     # Expand the main pack feed on In3 between via fields. Keep the
     # 0.45 mm diagonal through the LCD and ground via gap at C19.
     trunk = {
-        'STO In3 -9 75 -9 68': .60,
         'STO In3 16 43 49 10': .70,
         'STO In3 49 10 49 -28': .70,
         'STO In3 49 -28 74 -53': .60,

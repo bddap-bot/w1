@@ -127,11 +127,16 @@ def check_solver():
                 raise AssertionError('lost barrel passed')
 
 
+def module_pads(alternate):
+    # Raytac rev K §2.5. U1.32 is USB VBUS tied low, not a return.
+    return ('U1.30', 'U1.1') if alternate else ('U1.28', 'U1.33')
+
+
 def demand(source, alternate=False):
     """One static snapshot. Ignore conduction through unlisted device pins."""
     out, ground = (('U6.6', 'U6.8') if source == 'pack' else (source+'.1', source+'.2'))
     # Stress two current distributions instead of assuming equipotential pads.
-    radio, ret = ('U1.30', 'U1.1') if alternate else ('U1.28', 'U1.32')
+    radio, ret = module_pads(alternate)
     lcd, common = ('J1.5', 'J1.1') if alternate else ('J1.4', 'J1.2')
     loads = [
         (radio, ret, 46), (radio, 'BZ1.2', 4), ('D4.1', ret, 5),
@@ -173,6 +178,34 @@ def scenarios():
         yield 'assist_'+side, demand('pack') + charge
 
 
+def check_terminals(parts, model):
+    """A strap can share the right net and still be the wrong injection point."""
+    assert (model['sto_trace_test_mA'], model['all_on_mA'], model['usb_total_test_mA'],
+            model['display_shutdown_screen']['stress_mA']) == (160, 98, 45, 127)
+    roles = {
+        'U1': 'VDD VDDH GND', 'U3': 'IN OUT', 'U4': '5V_IN STO GND',
+        'U6': 'VIN VOUT GND', 'U7': 'VDD GND', 'U8': 'VIN VOUT', 'U15': 'VIN VOUT',
+        'U10': 'VDD GND', 'U11': 'VDD GND', 'U12': 'VDD GND', 'U14': 'VCC GND',
+        'U16': 'VS GND', 'U17': 'IN OUT', 'M1': 'VDD GND', 'Q3': 'S', 'Q4': 'S',
+        'J1': 'VDD VDDA VSS VSSA', 'J2': 'A9 B9 A12 B12', 'J3': 'POS NEG',
+        'BZ1': 'B', 'D4': 'A',
+    }
+
+    def allowed(pin):
+        ref, pad = pin.split('.')
+        return ref[0] in 'RC' or parts[ref].pins[pad] in roles[ref].split()
+
+    used = {pin for _, flow in scenarios() for a, b, _ in flow for pin in (a, b)}
+    for pin in used:
+        assert allowed(pin), ('invalid current terminal', pin)
+    for good, wrong in [('U1.33', 'U1.32'), ('U6.8', 'U6.2'), ('U8.6', 'U8.5'),
+                        ('U17.6', 'U17.4'), ('J3.4', 'J3.1'), ('J1.4', 'J1.3')]:
+        ref, pad = good.split('.')
+        assert parts[ref].nets[pad] == parts[ref].nets[wrong.split('.')[1]]
+        assert good in used and not allowed(wrong), (good, wrong)
+    print('DC load terminals match circuit roles and reject six same-net substitutions')
+
+
 def measurements(case, v):
     """Positive values mean a reduction in voltage unless a difference is named."""
     def d(a, b):
@@ -203,7 +236,7 @@ def measurements(case, v):
                       u5_minus_u6=drop('U5.2', 'U5.3', 'U6.10', ground))
     else:
         feed, ground = kind+'.1', kind+'.2'
-    radio, ret = ('U1.30', 'U1.1') if suffix == 'far' else ('U1.28', 'U1.32')
+    radio, ret = module_pads(suffix == 'far')
     result.update(mcu=drop(feed, ground, radio, ret),
                   lcd_digital=drop(feed, ground, 'J1.4', 'J1.2'),
                   lcd_analog=drop(feed, ground, 'J1.5', 'J1.1'),
@@ -280,7 +313,24 @@ class Distribution:
         for case, row in fine.items():
             print('DC copper mV', case, {k: round(val, 3) for k, val in row.items()})
         print('DC mesh sizes', [int(mesh.count) for mesh in self.meshes], 'largest change mV', round(delta, 4))
-        assert delta < 1, ('review mesh sensitivity', delta)
+        assert delta < .20, ('review mesh sensitivity', delta)
+        # Regression alarms for the trial stack only. Repeat physical
+        # qualification even if both discretizations agree within budget.
+        for results in (fine, coarse):
+            for name, row in results.items():
+                if 'pack_total' in row:
+                    assert 0 < row['u5_minus_u6'] < 7 and 0 < row['pack_total'] < 11, name
+                if 'ntc_return_minus_u4' in row:
+                    assert abs(row['ntc_return_minus_u4']) < .25, name
+                if 'usb_total' in row:
+                    assert 0 < row['usb_total'] < 18, name
+                if 'lcd_digital' in row:
+                    assert max(abs(row[k]) for k in ('lcd_digital', 'lcd_analog')) < 2, name
+                    assert max(abs(row[k]) for k in ('mcu', 'light', 'mic', 'ir')) < 3, name
+            for side in 'AB':
+                # Use the same contacts in both states. The drop through
+                # shared copper changes sign as the watch starts drawing.
+                assert results['assist_'+side]['u4_minus_pack'] < 0 < results['charge_'+side]['u4_minus_pack']
         return dict(sheet_mOhm=SHEET, via_mOhm=BARREL, pitch_um=[40, 50],
                     grid_change_mV=round(delta, 4),
                     drop_mV={c: {k: round(x, 4) for k, x in row.items()} for c, row in fine.items()})

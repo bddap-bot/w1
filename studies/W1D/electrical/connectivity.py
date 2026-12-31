@@ -441,11 +441,15 @@ def stencil(directory, side, pads, vias):
 
 
 def power_bridges(image, positions, expected, barrels):
-    """Look for at least 0.36 mm of copper across seven land-to-via gaps."""
+    """Probe 0.36 mm of copper across eleven connections to power vias."""
     # IPC land centre, plotted drill and long axis of the connection.
     for pin,land,hole,x,y,horizontal in [
         ('J3.2', (114.50,-104.25), (113.50,-104.30), 13.85,-4.30, True),
-        ('C19.1', (99.38,-93.30), (99.10,-92.50), -.90,7.18, False),
+        ('J3.2', (114.50,-104.25), (113.50,-103.60), 13.50,-3.95, False),
+        ('J3.4', (114.50,-102.65), (114.50,-102.00), 14.50,-2.32, False),
+        ('J3.4', (114.50,-102.65), (115.30,-102.70), 15.10,-2.70, True),
+        ('C19.1', (99.38,-93.30), (98.90,-92.50), -1.10,7.18, False),
+        ('C19.1', (99.38,-93.30), (99.60,-92.50), -.40,7.18, False),
         ('C19.2', (99.38,-95.10), (99.30,-94.30), -.70,5.38, False),
         ('C20.1', (94.92,-93.30), (94.90,-94.20), -5.10,6.18, False),
         ('C20.2', (94.92,-95.10), (94.90,-95.90), -5.10,4.42, False),
@@ -484,7 +488,7 @@ def check_faults(image, pads, vias, inner, expected, barrels, side_groups):
         assert error.args[0] == ('power bridge', 'C20.1')
     else:
         raise AssertionError('undetected output neck')
-    print('Verified seven power bridges and rejected a narrowed C20 connection')
+    print('Verified eleven power bridges and rejected a narrowed C20 connection')
     del draw, narrow
     x, y = positions['TP1.1']
     for fault in ('short', 'open'):
@@ -523,14 +527,19 @@ def check_faults(image, pads, vias, inner, expected, barrels, side_groups):
             assert not opens, ('undetected missing via plating', missing)
 
     unplated({next(h for h in vias if barrels[h] == 'AUX1')}, {'AUX1':2})
-    # Retain the rear bridge between C20 and C21. Either barrel alone
-    # must carry V3 to the plane. Losing both must isolate the converter.
-    feeds = {(94.90,-94.20), (95.10,-91.50)}
-    for via in feeds:
-        assert barrels[via] == 'V3'
-        unplated({via}, {})
-    unplated(feeds, {'V3':2})
-    print('Checked both V3 feed interruptions and rejected simultaneous loss')
+    # Exercise every transition of the main pack circuit. Losing either
+    # barrel must preserve the net. Losing both must break the indicated net.
+    for net, pair in [
+        ('STO', {(113.50,-104.30), (113.50,-103.60)}),  # J3 positive
+        ('GND', {(114.50,-102.00), (115.30,-102.70)}),  # J3 negative
+        ('STO', {(98.90,-92.50), (99.60,-92.50)}),      # converter input
+        ('V3', {(94.90,-94.20), (95.10,-91.50)}),       # converter output
+    ]:
+        for via in pair:
+            assert barrels[via] == net
+            unplated({via}, {})
+        unplated(pair, {net:2})
+    print('Survived eight individual feed via faults and detected all four double failures')
     print('Rejected a copper bridge, an isolated SWD contact and a missing via barrel')
 
 

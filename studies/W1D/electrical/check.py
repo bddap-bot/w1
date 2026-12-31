@@ -876,6 +876,8 @@ def main():
     check_usb_tables(summary['modeled'])
     schematic.draw(parts)
     if args.kicad:
+        from distribution import check_terminals
+        check_terminals(parts, summary['modeled'])
         usb_capture.self_test()
         usb_inrush.self_test()
         lcd_capture.self_test()
