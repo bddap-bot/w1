@@ -33,7 +33,8 @@ extern "C" fn main() -> ! {
         Err(Error::Tick) => 0xdead,
         Err(Error::Transfer) => 0xbad,
         Err(Error::Stalled) => 0xdead_0001,
-        Err(_) => 0xffff,
+        Err(Error::Clock) => 0xc10c,
+        Err(Error::Mode) => 0xb00f,
     })
 }
 

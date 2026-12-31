@@ -45,7 +45,7 @@ class Probe(Machine):
             self.set(SPI + 0x200, 1 << 17)
         if fault == 'frequency':
             self.set(SPI + 0x524, 0x10000000)
-        for addr in (TICK, DISP, SPI + 0x508, COMPARE, RTC + 0x508, SPI + 0x544, SPI + 0x548):
+        for addr in (TICK, DISP, SPI + 0x508, COMPARE, RTC + 0x508):
             self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=addr, end=addr+3)
         for addr in (CHENCLR, ICER1, ICPR1, VCOM, DISP, SPI + 0x10):
             self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.observe, begin=addr, end=addr+3)
@@ -65,10 +65,6 @@ class Probe(Machine):
                 self.advance(1)
         elif addr == RTC + 0x508 and not self.stopped:
             self.set(addr, 255)
-        elif addr == SPI + 0x544 and self.fault == 'ptr':
-            self.set(addr, self.read(addr) + 4)
-        elif addr == SPI + 0x548 and self.fault == 'length':
-            self.set(addr, 20)
         elif addr == DISP and self.fault == 'disp' and DISP in self.steps:
             self.set(DISP, 0x11903)
         elif addr == SPI + 0x508 and self.fault == 'disconnect' and self.wire:
@@ -123,6 +119,14 @@ class Probe(Machine):
 
     def write(self, cpu, access, addr, size, value, data):
         if self.final:
+            if addr == SPI + 0x118 and not self.wire:
+                # After staging and before any descriptor readback, model
+                # a bad pointer or the length retained from the last line.
+                assert self.read(SPI + 0x548) == 2
+                if self.fault == 'ptr':
+                    self.set(SPI + 0x544, self.read(SPI + 0x544) + 4)
+                if self.fault == 'length':
+                    self.set(SPI + 0x548, 20)
             if addr == SPI + 0x10 and self.fault in ('timeout', 'stalled'):
                 return
             if addr == SPI + 0x14 and self.fault == 'timeout':
@@ -148,7 +152,6 @@ def main():
     # Count retired instructions in the CPU delay loops. These are regression
     # checks on the emitted code, not elapsed times or pin measurements.
     assert u.stopped and not u.read(RTC + 0x508)
-    print('LCD stop instruction checkpoints:', u.steps, u.count)
     assert u.steps[SPI + 0x10] - u.select_at >= 8*64*2
     assert u.release_at - u.steps[SPI + 0x10] >= 3*64*2
     assert u.steps[CHENCLR] - u.release_at >= 38*64*2
@@ -162,7 +165,8 @@ def main():
     for fault, expected in faults.items():
         u = Probe(image, 0x5a)
         status = u.exercise(fault)
-        assert status == expected, (fault, hex(status))
+        assert status == expected, (fault, hex(status), u.steps, u.wire, u.ticks_read,
+                                    u.read(SPI + 0x548), u.read(SPI + 0x54c), u.selected_at)
         assert (u.selected_at is not None) == (fault == 'release')
         if fault in ('fork', 'latch', 'frequency', 'stale', 'frozen', 'select', 'ptr', 'length', 'shorts'):
             assert not u.steps and not u.wire

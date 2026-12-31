@@ -76,4 +76,25 @@ Check the logic levels at the flex with the actual return path included. [Sharp 
 
 For static pages and QR enrollment, the [reference software](../../firmware/nrf/README.md#static-images) rewrites every line hourly in addition to continuous inversion. Confirm the panel revision's refresh and environmental limits. See [Sharp p. 8](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=10).
 
+## Shutdown capture
+
+**Surrogate first.** D2 still lacks [guaranteed shutdown reserve](power.md#display-shutdown-reserve). Do not connect powered glass. This offline check is for a single terminal clear on a representative load. Use separate runs for idle, in-flight, hung transfer and reset cases. Keep the full record of the power disturbance, last data transfer, rail currents, reset, RUN and inversion. Missing clear or early loss is a failed case. Never substitute a successful planned stop for an interruption.
+
+For the [CSV checker](electrical/lcd_capture.py), export a synchronized raw window with the final clear alone, at least 6 µs before SCS rises, and at least 1 µs after both supplies have fallen below range. Mark the last sample known to precede **the start of power removal** at exactly zero. Establish this independently from the actual switch or source event. Do not use the later 2.7 V crossing. Use the earlier onset if either panel supply begins to collapse first. Preserve the sample intervals. Reject unresolvable or ambiguous events. Require at least 200 MS/s per channel, no smoothing or dropped samples, and known overload status on every channel. Use this header and set `clipped` to 0 only for samples clear of overload.
+
+```csv
+time_us,VDD_V,VDDA_V,SCS_V,SCLK_V,SI_V,DISP_V,EXTCOMIN_V,clipped
+```
+
+Measure after U2 and at the panel-side terminals, relative to local VSS. Establish VSS/VSSA agreement and the EXTMODE strap separately. Record bandwidth, load, deskew, temperature, raw trace identity and the basis for each positive bound. The scope limits are the intersection of all usable ranges. Supply calibrated per-channel error and unseen-peak bounds in mV. The time bound in ns applies to a whole interval including trigger location, skew and timebase error. Example invocation with variables for the actual lab values follows.
+
+```sh
+python3 studies/W1D/electrical/lcd_capture.py capture.csv \
+  --rails-v "$LOW" "$HIGH" --error-mv "$ERROR" --unseen-mv "$UNSEEN" --time-ns "$INTERVAL"
+```
+
+The screen decodes 16 rising edges MSB first, checks the exact `20 00` clear, SCS setup, hold and idle, SI setup and hold, SCLK widths and frequency limit, inversion transitions during selection and the final EXTCOMIN high pulse if present. It bounds T7 by the longer of 2 µs and the longest observed period including uncertainty. T6 starts with the last proven low and ends before power removal. The controls must stay low through the recorded fall. See [Sharp pp. 23–25](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf#page=25) and the [clear length caveat](../../firmware/nrf/README.md#planned-shutdown).
+
+A nonzero exit means the trace cannot establish the sequence. The screen sums independent voltage errors, requires the entire stable-level band including both rail boundaries and bounds edges between guaranteed DC levels. It can reject an edge that meets the 10–90% limit or a shared-rail difference too small to resolve. Investigate with appropriate differential measurements. Do not shrink uncertainty to force a pass. A zero exit covers only the supplied window. It cannot establish continuous inversion, actual pixel clearing, power-failure detection, causality, unseen glitches outside the stated bounds or compliance across loads. Run `python3 studies/W1D/electrical/lcd_capture.py --self-test` for invented traces only.
+
 [Availability #11](https://github.com/bddap-bot/w1/issues/11). [Sharp](https://sharpsecd.com/memory-in-pixel-lcds-product) lists the module. [Arrow](https://www.arrow.com/en/products/ls013b7dh03/sharp.html) says active while [Mouser](https://hu.mouser.com/en/ProductDetail/Sharp-Microelectronics/LS013B7DH03?qs=La0%252B8xZSm19d3Mbp4mkNrQ%3D%3D) says obsolete. Secure samples before committing to tooling.
