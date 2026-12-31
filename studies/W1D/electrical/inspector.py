@@ -124,7 +124,12 @@ def geometry(folder):
     assert set(copper) == signals | planes.keys()
     assert all(t[1] in signals for t in tracks), 'A routed layer is hidden'
     thickness = float(one(one(board,'general'),'thickness')[0])
-    return dict(parts=parts, assembly=assembly(folder, parts, actual),
+    spacing = layout['assembly_spacing']
+    assert spacing['family'].keys() | set(spacing['unclassified']) == parts.keys() - CONTACTS
+    for row in spacing['below_guide']:
+        a,b = row['refs']
+        assert features[a]['layer'] == features[b]['layer'] and row['gap_mm'] < row['guide_mm']
+    return dict(parts=parts, assembly=assembly(folder, parts, actual), spacing=spacing,
                 nets=circuit['nets'], outline=layout['outline'], thickness=thickness,
                 features=features, tracks=tracks, vias=vias, keepouts=keepouts, planes=planes)
 

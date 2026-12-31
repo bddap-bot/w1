@@ -27,6 +27,13 @@ try {
   select()
   check(mirror===-1 && location.hash==='#assembly/U17', 'rear view')
   check(info.textContent.includes('TPS2553DRVR-1') && info.textContent.includes('CJZ'), 'U17 variant')
+  openPart('C15','GRM188Z71A106KA73D')
+  const nearby=info.querySelector('a[href="#assembly/U4"]')
+  check(nearby && nearby.textContent.includes('0.170 / 1.00'), 'C15 to U4 spacing')
+  nearby.click()
+  select()
+  check(selected==='U4' && info.querySelector('a[href="#assembly/C15"]'), 'reciprocal spacing link')
+  openPart('J2','Package outside the spacing table')
   openPart('R20','ERA2AEB1332X')
   openPart('C5','Order code unresolved')
   openPart('TP1','Bare test contact')
@@ -70,7 +77,7 @@ def main():
                                 capture_output=True, text=True, timeout=60)
         if result.returncode or '<body data-audit="passed">Board inspection passed' not in result.stdout:
             raise RuntimeError((result.returncode, result.stderr[-800:], result.stdout[-400:]))
-    print('Chromium verified assembly codes, face isolation, rear U7 pin 1 and net navigation.')
+    print('Chromium verified spacing links, assembly codes, face isolation, rear U7 pin 1 and net navigation.')
 
 
 if __name__ == '__main__':

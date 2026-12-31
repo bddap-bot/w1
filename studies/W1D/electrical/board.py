@@ -178,6 +178,69 @@ def feature(ref, point, value, pad, contact):
             f'(pad {pad}(uuid "{uid("board/pad/"+ref)}")))')
 
 
+def assembly_spacing(pads, bodies, components):
+    """Compare same-face outlines with the JLCPCB SMT guide. See board.md."""
+    from itertools import combinations
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    # Only use the applicable subset of the September 2026 table. Dimensions
+    # include any protruding lands. Flag extrapolations separately.
+    sizes = {
+        '0402': ('R_0402','R_0402_CC','ERA2A','ERA2A_PMIC','CPF0402','TNPW0402',
+                 'C1005','C1005_X7R','C_GRM15_C0G','C_0402_Xtal'),
+        '0603': ('R_0603_HP','C_0603_Input','C_GRM18','C_GRM18_X7R'),
+        '0805': ('C_0805',),
+        '1206': ('C_1206','C3216X5R1A107M160AC'),
+        'SOT': ('DBV0005A','DBV0006A','DCK0005A','DCK0006A'),
+        'QFN': ('RPW0010A','AEM13920_QFN40'),
+    }
+    classes = {pattern:name for name,patterns in sizes.items() for pattern in patterns}
+    proxies = {'DRV0006':'QFN','DSK0010A':'QFN','T520_A':'1206'}
+    guides = classes | proxies
+
+    def recommended(a, b):
+        if 'QFN' in (a,b):
+            return 1.
+        if a == b == '1206':
+            return .35
+        if '1206' in (a,b):
+            return .25 if 'SOT' not in (a,b) else .20
+        if 'SOT' in (a,b):
+            return .4 if a == b else .20
+        return .15 if a == b == '0402' else .18
+
+    packages = {}
+    shapes = {ref:[bodies[ref][1]] for ref in components}
+    for p in pads:
+        if p.ref not in components:
+            continue
+        assert packages.setdefault(p.ref,p.package) == p.package
+        shapes[p.ref].append(box(p.x-p.w/2,p.y-p.h/2,p.x+p.w/2,p.y+p.h/2))
+    assert packages.keys() == components.keys()
+    outline = {ref:unary_union(shapes[ref]) for ref,pattern in packages.items() if pattern in guides}
+    family = {ref:guides[packages[ref]] for ref in sorted(outline)}
+    unknown = sorted(components.keys()-family.keys())
+    approximate = sorted(ref for ref in family if packages[ref] in proxies)
+    flagged = []
+    compared = 0
+    for a,b in combinations(family,2):
+        if bodies[a][0] != bodies[b][0]:
+            continue
+        compared += 1
+        gap = outline[a].distance(outline[b])
+        target = recommended(family[a],family[b])
+        if gap < target-1e-6:
+            flagged.append(dict(refs=[a,b], gap_mm=round(gap,5), guide_mm=target,
+                                proxy=a in approximate or b in approximate))
+    flagged.sort(key=lambda row: row['gap_mm']-row['guide_mm'])
+    print('SMT spacing:', len(family), 'classified,', len(unknown), 'unclassified,',
+          compared, 'pairs,', len(flagged), 'below guide including',
+          sum(row['proxy'] for row in flagged), 'proxy comparisons')
+    return dict(family=family, unclassified=unknown, proxy=approximate, pairs=compared,
+                below_guide=flagged, source='https://jlcpcb.com/help/article/minimum-spacing-for-smd-components')
+
+
 def assembly_gaps(pads, components, reservations, supports):
     """Screen pad overhang against other packages and actual support faces.
 
@@ -276,7 +339,7 @@ def assembly_gaps(pads, components, reservations, supports):
         if distance < .20:
             key = p.ref+'.'+p.pin if p.pin else f'{p.ref} anchor {p.y}'
             result[key] = dict(nearest=other, gap_mm=round(distance,5))
-    return result
+    return result, assembly_spacing(pads, bodies, components)
 
 
 def supply_copper(text, sto_ma):
@@ -405,7 +468,7 @@ def render(scene, design):
         for a,b in TARGETS[pad.side]:
             assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
         assert pad.y-pad.h/2 >= base-1e-6
-    gaps = assembly_gaps(pads, components, design['cad_reservations'], parts['Bonded supports'])
+    gaps, spacing = assembly_gaps(pads, components, design['cad_reservations'], parts['Bonded supports'])
     mic_clearance = check_pair(components, pads)
     routes, optical = connect(pads,components,xy)
     routes.extend(vias(components,xy))
@@ -417,7 +480,7 @@ def render(scene, design):
     # Regression limits for the linear copper sensitivity model only.
     assert tracks['STO']['modeled_drop_mV'] < 40
     assert sum(t['modeled_drop_mV'] for n,t in tracks.items() if n!='STO') < 25
-    report = dict(supply_tracks=tracks, placed=placed, microphone_bypass=mic_clearance,
+    report = dict(supply_tracks=tracks, assembly_spacing=spacing, placed=placed, microphone_bypass=mic_clearance,
                   connected_pads=sum(map(len,design['nets'].values())),
                   assembly_gaps_under_0_2_mm=gaps, optical_lands=optical, outline=dict(body=body, slot=cutout),
                   status='Unqualified engineering layout. Refill zones before checking. No fabrication.',

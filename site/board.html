@@ -133,7 +133,7 @@ footer { color:var(--soft); padding:16px 0 32px; font-size:14px; border-top:1px 
 <script>
 'use strict'
 const $ = id => document.getElementById(id)
-const {features, parts, assembly, nets, outline, tracks, vias, keepouts, planes, thickness} = JSON.parse($('data').textContent)
+const {features, parts, assembly, spacing, nets, outline, tracks, vias, keepouts, planes, thickness} = JSON.parse($('data').textContent)
 const board = $('board'), scene = $('scene'), info = $('info')
 const colors = {'B.Cu':'#73cabc','F.Cu':'#f08b7a','In2.Cu':'#a4a1ef','In3.Cu':'#e793ce'}
 const optics = {D1:'IR IN', D3:'LIGHT', D2:'IR OUT'}
@@ -238,6 +238,23 @@ function link(list, name, key, detail) {
   row.href='#'+destination(key)
   html(row,'span',detail)
 }
+function spacingReview(parent, ref) {
+  if (ref && spacing.unclassified.includes(ref)) {
+    html(parent,'small','Package outside the spacing table. Check adjacent parts manually.')
+    return
+  }
+  const rows=spacing.below_guide.filter(({refs})=>ref?refs.includes(ref):
+    features[refs[0]].layer===(mirror===1?'F.Cu':'B.Cu'))
+  if (!rows.length) return
+  const panel=html(parent,'div','','review')
+  html(panel,'strong','Assembly spacing · '+rows.length)
+  html(panel,'small','Body and land gap / JLCPCB guide in mm. Check access for soldering and inspection. An asterisk marks a similar package used for comparison.')
+  for (const {refs,gap_mm,guide_mm,proxy} of rows) {
+    const other=refs.find(key=>key!==ref)
+    link(panel,ref?other:refs.join(' – '),other,
+      gap_mm.toFixed(3)+' / '+guide_mm.toFixed(2)+(proxy?' *':''))
+  }
+}
 function describe() {
   const ref=$('component').value, net=$('net').value
   info.replaceChildren()
@@ -254,6 +271,7 @@ function describe() {
       html(review,'strong',item.code || 'Order code unresolved')
       html(review,'small',[item.maker,item.group,item.status].filter(Boolean).join(' · '))
       if (item.note) html(review,'p',item.note)
+      if (inspecting) spacingReview(info,ref)
     } else html(info,'p','Bare test contact · excluded from the BOM')
     if (!inspecting) {
       const inspect=html(info,'a','Inspect '+side.toLowerCase()+' face →')
@@ -284,8 +302,10 @@ function describe() {
     if (inspecting) {
       html(info,'h2',mirror===1?'Front assembly':'Rear assembly')
       html(info,'p','Compare a straight-on photo with twelve up. Select a part to check the proposed code and pin order. Verify reel labels and orientation separately.')
+      html(info,'small','The spacing check covers selected packages. Unlisted pairs still need review.')
       for (const ref of ['U3','U17','U4','U5','U6','R20','J3','C13','D1','D2','D3','PV1'])
         if (features[ref].layer===(mirror===1?'F.Cu':'B.Cu')) link(info,ref,ref,parts[ref].cad||parts[ref].value)
+      spacingReview(info)
       return
     }
     html(info,'h2','At twelve o’clock')

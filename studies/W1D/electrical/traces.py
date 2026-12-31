@@ -207,6 +207,38 @@ def detail_escapes(paths, pads, parts):
     # and move the SWDCLK bend on front copper to clear V3's annulus.
     # Run SENS_EN through C13's land gap and VBUS south of its ground pad.
     edits = {
+        # Keep J2 ground and the neighboring V3 via clear of R17.
+        'GND B -168 46 -162 52': ['GND B -168 46 -163 51'],
+        'GND B -162 52 -162 58': ['GND B -163 51 -163 59'],
+        'GND B -162 58 -159 61': ['GND B -163 59 -161 61'],
+        'GND B -159 61 -147 61': ['GND B -161 61 -147 61'],
+        'V3 V -162 66': ['V3 V -168 61'],
+        'V3 B -162 66 -168 60': ['V3 B -168 61 -168 60'],
+        # Leave the C15 ground barrel free through all six layers.
+        'KEY1 V -145 77': ['KEY1 V -146 81'],
+        'KEY1 B -146 83 -146 78': ['KEY1 B -146 83 -146 81'],
+        'KEY1 B -146 78 -145 77': [],
+        'KEY1 In2 -145 77 -146 76': [],
+        'KEY1 In2 -146 76 -146 41': ['KEY1 In2 -146 81 -146 74',
+            'KEY1 In2 -146 74 -139 67',
+            'KEY1 In2 -139 67 -139 59',
+            'KEY1 In2 -139 59 -146 52',
+            'KEY1 In2 -146 52 -146 41'],
+        'SENS_EN F -149 74 -144 69': ['SENS_EN F -149 74 -149 58'],
+        'SENS_EN F -144 69 -144 53': ['SENS_EN F -149 58 -144 53'],
+        'BUZZ F -146 46 -140 52': ['BUZZ F -146 46 -139 53'],
+        'BUZZ F -140 52 -140 79': ['BUZZ F -139 53 -139 78'],
+        'BUZZ F -140 79 -141 80': ['BUZZ F -139 78 -141 80'],
+        # Land both IR vias outside the parallel PVBUF pair.
+        'IR_EN V -58 88': ['IR_EN V -54 88'],
+        'IR_EN In2 -24 84 -54 84': ['IR_EN In2 -24 84 -50 84'],
+        'IR_EN In2 -54 84 -58 88': ['IR_EN In2 -50 84 -54 88'],
+        'IR_EN F -58 88 -57 87': ['IR_EN F -54 88 -57 85'],
+        'IR_EN F -57 87 -57 48': ['IR_EN F -57 85 -57 48'],
+        'IR_RAW V -58 98': ['IR_RAW V -58 100'],
+        'IR_RAW F -58 104 -58 98': ['IR_RAW F -58 104 -58 100'],
+        'IR_RAW In2 -58 98 -56 100': [],
+        'IR_RAW In2 -56 100 -42 100': ['IR_RAW In2 -58 100 -42 100'],
         # Keep the settled sensor bus and USB escapes. Turn AUX1 above
         # the temperature reference on In2 without adding a layer change.
         'AUX1 In2 -73 103 -89 87': ['AUX1 In2 -73 103 -75 101'],
@@ -581,13 +613,6 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths = list(display_fanout(paths, pads))
     paths.append('GND B 101 72 105 72')
-    for trace in paths:
-        net,face,*coords = trace.split()
-        x,y,*end = [int(v)/10 for v in coords]
-        u,v = end or (x,y)
-        if any(min(x,u)<=x2 and max(x,u)>=x1 and min(y,v)<=y2 and max(y,v)>=y1
-               for x1,y1,x2,y2 in ((-16.6,0.5,-13.5,7.9),(-8.1,7.4,-5.1,10.0))):
-            print('Buffer routing', trace)
     check_coil(pads, parts, paths)
     check_reference(paths)
     # Keep the complete crystal networks on the rear, including both
