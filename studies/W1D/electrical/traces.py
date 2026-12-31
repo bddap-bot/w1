@@ -44,6 +44,18 @@ def inputs(pads, parts):
         if dy:
             assert abs(dy)+.05+.075 <= pad.h/2
             pad = replace(pad, y=round(pad.y+dy,6))
+        # Bound the charger routing corridor independently of the detailed
+        # bypasses. Terminate at coarse launches, then fit the local copper
+        # and check the full pads, vias and fixed tracks before plotting.
+        if pad.ref == 'C45':
+            continue  # fixed parallel extension of C14
+        if pad.ref == 'C15':
+            assert pad.pin in ('1','2') and pad.side == 'B'
+            yield ('-' if pad.pin == '1' else 'GND'),0,-14.27,(
+                6.60 if pad.pin == '1' else 5.65),.60,.45,.205,.38
+            continue
+        if pad.ref == 'R17':
+            pad = replace(pad, x=-15.28, y=7.02 if pad.pin == '1' else 5.52)
         if pad.ref == 'C37':
             # Keep the approach below KEY1 while leaving the ground via
             # clear of M1. The snapped launch stays within the real land.
@@ -61,7 +73,7 @@ def inputs(pads, parts):
             # the neighbouring through-via clear of the full VIN5 land.
             assert (pad.x,pad.w,pad.h)==(-15.095,1.13,1.42)
             y = {'1':4.39,'2':1.89}[pad.pin]
-            assert abs(y-pad.y)<.12
+            assert abs(y-pad.y)+.075 <= pad.h/2
             pad = replace(pad,y=y,w=1.20,h=1.20)
         if pad.ref == 'C33':
             # Negotiate two approach corridors south of U10. Use the
@@ -564,6 +576,13 @@ def connect(pads, parts, xy):
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
     paths = list(display_fanout(paths, pads))
     paths.append('GND B 101 72 105 72')
+    for trace in paths:
+        net,face,*coords = trace.split()
+        x,y,*end = [int(v)/10 for v in coords]
+        u,v = end or (x,y)
+        if any(min(x,u)<=x2 and max(x,u)>=x1 and min(y,v)<=y2 and max(y,v)>=y1
+               for x1,y1,x2,y2 in ((-16.6,4.7,-13.5,7.9),(-8.1,7.4,-5.1,10.0))):
+            print('Buffer routing', trace)
     check_coil(pads, parts, paths)
     check_reference(paths)
     # Keep the complete crystal networks on the rear, including both

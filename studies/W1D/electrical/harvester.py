@@ -82,7 +82,7 @@ TRACKS = [
     ('VINT','B',.22,(-13.325,7.06),(-14.39,7.06)),
     ('VIN5','B',.20,(-10.70,3.635),(-10.70,3.21),(-10.16,2.67),(-10.09,2.67)),
     ('VIN5','F',.36,(-10.09,2.67),(-13.69,2.67),(-14.14,3.12),(-14.14,4.37)),
-    ('VIN5','B',.36,(-14.14,4.37),(-14.46,4.69),(-15.36,4.69),(-15.36,5.55)),
+    ('VIN5','B',.36,(-14.14,4.37),(-14.46,4.69),(-15.36,4.69),(-15.36,5.425)),
     ('IMAX','B',.15,(-11.10,3.635),(-11.10,3.08),(-11.22,2.96),
         (-13.10,2.96),(-13.46,3.32)),
     ('IMAX','F',.15,(-13.46,3.32),(-13.46,7.80),(-13.24,8.02),(-13.24,8.58)),
@@ -103,10 +103,20 @@ def internal(pad):
 def obstacles():
     # Fixed tracks and via annuli. Use conservative rectangular bounds.
     for net,x,y in HOLES:
+        if (x,y) == (-14.39,6.40):
+            continue  # C15 return belongs to the detailed fanout
         for layer in range(3):
             launch = net=='PV' and layer==1
             yield net if launch else '-',layer,x,y,.01,.01,.455,.63
     for net,face,width,*points in TRACKS:
+        # Keep the global routing masks aligned with the coarse launches.
+        # The C45 bridge and C15 local return are added in the detail pass.
+        if points[0] in ((-7.22,7.90),(-5.86,7.90),(-14.39,5.625)):
+            continue
+        if net == 'VINT':
+            points = [points[0],(-13.96,7.06),(-14.27,6.75),(-14.27,6.60)]
+        if net == 'VIN5' and points[0] == (-14.14,4.37):
+            points[-2:] = [(-15.15,4.69),(-15.15,5.615)]
         for (x,y),(a,b) in zip(points,points[1:]):
             # Stop at C16's pad edge. Its STO terminal remains routable.
             if net=='STO':
@@ -117,11 +127,6 @@ def obstacles():
             if net=='NTC' and a < -10.04:
                 assert (x,y,a,b)==(-9.90,8.93,-10.31,9.34)
                 a,b=-10.04,9.07
-            # The two pads already reserve the ends. Keep C14.2 available
-            # for the plane escape and reserve the bridge between the lands.
-            if net == 'GND' and x == a == -5.86:
-                assert (y, b) == (7.90, 9.20)
-                y, b = 8.35, 8.85
             yield '-',int(face=='F'),(x+a)/2,(y+b)/2,abs(a-x)+width,abs(b-y)+width,.205,.38
 
 

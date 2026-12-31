@@ -105,17 +105,20 @@ def assess(rows, margin, skew, expect):
                 problems.add('late V3 discharge')
             if run[-1][0]-v3[0][1]-skew < 1000:
                 problems.add('V3 off interval before enable too short')
-        # Capture the last continuous above-threshold interval before release.
+        # Qualify before the earliest possible enable and retain the high
+        # guard through the first sample covering its latest possible time.
         ready = None
+        released = False
         for t, s, _, _ in rows:
-            if t <= run[-1][0]:
+            if not released:
                 if s-margin <= RISE_MAX:
                     ready = None
                 elif ready is None:
                     ready = t
+                released = t >= run[-1][1]+skew
             elif s-margin <= FALL_MAX:
                 problems.add('STO lost after enable')
-        if ready is None or run[-1][0]-ready-skew < 20_000:
+        if not released or ready is None or run[-1][0]-ready-skew < 20_000:
             problems.add('insufficient STO qualification before enable')
         if run[-1][1]+skew >= v3[-1][0]:
             problems.add('V3 rise before proven RUN high')
@@ -178,6 +181,10 @@ def synthetic(fault=None, expect='cycle'):
         _, s, r, v = sample(t, expect)
         if fault == 'partial':
             v = max(2.43, v)
+        elif fault == 'enable' and t in (72_000, 72_005):
+            s, r = 3.50, .80 if t == 72_000 else 3.39
+        elif fault == 'skew' and t == 72_005:
+            s, r = 3.50, 3.39
         yield f'{t},{s:.6f},{r:.6f},{v:.6f},0'
 
 
@@ -188,6 +195,10 @@ def self_test():
         require(not result['hold'], f'{case}: {result}')
     result = review(synthetic('partial'), (-.5, 5), 3, 2, 1, 'cycle')
     require(result['partial_interruption'] and result['hold'], 'missed partial interruption')
+    for fault in ('enable', 'skew'):
+        result = review(synthetic(fault), (-.5, 5), 3, 2, 1, 'cycle')
+        require(result['problems'] == ['insufficient STO qualification before enable'],
+                f'missed {fault} during RUN release: {result}')
     times = (-11_000, -5, 0, 20, 45, 50, 500, 1000, 1500, 2000, 5500, 9000,
              10_100, 71_995, 72_000, 72_100, 73_000, 74_100, 75_000, 80_000, 330_000)
 

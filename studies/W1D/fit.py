@@ -359,7 +359,7 @@ def model():
     add('USB protection', 'power', BLACK, block(2.1, 2.1, -1.95, -.8, mid-17.72, -8.93, .12), -4)
     add('Charge switch', 'power', BLACK, block(2.1, 2.1, -1.75, -.8, mid-17.02, 8.48, .12), -4)
     # C13 case A maximum height 1.8 mm plus 0.10 mm trial solder lift.
-    add('USB reservoir', 'power', IRON, block(1.8, 3.4, -2.7, -.8, mid-15.095, 3.08, .08), -4)
+    add('USB reservoir', 'power', IRON, block(1.8, 3.4, -2.7, -.8, mid-15.095, 3.03, .08), -4)
     # NDKX01-00010-002 p. 4. Bound the package at maximum size and
     # add 0.10 mm for the solder joint.
     add('Watch crystal', 'io', STEEL, block(1.70, 1.10, -1.40, -.8, mid-12.27, 2.01), -4)

@@ -32,7 +32,7 @@ def front_end(put, passive):
     put('C44','C1005_X7R',(1.05,.55),[(x,0,.4,.55) for x in (-.4,.4)],
         (-15.92,10.13),radius=.125)
     passive('R14',-17.41,6.80,'L')
-    put('R17','R_0603_HP',(.95,1.7),[(0,s*.75,1,.75) for s in (1,-1)],(-15.54,6.30),radius=.10,rotation=-90)
+    put('R17','R_0603_HP',(.95,1.7),[(0,s*.75,1,.75) for s in (1,-1)],(-15.54,6.175),radius=.10,rotation=-90)
     # T520 case A, KEMET table 2, density C. Positive end toward R17.
     put('C13','T520_A',(1.8,3.4),[(0,1.20,1.13,1.42),(0,-1.20,1.13,1.42)])
 
@@ -105,7 +105,7 @@ TRACKS = [
     ('GND','B',.25,(-17.02,9.455),(-17.02,8.48),(-15.73,8.48)),
     ('GND','B',.22,(-15.52,10.13),(-15.52,8.69),(-15.73,8.48)),
     ('ISET','B',.16,(-17.02,7.505),(-17.02,6.92),(-16.90,6.80)),
-    ('VLIM','B',.22,(-16.37,7.505),(-15.995,7.505),(-15.54,7.05)),
+    ('VLIM','B',.22,(-16.37,7.505),(-16.120,7.505),(-15.54,6.925)),
 ]
 
 
@@ -120,6 +120,9 @@ def obstacles():
         for layer in range(3):
             yield '-',layer,x,y,.01,.01,.455,.63
     for net,face,width,*points in TRACKS:
+        if net == 'VLIM':
+            # Coarse corridor to R17. The fixed breakout lands farther west.
+            points[1:] = [(-15.765,7.505),(-15.28,7.02)]
         # Include the full approach to the R16 toe as a routing obstacle.
         if net=='ILIM':
             assert points[-1] == (-15.80,-9.58)
