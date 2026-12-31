@@ -14,6 +14,7 @@ struct Mock {
     writes: Vec<(usize, u32)>,
     ignore: Option<usize>,
     cut: Option<usize>,
+    deny_after: Cell<Option<usize>>,
 }
 
 impl Default for Mock {
@@ -27,11 +28,19 @@ impl Default for Mock {
             writes: Vec::new(),
             ignore: None,
             cut: None,
+            deny_after: Cell::new(None),
         }
     }
 }
 
 impl Bus for Mock {
+    fn write_power(&self) -> bool {
+        // Refuse just one sample. Power is available again on retry.
+        let remaining = self.deny_after.get();
+        self.deny_after.set(remaining.and_then(|n| n.checked_sub(1)));
+        remaining != Some(0)
+    }
+
     fn load(&self, addr: usize) -> u32 {
         match addr {
             PART => self.geometry[0],
@@ -146,6 +155,33 @@ fn reject_invalid_ranges_and_alignment_before_writes() {
         assert_eq!(f.read(addr, len), Err(Error::Flash));
     }
     assert!(f.bus.writes.is_empty());
+}
+
+#[test]
+fn dropped_write_power_stops_even_if_the_controller_is_ready() {
+    for mode in [ERASE, WRITE] {
+        for allowed in 0..=2 {
+            let mut f = Controller::new(Mock::default()).unwrap();
+            f.bus.deny_after.set(Some(allowed));
+            let result = if mode == WRITE {
+                f.program_word(START, 0)
+            } else {
+                f.bus.memory[START] = 0;
+                f.erase_page(START)
+            };
+            assert_eq!(result, Err(Error::Flash));
+            assert_eq!(f.bus.config, READ);
+            assert_eq!(f.bus.writes.len(), [0, 2, 3][allowed]);
+            let changed = f.bus.memory[START] == if mode == ERASE { 0xff } else { 0 };
+            assert_eq!(changed, allowed == 2);
+            assert!(f.bus.write_power());
+            assert!(f.read(START, 4).is_err());
+            assert!(f.erase_page(START).is_err());
+            assert!(f.program_word(START + 4, 0).is_err());
+            assert_eq!(f.bus.writes.len(), [0, 2, 3][allowed]);
+            assert!(f.protect_for_app().is_err());
+        }
+    }
 }
 
 #[test]

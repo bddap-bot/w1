@@ -49,6 +49,10 @@ class Board(Machine):
         self.stall_qr = False
         self.missing_tick = False
         self.lose_power_on_tick = False
+        self.lose_power_on_scrub = False
+        self.lose_power_on_lock = False
+        self.lose_power_on_page = None
+        self.lose_power_on_word = None
         self.rng = rng
         self.draws = 0
         self.lose_power_on_draw = None
@@ -93,6 +97,8 @@ class Board(Machine):
         assert self.read(CONFIG) == 0 and self.read(READY) == 1
         assert (addr, value) == LOCKS[len(self.acl_writes)]
         self.acl_writes.append((addr, value))
+        if self.lose_power_on_lock and len(self.acl_writes) == len(LOCKS):
+            self.set(MAILBOX + 9*4, 0)
 
     def acl_read(self, cpu, access, addr, size, value, data):
         if addr == self.acl_fault and any(a == addr for a, _ in self.acl_writes):
@@ -151,6 +157,8 @@ class Board(Machine):
             cpu.mem_write(page, b'\xff'*4096)
             self.set(ERASEPAGE, 0)
             self.pages.append(page)
+            if len(self.pages) == self.lose_power_on_page:
+                self.set(MAILBOX + 9*4, 0)
 
     def write(self, cpu, access, addr, size, value, data):
         assert size == 4
@@ -162,6 +170,8 @@ class Board(Machine):
             assert self.read(CONFIG) == 1 and self.read(VTOR) == 0
             assert self.read(addr) == 0xffffffff
             self.words += 1
+            if self.words == self.lose_power_on_word:
+                self.set(MAILBOX + 9*4, 0)
         elif RTC1 <= addr < RTC1 + 0x1000:
             if addr == RTC1:
                 assert self.gesture and value == 1
@@ -206,6 +216,8 @@ class Board(Machine):
                 if self.stall_qr:
                     return
             scrub = self.entered is None and not self.draws
+            if scrub and self.lose_power_on_scrub:
+                self.set(MAILBOX + 9*4, 0)
             if (scrub and self.stall_clear) or (not scrub and self.stall):
                 return  # neither END nor STOPPED will arrive
         super().write(cpu, access, addr, size, value, data)
@@ -393,6 +405,11 @@ def main():
     short.short_spi = True
     assert short.reset() == staged and short.result == 1 and short.entered is None
     assert not short.read(RUNSTATUS) and short.transfers == 1 and short.screen == pixels
+    weak = Board(staged, pixels=short.screen)
+    weak.lose_power_on_scrub = True
+    assert weak.reset() == staged and weak.result == 0xee
+    assert not weak.words and not weak.pages and weak.entered is None
+    assert not weak.acl_writes and weak.transfers == 1
     # After the clear the trial needs a crystal-backed watchdog.
     # A running RC oscillator must not authorize app entry.
     no_timer = Board(staged, pixels=short.screen)
@@ -447,6 +464,13 @@ def main():
     a = launch('a', 11, trial=True)
     launch('a', 11, confirmation=a)
 
+    # A healthy confirmed app needs no journal write. Recheck just
+    # before handoff even if no mutation checked the supply for us.
+    weak = Board(flash)
+    weak.lose_power_on_lock = True
+    assert weak.reset() == flash and weak.result == 0xee
+    assert not weak.words and not weak.pages and weak.entered is None
+    weak.check_acl()
     # Refuse stale protection before dispatch or any other flash access.
     stale = Board(flash)
     stale.set(ACL + 7*16 + 8, 1)
@@ -491,7 +515,24 @@ def main():
     launch('b', 12, trial=True, stall=True)
     launch('a', 11)  # simulated watchdog reset while B was stuck in its panic loop
     b = launch('b', 13, trial=True)
-    launch('b', 13, confirmation=b)
+    # Programming a partial confirmation still rolls back. Losing
+    # admission on the final commit word leaves the new clock durable.
+    sample = Board(flash)
+    confirmed = sample.reset(5, confirmation=b)
+    sample.check_handoff('b', 13, False)
+    assert sample.words > 1
+    for word, slot, version in [(1, 'a', 11), (sample.words, 'b', 13)]:
+        weak = Board(flash)
+        weak.lose_power_on_word = word
+        interrupted = weak.reset(5, confirmation=b)
+        assert weak.result == 0xee and weak.words == word
+        assert not weak.acl_writes and weak.entered is None
+        assert (interrupted == confirmed) == (word == sample.words)
+        restored = Board(interrupted)
+        restored.reset()
+        restored.check_handoff(slot, version, False)
+    print('Loss of write power blocked launch and preserved the last durable confirmation.')
+    flash = confirmed
     launch('a', 14, trial=True)
     launch('b', 13)  # healthy A never confirmed
 

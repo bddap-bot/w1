@@ -1,6 +1,6 @@
 # D2 loader flash adapter
 
-This library is a bench prototype. The only public hardware entry point is `unsafe w1_nvm::claim()` on bare-metal Arm. It returns the [recovery Flash interface](../recovery/README.md). The [test loader](../device/src/bin/loader.rs) calls it under Renode and Unicorn after checking the fixture device identifier. This check guards against accidents only. All tests use simulated registers and memory. Do not flash the test program.
+This library is a bench prototype. The only public hardware entry point is `unsafe w1_nvm::claim(write_power)` on bare-metal Arm. It returns the [recovery Flash interface](../recovery/README.md). The [test loader](../device/src/bin/loader.rs) calls it under Renode and Unicorn after checking the fixture device identifier. This check guards against accidents only. All tests use simulated registers and memory. Do not flash the test program.
 
 ## Bounds and ownership
 
@@ -13,6 +13,12 @@ The loader must own the access control list (ACL), NVMC and the mapped update re
 | Erase | 0x40000–0x100000 | One aligned 4 KiB page, including user pages during wipe |
 
 Only the recovery policy selects the inactive slot and authorizes erasure of user data. The adapter cannot write loader flash, FICR or UICR. It never uses chip erase. [Nordic's FICR specification](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/ficr.html) defines the three startup checks for part 0x52840, page size 4096 and page count 256.
+
+## Loss of write power
+
+The loader supplies a bounded check of write power. For every word and page the adapter samples it before enabling NVMC, after the mode change just before issuing the command, and after returning to read mode and checking the result. A refusal invalidates the adapter until reset, even if the next sample would pass. If the operation already ran, its result may be durable. Never infer rollback from a missing acknowledgement. Inspect the journal on reboot.
+
+The simulator uses a volatile fixture flag. [Mock tests](src/tests.rs) reject one sample at each boundary of both operations. [Unicorn](../device/handoff.py) withdraws permission during display clearing, ACL setup and both early and final confirmation words. [Interactive tests](../device/interactive.py) interrupt a packet and the first page of a resumed wipe. A physical implementation still needs a power supervisor, enough reserve to finish an operation in flight and reset tests during that interval. Polling can miss a short dip.
 
 ## Application write protection
 

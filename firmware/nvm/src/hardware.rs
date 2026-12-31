@@ -5,9 +5,13 @@ use w1_recovery::Error;
 
 use crate::driver::{Bus, Controller, LoaderFlash};
 
-struct Mmio(PhantomData<*mut ()>);
+struct Mmio<P>(P, PhantomData<*mut ()>);
 
-impl Bus for Mmio {
+impl<P: Fn() -> bool> Bus for Mmio<P> {
+    fn write_power(&self) -> bool {
+        (self.0)()
+    }
+
     fn load(&self, addr: usize) -> u32 {
         // SAFETY: The private controller supplies aligned FICR, NVMC, ACL or flash addresses.
         unsafe { read_volatile(addr as *const u32) }
@@ -38,6 +42,9 @@ impl Bus for Mmio {
 /// that range or operate ACL or NVMC concurrently. Code and vectors must reside
 /// outside the range. The caller must guarantee write power and ensure a
 /// hardware reset after a failed operation before handing off control.
-pub unsafe fn claim() -> Result<impl LoaderFlash, Error> {
-    Controller::new(Mmio(PhantomData))
+/// `write_power` must be a bounded, non-panicking check that does not
+/// touch the controlled resources. It can run with write mode enabled.
+/// Polling cannot guarantee power during an operation already in flight.
+pub unsafe fn claim(write_power: impl Fn() -> bool) -> Result<impl LoaderFlash, Error> {
+    Controller::new(Mmio(write_power, PhantomData))
 }

@@ -91,12 +91,17 @@ async def main():
         return confirmed
 
     flash = await install(flash, first, 31, 1, 20, 'a')
-    for nonce, fault in [(32, 'power'), (33, 'idle')]:
+    for nonce, fault in [(32, 'power'), (33, 'idle'), (41, 'word')]:
         peer = Connection(flash, nonce, fault=fault)
+        if fault == 'word':
+            peer.device.lose_power_on_word = 2
         try:
             await upload.upload(peer, APPS, 2, first)
         except Refused:
-            assert peer.writes == 40 and peer.device.words > 0
+            if fault == 'word':
+                assert peer.device.words == 2 and not peer.device.entered
+            else:
+                assert peer.writes == 40 and peer.device.words > 0
         else:
             raise AssertionError(fault)
         restored = Board(peer.snapshot())
@@ -154,7 +159,15 @@ async def main():
     repeated = Board(pending, rng=SECOND)
     assert repeated.reset() == pending and repeated.result == 0xee
     assert repeated.transfers == 1 and not repeated.wire and not repeated.vectors
-    flash, third = enroll(pending, THIRD, keys=())
+    # Stop during the first page of a long wipe. Leave intent durable
+    # and never show the abandoned credential. Retry from real flash state.
+    weak = Board(pending, rng=THIRD[::-1])
+    weak.lose_power_on_page = 1
+    partial = weak.reset()
+    assert weak.result == 0xee and weak.pages == [0x40000] and not weak.words
+    assert weak.transfers == 1 and not weak.wire and not weak.vectors
+    assert partial != pending and partial[0x41000:] == pending[0x41000:]
+    flash, third = enroll(partial, THIRD, keys=())
     assert len({first, second, third}) == 3
     await revoked(flash, first, 38)
     await revoked(flash, second, 39)

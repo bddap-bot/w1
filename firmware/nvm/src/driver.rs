@@ -31,6 +31,7 @@ pub trait LoaderFlash: Flash {
 const POLLS: usize = if cfg!(test) { 8 } else { 8_000_000 };
 
 pub(crate) trait Bus {
+    fn write_power(&self) -> bool;
     fn load(&self, addr: usize) -> u32;
     fn store(&mut self, addr: usize, value: u32);
     fn bytes(&self, addr: usize, len: usize) -> &[u8];
@@ -81,11 +82,17 @@ impl<B: Bus> Controller<B> {
     }
 
     fn command(&mut self, addr: usize, data: Option<u32>) -> Result<(), Error> {
+        // An erase can last much longer than a power sample taken on
+        // packet receipt. Refusal poisons this handle even if power returns.
         self.failed = true;
+        if !self.bus.write_power() {
+            return Err(Error::Flash);
+        }
         let mode = if data.is_some() { WRITE } else { ERASE };
         self.bus.store(CONFIG, mode);
         self.wait()?;
-        let enabled = self.bus.load(CONFIG) == mode;
+        // If permission disappeared while enabling, still restore READ.
+        let enabled = self.bus.load(CONFIG) == mode && self.bus.write_power();
         if enabled {
             match data {
                 Some(word) => self.bus.store(addr, word),
@@ -104,6 +111,11 @@ impl<B: Bus> Controller<B> {
             if self.bus.load(at) != expected {
                 return Err(Error::Flash);
             }
+        }
+        // Completion can be durable even when we refuse to acknowledge
+        // it. Let recovery inspect the actual journal after reset.
+        if !self.bus.write_power() {
+            return Err(Error::Flash);
         }
         self.failed = false;
         Ok(())

@@ -13,6 +13,10 @@ use w1_recovery::{
     request_wipe, Action, Confirmation, Error, Flash, Slot, HEADER,
 };
 
+fn write_power() -> bool {
+    input(9) == 1
+}
+
 fn interactive<F: Flash>(mut rx: Receiver<'_, F>) -> Result<(), Error> {
     // One WFI per acknowledged write. Report the real receiver
     // fields to the host. A staged image needs a separate reset.
@@ -39,13 +43,13 @@ fn interactive<F: Flash>(mut rx: Receiver<'_, F>) -> Result<(), Error> {
             return Err(Error::Length);
         }
         let packet = unsafe { core::slice::from_raw_parts(INPUT as *const u8, len) };
-        rejected = rx.write(packet, input(10).into(), input(9) == 1).is_err();
+        rejected = rx.write(packet, input(10).into(), write_power()).is_err();
     }
 }
 
 fn startup_fault(code: u32, fault: w1_nrf::Error) {
     status(2, code);
-    if input(9) == 1 {
+    if write_power() {
         // SAFETY: terminal path on simulated D2 only. No live key token,
         // no other LED owner and no application dispatch before reset.
         unsafe { w1_nrf::Controls::claim() }.signal_startup_fault(fault);
@@ -74,13 +78,13 @@ fn run() -> Result<(), Error> {
     // power is still a simulator input, including during the wipe hold.
     // SAFETY: the simulator maps the two nRF52840 UICR selection words.
     let reset_ok = unsafe { w1_nrf::reset_routed() };
-    if !reset_ok || input(9) != 1 {
+    if !reset_ok || !write_power() {
         return Err(Error::Flash);
     }
     // SAFETY: cold reset. The loader alone owns KEY1..3 and RTC1.
     // A physical request takes priority over stale commands or incoming data.
     let keys = unsafe { w1_nrf::RecoveryKeys::sample() };
-    let mut flash = unsafe { w1_nvm::claim()? };
+    let mut flash = unsafe { w1_nvm::claim(write_power)? };
     let request = if keys.is_some() { 0 } else { command };
     match request {
         2 | 3 | 6 => {
@@ -101,7 +105,7 @@ fn run() -> Result<(), Error> {
             let mut time = 0;
             while let Some((&size, rest)) = packets.split_first() {
                 let (packet, tail) = rest.split_at_checked(size as usize).ok_or(Error::Length)?;
-                rx.write(packet, time, input(9) == 1)
+                rx.write(packet, time, write_power())
                     .map_err(|_| Error::Format)?;
                 time += 1;
                 packets = tail;
@@ -145,6 +149,9 @@ fn run() -> Result<(), Error> {
                 status(2, 0xeb);
                 return Ok(());
             }
+            if !write_power() {
+                return Err(Error::Flash);
+            }
             if app.trial {
                 if let Err(error) = watchdog.arm() {
                     if error == w1_nrf::WatchdogError::Clock {
@@ -154,6 +161,9 @@ fn run() -> Result<(), Error> {
                     }
                     return Ok(());
                 }
+            }
+            if !write_power() {
+                return Err(Error::Flash);
             }
             status(2, if app.trial { 2 } else { 7 });
             status(6, app.version);
@@ -193,7 +203,7 @@ fn run() -> Result<(), Error> {
                 status(2, 1);
                 return Ok(());
             };
-            if input(9) != 1 {
+            if !write_power() {
                 return Err(Error::Flash);
             }
             request_wipe(&mut flash, token)?;
@@ -222,7 +232,7 @@ fn run() -> Result<(), Error> {
         Action::ResumeWipe => drop(watchdog),
     }
     // Power admission at reset may be stale after a human gesture.
-    if input(9) != 1 {
+    if !write_power() {
         return Err(Error::Flash);
     }
     // A resumed wipe may be the first code to need LFCLK on this boot.
@@ -235,14 +245,14 @@ fn run() -> Result<(), Error> {
             return Ok(());
         }
     };
-    if input(9) != 1 {
+    if !write_power() {
         return Err(Error::Flash);
     }
     // SAFETY: exclusive RNG after reset. No radio stack, PPI or IRQs.
     // Even a resumed wipe needs fresh bytes. Leave the durable intent
     // intact on failure and never fall back to a default credential.
     let seed = unsafe { w1_nrf::EnrollmentSeed::generate() }.map_err(|_| Error::Seed)?;
-    if input(9) != 1 {
+    if !write_power() {
         return Err(Error::Flash);
     }
     // Require a completed clear and an inversion tick before committing
@@ -256,13 +266,16 @@ fn run() -> Result<(), Error> {
             return Ok(());
         }
     };
-    if input(9) != 1 {
+    if !write_power() {
         return Err(Error::Flash);
     }
     enroll(&mut flash, seed.as_bytes())?;
     // Never send even one credential line until the new owner is durable.
     qr::draw(&mut lcd, seed.as_bytes());
     drop(seed);
+    if !write_power() {
+        return Err(Error::Flash);
+    }
     match lcd.flush() {
         Ok(_) => status(2, 4),
         Err(fault) => startup_fault(0xed, fault),
