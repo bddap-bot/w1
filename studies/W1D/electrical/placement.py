@@ -272,7 +272,7 @@ def lands(design, xy):
         put(ref,'EVQP7J01P',(2.9,3.5),
             [(sign*x,sign*y,1.05,1.4) for x in (-.725,.725) for y in (1.8,-1.8)],
             names=('1','1p','2','2p'), rotation=180 if i == 1 else 0)
-    passive('R2',-14.60,9.65,'U')
+    passive('R2',-14.635,9.65,'U')
     passive('R3',15.52,-.10,'L')
     passive('R4',19.35,-9.64,'L')
     # PUI SMTB-0940-T-3V-R p. 3. Rear top view rotated 90° CCW.

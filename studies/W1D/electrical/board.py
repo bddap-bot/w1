@@ -224,15 +224,23 @@ def assembly_spacing(pads, bodies, components):
     approximate = sorted(ref for ref in family if packages[ref] in proxies)
     flagged = []
     compared = 0
+    # Two capacitor/resistor pairs beside U3 and the corner of U4.
+    # Keep the body and land checks even when the pins have the same net.
+    protected = {('C11','R15'), ('C12','C43'), ('R2','U4')}
     for a,b in combinations(family,2):
         if bodies[a][0] != bodies[b][0]:
             continue
         compared += 1
         gap = outline[a].distance(outline[b])
         target = recommended(family[a],family[b])
+        if (a,b) in protected:
+            assert gap >= target, (a,b,gap,target)
+            protected.remove((a,b))
+            print(f'SMT guide {a}/{b}: {gap:.4f} mm, target {target:.2f} mm')
         if gap < target-1e-6:
             flagged.append(dict(refs=[a,b], gap_mm=round(gap,5), guide_mm=target,
                                 proxy=a in approximate or b in approximate))
+    assert not protected, ('missing spacing check', protected)
     flagged.sort(key=lambda row: row['gap_mm']-row['guide_mm'])
     print('SMT spacing:', len(family), 'classified,', len(unknown), 'unclassified,',
           compared, 'pairs,', len(flagged), 'below guide including',

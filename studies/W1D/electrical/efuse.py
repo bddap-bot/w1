@@ -14,12 +14,12 @@ def front_end(put, passive):
     # Panasonic ERA2A. Maximum body and a/b/c = .50/1.40/.46 lands.
     put('R12','ERA2A',(1.1,.6),[(s*.475,0,.45,.46) for s in (1,-1)],
         (-17.95,-10.585),radius=.125,rotation=180)
-    for ref,x,y,sign in [('R13',-19.39,-10.04,1), ('R15',-19.39,-8.445,1),
+    for ref,x,y,sign in [('R13',-19.39,-10.04,1), ('R15',-19.39,-8.465,1),
                          ('R16',-15.8,-10.04,-1)]:
         put(ref,'ERA2A',(.6,1.1),[(0,s*sign*.475,.46,.45) for s in (-1,1)],
             (x,y),radius=.125,rotation=90*sign)
     put('C12','C_GRM15_C0G',(.6,1.1),[(0,s*.4,.55,.4) for s in (1,-1)],
-        (-16.04,-8.335),radius=.25,rotation=-90)
+        (-16.04,-8.365),radius=.25,rotation=-90)
     # TDK C1608 standard maximum bodies. PA/PB/PC all in the 0.60–0.80 mm range.
     for ref,x,sign in [('C11',-19.36,-1),('C43',-16.77,1)]:
         put(ref,'C_0603_Input',(1.7,.9),[(s*sign*.65,0,.60,.7) for s in (-1,1)],
