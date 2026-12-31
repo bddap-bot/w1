@@ -32,7 +32,7 @@ Use the [GATT receiver](../ble/README.md) for connection-bound authorization and
 
 Authenticate before erasing the first page. Erase subsequent pages just before programming their first word, including a short padded final word. A partial transfer never erases the remainder of the slot. Bytes beyond the last touched page can retain old contents. Exclude that space from application access when implementing isolation. Only the exact signed length participates in verification. A factory wipe still clears the entire app and user areas.
 
-Header and body fragments may share a packet. An incomplete session is discarded on disconnect. Only explicit completion reads back the image, verifies it and commits a trial.
+Header and body fragments may share a packet. The last data fragment writes the final word with erased-byte padding, even if that word starts another page. Its acknowledgement leaves the old journal authoritative. An incomplete session is discarded on disconnect. Only explicit completion reads back the image, verifies it and commits a trial.
 
 ## Memory and package format
 

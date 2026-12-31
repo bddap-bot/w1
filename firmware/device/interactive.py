@@ -1,10 +1,12 @@
 """Scan the simulated display, then drive the Thumb receiver one write at a time."""
 import asyncio
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
 
-from fixture import CLOCK, INPUT, MAILBOX, SECOND, SEED, THIRD, blank, challenge, link_samples
+from fixture import CLOCK, INPUT, MAILBOX, SECOND, SEED, THIRD, VECTORS, blank, challenge, link_samples
 from handoff import ACTIVATE_KEYS, Board, WIPE_KEYS
 import upload
 
@@ -62,13 +64,21 @@ class Connection:
         u.set(MAILBOX + 4, len(frame))
         u.set(MAILBOX + 10*4, now)
         u.set(MAILBOX + 8, 0)
+        prior = len(u.pages)
         u.execute(limit=150_000_000)
+        pages = u.pages[prior:]
+        assert len(pages) <= 1, ('multiple erases in one write', pages)
         result = u.read(MAILBOX + 8)
         assert result in (6, 0xee)
         if result != 6:
             assert (await upload.read_status(self))[3] == 2
             raise Refused
-        _, _, offset, phase = await upload.read_status(self)
+        slot, _, offset, phase = await upload.read_status(self)
+        target = VECTORS[slot]-512
+        if len(frame) == 4:
+            assert pages in ([0xe0000], [0xe1000])
+        else:
+            assert all(target <= p < target+0x50000 for p in pages)
         assert offset == int.from_bytes(frame[:4], 'little') + len(frame) - 4
         assert phase == int(len(frame) == 4)
         if phase and self.fault == 'receipt':
@@ -76,6 +86,38 @@ class Connection:
         if phase and self.fault == 'cancel':
             asyncio.current_task().cancel()
             await asyncio.sleep(0)
+
+
+async def page_tail(previous, credential):
+    # Leave just one byte in the final page of an otherwise valid clock.
+    # Sign the padded binary through the ordinary host CLI.
+    body = APPS['b'].read_bytes()
+    boundary = (len(body)+512+4095)//4096 * 4096
+    target = VECTORS['b']-512
+    peer = Connection(previous, 46)
+    nonce = await peer.read_gatt_char(upload.NONCE)
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp)/'tail.bin'
+        path.write_bytes(body.ljust(boundary-512, b'\xff') + b'\xa5')
+        wire = upload.package(nonce, 'b', 2, path, credential)
+    packets = list(upload.frames(wire, 244))
+    for frame in packets[:-2]:
+        await peer.write_gatt_char(upload.WRITE, frame, response=True)
+    assert peer.device.pages == list(range(target, target+boundary, 4096))
+    await peer.write_gatt_char(upload.WRITE, packets[-2], response=True)
+    assert peer.device.pages[-1] == target+boundary
+    before = peer.snapshot()
+    assert before[target+boundary:target+boundary+4] == b'\xa5\xff\xff\xff'
+    # Disconnect before commit. A cold boot must still run the prior clock.
+    reboot = Board(before)
+    assert reboot.reset() == before
+    reboot.check_handoff('a', 1, False)
+    # On the uninterrupted path the final frame publishes only the journal.
+    await peer.write_gatt_char(upload.WRITE, packets[-1], response=True)
+    trial = Board(peer.snapshot())
+    trial.reset()
+    trial.check_handoff('b', 2, True)
+    print('One-byte tail page written before commit, disconnect and trial boot passed.')
 
 
 async def main():
@@ -115,6 +157,7 @@ async def main():
         return confirmed
 
     flash = await install(flash, first, 31, 1, 20, 'a')
+    await page_tail(flash, first)
     # Refuse before publishing a challenge or touching the inactive slot.
     for stream, drop_at in [(SEED[:7], None), (bytes([71])*32, None), (link_samples(43), 32)]:
         refused = Board(flash)

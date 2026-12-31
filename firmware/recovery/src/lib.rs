@@ -357,19 +357,22 @@ impl<F: Flash> Upload<'_, F> {
             }
         }
         self.remaining -= chunk.len();
+        // Finish the inactive slot under this fragment's power admission.
+        // A 1..3 byte tail can itself start a new erase page. Never defer
+        // that erase to the request that also has to rotate the journal.
+        if self.remaining == 0 && self.used != 0 {
+            self.flush()?;
+        }
         Ok(())
     }
 
     /// Read back and authenticate the whole image before publishing a trial.
-    pub fn finish(mut self) -> Result<(), Error> {
+    pub fn finish(self) -> Result<(), Error> {
         if self.failed {
             return Err(Error::Flash);
         }
-        if self.remaining != 0 {
+        if self.remaining != 0 || self.used != 0 {
             return Err(Error::Length);
-        }
-        if self.used > 0 {
-            self.flush()?;
         }
         let mut j = self.journal;
         stored(self.flash, &j, j.next_slot(), j.floor)?;

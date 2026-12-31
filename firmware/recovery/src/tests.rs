@@ -614,6 +614,9 @@ fn erase_only_pages_reached_even_across_a_partial_word() {
             upload.write(&data[HEADER..PAGE]).unwrap();
             assert_eq!(upload.flash.0[base + PAGE], 0x44);
             upload.write(&data[PAGE..]).unwrap();
+            assert_eq!(upload.used, 0);
+            assert_eq!(&upload.flash.0[base..base + data.len()], data.as_slice());
+            assert_eq!(version_floor(upload.flash), Ok(1));
             upload.finish().unwrap();
         }
         let next = if extra == 0 { PAGE } else { PAGE * 2 };
@@ -625,6 +628,28 @@ fn erase_only_pages_reached_even_across_a_partial_word() {
             .all(|b| *b == 0x44));
         assert_boot(&mut f, Slot::B, 2, true);
         assert_boot(&mut f, Slot::A, 1, false);
+    }
+}
+
+#[test]
+fn a_cut_in_the_final_padded_word_cannot_publish_a_trial() {
+    for extra in 1..=3 {
+        let data = package(&KEY, Slot::B, 2, PAGE - HEADER + extra);
+        for allowed in 0..=2 {
+            let mut f = Cut {
+                flash: stable(),
+                remaining: usize::MAX,
+            };
+            let mut upload = begin(&mut f, &data[..HEADER]).unwrap();
+            upload.write(&data[HEADER..PAGE]).unwrap();
+            // Erase, padded word, then the journal page on finish.
+            upload.flash.remaining = allowed;
+            let result = upload.write(&data[PAGE..]);
+            assert_eq!(result.is_ok(), allowed == 2);
+            assert_eq!(upload.finish(), Err(Error::Flash));
+            assert_eq!(version_floor(&f.flash), Ok(1));
+            assert_boot(&mut f.flash, Slot::A, 1, false);
+        }
     }
 }
 
