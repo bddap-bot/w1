@@ -325,6 +325,9 @@ def detail_escapes(paths, pads, parts):
         'IR_TX In2 51 -29 25 -55': ['IR_TX In2 51 -29 38 -42', 'IR_TX In2 38 -42 38 -43',
                                      'IR_TX In2 38 -43 26 -55'],
         'IR_TX In2 25 -55 12 -55': ['IR_TX In2 26 -55 12 -55'],
+        # Give R6 a short ground return clear of AUX3 on In2.
+        'GND B 7 80 4 77': ['GND B 7 80 4 73'],
+        'GND B 4 77 4 73': [],
         # Replace doglegs into the three suppressors with short
         # land-centered entries. The last few microns are set below.
         'CC1 B -157 -16 -159 -14': ['CC1 B -157 -16 -164 -14'],
@@ -716,7 +719,7 @@ def connect(pads, parts, xy):
         ('V3',29,50):(2.9,5.15), ('GND',7,63):(0.7,6.45),
         ('LCD_DISP',7,56):(0.7,5.8), ('LCD_DISP',13,56):(1.1,5.8),
         ('LCD_DISP',14,73):(1.43,7.605), ('IR_RAW',14,80):(1.16,8.26),
-        ('GND',7,80):(0.55,8.05), ('GND',4,73):(0.4,7.605),
+        ('GND',7,80):(.75,7.265), ('GND',4,73):(.41,7.605),
         ('SD_SW',54,2):(5.4,-0.1), ('SD_BUF',32,2):(3.2,-0.1),
         ('IR_RAW',50,-16):(5.,-2.06), ('IR_RAW',54,-11):(5.4,-1.4), ('IR_RAW',54,-12):(5.4,-1.66),
         ('IR_OUT',32,-11):(3.2,-1.4), ('IR_OUT',32,-16):(3.2,-2.06),
