@@ -1,4 +1,4 @@
-use crate::{bench, twim::Bus, BusError, Controls, Error, Lcd, MotionBus, Sensors};
+use crate::{bench, recovery::Gesture, twim::Bus, BusError, Controls, Error, Lcd, MotionBus, Sensors};
 use std::{cell::Cell, collections::BTreeMap, vec::Vec};
 use w1_bsp::display::{Color, Display, Panel};
 use w1_bsp::I2c;
@@ -901,6 +901,45 @@ fn only_center_at_reset_latches_recovery() {
 }
 
 #[test]
+fn activation_needs_release_new_center_hold_and_release_again() {
+    // Stable at tick 122. Tick 1147 is the first full second after
+    // discounting a fractional tick, and must still sample KEY2 down.
+    const CASES: &[(&[(u32, u32)], bool)] = &[
+        (&[(0, 2)], false),
+        (&[(0, 2), (40, 0)], false),
+        (&[(0, 2), (40, 0), (52, 2), (1600, 0)], false),
+        (&[(0, 2), (40, 0), (100, 2), (1147, 0)], false),
+        (&[(0, 2), (40, 0), (100, 2), (1148, 0)], true),
+        (&[(0, 2), (40, 0), (100, 2)], false),
+        (&[(0, 2), (40, 0), (100, 5), (5600, 0)], false),
+        (&[(0, 2), (40, 0), (100, 2), (1400, 7), (1500, 0)], false),
+        (&[(0, 2), (40, 0), (100, 2), (800, 0), (801, 2), (1600, 0)], false),
+    ];
+    for &(trace, expected) in CASES {
+        let keys = crate::RecoveryKeys::latch(recovery_trace(trace)).unwrap();
+        assert_eq!(keys.wait_for_activation(), Ok(expected), "{trace:?}");
+    }
+}
+
+#[test]
+fn activation_cannot_use_a_bad_clock_or_missing_samples() {
+    let trace: &'static [_] = &[(0, 2), (40, 0), (100, 2), (1400, 0)];
+    let mut io = recovery_trace(trace);
+    io.write(0x4000_0418, 1 << 16);
+    let keys = crate::RecoveryKeys::latch(io).unwrap();
+    assert_eq!(keys.wait_for_activation(), Err(Error::Clock));
+    for step in [0, 5] {
+        let mut io = recovery_trace(trace);
+        io.rtc1_step = step;
+        assert_eq!(
+            crate::RecoveryKeys::measure(&mut io, Gesture::Activate),
+            Err(Error::Tick)
+        );
+        assert_eq!(io.read(0x4001_1004), 1);
+    }
+}
+
+#[test]
 fn wipe_requires_new_outer_chord_full_hold_and_final_release() {
     // Hold starts at tick 122 after 22 quiet ticks. At 5242 the RTC
     // could still overestimate by almost one tick. Only 5243 qualifies.
@@ -921,7 +960,7 @@ fn wipe_requires_new_outer_chord_full_hold_and_final_release() {
     ];
     for &(trace, expected) in CASES {
         let mut io = recovery_trace(trace);
-        assert_eq!(crate::RecoveryKeys::measure(&mut io), Ok(expected));
+        assert_eq!(crate::RecoveryKeys::measure(&mut io, Gesture::Wipe), Ok(expected));
         assert_eq!(io.read(0x4001_1004), 1);
     }
 }
@@ -939,7 +978,7 @@ fn wipe_refuses_clock_faults_stalls_skips_and_rollover() {
         let mut io = recovery_trace(keys);
         io.rtc1.set(first);
         io.rtc1_step = step;
-        assert_eq!(crate::RecoveryKeys::measure(&mut io), Err(Error::Tick));
+        assert_eq!(crate::RecoveryKeys::measure(&mut io, Gesture::Wipe), Err(Error::Tick));
         assert_eq!(io.read(0x4001_1004), 1);
     }
 }

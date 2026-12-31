@@ -25,19 +25,24 @@ def screen(trace):
     return image
 
 
-def physical_entry(lines, wipe):
+def physical_entry(lines, gesture):
     # Run the native Renode RTC1 at 1024 Hz and change the actual GPIO
     # levels over virtual time. Slow only CPU instruction throughput during
     # the busy poll so the test does not need hundreds of millions of reads.
     lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.06"',
                   'cpu PerformanceInMips 1', 'gpio1 OnGPIO 11 true',
                   'emulation RunFor "0.06"'])
-    if wipe:
+    if gesture == 'activate':
+        lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "1.20"',
+                      'gpio1 OnGPIO 11 true'])
+    elif gesture == 'wipe':
         lines.extend(['gpio1 OnGPIO 10 false', 'emulation RunFor "0.04"',
                       'gpio1 OnGPIO 12 false', 'emulation RunFor "5.20"',
                       'gpio1 OnGPIO 10 true', 'gpio1 OnGPIO 12 true'])
     else:
-        lines.append('gpio1 OnGPIO 11 false')  # cancel the wipe gesture
+        assert gesture == 'cancel'
+        lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.08"',
+                      'gpio1 OnGPIO 11 true'])
     lines.append('cpu PerformanceInMips 100')
 
 
@@ -64,6 +69,8 @@ def main():
     rom.write_bytes(blank())
     a, b, c = ('a', 1), ('b', 2), ('b', 3)
     cases = [
+        ('incidental_power', 0, b'', 8, 0),
+        ('short_activation', 0, b'', 8, 0),
         ('enrollment', 0, b'', 4, 0),
         ('await_owner', 0, b'', 1, 0),
         ('trial_a', 2, a, 2, 1),
@@ -122,8 +129,12 @@ def main():
         lines += ['sysbus WriteDoubleWord 0x60002000 0',
                   f'sysbus WriteDoubleWord 0x60002004 {len(stream)}']
         lines += [f'sysbus WriteDoubleWord {0x60002008 + 4*i:#x} {b}' for i, b in enumerate(stream)]
-        if name in ('hard_recovery', 'factory_reset', 'rng_timeout'):
-            physical_entry(lines, wipe=name != 'hard_recovery')
+        if name in ('hard_recovery', 'short_activation'):
+            physical_entry(lines, 'cancel')
+        if name in ('factory_reset', 'rng_timeout'):
+            physical_entry(lines, 'wipe')
+        if name == 'enrollment':
+            physical_entry(lines, 'activate')
         if name == 'resume_wipe':
             lines.append('gpio1 OnGPIO 11 false')
         if name == 'stalled_a':
@@ -156,7 +167,7 @@ def main():
             assert stall == 2 and wake in (now + 4, now + 128), name
         else:
             assert wake == (now + 128 if version else 0) and stall == 0, name
-        if name in ('no_command_wipe', 'rng_timeout', 'repeat_owner'):
+        if expected == 8 or name in ('no_command_wipe', 'rng_timeout', 'repeat_owner'):
             assert addr == count == 0, name
         if version:
             assert addr == VECTORS['a' if rev == 1 else 'b']

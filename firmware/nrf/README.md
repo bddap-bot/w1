@@ -58,7 +58,7 @@ Only trusted board startup code on the exact target may call the unsafe claim fu
 | --- | --- | --- |
 | `EnrollmentSeed::generate()` | RNG, including its interrupt and shortcuts | One bias-corrected seed per enrollment. Never share this peripheral with another owner. |
 | `TrialWatchdog::claim()` | WDT and LFCLK startup during `arm` | The loader checks for a retained timer before flash access. Only a trial starts the watchdog. |
-| `RecoveryKeys::sample()` | KEY1–3 at reset, RTC1 and LFCLK startup during the wipe check | A single GPIO read latches KEY2 alone. The subsequent hold is timed only inside physical recovery. |
+| `RecoveryKeys::sample()` | KEY1–3 at reset, RTC1 and LFCLK startup for first use and wipe | A single GPIO read latches KEY2 alone. The subsequent hold is timed only inside physical recovery. |
 | `Controls::claim()` | KEY1–3, FLASH, RGB_R/G/B | External key pull-ups, active-high flashlight and active-low RGB. Only the low state of each RGB output uses high drive (H0S1). Pass `pressed()` directly to the BSP's debouncer. |
 | `Battery::claim()` | BAT_EN on P1.15, BAT_SENSE on P0.28, SAADC and a static aligned DMA word | Single-ended AIN4, gain 1, internal 0.6 V, 12 bits and 40 µs acquisition. Release BAT_EN on every return. |
 | `Sounder::claim()` | BUZZ on P0.27, PWM3 and 504 bytes of aligned static DMA RAM | Optional blocking 4 kHz alerts, 50% duty, low idle. The bench clock leaves this output off. |
@@ -109,6 +109,10 @@ fn read(
 ## Physical recovery
 
 The loader checks both [UICR reset selections](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/uicr.html) for P0.18 before dispatch. It never programs them. The [key adapter](src/recovery.rs) uses the same active-low [GPIO](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/gpio.html) inputs as the clock. All three come from one port snapshot. Ordinary boots do not start a recovery timer.
+
+On an empty journal, KEY2 at reset selects [first activation](../README.md#run-the-actual-thumb-binaries). Release all keys, press only KEY2 again for at least one second after debounce, then release. The loader waits for a new reset on timeout, a held button or an incomplete gesture. It checks simulated write power again after consent and after obtaining fresh entropy. A committed wipe intent follows its own resume path.
+
+For a watch with an owner, use these steps.
 
 1. Hold the middle key (KEY2) alone as reset is released to bypass the app. Entry alone preserves the owner. For a wipe, keep holding through crystal startup, then release all keys.
 2. Press the upper and lower keys (KEY1 and KEY3) together. Both must settle within half a second of the first press. Keep holding for five seconds after debounce. Any observed break during the hold cancels it.

@@ -5,15 +5,15 @@ import cv2
 import numpy as np
 
 from fixture import CLOCK, INPUT, MAILBOX, SECOND, SEED, THIRD, blank
-from handoff import Board, WIPE_KEYS
+from handoff import ACTIVATE_KEYS, Board, WIPE_KEYS
 import upload
 
 APPS = {slot: CLOCK / f'{slot}.bin' for slot in ('a', 'b')}
 
 
-def enroll(flash, rng, *, wipe=False):
+def enroll(flash, rng, *, keys):
     device = Board(flash, rng=rng)
-    saved = device.reset(keys=WIPE_KEYS if wipe else ())
+    saved = device.reset(keys=keys)
     assert device.result == 4 and device.draws == 32
     # Reconstruct the pixels from nRF SPI writes. Never read the seed from flash.
     device.receive_lcd()
@@ -74,7 +74,7 @@ class Connection:
 
 
 async def main():
-    flash, first = enroll(blank(), SEED)
+    flash, first = enroll(blank(), SEED, keys=ACTIVATE_KEYS)
 
     async def install(previous, credential, nonce, version, width, expected):
         peer = Connection(previous, nonce)
@@ -128,7 +128,7 @@ async def main():
         else:
             raise AssertionError('Revoked owner accepted')
 
-    flash, second = enroll(flash, SECOND, wipe=True)
+    flash, second = enroll(flash, SECOND, keys=WIPE_KEYS)
     assert second != first
     await revoked(flash, first, 35)
     flash = await install(flash, second, 36, 1, 71, 'a')
@@ -142,7 +142,7 @@ async def main():
     repeated = Board(pending, rng=SECOND)
     assert repeated.reset() == pending and repeated.result == 0xee
     assert not repeated.transfers and not repeated.vectors
-    flash, third = enroll(pending, THIRD)
+    flash, third = enroll(pending, THIRD, keys=())
     assert len({first, second, third}) == 3
     await revoked(flash, first, 38)
     await revoked(flash, second, 39)

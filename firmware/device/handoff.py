@@ -23,6 +23,7 @@ RTC1 = 0x40011000
 # Each pair is (exclusive end tick, active-low keys pressed as a bit mask).
 # Initially KEY2 alone, release all, stagger the two outside keys, then
 # release them after 5.2 seconds. The nRF firmware judges the gesture.
+ACTIVATE_KEYS = ((64, 2), (140, 0), (1400, 2))
 WIPE_KEYS = ((64, 2), (140, 0), (190, 1), (5520, 5))
 CANCEL_KEYS = ((64, 2), (140, 0), (200, 2))
 
@@ -42,6 +43,7 @@ class Board(Machine):
         self.stall_clear = stall_clear
         self.rng = rng
         self.draws = 0
+        self.lose_power_on_draw = None
         self.stall = stall
         self.watchdog_fault = watchdog_fault
         self.cut_after = cut_after
@@ -147,6 +149,8 @@ class Board(Machine):
                     self.set(RNG + 0x508, self.rng[self.draws])
                     self.set(RNG + 0x100, 1)
                     self.draws += 1
+                    if self.draws == self.lose_power_on_draw:
+                        self.set(MAILBOX + 9*4, 0)
         elif WDT <= addr < WDT + 0x1000:
             assert self.read(VTOR) == self.read(CONFIG) == self.read(RUNSTATUS) == 0
             assert self.read(0x40000418) == 0x10001
@@ -251,16 +255,36 @@ def main():
         assert unprovisioned.reset(reset_pin=pin) == flash
         assert unprovisioned.result == 0xee and not unprovisioned.pages
         assert not unprovisioned.unowned()
+    # Reboot repeatedly on incidental power. The RNG hook fails on
+    # any access when no entropy fixture is installed. A pending host
+    # command cannot substitute for local consent.
+    for cmd, gesture, expected in [
+        (0, (), 8), (0, (), 8), (2, (), 0xee), (6, (), 0xee), (5, (), 0xee),
+        (0, ((16000, 2),), 8), (0, ((1400, 2),), 8), (0, CANCEL_KEYS, 8),
+        (0, WIPE_KEYS, 8), (6, CANCEL_KEYS, 8), (0, ((64, 2), (140, 0), (16000, 2)), 8),
+    ]:
+        idle = Board(flash)
+        assert idle.reset(cmd, keys=gesture) == flash and idle.result == expected
+        assert idle.unowned() and not idle.entered and not idle.transfers
+        assert not idle.words and not idle.pages and not idle.draws
+    weak = Board(flash)
+    assert weak.reset(keys=ACTIVATE_KEYS, lose_power_at=800) == flash
+    assert weak.result == 0xee and weak.unowned() and not weak.draws
+    late = Board(flash, rng=SEED)
+    late.lose_power_on_draw = 32
+    assert late.reset(keys=ACTIVATE_KEYS) == flash and late.result == 0xee
+    assert late.draws == 32 and late.unowned() and not late.transfers
+    print('Incidental boots, command-only activation, bad gestures and power loss left no owner.')
     for data in (b'', SEED[:17], bytes([0x33])*32):
         fault = Board(flash, rng=data)
         fault.set(RNG + 0x100, 1)  # stale ready flag
-        assert fault.reset() == flash and fault.result == 0xee
+        assert fault.reset(keys=ACTIVATE_KEYS) == flash and fault.result == 0xee
         assert not fault.pages and not fault.words and not fault.transfers
-    # Recovery held on a blank board still commissions the owner.
+    # A valid activation on a blank board commissions the owner.
     # A display error after that commit must neither panic nor expose a
     # credential on the next boot. Only another wipe can replace it.
     dark = Board(flash, stall=True, rng=SECOND)
-    unseen = dark.reset(keys=CANCEL_KEYS)
+    unseen = dark.reset(keys=ACTIVATE_KEYS)
     assert dark.result == 0xed and dark.transfers == 1 and unseen != flash
     assert not dark.unowned()
     locked = Board(unseen)
@@ -271,7 +295,7 @@ def main():
     assert not replaced.unowned()
 
     u = Board(flash, rng=SEED)
-    flash = u.reset()
+    flash = u.reset(keys=ACTIVATE_KEYS)
     assert u.result == 4 and u.draws == 32 and u.pages == [0xe0000] and u.words > 0
     assert not u.unowned()
     print('Unowned snapshot rejected unseen enrollment, ordinary enrollment and physical wipe.')
@@ -343,7 +367,7 @@ def main():
         ignored = Board(flash)
         assert ignored.reset(cmd) == flash and ignored.result == 0xee
         assert not ignored.pages and not ignored.words and not ignored.vectors
-    for gesture in (CANCEL_KEYS, ((16000, 2),), ((64, 2), (16000, 5)),
+    for gesture in (ACTIVATE_KEYS, CANCEL_KEYS, ((16000, 2),), ((64, 2), (16000, 5)),
                     ((64, 2), (140, 0), (5100, 5)), ((64, 2), (140, 0), (16000, 5))):
         safe = Board(flash)
         # A stale request to confirm a trial must lose to physical recovery.

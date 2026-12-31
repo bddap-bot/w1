@@ -117,7 +117,7 @@ fn run() -> Result<(), Error> {
         0 => {}
         _ => return Err(Error::Format),
     }
-    // Blank or wiping flash still needs enrollment when recovery is held.
+    // An empty journal is not permission to enroll on incidental power.
     match boot_if(&mut flash, keys.is_some(), || {
         // SAFETY: Cold simulated D2, stable rails, no other LCD owner.
         // A failed transfer blocks dispatch until reset, preserving DMA RAM.
@@ -171,12 +171,40 @@ fn run() -> Result<(), Error> {
             }
             request_wipe(&mut flash, token)?;
         }
-        Action::Enroll | Action::ResumeWipe => drop(watchdog),
+        Action::Enroll => {
+            drop(watchdog);
+            // Using the keys consumes the reset-time sample. No saved
+            // command, timer alone or held key can approve first use.
+            let Some(keys) = keys else {
+                status(2, 8);
+                return Ok(());
+            };
+            match keys.wait_for_activation() {
+                Ok(true) => {}
+                Ok(false) => {
+                    status(2, 8);
+                    return Ok(());
+                }
+                Err(_) => {
+                    status(2, 0xec);
+                    return Ok(());
+                }
+            }
+        }
+        // Physical authorization was committed before erasing either slot.
+        Action::ResumeWipe => drop(watchdog),
+    }
+    // Power admission at reset may be stale after a human gesture.
+    if input(9) != 1 {
+        return Err(Error::Flash);
     }
     // SAFETY: exclusive RNG after reset. No radio stack, PPI or IRQs.
     // Even a resumed wipe needs fresh bytes. Leave the durable intent
     // intact on failure and never fall back to a default credential.
     let seed = unsafe { w1_nrf::EnrollmentSeed::generate() }.map_err(|_| Error::Seed)?;
+    if input(9) != 1 {
+        return Err(Error::Flash);
+    }
     enroll(&mut flash, seed.as_bytes())?;
     // SAFETY: cold, exclusive simulated peripherals. This branch
     // halts after enrollment and never jumps to a running clock.

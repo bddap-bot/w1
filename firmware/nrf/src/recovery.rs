@@ -1,4 +1,4 @@
-//! Reset-time recovery entry and a separate, deliberate factory wipe.
+//! Reset-time recovery entry, local first activation and a separate factory wipe.
 use super::adapter::{key_inputs, key_levels, start_lfxo, Error, CLOCK, MAX_POLLS};
 #[cfg(not(test))]
 use super::mmio::Io;
@@ -42,7 +42,7 @@ impl RecoveryKeys {
     ///
     /// Call once on a cold nRF52840 D2, before starting an app or radio.
     /// Reserve the three key pins and reset-state RTC1 until this token is
-    /// consumed or dropped. Own LFCLK startup during the wipe check. Keep
+    /// consumed or dropped. Own LFCLK startup while measuring either gesture. Keep
     /// interrupts masked and exclude other tasks and PPI triggers throughout.
     #[cfg(not(test))]
     pub unsafe fn sample() -> Option<Self> {
@@ -55,24 +55,35 @@ impl RecoveryKeys {
         (key_levels(&io) == CENTER).then_some(Self(io))
     }
 
+    /// Unowned watches require a fresh center press for a full second
+    /// after stable release. This gesture can never produce a wipe duration.
+    pub fn wait_for_activation(mut self) -> Result<bool, Error> {
+        Self::measure(&mut self.0, Gesture::Activate).map(|held| held.is_some())
+    }
+
     /// Only after entering recovery, wait up to 15 nominal seconds for a
     /// new wipe gesture. Return measured milliseconds for the recovery
     /// policy only after final release. Stay in recovery on None or error.
     pub fn wait_for_wipe(mut self) -> Result<Option<u32>, Error> {
-        Self::measure(&mut self.0)
+        Self::measure(&mut self.0, Gesture::Wipe)
     }
 
-    pub(super) fn measure(io: &mut Io) -> Result<Option<u32>, Error> {
+    pub(super) fn measure(io: &mut Io, gesture: Gesture) -> Result<Option<u32>, Error> {
         start_lfxo(io)?;
         io.write(PRESCALER, DIVIDER);
         if io.read(PRESCALER) != DIVIDER {
             return Err(Error::Tick);
         }
         io.write(RTC1, 1);
-        let result = poll(io);
+        let result = poll(io, gesture);
         io.write(RTC1 + 4, 1);
         result
     }
+}
+
+pub(super) enum Gesture {
+    Activate,
+    Wipe,
 }
 
 enum Stage {
@@ -84,8 +95,12 @@ enum Stage {
     Finish(u32),
 }
 
-fn poll(io: &Io) -> Result<Option<u32>, Error> {
+fn poll(io: &Io, gesture: Gesture) -> Result<Option<u32>, Error> {
     use Stage::*;
+    let (target, hold) = match gesture {
+        Gesture::Activate => (CENTER, HZ),
+        Gesture::Wipe => (OUTER, 5 * HZ),
+    };
     let start = io.read(COUNTER);
     let mut last = start;
     let mut remaining = MAX_POLLS;
@@ -117,18 +132,23 @@ fn poll(io: &Io) -> Result<Option<u32>, Error> {
             changed = now;
         }
         let quiet = now - changed >= QUIET;
+        let forbidden = if target == CENTER {
+            keys[0] || keys[2]
+        } else {
+            keys[1]
+        };
         stage = match stage {
             Entry if keys != CENTER => return Ok(None),
             Entry if quiet => Release,
             Release if keys == UP && quiet => Ready,
             Release if keys != CENTER && keys != UP => return Ok(None),
-            Ready | Pair(_) | Holding(_) | Finish(_) if keys[1] => return Ok(None),
+            Ready | Pair(_) | Holding(_) | Finish(_) if forbidden => return Ok(None),
             Ready if keys != UP => Pair(now),
             Pair(first) if now - first > HZ / 2 => return Ok(None),
-            Pair(_) if keys == OUTER && quiet => Holding(now),
+            Pair(_) if keys == target && quiet => Holding(now),
             // Do not debounce away a break in the measured hold.
-            Holding(_) if keys != OUTER => return Ok(None),
-            Holding(since) if now - since > 5 * HZ => Finish((now - since - 1) * 1000 / HZ),
+            Holding(_) if keys != target => return Ok(None),
+            Holding(since) if now - since > hold => Finish((now - since - 1) * 1000 / HZ),
             Finish(ms) if keys == UP && quiet => return Ok(Some(ms)),
             _ => continue,
         };
