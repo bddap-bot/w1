@@ -466,6 +466,51 @@ Before committing board area, [screen both startup and shutdown](rail.py) togeth
 
 A possible 3 V regulator to investigate is [Nisshinbo RP173K301B-TR](https://www.nisshinbo-microdevices.co.jp/en/pdf/datasheet/rp173-ea.pdf), pp. 2, 7 and 10. The B option omits auto-discharge. Reverse protection has thresholds and hysteresis. The line regulation test starts at 3.50 V, above the current 3.3745 V loaded screen. Confirm low-current behavior, operation across the full STO range, transient reverse charge and inrush. A passive output reservoir starts drooping immediately on loss of drive. Establish a regulated hold interval and an actual delayed panel cutoff, or obtain explicit panel qualification for the decay. This candidate and the constant-capacitance calculation are insufficient to approve a design.
 
+#### Reserve before the regulator
+
+**Design study only.** Move the reserve capacitor to the input of a second buck-boost converter. Keep the converter running during a loss so the panel sees a regulated voltage through the last clear and low interval. A switch at the panel then disconnects VDD and VDDA in the required order. The [calculation](display_reserve.py) appears in `rail.txt` and `checks.json` under `regulated_lcd_hypothesis`. D2 still has one shared V3 rail and no such switch.
+
+The proposed hardware sequence has four stages.
+
+1. **Precharge.** Qualify a source independently of U5. With the panel disconnected, charge the isolated bank from STO through 180 Ω. Require 3.05 V at the bank before latching a 39 Ω path in parallel. The 3.05 V test is a hypothetical minimum actual voltage, including detector error. Do not rely on a timer or the presence of USB. A weak source must leave the system stably off.
+2. **Start with the panel disconnected.** Start the second regulator and local controller. Operate the host independently. Wait for the regulator to settle, the bank to recover and the shutdown path to be ready before powering the panel. Loss during this interval must cancel startup without partially powering the glass, including through signal pins.
+3. **Run.** A separate controller owns SCS, SCLK, SI, DISP and inversion. It accepts complete buffered rows over an interface that tolerates either side losing power. Keep a local supply monitor and hardware interlock independent of host reset, application behavior and U5. A panel enable also commits the controller to handling a loss during initialization.
+4. **Stop.** Block reverse current, ignore new writes, finish any selected row, clear the panel, complete T7 and T6 and switch off the glass before regulation is lost. Lock out reconnection until a clean restart is possible. Verify a stalled host, a failing controller, shorted paths and repeated source recovery separately.
+
+**Operating assumptions.** Use a 3.3745 V loaded STO floor, 100 mV path loss excluding the resistors, ±1% resistors, 1 mA input-side test allowance and a 10 mA output load at the 3.3 V envelope with 80% conversion efficiency. These allowances are stress cases. Measure sleep current separately. The 180 Ω path alone cannot sustain this constant-power load. At the high resistance corner the high-voltage operating points of the parallel paths are as follows.
+
+| Bypass | Loaded converter input | Against the trial monitor |
+| --- | ---: | --- |
+| 39 Ω | 2.758 V | Above the highest rising threshold |
+| 47 Ω | 2.651 V | Below the highest rising threshold, above the highest falling threshold |
+| 56 Ω | 2.527 V | Below the highest falling threshold |
+
+The [TPS3840DL25DBVR](https://www.ti.com/lit/ds/symlink/tps3840.pdf#page=6) is a candidate warning source at 2.50 V ±1.5% with 75–125 mV hysteresis. Use 2.5375 V for the high falling threshold and 2.6625 V for the high release threshold. TI's 30 µs maximum propagation figure has specified overdrive, load and slew conditions. For sensitivity, debit another 10% after the lowest falling threshold and start the 600 µs service window at **2.21625 V**. Measure actual time and voltage at detection, including wake latency. This assumption cannot establish a worst-case bound.
+
+**Shutdown energy.** Stop crediting energy at 1.90 V. A [TPS63900](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=4) has a 1.80 V input floor. Confirm the 100 mV allowance against ESR, input pulses and regulation. At 43.466 mW including the input overhead evaluated at 2.21625 V, budget 26.080 µJ. The isolated case uses half the effective capacitance times the difference of squared voltages. The fault case adds V²/R loss into a shorted STO through both resistors at minimum resistance. It assumes the reverse block failed and bypass stayed closed.
+
+| Effective input bank | Fully isolated | Failed isolation into short |
+| ---: | ---: | ---: |
+| 33 µF | 494 µs | 121 µs |
+| 47 µF | 704 µs | 173 µs |
+| 68 µF | 1,018 µs | 250 µs |
+| 150 µF | 2,246 µs | 552 µs |
+| 220 µF | 3,294 µs | 809 µs |
+
+A longer hold in this table cannot excuse backfeed. Verify the isolator at low input voltage, rapid removal and replug, including reverse charge, sleep drain and failure of enable control. The [MAX40200](https://www.analog.com/media/en/technical-documentation/data-sheets/MAX40200.pdf#page=2) is a part to investigate, with a finite reverse turn-off threshold. No part or spacing has been qualified.
+
+**Startup can set the larger requirement.** For a separate stress case, budget 4 ms at 3 mA output plus 1 mA input overhead charged at 4.20 V, and charge a lumped output capacitance to 3.3 V at 80% energy efficiency. Count the regulator, controller and switched loads once each. Check switching and inrush losses against that efficiency. With a 68 µF bank starting at 3.05 V, spending down to the conservative release guard of 2.6625 V yields only 75.26 µJ. At the minimum source corner the most the high-resistance feed can add in 4 ms above this guard is **201.32 µJ**, from the maximum of V × (3.2745 − V) / R over that range.
+
+| Output test bank | Startup budget | Required feed with 68 µF input | Input bank with zero feed |
+| ---: | ---: | ---: | ---: |
+| 20 µF | 202.43 µJ | 127.16 µJ | 182.89 µF |
+| 33 µF | 290.91 µJ | 215.64 µJ | 262.84 µF |
+| 47 µF | 386.19 µJ | 310.93 µJ | 348.93 µF |
+
+The last two cases exceed even the optimistic feed ceiling for that stress budget. The first still needs time-resolved startup analysis. The [soft-start sequence](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11) draws pulses. Delaying panel connection until recharge can change these results. Use minimum effective capacitance for hold, maximum charging demand for startup, and integrate the actual C(V) curves. A [prospective MSPM0L1105](https://www.ti.com/lit/ds/symlink/mspm0l1105.pdf#page=13) alone calls for 10 µF at VDD and 470 nF at VCORE. Include its core supply cost, clock accuracy, isolated communication, startup state, debug access and a factory test image in any layout proposal.
+
+**Source and assembly gates.** From 4.20 V, precharge can draw 23.57 mA. Bypass closure at 3.05 V can draw 36.24 mA. Retaining the bypass at 1.90 V during replug raises that to 72.48 mA, or 132.35 mA into an empty bank. These are resistor-only limits for the assumed source, before any other loads. Even the intended handoff plus the existing 160 mA main-branch screen calls for **196.24 mA** at STO if coincident. Test simultaneous loads without application staggering. Include pack protection, charger-only operation, pulses and component heating. A 1.3 mA precharge load already prevents reaching 3.05 V at the low source corner. Reject any implementation that repeatedly powers up on the disconnected pack, delays physical recovery indefinitely, cannot fit or loses the battery-life advantage.
+
 ### Routed supply loss
 
 [board.py](electrical/board.py) reads the generated track endpoints, widths and via counts back into the `supply_tracks` entry of `layout.json`. The following sensitivity test assumes 1.25 mΩ per square and 2 mΩ per via. A square is one track width of length. These are trial resistance values until a stack-up, finished copper thickness and plating are specified.

@@ -7,6 +7,8 @@ Sharp LS013B7DH03 LD-2023X05 table 6-1 and figure 6-2-2.
 """
 from math import ceil, isclose, sqrt
 
+import display_reserve
+
 LCD_MIN, TARGET, LCD_MAX = 2.7, 3.0, 3.3
 OUT_R = 0.10
 STATIC = TARGET * 0.02 + 0.025
@@ -212,6 +214,10 @@ def isolated_display(csto, full, trip, charge_a):
                 startup_bounds=rows, trial_banks=cases)
 
 
+def regulated_display():
+    return display_reserve.screen(RUN_MIN, LCD_MAX, EFFICIENCY, STO_TEST_MA)
+
+
 def loaded(voc, ohms, watts):
     # High-voltage branch of V = Voc - R * P / V.
     d = voc**2 - 4 * ohms * watts
@@ -342,6 +348,18 @@ Minimum effective capacitance including prior deficit. No detection or CPU overh
     for name, case in shutdown['lower_bounds'].items():
         flag = 'SHORTFALL' if case['insufficient'] else 'requires timing proof'
         print(f"{name:29} {case['after_loss_us']:5.1f} us {case['effective_uF']:8.3f} uF  {flag}")
+    trial = regulated_display()
+    print(f"""
+Unfitted independent LCD supply, 180 ohm precharge then parallel bypass.
+{trial['required_us']} us shutdown requires {trial['shutdown_uJ']:.3f} uJ in this screen.
+Minimum source corner, 39 ohm bypass, at most {trial['max_4ms_feed_uJ']:.3f} uJ in 4 ms above release.
+Reserve uF    Precharge ms    Isolated us    Shorted us""")
+    for row in trial['banks']:
+        print(f"{row['reserve_uF']:10} {row['precharge_ms']:15.3f} "
+              f"{row['blocked_us']:14.2f} {row['shorted_us']:13.2f}")
+    for row in trial['cold_start']:
+        print(f"{row['output_uF']} uF output: {row['startup_uJ']:.3f} uJ startup, "
+              f"{row['reserve_min_uF']:.3f} uF input with no credit for feed")
     print(f"""
 Cell-only, 3 V branch alone, steady equivalent including the 127 mA pulse.
 Assume 80% efficiency at 3.3 V output upper limit.

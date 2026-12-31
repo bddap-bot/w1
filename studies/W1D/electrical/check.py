@@ -437,7 +437,8 @@ def pack_start(parts, usb_charge, restart_s):
                 attach_mV_per_us=[round(v*1000,2) for v in slew],
                 to_100mV_per_us_ohm=round(4.20/(csto*.100),4),
                 charger_only=stages, v3_after_delay_at_1mA_V=round(residual,3),
-                separate_lcd_hypothesis=rail.isolated_display(csto, full, 3.30, usb_charge))
+                separate_lcd_hypothesis=rail.isolated_display(csto, full, 3.30, usb_charge),
+                regulated_lcd_hypothesis=rail.regulated_display())
 
 
 def supervisor_screen(parts):
