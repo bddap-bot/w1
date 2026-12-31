@@ -80,7 +80,7 @@ def design():
     pair('R15', '2k21 0.1%', 'OV')
     pair('R16', '6k49', 'ILIM')
     pair('C12', '3n9', 'DVDT')
-    pair('C43', '4u7 X5R 16V', 'VSAFE')
+    pair('C43', '2u2 X7R 10V', 'VSAFE')
     add('U17', 'TPS2553DRVR-1', 'OUT ILIM FAULT EN GND IN EP',
         'VLIM ISET - VSAFE GND VSAFE GND', 'Charge switch')
     pair('C44', '220n', 'VSAFE')

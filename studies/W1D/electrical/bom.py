@@ -407,7 +407,8 @@ CANDIDATES = {
     'R24': ('2k 0.1%', 'TNPW0402', 'Vishay', 'TNPW04022K00BEED'),
     'R25': ('10k', 'TNPW0402', 'Vishay', 'TNPW040210K0BEED'),
     'C3 C4': ('13p trial', 'C_0402_Xtal', 'Murata', 'GRM1555C1H130JA01D'),
-    'C11 C43': ('4u7 X5R 16V', 'C_0603_Input', 'TDK', 'C1608X5R1C475K080AC'),
+    'C43': ('2u2 X7R 10V', 'C_0603_Input', 'TDK', 'C1608X7R1A225K080AC'),
+    'C11': ('4u7 X5R 16V', 'C_0603_Input', 'TDK', 'C1608X5R1C475K080AC'),
     'C12': ('3n9', 'C_GRM15_C0G', 'Murata', 'GRM1555C1H392JE01D'),
     'C13': ('T520A476M010ATE045', 'T520_A', 'KEMET', 'T520A476M010ATE045'),
     'C14': ('22u', 'C_GRM18', 'Murata', 'GRM188R61A226ME15D'),
@@ -632,7 +633,7 @@ def requirements(ref, value, package):
             spec = 'X5R / 35 V / 10% / verify effective capacitance and temperature range'
         elif ref == 'C22':
             spec = 'X7R / 50 V / 10%'
-        elif ref in ('C17','C33','C42','C44'):
+        elif ref in ('C17','C33','C42','C43','C44'):
             spec = 'X7R / 10 V / 10%'
         elif value == '100n':
             spec = 'X7R / 16 V / 10%'
@@ -649,7 +650,7 @@ def requirements(ref, value, package):
             spec = f'X5R / {rating} / 20%'
         elif ref in ('C20','C21'):
             spec = 'X5R / 10 V / 20% / verify combined bias and temperature curves'
-        elif ref in ('C11', 'C43'):
+        elif ref == 'C11':
             spec = 'X5R / 16 V / 10%'
         elif ref == 'C13':
             spec = 'polymer / 47 µF ±20% / 10 V / positive pin 1'
@@ -748,6 +749,8 @@ def verify_candidates(filename, parts, actual):
     assert not pending
     assert seen['C5'] == seen['C6'] == ('', '', 'unresolved')
     assert {ref for ref, row in seen.items() if not row[1]} == {'C5','C6'}
+    assert seen['C11'][1] == 'C1608X5R1C475K080AC'
+    assert seen['C43'][1] == 'C1608X7R1A225K080AC'
     assert seen['C2'] == seen['C18'] == seen['C36']
     assert seen['C8'] == seen['C9'] == seen['C27'] == seen['C41']
     assert seen['U1'][1] == 'MD-240A3-007'
@@ -764,6 +767,7 @@ def verify_candidates(filename, parts, actual):
                                 ('R16','6k49 1%','ERA2A'), ('R14','133k','R_0402'),
                                 ('R13','681R 0.1%','ERA2A'), ('R18','1k2','ERA2A_PMIC'),
                                 ('R17','3R6','R_0603_HP'), ('R19','22k','ERA2A_PMIC'),
+                                ('C43','4u7 X5R 16V','C_0603_Input'),
                                 ('C11','4u7 X5R 16V','C_0603'), ('C28','4u7','C1005'),
                                 ('C5','33p','C1005'), ('U1','MDBT50Q-P1MV2','MDBT50Q_1MV2')]:
         try:

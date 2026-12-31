@@ -414,11 +414,11 @@ def metrics(parts):
     # Supply bounds are hypotheses for bench review. Use worst component tolerance on the eFuse divider.
     for ref, val in [('R12','6k81 0.1%'), ('R13','680R 0.1%'), ('R15','2k21 0.1%'),
                      ('R16','6k49'), ('R18','1k5'),
-                     ('C11','4u7 X5R 16V'), ('C43','4u7 X5R 16V'), ('R17','4R3'), ('C13','T520A476M010ATE045'),
+                     ('C11','4u7 X5R 16V'), ('C43','2u2 X7R 10V'), ('R17','4R3'), ('C13','T520A476M010ATE045'),
                      ('R19','22k6'), ('C12','3n9'), ('C26','2n2'), ('C40','2n2')]:
         assert parts[ref].value == val, ref
     slew = 2000/3900  # TPS25947 equation 4. V/ms for C12 in pF.
-    caps = 4.7 + .22 + 47  # If both switches tracked the ramp. Excludes C11 and PMIC load.
+    caps = 2.2 + .22 + 47  # If both switches tracked the ramp. Excludes C11 and PMIC load.
     # SLVA689A. Each side separately, ignoring the FET and distributed capacitances.
     # Standard-mode 1 us rise at +1% R. Sum both sides low at -1% R.
     bus_pf = [round(1e6/(.8473*r*1.01),2) for r in rail.BUS_OHMS]

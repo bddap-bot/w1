@@ -144,7 +144,7 @@ def charge_gain(r, esr, reservoir, upstream):
 def charge_screen(base, r):
     """Charge at U3 OUT for a no-load fault. No assumed U3 response time."""
     # Both gain terms are largest at the smallest capacitances and lowest
-    # resistance. Use the effective floors, not nominal capacitor values.
+    # resistance. These are design targets, not guaranteed minima.
     cap, cs = 22, 1.10
     rows = []
     for esr in ESR:
@@ -219,11 +219,57 @@ def check_charge_sharing(base, r, cap, upstream, esr):
         assert expected['pin_at_cutoff_V'] >= ABS_MAX
 
 
+def biased_bypass(base, r, cmin):
+    """Approximate TDK C43/C44 differential capacitance between 5 and 6.5 V."""
+    pulse, width, esr = 6.5, 1.2, .045
+    assert 5 < base < pulse
+    # Fractions read from typical curves. Interpolate each monotonically
+    # over this interval only. See power.md for assumptions and sources.
+    c43 = (2.2*.765, 2.2*.66)
+    c44 = (.22*.81, .22*.71)
+    low = .90*.85
+    assert c43[1]*low > 1 and c44[1]*low >= .1
+    rows = []
+    for scale, cap in product((low, 1., 1.10*1.15), (22, cmin, 47)):
+        def cs(v):
+            x = (v-5)/(pulse-5)
+            return scale*sum(a+(b-a)*x for a,b in (c43, c44))
+
+        def charge(v):
+            # Integral from v to the forced peak. Trapezoid is exact for
+            # this linear approximation of C(V).
+            return (pulse-v)*(cs(v)+cs(pulse))/2
+
+        vc = pulse - (pulse-base)*exp(-width/((r+esr)*cap))
+        lo, hi = vc, pulse
+        for _ in range(50):
+            mid = (lo+hi)/2
+            if charge(mid) > cap*(mid-vc):
+                lo = mid
+            else:
+                hi = mid
+        assert isclose(charge(hi), cap*(hi-vc), abs_tol=1e-10)
+        # Constant capacitances at the two endpoints bracket equilibrium.
+        for v, sign in ((pulse, -1), (vc, 1)):
+            fixed = (cap*vc+cs(v)*pulse)/(cap+cs(v))
+            assert sign*(fixed-hi) > 0
+        rows.append(dict(scale=round(scale, 4), c13_uF=round(cap,2),
+                         equilibrium_V=round(hi, 5), reaches_abs_max=hi >= ABS_MAX))
+    for cap in (22, round(cmin,2), 47):
+        values = [row['equilibrium_V'] for row in rows if row['c13_uF']==cap]
+        assert values[0] < values[1] < values[2]
+    nominal = [row for row in rows if row['scale']==1]
+    assert [row['reaches_abs_max'] for row in nominal] == [True, False, False]
+    assert nominal[-1]['equilibrium_V'] > 5.45
+    return dict(c43_low_at_6p5_uF=round(c43[1]*low, 5),
+                c44_low_at_6p5_uF=round(c44[1]*low, 5), cases=rows)
+
+
 def overshoot_screen(initial, stress, rlo, cmin):
     """Compare VSAFE retention, ESR and delayed opening across input extremes."""
-    # Minimum bypass target, approximate biased pair, higher sensitivity,
-    # and nameplate values without DC bias. These do not bound the parts.
-    fast = (1.10, 1.72, 2.40, 4.92)
+    # Minimum target, approximate biased pair, labels and high sensitivity.
+    # These do not bound the parts or replace the separate nonlinear check.
+    fast = (1.10, 1.72, 2.42, 2.42*1.10*1.15)
     controls = dict(before_cutoff=0, after_cutoff_only=0, below_limit=0)
     examples = []
     for base, pulse, width, esr, cap, upstream in product(
@@ -238,7 +284,7 @@ def overshoot_screen(initial, stress, rlo, cmin):
         if base == stress and pulse == 6.5 and width == 1.2 and esr == .045:
             examples.append(dict(c13_uF=round(cap, 2), vsafe_uF=upstream, **point))
     assert sum(controls.values()) == 384
-    assert controls['before_cutoff'] == 0 and controls['after_cutoff_only'] > 0
+    assert controls == dict(before_cutoff=0, after_cutoff_only=71, below_limit=313)
     # Test the early crossing detector independently of the design sweep.
     early = pulse_response(stress, 6.5, 3, rlo, .3, 22, 1.10)
     assert early['pin_at_cutoff_V'] > ABS_MAX and early['reaches_abs_max']
@@ -264,6 +310,7 @@ def overshoot_screen(initial, stress, rlo, cmin):
     assert not pulse_response(stress, 6.5, 3, rlo, 0, 22, 1.10)['reaches_abs_max']
     assert pulse_response(stress, 6.5, 3, rlo, 0, 22, 1.72)['reaches_abs_max']
     return dict(outcomes=controls, charge_budget=charge_screen(stress, rlo),
+                biased_vsafe=biased_bypass(stress, rlo, cmin),
                 vsafe_6p5V_1p2us_45mOhm=examples,
                 vsafe_limit_at_22uF_for_5p45V_1p2us_uF=max_bypass(1.2, 22, 5.45),
                 vsafe_limit_at_cmin_zero_esr_uF=max_bypass(1.2, cmin),

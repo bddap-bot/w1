@@ -2,7 +2,7 @@
 
 **D2 Direct** is the current design. The [assembly study](assembly.md) puts the solar strip, light sensor, RGB LED and microphone inlet on the display face. The flashlight and infrared pair face the 12 o’clock edge. The rear carries a soldered NFC coil. All functions should remain available with the enclosure removed.
 
-**Unbuilt.** The feature set is provisionally frozen. D2 has a [draft schematic and shared pin map](electrical/README.md), [emulated loader and Rust BSP](../../firmware/) and nominal fit and power calculations. The [trial PCB](electrical/board.md) places 152/152 schematic references and routes 458/458 terminals. The BOM covers 138 items in 77 groups. The remaining 14 references are test pads. Fabrication, assembly, firmware and cell qualification remain open. Read the [independent review](review.md) before reusing any part of it.
+**Unbuilt.** The feature set is provisionally frozen. D2 has a [draft schematic and shared pin map](electrical/README.md), [emulated loader and Rust BSP](../../firmware/) and nominal fit and power calculations. The [trial PCB](electrical/board.md) places 152/152 schematic references and routes 458/458 terminals. The BOM covers 138 items in 78 groups. The remaining 14 references are test pads. Fabrication, assembly, firmware and cell qualification remain open. Read the [independent review](review.md) before reusing any part of it.
 
 ## Front layout
 

@@ -20,7 +20,7 @@ def front_end(put, passive):
             (x,y),radius=.125,rotation=90*sign)
     put('C12','C_GRM15_C0G',(.6,1.1),[(0,s*.4,.55,.4) for s in (1,-1)],
         (-16.04,-8.335),radius=.25,rotation=-90)
-    # TDK C1608X5R1C475K080AC maximum body. PA/PB/PC all in the 0.60–0.80 mm range.
+    # TDK C1608 standard maximum bodies. PA/PB/PC all in the 0.60–0.80 mm range.
     for ref,x,sign in [('C11',-19.36,-1),('C43',-16.77,1)]:
         put(ref,'C_0603_Input',(1.7,.9),[(s*sign*.65,0,.60,.7) for s in (-1,1)],
             (x,-7.128),radius=.25,rotation=0 if sign>0 else 180)
