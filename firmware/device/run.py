@@ -30,11 +30,12 @@ def physical_entry(lines, gesture):
     # levels over virtual time. Slow only CPU instruction throughput during
     # the busy poll so the test does not need hundreds of millions of reads.
     def observe():
-        if gesture == 'activate':
-            # Read the actual port and timer before each transition.
-            lines.extend(['sysbus ReadBytes 0x50000810 4', 'sysbus ReadBytes 0x40011504 4'])
+        if gesture != 'wipe':
+            lines.extend(['sysbus WriteDoubleWord 0x60002108 1', 'sysbus ReadBytes 0x60002100 8'])
 
-    lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.10"'])
+    # On first use the loader scans both empty slots and the user area
+    # before the debounce timer starts. Keep KEY2 pressed through that scan.
+    lines.extend(['cpu PerformanceInMips 100', 'gpio1 OnGPIO 11 false', 'emulation RunFor "0.15"'])
     observe()
     lines.extend(['cpu PerformanceInMips 1', 'gpio1 OnGPIO 11 true', 'emulation RunFor "0.10"'])
     observe()
@@ -48,8 +49,9 @@ def physical_entry(lines, gesture):
                       'gpio1 OnGPIO 10 true', 'gpio1 OnGPIO 12 true'])
     else:
         assert gesture == 'cancel'
-        lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.08"',
-                      'gpio1 OnGPIO 11 true'])
+        lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.08"'])
+        observe()
+        lines.append('gpio1 OnGPIO 11 true')
     lines.append('cpu PerformanceInMips 100')
 
 
@@ -160,21 +162,27 @@ def main():
     responses = re.findall(rb'\[([\s0-9a-fA-Fx,]+)\]', clean)
     records = [bytes(int(x, 16) for x in re.findall(rb'0x([0-9a-fA-F]{2})', block))
                for block in responses]
-    if len(records) != 2*len(cases) + len(scans) + 6:
+    observed = {'short_activation', 'enrollment', 'hard_recovery'}
+    if len(records) != 2*len(cases) + len(scans) + 3*len(observed):
         print('Renode record count', len(records))
         for message in r.stdout.splitlines():
             if b'Error' in message or b'Exception' in message or b'failed' in message:
                 print(message[:155])
         raise ValueError(f'Unexpected Renode output. See {OUT}/raw.log')
     for name, _, _, expected, version in cases:
-        if name == 'enrollment':
+        if name in observed:
             observations = []
             for _ in range(3):
-                level, tick = [int.from_bytes(records.pop(0), 'little') for _ in range(2)]
+                level, tick = struct.unpack('<2I', records.pop(0))
                 observations.append(((level >> 10) & 7, tick))
-            print('Activation GPIO levels and RTC1 ticks', observations)
+            print(name, 'GPIO levels and RTC1 ticks', observations)
             assert [v for v, _ in observations] == [5, 7, 5]
-            assert observations[2][1] - observations[1][1] > 1024
+            first, released, pressed = [t for _, t in observations]
+            assert first >= 32 and released - first >= 32
+            if name == 'enrollment':
+                assert pressed - released > 1024 + 22
+            elif name == 'short_activation':
+                assert 22 < pressed - released < 1024
         code, wake, count, stall, rev, addr = struct.unpack('<6I', records.pop(0))
         print(f'{name:20s} result {code:#x}  version {rev}  vectors {addr:#x}  LCD {count} bytes')
         assert (code, rev) == (expected, version), name

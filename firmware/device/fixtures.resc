@@ -9,6 +9,13 @@ if value == 0:
     self.WriteBytes(Array[Byte]([0]*128), 0x4001e800)
 """
 
+# Snapshot real word-only P1.IN and RTC1.COUNTER into unused fixture
+# memory. The monitor's ReadBytes command cannot sample these registers.
+sysbus AddWatchpointHook 0x60002108 DoubleWord Write """
+self.WriteDoubleWord(0x60002100, self.ReadDoubleWord(0x50000810))
+self.WriteDoubleWord(0x60002104, self.ReadDoubleWord(0x40011504))
+"""
+
 sysbus AddWatchpointHook 0x4001e508 DoubleWord Write """
 from System import Array, Byte
 if self.ReadDoubleWord(0x4001e504) == 2 and 0x40000 <= value < 0x100000 and value % 4096 == 0:

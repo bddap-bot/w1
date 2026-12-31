@@ -126,14 +126,16 @@ impl<B: Bus> LoaderFlash for Controller<B> {
         }
         // MMIO stores include DSB and ISB. Re-read both entire regions
         // after the final write, also covering the two-clock activation delay.
+        // Always take the full six-word readback, even on a mismatch.
+        let mut mismatch = 0;
         for (i, (start, size)) in REGIONS.into_iter().enumerate() {
             let base = ACL + i * 16;
-            if self.bus.load(base) != start as u32
-                || self.bus.load(base + 4) != size as u32
-                || self.bus.load(base + 8) != WRITE_DISABLE
-            {
-                return Err(Error::Flash);
-            }
+            mismatch |= self.bus.load(base) ^ start as u32;
+            mismatch |= self.bus.load(base + 4) ^ size as u32;
+            mismatch |= self.bus.load(base + 8) ^ WRITE_DISABLE;
+        }
+        if mismatch != 0 {
+            return Err(Error::Flash);
         }
         self.idle()
     }
