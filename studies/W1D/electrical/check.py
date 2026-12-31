@@ -13,6 +13,7 @@ from input_power import ohms, usb_limits
 import schematic
 import lcd_capture
 import usb_capture
+import usb_inrush
 
 sys.path.insert(0, str(HERE.parent))
 import rail
@@ -707,6 +708,7 @@ def main():
     schematic.draw(parts)
     if args.kicad:
         usb_capture.self_test()
+        usb_inrush.self_test()
         lcd_capture.self_test()
         schematic.verify(parts)
     for name, obj in [('design', data), ('checks', summary)]:

@@ -439,6 +439,91 @@ def divider_floor(rise, drift, peak, path, fast):
                 improvement_ceiling_mV=round(1000*(peak-floor), 3))
 
 
+def inrush_step(bus, cap, r, limit, load):
+    """Late U17 connection to empty C13. Ideal current clamp then RC tail.
+
+    Fixed current load, no ESR or upstream sag. A·µs = µC. This is the
+    U17 branch only. USB inrush must be measured at the receptacle.
+    """
+    threshold = .100
+    assert 0 <= load < threshold < limit < bus/r
+    duration = cap*(bus-r*limit)/(limit-load)
+    tau = r*cap
+    tail = tau*log((limit-load)/(threshold-load))
+    excess = (limit-threshold)*duration
+    total = excess + tau*(limit-threshold) - (threshold-load)*tail
+    # Cross-check the time in limit and both integrals by charge balance.
+    dt = .1
+    vc = q = clamped = 0.
+    for _ in range(ceil((duration+tail)/dt)+4):
+        current = min(limit, (bus-vc)/r)
+        if current <= threshold:
+            break
+        if current == limit:
+            clamped += dt
+        q += (current-threshold)*dt
+        vc += (current-load)*dt/cap
+    assert current <= threshold and abs(clamped-duration) <= dt+.00001
+    assert abs(total-q) < .03 and total > excess > 0
+    return dict(clamp_us=round(duration, 3), clamp_excess_uC=round(excess, 3),
+                tail_us=round(tail, 3), excess_uC=round(total, 3))
+
+
+def regulator_trial(uv, ov, release, limit, cap, fast, installed_high):
+    """Unpopulated ADP7105-5 after U17, with R14 unchanged. See power.md."""
+    assert uv[1] < 4.75 and 5.50 < ov[0] < ov[1] < 6.5 and release[0] > 5.
+    # If the pass element shorts, even a static input below U3 trip
+    # can damage U4. Neither U17 nor R17 limits the no-load voltage.
+    assert ov[0] > ABS_MAX
+    low, high = hp_limits(2.70)
+    charge = 50/2210
+    demand = ceil(1000*(charge*1.20/.995+.004))/1000
+    margin = 4.75-4.40-.050-.175-demand*(high+.150)
+    assert 0 < margin < .026 and 4.75-4.40-.050-.175 < INPUT_TEST*(installed_high+.150)
+    assert low*22 > 50
+    # Attach with VSAFE already high. If placed BEFORE U17, a slow LDO
+    # ramp still confronts empty C13 at U17 UVLO. Ignore other loads.
+    top = 5.10  # design test ceiling at LDO OUT, not guaranteed by ADI
+    soft_us = 1.22*10e-3/1e-6  # 10 nF in µF divided by 1 µA in A
+    slope = top/soft_us
+    clamp = cap*(2.45-low*limit)/(limit-cap*slope)
+    assert 2.45+clamp*slope < top and clamp*(limit-.100) > 75
+    assert abs(clamp_us(top, slope*1000, 0, low, cap, 0, limit, 0, 0, .5)-clamp) <= .5
+
+    # AFTER U17, a 2.2 µF input cap sees the initial hard connection.
+    # Separated phases are hypotheses. Budget a further 4 mA upstream
+    # for ladder, LDO and switches, separate from the PMIC allowance.
+    local = 2.2*1.10*1.15
+    connect = local*ov[1]
+    tracking = cap+local
+    overhead = .004
+    need = top*tracking/(.100-demand-overhead)
+    assert soft_us/2 < need < soft_us and connect < 17
+    ramp = []
+    for duration in (soft_us/2, soft_us, 1.5*soft_us):
+        steady = demand+overhead+top*tracking/duration
+        # 2 × cold-start charge from the C15 sensitivity, in 0.5 ms.
+        burst = steady + 55.2/500
+        ramp.append(dict(ramp_ms=round(duration/1000, 3), tracking_mA=round(steady*1000, 3),
+                         with_burst_mA=round(burst*1000, 3),
+                         burst_excess_uC=round(500*max(0., burst-.100), 3)))
+    assert ramp[0]['tracking_mA'] > 100 > ramp[1]['tracking_mA']
+    assert ramp[1]['burst_excess_uC'] < 40 < ramp[0]['burst_excess_uC']
+    # Bracket a forced step at LDO OUT. First isolate the input at cutoff.
+    # Then short the pass element and keep all bypass caps downstream of U3.
+    # These are separate fault constructions, not bounds on a control loop.
+    tails = []
+    for cs in (local, max(fast)+2*local):
+        pulse = pulse_response(top, 6.5, 3, low, 0, 22, cs)
+        tails.append(dict(coupled_uF=round(cs, 5), pulse=pulse))
+    assert tails[0]['pulse']['peak_V'] < 5.45 < ABS_MAX < tails[1]['pulse']['peak_V']
+    return dict(uv_rise_V=uv, ov_rise_V=ov, ov_release_V=release, nominal_mA=round(1000*charge, 3),
+                test_mA=round(1000*demand), dc_margin_mV=round(1000*margin, 3),
+                before_u17_clamp_us=round(clamp, 3), before_u17_excess_uC=round(clamp*(limit-.100), 3),
+                after_u17_input_uC=round(connect, 3), after_u17_min_ramp_ms=round(need/1000, 3),
+                after_u17_tracking=ramp, feedthrough=tails)
+
+
 def usb_limits(parts):
     """TI TPS25947 §6.5, §8.2.2.2. Independent resistor, leakage and comparator corners."""
     rise, fall = (1.183, 1.223), (1.076, 1.116)
@@ -449,14 +534,14 @@ def usb_limits(parts):
 
     stress = .005
 
-    def corners(drift):
+    def corners(drift, top=ladder[0]):
         spread = (1-drift, 1+drift)
         for r,s,t,iu,io in product(spread, spread, spread, leakage, leakage):
-            yield ladder[0]*r, ladder[1]*s, ladder[2]*t, iu, io
+            yield top*r, ladder[1]*s, ladder[2]*t, iu, io
 
-    def trips(edges, ov, drift=error):
+    def trips(edges, ov, drift=error, top=ladder[0]):
         values = []
-        for (a,b,c,iu,io),v in product(corners(drift), edges):
+        for (a,b,c,iu,io),v in product(corners(drift, top), edges):
             # VBUS -- a -- UV -- b -- OV -- c -- GND. Positive leakage enters U3.
             vo = v if ov else (v-b*io)*c/(b+c)
             assert .5 < vo < 1.5  # specified leakage interval
@@ -519,13 +604,18 @@ def usb_limits(parts):
     pulse = overshoot_screen(limits['ovlo_static_V'][1], peak, rlo, cmin, fast)
     candidate = usb_filter.screen(peak, fast, ESR, INPUT_TEST, (rlo, rhi), hp_limits(2.7),
                                   current_limit(124)[0]/1000, humidity[1])
+    trial = regulator_trial(trips(rise, False, stress, 7680), trips(rise, True, stress, 7680),
+                            trips(fall, True, stress, 7680), imin/1000, humidity[1], fast, rhi)
+    inrush = [inrush_step(4.75, humidity[1], rlo, imin/1000, load) for load in (0, INPUT_TEST)]
+    assert 129 < inrush[0]['clamp_excess_uC'] < 130
+    assert inrush[1]['excess_uC'] > inrush[0]['excess_uC'] > 135
     return dict(usb_nominal_mA=round(nominal*1000,3), usb_cc_stress_mA=round(stressed*1000,3),
                 usb_total_test_mA=round(INPUT_TEST*1000), usb_headroom_mV=round((4.75-required)*1000,2),
                 ovlo_history=history, divider_only_floor=divider_floor(rise, stress, peak, rlo, fast),
                 ladder_at_5V_uA=round(5e6/sum(ladder),2), ovlo_loading=loading,
                 ov_pin_4p75_to_6p50_V=[round(v,5) for v in (min(ov),max(ov))],
                 u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
-                unpopulated_usb_filter=candidate,
+                u17_inrush=inrush, unpopulated_adp7105=trial, unpopulated_usb_filter=candidate,
                 u17_startup=transient, u17_startup_humidity=humid, vin5_step=pulse,
                 u17_cold=cold_start(parts, peak, rlo, humidity[1], imin/1000),
                 usb_stress_max_charge_mA=round(max_charge*1000,2),

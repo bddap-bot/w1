@@ -8,13 +8,13 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def read_trace(lines, header, rails, error_mv, unseen_mv):
-    """Both uncertainty terms are positive absolute bounds, added linearly."""
-    require(all(isfinite(v) and v > 0 for v in (error_mv, unseen_mv)),
-            'supply finite positive measurement and unseen peak bounds in mV')
+def read_trace(lines, header, rails, error_milli, unseen_milli, *, max_step_us=.01):
+    """Uncertainties in milliunits of the measured channel, added linearly."""
+    require(all(isfinite(v) and v > 0 for v in (error_milli, unseen_milli)),
+            'supply finite positive measurement and unseen peak bounds')
     low, high = rails
     require(isfinite(low) and isfinite(high) and low < high, 'invalid scope rails, give low then high')
-    margin = (error_mv+unseen_mv)/1000
+    margin = (error_milli+unseen_milli)/1000
     rows = csv.reader(lines, strict=True)
     fields = header.split(',')
     require(next(rows, None) == fields, f'expected header {header}')
@@ -25,7 +25,7 @@ def read_trace(lines, header, rails, error_mv, unseen_mv):
         try:
             t, *values = map(float, row[:-1])
         except ValueError:
-            raise ValueError(f'row {n}: missing or invalid time or voltage') from None
+            raise ValueError(f'row {n}: missing or invalid time or reading') from None
         require(isfinite(t), f'row {n}: non-finite time')
         for name, v in zip(fields[1:-1], values):
             require(isfinite(v), f'row {n}: non-finite {name}')
@@ -36,6 +36,6 @@ def read_trace(lines, header, rails, error_mv, unseen_mv):
     time = [row[0] for row in samples]
     steps = [b-a for a, b in zip(time, time[1:])]
     require(min(steps) > 0, 'time must increase strictly')
-    require(max(steps) <= .010000001, 'gap or undersampling, require at least 100 MS/s')
+    require(max(steps) <= max_step_us+1e-9, f'gap or undersampling, maximum step {max_step_us} µs')
     require(max(steps) <= 1.05*min(steps), 'sample cadence varies by over 5%, check for missing rows')
     return samples, max(steps)

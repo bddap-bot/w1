@@ -83,7 +83,7 @@ With TH_REF driven and a nominal 10 kΩ thermistor, the ideal TH_MON tap is 10/3
 
 Use the [GCT USB4135-GF-A](https://gct.co/files/drawings/usb4135.pdf) with separate 5.1 kΩ sink resistors from CC1 and CC2 to ground. Join both VBUS contacts and both grounds respectively. Include port ESD protection. No data or higher-voltage negotiation is needed.
 
-Keep the directly exposed [Type-C sink capacitance](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/USB-Type_2D00_C-Spec-R2.4-_2D00_-October-2024.pdf) within 1–10 µF. Put the larger reservoir behind a [TPS259474L](https://www.ti.com/lit/ds/symlink/tps25947.pdf) with reverse-current blocking, adjustable overvoltage shutdown and controlled slew. R16 at 6.49 kΩ ±2% including drift stays within TI's 549–6650 Ω setting range. [TI equation 5](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=30) gives about 514 mA nominal. Do not credit this as enforcement of the USB current budget. R18 limits PMIC charge current separately. TI's 425–575 mA range is specified at 6.65 kΩ. Do not apply it as guaranteed bounds here.
+[Type-C R2.4 table 4-3](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/USB-Type_2D00_C-Spec-R2.4-_2D00_-October-2024.pdf#page=153) limits receptacle VBUS-to-GND capacitance outside Attached.SNK to 10 µF. The [USB-IF inrush update](https://compliance.usb.org/index.asp?Format=Standard&UpdateFile=Electrical) removed the former 1 µF minimum. Retain 1 µF as a W1 bypass target for [TI §8.3.1](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=61). Put the larger reservoir behind a [TPS259474L](https://www.ti.com/lit/ds/symlink/tps25947.pdf) with reverse-current blocking, adjustable overvoltage shutdown and controlled slew. R16 at 6.49 kΩ ±2% including drift stays within TI's 549–6650 Ω setting range. [TI equation 5](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=30) gives about 514 mA nominal. Do not credit this as enforcement of the USB current budget. R18 limits PMIC charge current separately. TI's 425–575 mA range is specified at 6.65 kΩ. Do not apply it as guaranteed bounds here.
 
 U3 is the [TPS259474LRPWR](https://www.ti.com/product/TPS25947/part-details/TPS259474LRPWR) circuit breaker. [TI §§6.5 and 7.3](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=27) cover three separate behaviors.
 
@@ -111,7 +111,7 @@ C13 uses the polarized [KEMET T520A476M010ATE045](https://yageogroup.com/content
 
 R12, R13, R15 and R16 use [Panasonic ERA2A](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/AOA0000C307.pdf#page=3) body limits of 1.10 × 0.60 × 0.40 mm and [recommended reflow lands](https://industrial.panasonic.com/cdbs/www-data/pdf/RDM0000/DMM0000COL17.pdf#page=1) with a 0.50 mm gap, 1.40 mm total span and 0.46 mm width. Verify divider drift and leakage after assembly and ageing. [C12](https://datasheet.octopart.com/GRM1555C1H392JE01J-Murata-datasheet-138739584.pdf#page=1) is a 3.9 nF, ±5%, C0G timing capacitor.
 
-[C11 on exposed VBUS](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c1608x5r1c475k080ac.pdf) uses TDK C1608X5R1C475K080AC, 16 V, 4.7 µF X5R. Use the [maximum 1.70 × 0.90 × 0.90 mm body](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X5R1C475K080AC). The soft-termination AE part is too large for the selected clearances. At 5.15 V the graph suggests roughly one third retained, or 1.2 µF after separate ×0.9 tolerance and ×0.85 temperature factors. Verify 1–10 µF total at J2 over life.
+[C11 on exposed VBUS](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c1608x5r1c475k080ac.pdf) uses TDK C1608X5R1C475K080AC, 16 V, 4.7 µF X5R. Use the [maximum 1.70 × 0.90 × 0.90 mm body](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X5R1C475K080AC). The soft-termination AE part is too large for the selected clearances. At 5.15 V the graph suggests roughly one third retained, or 1.2 µF after separate ×0.9 tolerance and ×0.85 temperature factors. Verify at least 1 µF effective at U3 IN and the 10 µF limit on total exposed capacitance at J2 over life.
 
 [C43 at U3 OUT](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c1608x7r1a225k080ac.pdf) uses TDK C1608X7R1A225K080AC, 10 V, 2.2 µF X7R. Its [reflow lands](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1A225K080AC) and maximum body match C11. At 6.5 V, approximate retained fractions from the graphs give 2.2 × 0.66 × 0.90 × 0.85 = **1.11 µF** for C43. Moving the VBUS part here would give 4.7 × 0.25 × 0.90 × 0.85 = 0.90 µF. Require **above 1 µF** low ESR directly at U3 OUT. Verify local capacitance under bias, temperature and ageing and qualify the voltage rating including transients. The graph and independent multipliers cannot establish a guaranteed minimum.
 
@@ -237,6 +237,44 @@ A second model lets the bypass capacitance vary with voltage. Approximate retain
 The multipliers apply to both bypass capacitors. Assume the same 5.411 to 6.5 V forced step, 1.2 µs drive, 45 mΩ ESR, zero load and lossless switches. This deliberately severe example still violates the design target at nominal C13. The DC curves cannot establish actual high-frequency or large-signal response. Confirm charge, bias, switch timing and the complete transient before accepting either part.
 
 **Shrinking C43 alone cannot provide a 50 mV reserve.** With 22 µF and the 1.2 µs pulse, the 5.45 V screen requires Cs below 0.5033 µF, incompatible with [more than 1 µF at U3 OUT](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=61) and ≥0.1 µF at U17 IN. Verify capacitance under bias and capture the complete voltage tail with margin.
+
+#### Connector inrush
+
+A switch can avoid latching and still disturb a USB port. [Type-C R2.4 §4.6.2.1](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/196/USB-Type_2D00_C-Spec-R2.4-_2D00_-October-2024.pdf#page=226) applies the USB 2.0 inrush requirement to a power-sinking device taking up to 500 mA on default Rp. Use the [USB-IF procedure](https://compliance.usb.org/index.asp?Format=Standard&UpdateFile=Electrical) and official USBET results for qualification. Count charge **above** 100 mA by region. The largest region matters. Do not average over the entire attach.
+
+The [branch calculation](electrical/input_power.py) closes U17 late onto an empty 76.14 µF C13 at 4.75 V with 3.942 Ω, minimum current limit 171.93 mA and zero ESR. Assume an ideal source and instantaneous current regulation. Until release, charge above 100 mA is the excess current times the clamp duration. Then the current approaches the load exponentially with time constant R17 × C13. Integrate to 100 mA and cross-check with 0.1 µs steps.
+
+| Immediate VIN5 demand | U17 time in limit | Excess during clamp | Excess with tail |
+| --- | ---: | ---: | ---: |
+| 0 mA | 1.803 ms | 129.72 µC | **135.04 µC** |
+| 45 mA | 2.443 ms | 175.71 µC | **183.49 µC** |
+
+Both release before 3 ms. These are internal currents. Source resistance, C11, U3, C43, C44, load onset and contact bounce can change the waveform at J2. Verify total J2 current, source droop and all switch states together. Test both orientations and both power states of the watch, each with default, 1.5 A and 3 A Rp and in the unattached condition. Review VBUS discharge and reverse current separately on detach.
+
+**Offline precheck.** Save raw current at J2 in amperes, positive into W1, with header `time_us,J2_A,clipped`. Mark an independently observed contact at zero and retain at least 100 µs of zero-current baseline and 100 ms after both contact and first event. Use ≥1 MS/s, no smoothing, 0 for known unclipped samples only and 1 for overload. Keep the final 100 µs below threshold. Preserve instrument settings, cable, orientation, source state, battery simulator state, temperature and synchronized voltage records. A current trace alone cannot prove that charging started.
+
+Run [usb_inrush.py](electrical/usb_inrush.py) with measured scope rails and positive calibrated error and bandwidth allowances. The numbers below only illustrate the syntax.
+
+```sh
+python3 studies/W1D/electrical/usb_inrush.py attach.csv --rails-a -0.5 2 --error-ma 1 --unseen-ma 2
+```
+
+The check uses the larger endpoint per interval, then repeats with both allowances added. It merges regions until at least 100 µs continuously below threshold. It includes late events in the entire submitted record. Exit 0 requires strictly less than **40 µC** guarded per region, a W1 engineering target equivalent to charging 8 µF through 5 V. Exit 1 means insufficient margin. Exit 2 indicates unusable evidence, including a flat trace with no resolved current. Repeat quiet captures and investigate attach and probe operation. Test the unattached state separately for sourcing and leakage.
+
+#### Regulator placement trial
+
+**Unpopulated. Keep the fabrication hold.** Study J2 → U3 → U17 → [ADP7105ACPZ-5.0-R7](https://www.analog.com/media/en/technical-documentation/data-sheets/ADP7105.pdf#page=6) → R17 → U4. This puts the startup ramp **after** the last hard switch. Keep the latch-off U17 and R14 at 133 kΩ. At U3 try R12 = 7.68 kΩ with R13 and R15 unchanged. At ±0.50% this gives UV rise 4.295–4.507 V, OV rise 5.612–5.897 V and OV release 5.104–5.382 V. It admits 5.50 V and releases at 5.00 V after an OV trip in the static model.
+
+| Candidate connection | Required review |
+| --- | --- |
+| ADP7105 3 × 3 mm CP-8-5. Pin 8 IN and 5 EN at U17 OUT. Pins 1 OUT and 2 SENSE together before R17. Pins 3, 6 and exposed pad to GND. Pin 7 PG open. Pin 4 SS to 10 nF to GND. | Add local 2.2 µF ceramics at IN and OUT. Verify each exceeds 0.7 µF effective and 1–200 mΩ ESR per [table 2](https://www.analog.com/media/en/technical-documentation/data-sheets/ADP7105.pdf#page=4). Check stability with remote C13 and at no load, sense continuity, thermal pad, ground return and NFC clearance. |
+| R17 = 2.70 Ω, R18 = 2.21 kΩ. Nominal charge falls to 22.62 mA. Use 32 mA after the same tolerance and overhead assumptions. | With 175 mV LDO drop, 50 mV miscellaneous loss, 150 mΩ switch and 2.962 Ω R17, only **25.4 mV** remains at J2 = 4.75 V. The installed 45 mA, 4.30 Ω combination misses by 91.4 mV. The [175 mV value](https://www.analog.com/media/en/technical-documentation/data-sheets/ADP7105.pdf#page=3) is specified at 150 mA with VIN = 5 V. Accuracy across load and temperature starts at 6 V input. Neither guarantees performance here. |
+
+Use a provisional 5.10 V output ceiling. [ADI p. 19](https://www.analog.com/media/en/technical-documentation/data-sheets/ADP7105.pdf#page=19) gives 12.2 ms nominal from 10 nF, 1.22 V and 1 µA. Placing the LDO **before** U17 still permits closure onto empty C13 at 2.45 V. Even with no load, the 5.10 V ramp produces 1.104 ms of modeled limiting and 79.39 µC excess before the tail. With the LDO **after** U17, the first connection instead puts up to 16.41 µC into its input capacitor in the 2.783 µF, 5.897 V example. Qualify additional inrush at U3 and the port. The events may overlap.
+
+For the subsequent ideal ramp use 76.14 + 2.783 µF, 32 mA immediate demand and 4 mA additional upstream overhead. This requires more than 6.289 ms to stay below 100 mA. At 12.2 ms the result is 68.99 mA. At half that time it reaches 101.98 mA. Adding the 55.2 µC cold-start sensitivity over 500 µs raises the nominal case to 179.39 mA, enough to enter current limit. The unconstrained 39.70 µC excess during that burst leaves almost no room against the project target if another event overlaps. Test retained SS charge on quick replug, delayed turn-on and a broken or shorted SS capacitor.
+
+**Single-fault veto.** A shorted pass device exposes U4 to a sustained input above 5.50 V before the new U3 trip point. Even a working LDO leaves U17 exposed to spikes. Repeat the synthetic 6.50 V, 3 µs forced output with 22 µF C13, zero ESR and low R17. Isolating the LDO input at cutoff leaves 2.783 µF and a 5.32482 V peak. Shorting the pass device and coupling all 8.6273 µF behind U3 gives **5.54907 V**. These examples assume the stated starting conditions and do not simulate the regulator control loop. Verify independent voltage protection, current and temperature under downstream shorts, replug, reverse blocking, sudden load removal, dropout recovery and SS discharge on a protected surrogate. Do not increase R12 on the routed board.
 
 #### Input filter tradeoff
 
