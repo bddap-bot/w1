@@ -12,7 +12,7 @@ def drivers(put, passive, buffer):
 
     # SOT883B. Mirror about X=0, then rotate to point the drain up or down.
     def switch(ref,x,y,direction):
-        put(ref,'SOT883B',(.6,1),
+        put(ref,'SOT883B',(.65,1.05),
             [(direction*a,direction*b,w,h) for a,b,w,h in
              [(.225,-.35,.25,.4),(-.225,-.35,.25,.4),(0,.35,.7,.4)]],
             (x,y),mask=.05,paste_inset=[(0,.05),(0,.05),(.05,.05)],
@@ -38,23 +38,23 @@ def drivers(put, passive, buffer):
 
     # TI DBV0006A. Viewed through the board, input is upper right.
     def load_switch(ref,x,y):
-        put(ref,'DBV0006A',(3,3),
+        put(ref,'DBV0006A',(3,3.05),
             [(1.30,y,1.1,.6) for y in (.95,0,-.95)] +
             [(-1.30,y,1.1,.6) for y in (-.95,0,.95)],(x,y),radius=1/12)
 
-    load_switch('U8',15.49,2.25)
+    load_switch('U8',15.49,2.10)
     passive('C27',17.90,2.93,'D')
-    passive('C28',13.69,4.47,'L',True)
+    passive('C28',13.69,4.54,'L',True)
     passive('C26',13.07,1.34,'D')
     passive('R29',17.90,1.02,'D')
     switch('Q5',15.63,5.36,-1)
     switch('Q6',17.25,5.36,-1)
-    passive('R49',15.90,4.285,'L')
+    passive('R49',15.90,4.305,'L')
     passive('R50',17.66,4.285,'L')
     passive('R51',19.42,4.82,'R')
     passive('R52',19.42,5.67,'R')
 
-    load_switch('U15',4.92,3.10)
+    load_switch('U15',4.92,3.20)
     passive('C41',7.30,3.84,'D')
     passive('C40',2.52,2.23,'D')
     passive('R35',7.30,1.94,'D')

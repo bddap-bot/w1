@@ -201,6 +201,36 @@ def assembly_gaps(pads, components, reservations, supports):
             assert side == bodies[ref][0]
             area = area.union(bodies[ref][1])
         bodies[ref] = (side,area)
+    # TI DBV0006A note 3. Up to 0.25 mm flash per molded edge.
+    # The 3.00 mm lead span does not itself receive a flash allowance.
+    # The extra projection participates in the ordinary pad screen below.
+    def envelope(x, y, w, h):
+        # Bound each projection using |sin(theta)| <= |theta| in radians.
+        # Independent +/-25 um translation per axis and +/-1.5 degrees.
+        angle = 1.5*pi/180
+        return rect(x,y,w+.05+h*angle,h+.05+w*angle)
+
+    dbv = ('U8','U15')
+    mold = (1.75+2*.25,3.05+2*.25)
+    trials = {ref:envelope(x,y,w,h) for ref,(side,x,y,w,h) in components.items() if side=='B'}
+    for ref in dbv:
+        side,x,y,w,h = components[ref]
+        assert (side,w,h)==('B',3,3.05)
+        bodies[ref] = (side,bodies[ref][1].union(rect(x,y,*mold)))
+        trials[ref] = trials[ref].union(envelope(x,y,*mold))
+    for ref in dbv:
+        side,area = bodies[ref]
+        gap, other = min((area.distance(b),key) for key,(face,b) in bodies.items()
+                         if key!=ref and face==side)
+        assert gap >= .15-1e-6, (ref,other,gap)
+        trial = trials[ref]
+        stressed, near = min((trial.distance(b),key) for key,b in trials.items() if key!=ref)
+        copper, land = min((trial.distance(rect(p.x,p.y,p.w,p.h)),p.ref+'.'+p.pin)
+                           for p in pads if p.ref!=ref and p.side==side)
+        assert stressed > 0 and copper > 0, (ref,near,stressed,land,copper)
+        print(f'{ref} DBV maximum outline: {other} {gap:.4f} mm, '
+              f'placement screen {near} {stressed:.4f} mm, pad {land} {copper:.4f} mm')
+
     for ref in components:
         side,area = bodies[ref]
         if side=='B':

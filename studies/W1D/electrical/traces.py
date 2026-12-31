@@ -38,6 +38,12 @@ def inputs(pads, parts):
         dx = {'BZ1':.33, 'D2':.35, 'R38':.26, 'R40':.11, 'C37':.12}.get(pad.ref)
         if dx:
             pad = replace(pad, x=round(pad.x+dx,6), y=round(pad.y+(.05 if pad.ref=='BZ1' else 0),6))
+        # Hold the two load-switch approach corridors on the coarse grid.
+        # Endpoints stay inside the shifted lands. Check actual copper after refill.
+        dy = {'U8':.15, 'U15':-.10, 'C28':-.07, 'R49':-.02}.get(pad.ref)
+        if dy:
+            assert abs(dy)+.05+.075 <= pad.h/2
+            pad = replace(pad, y=round(pad.y+dy,6))
         if pad.ref == 'C37':
             # Keep the approach below KEY1 while leaving the ground via
             # clear of M1. The snapped launch stays within the real land.

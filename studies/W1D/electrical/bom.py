@@ -90,11 +90,31 @@ def verify_pack(name, side, footprint):
     assert not expected
 
 
-def verify_fet(footprint):
+def verify_load_switch(ref, footprint):
+    """TI DBV0006A viewed through the LCD. KiCad Y increases toward six."""
+    assert footprint[1]=='W1D:DBV0006A' and fields(footprint,'layer')==[['B.Cu']]
+    assert pair(footprint,'at') == {'U8':(115.49,97.90),'U15':(104.92,96.80)}[ref]
+    body, = fields(footprint,'fp_rect')
+    assert pair(body,'start')==(-1.50,-1.525) and pair(body,'end')==(1.50,1.525)
+    nets = {'U8':'V3 GND SENS_EN CT1 SENS SENS','U15':'V3 GND IR_EN CT2 IR3 IR3'}
+    xy = [(1.3,-.95),(1.3,0),(1.3,.95),(-1.3,.95),(-1.3,0),(-1.3,-.95)]
+    expected = {str(i):item for i,item in enumerate(zip(xy,nets[ref].split(),strict=True),1)}
+    for pad in fields(footprint,'pad'):
+        position, net = expected.pop(pad[0])
+        assert pad[1:3]==['smd','roundrect'] and fields(pad,'net')==[[net]]
+        assert pair(pad,'at')==position and pair(pad,'size')==(1.1,.6)
+        assert isclose(float(fields(pad,'roundrect_rratio')[0][0])*.6,.05)
+        assert fields(pad,'layers')==[['B.Cu','B.Mask','B.Paste']]
+    assert not expected
+
+
+def verify_fet(ref, footprint):
     """Nexperia SOT883B fig. 2. Local coordinates viewed through the LCD."""
     assert footprint[1]=='W1D:SOT883B' and fields(footprint,'layer')==[['B.Cu']]
     angle = fields(footprint,'at')[0][2:]
-    assert angle in ([], ['180'])
+    assert angle == (['180'] if ref in ('Q2','Q5','Q6') else []), ref
+    body, = fields(footprint,'fp_rect')
+    assert pair(body,'start')==(-.325,-.525) and pair(body,'end')==(.325,.525)
     metal = {'1':(.225,.35,.25,.4), '2':(-.225,.35,.25,.4), '3':(0,-.35,.7,.4)}
     paste = {(.225,.35,.25,.3), (-.225,.35,.25,.3), (0,-.35,.6,.3)}
     for p in fields(footprint,'pad'):
@@ -527,7 +547,9 @@ def validate(parts, layout, footprints):
         assert value == parts[ref]['value'] and fields(footprint, 'path') == [['/'+uid(ref)]], ref
         verify_usb(ref, name, side, footprint)
         if ref in ('Q1','Q2','Q3','Q4','Q5','Q6'):
-            verify_fet(footprint)
+            verify_fet(ref, footprint)
+        if ref in ('U8','U15'):
+            verify_load_switch(ref, footprint)
         if ref == 'BZ1':
             # PUI drawing p. 3. KiCad Y toward six. Two lands with a 5.80 gap.
             assert side=='rear' and name=='W1D:SMTB_0940_T_3V_R'
@@ -748,6 +770,13 @@ def verify_power_codes(parts, codes):
     for ref in ('U3', 'U4', 'U5', 'U6', 'U17'):
         maker = 'e-peas' if ref == 'U4' else 'Texas Instruments'
         assert codes[ref] == (maker, parts[ref]['value']), (ref, codes[ref])
+    for ref in ('U8','U15'):
+        assert parts[ref]['value'] == 'TPS22918DBV'
+        assert codes[ref] == ('Texas Instruments', 'TPS22918DBVR'), (ref, codes[ref])
+    for ref in ('Q1','Q2','Q3','Q4','Q5','Q6'):
+        device = 'PMZB220VPE' if ref == 'Q1' else 'PMZB290UNE2'
+        assert parts[ref]['value'] == device
+        assert codes[ref] == ('Nexperia', device+'YL'), (ref, codes[ref])
     # These suffixes select the latch-off variants. A package match is insufficient.
     assert codes['U3'][1] == 'TPS259474LRPWR' and codes['U17'][1] == 'TPS2553DRVR-1'
     assert codes['R14'] == ('TE Connectivity', 'CPF0402B133KE1') and parts['R14']['value'] == '133k'
@@ -773,6 +802,10 @@ def check_power_swaps(parts, seen):
     verify_power_codes(parts, codes)
     # Inject order-code faults alone. Preserve all schematic and footprint fields.
     faults = [
+        {'U8': codes['U5']},
+        {'U15': ('Texas Instruments', 'TPS22918DBVT')},
+        {'Q1': codes['Q2'], 'Q2': codes['Q1']},
+        {'Q5': codes['Q1']},
         {'U17': ('Texas Instruments', 'TPS2553DRVR')},
         {'U3': ('Texas Instruments', 'TPS259474ARPWR')},
         {'U5': ('Texas Instruments', 'TPS3840PL30DBVR')},
