@@ -342,7 +342,7 @@ def placement_screen(pads, components, flash, *, report=True):
             print('Closest after placement', ref, other, pin or 'body', round(gap,6), 'mm')
     return dict(translation_mm=shift, yaw_deg=max(angles)/2, checked=checked, contacts=hits,
                 nearest={ref:dict(other=b, pin=pin, gap_mm=round(gap,6))
-                         for ref,(gap,b,pin) in nearest.items()})
+                         for ref,(gap,b,pin) in nearest.items()}), swept
 
 
 def test_placement_screen():
@@ -350,16 +350,56 @@ def test_placement_screen():
     # neighbors but combined translation and rotation can touch them.
     parts = {'A':('B',0,0,1,10), 'B':('B',.78,4.5,.2,.2), 'C':('F',0,0,1,10)}
     pads = [Pad('TP','1','GND',-.70,-4.5,.10,.20), Pad('A','1','GND',0,0,.5,.5)]
-    screen = placement_screen(pads,parts,{},report=False)
+    screen, _ = placement_screen(pads,parts,{},report=False)
     assert screen['checked'] == {'body':1,'pad':3}
     assert [(row['refs'],row['kind']) for row in screen['contacts']] == [
         (['A','B'],'body'), (['A','TP'],'pad')]
     assert all(row['angles_deg'] and row['angles_deg'][0] for row in screen['contacts'])
     parts['B'] = ('B',.90,4.5,.2,.2)
-    assert not placement_screen(pads[1:],parts,{},report=False)['contacts']
+    screen, swept = placement_screen(pads[1:],parts,{},report=False)
+    assert not screen['contacts']
+
+    # A fixed rear land and a rotating body can each spoil the bond,
+    # even when the nominal support clears both. Ignore the opposite face.
+    from shapely.geometry import box
+    clear = box(.70,-4.7,.80,-4.5)
+    front = Pad('F','1','GND',.75,-4.6,.2,.2,'F')
+    assert support_gap(clear, pads+[front], parts, swept)[0] > 0
+    assert support_gap(box(.58,-4.7,.80,-4.5), pads, parts, swept) == (0, 'A')
+    assert support_gap(box(-.85,-4.7,-.72,-4.5), pads, parts, swept) == (0, 'TP.1')
 
 
-def assembly_gaps(pads, components, reservations, supports):
+def support_gap(foot, pads, components, swept):
+    from shapely.geometry import box
+    choices = [(foot.distance(swept[ref]),ref)
+               for ref,part in components.items() if part[0]=='B']
+    for p in pads:
+        if p.side=='B':
+            land = box(p.x-p.w/2,p.y-p.h/2,p.x+p.w/2,p.y+p.h/2)
+            choices.append((foot.distance(land),p.ref+'.'+(p.pin or 'anchor')))
+    return min(choices)
+
+
+def support_room(support, insulation, pads, components, swept):
+    """Reserve the entire possible bond footprint, including the rounded corners."""
+    from shapely.geometry import MultiPoint, box
+    sheet = MultiPoint([v[:2] for v in insulation['vertices']]).convex_hull
+    assert support.geom_type == 'MultiPolygon' and len(support.geoms)==5
+    shift = .150
+    results = []
+    for a,b,c,d in sorted(piece.bounds for piece in support.geoms):
+        foot = box(a-shift,b-shift,c+shift,d+shift)
+        assert sheet.contains(foot), ('overhang at insulation', foot.bounds)
+        gap, ref = support_gap(foot,pads,components,swept)
+        center = [round((a+c)/2,4), round((b+d)/2,4)]
+        assert gap > 0, ('support contact', center, ref)
+        results.append(dict(center_mm=center, closest=ref, gap_mm=round(gap,6),
+                            edge_mm=round(foot.distance(sheet.boundary),6)))
+        print('Bonded support', center, 'after allowance', ref, round(gap,6), 'mm')
+    return dict(allowance_mm=shift, feet=results)
+
+
+def assembly_gaps(pads, components, reservations, parts):
     """Screen pad overhang against other packages and actual support faces.
 
     Copper spacing alone misses a solder joint under an unrelated body.
@@ -372,6 +412,7 @@ def assembly_gaps(pads, components, reservations, supports):
     def rect(x,y,w,h):
         return box(x-w/2,y-h/2,x+w/2,y+h/2)
 
+    supports = parts['Bonded supports']
     support = unary_union([MultiPoint([supports['vertices'][i][:2] for i in face]).convex_hull
                            for face in supports['faces']])
     bodies = {ref:(side,rect(x,y,w,h)) for ref,(side,x,y,w,h) in components.items()}
@@ -463,7 +504,15 @@ def assembly_gaps(pads, components, reservations, supports):
             result[key] = dict(nearest=other, gap_mm=round(distance,5))
     test_placement_screen()
     spacing = assembly_spacing(pads, bodies, components)
-    spacing['placement'] = placement_screen(pads, components, flash)
+    spacing['placement'], swept = placement_screen(pads, components, flash)
+    spacing['supports'] = support_room(support, parts['Insulation'], pads, components, swept)
+    # Expand the package envelopes at the nominal antenna strip as well
+    # as checking copper in antenna.py. U1 contains the antenna itself.
+    _, _, (_, _, _, edge) = next(e for e in exclusions() if e[0]=='BLE antenna')
+    gap, ref = min((body.bounds[1]-edge, name) for name,body in swept.items() if name!='U1')
+    print('Closest placed package to BLE strip', ref, round(gap,6), 'mm')
+    assert gap > 0, ('BLE body',ref,gap)
+    spacing['antenna'] = dict(closest=ref, gap_mm=round(gap,6))
     assert not spacing['placement']['contacts'], spacing['placement']['contacts']
     return result, spacing
 
@@ -645,7 +694,7 @@ def render(scene, design):
         for a,b in TARGETS[pad.side]:
             assert hypot(max(0,abs(a-pad.x)-pad.w/2),max(0,abs(b-pad.y)-pad.h/2))>1
         assert pad.y-pad.h/2 >= base-1e-6
-    gaps, spacing = assembly_gaps(pads, components, design['cad_reservations'], parts['Bonded supports'])
+    gaps, spacing = assembly_gaps(pads, components, design['cad_reservations'], parts)
     spacing['lcd_path'] = flex_room(parts, components)
     mic_clearance = check_pair(components, pads)
     routes, optical = connect(pads,components,xy)

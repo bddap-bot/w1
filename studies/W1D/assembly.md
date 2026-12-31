@@ -15,6 +15,12 @@ All dimensions below are in mm. Look through the display with twelve up. X incre
 
 The model checks contact on both faces of the pads and supports, clearance for 0.75 of pack growth, each exposed switch stem and both rows of test pads. Use the [inert fixture study](electrical/fixture.md) to check registration before the pack and insulating sheet go on. Sheet stiffness, adhesive aging, board flex and latch access need physical parts.
 
+### Insulating sheet supports
+
+Use the front-view PCB datum even when working on the rear. The five insulating feet are 2.55 mm tall, 1.55 mm along Y, with 0.15 mm corner radii. Center the narrower 1.20 mm foot between C2 and C4 at (−9.50, 2.05). The four 1.55 mm square feet are centered at (−2.23, −8.50), (−0.08, 9.12), (8.15, 9.30) and (11.15, −7.55). Use an indexed carrier. Keep the adhesive within the approved bond area.
+
+[The layout check](electrical/board.py) projects the five actual CAD feet, squares off the corners and adds 0.15 mm in each direction to each footprint. This is a trial total allowance for registration, size and adhesive spread at each edge. Compare with the nominal sheet outline, all fixed rear lands and the [moving package envelopes](electrical/board.md#assembly-spacing). See `assembly_spacing.supports` in `layout.json` for the remaining gaps. The check cannot establish bond strength. On an inert sample measure the feet, squeeze-out and registration including sheet rotation. Verify full contact on both ends, and inspect around the crystal and radio under magnification. Test the reduced area at the narrow foot, pack retention and deflection under load before approving the stack.
+
 ### J3 and the pack lead
 
 **Pack connection on hold.** Use only the four-contact harness below. The sensor needs two dedicated conductors all the way to the board. Verify [isolation and partial contact behavior](power.md#battery-contact-sequencing) before mating. A pack-side return shared with protection negative defeats this design.

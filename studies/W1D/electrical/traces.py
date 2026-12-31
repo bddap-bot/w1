@@ -29,6 +29,11 @@ def inputs(pads, parts):
                   'R37':.46, 'R6':-.305, 'U2':-.20}.get(pad.ref)
         if offset:
             return replace(pad,y=round(pad.y+offset,6))
+        if pad.ref in ('U3','R12'):
+            # Keep the established breaker corridors. Fixed tracks still
+            # terminate on the actual lands, checked in the exported plots.
+            offset = -.030 if pad.ref=='U3' else -.060
+            return replace(pad,y=round(pad.y+offset,6))
         if pad.ref=='C32':
             return replace(pad,x=round(pad.x+.13,6))
         if pad.ref == 'J1' and pad.pin:

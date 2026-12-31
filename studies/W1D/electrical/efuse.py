@@ -13,7 +13,7 @@ def front_end(put, passive):
         +[(-x,-y,w,h) for x,y,w,h in left])
     # Panasonic ERA2A. Maximum body and a/b/c = .50/1.40/.46 lands.
     put('R12','ERA2A',(1.1,.6),[(s*.475,0,.45,.46) for s in (1,-1)],
-        (-17.95,-10.585),radius=.125,rotation=180)
+        (-17.95,-10.525),radius=.125,rotation=180)
     for ref,x,y,sign in [('R13',-19.39,-10.04,1), ('R15',-19.39,-8.465,1),
                          ('R16',-15.86,-10.04,-1)]:
         put(ref,'ERA2A',(.6,1.1),[(0,s*sign*.475,.46,.45) for s in (-1,1)],

@@ -52,15 +52,15 @@ The 0.30 tongue and 0.11 free cable leave too little height for the buffers. For
 
 The thirteen projected conflicts are U13–U15, C38–C41, R31–R35 and R37. Keep the existing connector and cable as the reference. A taller housing alone does not specify the mating height. Check the contact face, straight tongue, exposed length, overall bend and latch sweep before accepting any substitute.
 
-One placement to route next uses the exposed front strip above the display for U14 and its passives and the strip beside the solar panel for U13. This keeps the edge optics on the rear and the front fixture seat clear. The starting coordinates below are in mm in the same front-view datum as the board. They are a geometric study only. The active copper still uses the obstructed positions.
+One placement to route next uses the front strip between the solar panel and the right edge. Keep the front fixture seat, the copper exclusion over the NFC coil and the rear optics free. The starting coordinates below are in mm in the same front-view datum as the board. This is a geometric study only. The active copper still uses the obstructed positions.
 
 | Face | Trial centers (X, Y) |
 | --- | --- |
-| Front | U14 (−13.40, 15.05), C39 (−11.32, 15.05), R32 (−16.20, 15.70), R37 (−16.20, 14.40), R33 (−9.99, 15.70), R34 (−9.99, 14.40) |
-| Front | U13 (11.90, 15.30), C38 (9.64, 15.30), R31 (14.14, 15.30) |
+| Front | U13 (22.25, −1.00), C38 (22.25, 1.40), R31 (22.25, −3.50) |
+| Front | U14 (22.25, 7.20), C39 (22.25, 4.70), R32 (22.90, 10.20), R37 (21.60, 10.20), R33 (22.90, 3.05), R34 (21.60, 3.05) |
 | Rear | U15 (14.25, −8.925), C41 (17.23, −7.75), C40 (11.80, −9.72), R35 (10.99, −9.72) |
 
-Mirror the buffer lands for the face change and audit pin numbering again. The rear group would use the spare capacitor area near J3. Check the IR3 path to U16 against a shorter route near the RGB resistors. Recheck the plug, solar assembly, fiducials, clip access, probe rail, front cover and antenna exclusion at tolerance extremes. Require a new complete route, power analysis and mask and copper checks before adopting this arrangement.
+Mirror and rotate both DCK patterns onto the front. Transpose each rear land offset (dx, dy) to (dy, dx) and recheck numbering. Orient C38, R31, C39 and C41 with pad 2 to the right and the other passives with pad 2 up. The 2.65 mm molded width at U13 leaves 0.375 mm each side between X = 20.55 and 23.95, before tolerances. Check actual solar registration, board profile, polarity marks, clip access and switch returns. The rear group would use the spare capacitor area near J3. Check access, the pack support at X = 11.15, the fiducial and the IR3 path to U16. Require a new complete route, power analysis and mask and copper checks before adopting this arrangement.
 
 ## Cable length tolerance
 

@@ -356,7 +356,7 @@ def model():
     # the positions of the rear lands from these reservations.
     add('V3 reservoir', 'power', IRON, block(3.5, 1.9, -2.80, -.8, mid-3.35, 10.25, .08), -4)
     add('Microphone bypass', 'power', IRON, block(3.4, 1.8, -2.70, -.8, mid+11.96, 9.64, .08), -4)
-    add('USB protection', 'power', BLACK, block(2.1, 2.1, -1.95, -.8, mid-17.72, -8.93, .12), -4)
+    add('USB protection', 'power', BLACK, block(2.1, 2.1, -1.95, -.8, mid-17.72, -8.90, .12), -4)
     add('Charge switch', 'power', BLACK, block(2.1, 2.1, -1.75, -.8, mid-17.02, 8.48, .12), -4)
     # C13 case A maximum height 1.8 mm plus 0.10 mm trial solder lift.
     add('USB reservoir', 'power', IRON, block(1.8, 3.4, -2.7, -.8, mid-15.125, 3.015, .08), -4)
@@ -412,9 +412,12 @@ def model():
                                            for j in range(2) for i in range(7)))
 
     px, py = mid+.1, 0
-    supports = [(mid-9.50, 1.87), (-.05, -8.35), (13.5, -7.55), (10.2, 9.3), (1.8, 9)]
+    # Centres in PCB coordinates. Narrow the foot between C2 and C4 and
+    # leave the lower right corner free for the switched IR supply.
+    supports = [(-9.50, 2.05, 1.20), (-2.23, -8.50, 1.55), (11.15, -7.55, 1.55),
+                (8.15, 9.30, 1.55), (-.08, 9.12, 1.55)]
     add('Bonded supports', 'battery', '#809694',
-        bundle(block(1.55, 1.55, -3.35, -.8, x, y, .15) for x,y in supports), -6)
+        bundle(block(w, 1.55, -3.35, -.8, mid+x, y, .15) for x,y,w in supports), -6)
     add('Pack adhesive', 'battery', '#dfd6ac',
         bundle(block(3.5, 14, -3.65, -3.5, px+i*7, py) for i in (-1,1)), -10)
     add('Insulation', 'battery', '#c69251', block(27.2, 20.8, -3.5, -3.35, px, py, .75), -8)
@@ -605,7 +608,7 @@ def model():
     tests['solar to RF band in plan mm'] = round(solar_edge-base-3.8, 3)
     assert solar_edge > 3.8+base
     assert abs(pcb.distance(solids['Frame'][0])-.20) < 1e-6
-    for name, limit in [('Frame', .75), ('Insulation', .20), ('Bonded supports', .195)]:
+    for name, limit in [('Frame', .75), ('Insulation', .20), ('Bonded supports', .375)]:
         gap = radio.distance(solids[name][0])
         assert gap >= limit-1e-6, (name,gap)
         tests['U1 maximum body to '+name+' mm'] = round(gap, 4)
