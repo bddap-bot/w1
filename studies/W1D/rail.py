@@ -215,7 +215,7 @@ def isolated_display(csto, full, trip, charge_a):
 
 
 def regulated_display():
-    return display_reserve.screen(RUN_MIN, LCD_MAX, EFFICIENCY, STO_TEST_MA)
+    return display_reserve.screen(RUN_MIN, LCD_MAX, EFFICIENCY, STO_TEST_MA, TARGET-STATIC)
 
 
 def loaded(voc, ohms, watts):
@@ -360,6 +360,12 @@ Reserve uF    Precharge ms    Isolated us    Shorted us""")
     for row in trial['cold_start']:
         print(f"{row['output_uF']} uF output: {row['startup_uJ']:.3f} uJ startup, "
               f"{row['reserve_min_uF']:.3f} uF input with no credit for feed")
+    print(f"Precharge ceiling {trial['arm_ceiling_V']:.4f} V, arm threshold error must be "
+          f"under {trial['arm_tolerance_pct']:.4f}% before other allowances")
+    for row in trial['transient']['ramps']:
+        if row['step_us'] == 125 and not row['lump']:
+            print(f"{row['reserve_uF']}/{row['output_uF']} uF ramp minimum "
+                  f"{row['minimum_V']:.4f} V at {row['time_us']} us, final {row['final_V']:.4f} V")
     print(f"""
 Cell-only, 3 V branch alone, steady equivalent including the 127 mA pulse.
 Assume 80% efficiency at 3.3 V output upper limit.

@@ -507,9 +507,35 @@ A longer hold in this table cannot excuse backfeed. Verify the isolator at low i
 | 33 µF | 290.91 µJ | 215.64 µJ | 262.84 µF |
 | 47 µF | 386.19 µJ | 310.93 µJ | 348.93 µF |
 
-The last two cases exceed even the optimistic feed ceiling for that stress budget. The first still needs time-resolved startup analysis. The [soft-start sequence](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11) draws pulses. Delaying panel connection until recharge can change these results. Use minimum effective capacitance for hold, maximum charging demand for startup, and integrate the actual C(V) curves. A [prospective MSPM0L1105](https://www.ti.com/lit/ds/symlink/mspm0l1105.pdf#page=13) alone calls for 10 µF at VDD and 470 nF at VCORE. Include its core supply cost, clock accuracy, isolated communication, startup state, debug access and a factory test image in any layout proposal.
+The last two cases exceed even the optimistic feed ceiling for that stress budget. The timing screen below tests the first case even when its energy total looks feasible. The [soft-start sequence](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11) draws pulses. Delaying panel connection until recharge can change these results. Use minimum effective capacitance for hold, maximum charging demand for startup, and integrate the actual C(V) curves. A [prospective MSPM0L1105](https://www.ti.com/lit/ds/symlink/mspm0l1105.pdf#page=13) alone calls for 10 µF at VDD and 470 nF at VCORE. Include its core supply cost, clock accuracy, isolated communication, startup state, debug access and a factory test image in any layout proposal.
 
 **Source and assembly gates.** From 4.20 V, precharge can draw 23.57 mA. Bypass closure at 3.05 V can draw 36.24 mA. Retaining the bypass at 1.90 V during replug raises that to 72.48 mA, or 132.35 mA into an empty bank. These are resistor-only limits for the assumed source, before any other loads. Even the intended handoff plus the existing 160 mA main-branch screen calls for **196.24 mA** at STO if coincident. Test simultaneous loads without application staggering. Include pack protection, charger-only operation, pulses and component heating. A 1.3 mA precharge load already prevents reaching 3.05 V at the low source corner. Reject any implementation that repeatedly powers up on the disconnected pack, delays physical recovery indefinitely, cannot fit or loses the battery-life advantage.
+
+#### Can the auxiliary controller start?
+
+Precharge approaches **3.0927 V** at the low source corner, with 1 mA flowing through 181.8 Ω. The arm detector must always trip between 3.05 V and that asymptote. A symmetric fractional tolerance must be below (3.0927 − 3.05) / (3.0927 + 3.05), or **0.6951%**, before any allowance for noise. A ±1.5% detector set to guarantee the low limit could require 3.143 V. At ±0.5% the corresponding high limit of 3.08065 V takes 68.59 ms to reach with 68 µF. Budget this separately from the 2.50 V shutdown monitor.
+
+[TI §7.3.3 and timing table](https://www.ti.com/lit/ds/symlink/tps63900.pdf#page=11) motivate two synthetic profiles for a stable input before enable and unlimited current setting. Use a 1.5 ms delay and 500 µs initial phase to 1.8 V, then fifteen 100 mV steps at 100, 125 or 150 µs per step. Use 3.3 V as a stress target. The panel stays off. Smooth each phase into a ramp or debit its entire capacitor energy at the end of the phase. Continue for another 125 µs. Neither profile bounds the switching waveform. The 3 mA output and 1 mA input allowances are charged at 3.3 V and 4.2 V throughout, including during the delay.
+
+At 0.5 µs intervals add V × (3.2745 − V) / R times the interval to the input bank energy. Subtract the allowances and each increase in stored output energy divided by 0.80. Halving the interval must change minima and endpoints by less than 0.1 mV in all 30 profiles. This checks numerical sensitivity only. Use the following smoothed 125 µs cases as regression targets.
+
+| Input / output µF | Minimum input V | Input at 4 ms V |
+| --- | ---: | ---: |
+| 68 / 20 | 2.642 | 2.666 |
+| 100 / 20 | 2.743 | 2.756 |
+| 150 / 33 | 2.653 | 2.664 |
+| 220 / 33 | 2.769 | 2.774 |
+| 220 / 47 | 2.629 | 2.637 |
+
+Two end readings clear 2.6625 V after dipping below it. This is a conservative startup guard. A dip below it need not trip the falling detector. Charging the 3 mA allowance at the instantaneous output instead raises the 68 / 20 minimum to 2.701 V. Capture both current and voltage at enable, including configuration delays, prebias, pulse peaks, actual board capacitance and startup from a weak source.
+
+For 100 / 20, remove the feed at 125 µs intervals from 0 through 4 ms, assume perfect reverse blocking and force startup to continue. Cuts through 3.375 ms dip below the guard. Cuts from 3.5 ms onward stay above it in this example. **Require independent source qualification even when startup appears successful.** Verify that loss at any point before panel enable leaves the panel isolated and the signals safe. Test restart after incomplete discharge and repeat the sweep during panel enable with a surrogate.
+
+#### Connecting the glass after recharge
+
+Use 20 µF already charged to 2.915 V. In an idealized fast sharing event, connecting two empty 1 µF capacitors at once gives 2.650 V. Connect digital first, let the regulator fully restore the rail, then add analog. The corresponding dips are 2.776 V and 2.783 V. At 1.2 µF each the three results are 2.603, 2.750 and 2.759 V. These are bus disturbances before converter response. Check rail order, rise times and controller margins on both sides of the switches.
+
+For charging from a fixed voltage through a dissipative switch, reserve C × V² from the source. The two 1 µF loads at 3.3 V require 27.225 µJ at 80% conversion efficiency. Half the rail energy ends up stored. Exclude these switched capacitors from the previous startup lump when using this sequence. Verify the extra charge, controller and shutdown loads together on power loss during connection.
 
 ### Routed supply loss
 
