@@ -412,7 +412,7 @@ def ovlo_history(corners, rise, fall, uv_max, expected_rise):
                 peak_V=peaks, return_V=returns, still_off=off)
 
 
-def divider_floor(rise, drift, peak):
+def divider_floor(rise, drift, peak, path, fast):
     """Smallest possible worst high trip at each required low trip.
 
     Drop leakage and allow any real positive resistance ratio. Independent
@@ -429,7 +429,13 @@ def divider_floor(rise, drift, peak):
     floor = bound(5.15)
     assert 0 < peak-floor < .0041 and bound(5.25) > ABS_MAX
     assert vmax*5.50/vmin > ABS_MAX  # even exact resistors
-    return dict(ideal_5p15_V=round(floor, 6), ideal_5p25_V=round(bound(5.25), 6),
+    # Take the limit from below at the high trip. The forced VSAFE
+    # sensitivity can still fail even with zero resistance error.
+    exact = vmax*5.15/vmin
+    pulse = pulse_response(exact, 6.5, 3, path, 0, 22, max(fast))
+    assert pulse['pin_at_cutoff_V'] < ABS_MAX < pulse['equilibrium_V']
+    return dict(exact_resistors_5p15_V=round(exact, 6), forced_step=pulse,
+                ideal_5p15_V=round(floor, 6), ideal_5p25_V=round(bound(5.25), 6),
                 improvement_ceiling_mV=round(1000*(peak-floor), 3))
 
 
@@ -492,8 +498,8 @@ def usb_limits(parts):
     assert (2.49*.94-.10)*22 < 50  # negative control for the single-RC design target
     # e-peas table 8 compares 0→5 V, whereas one RC reaches 63.2%.
     # Ideal 5.50 V step, zero ESR, no load, no parasitic overshoot.
-    rise = rc*log(5.50/(5.50-5))
-    assert rlo*cmin > rc > 50 and rise > 50
+    rise_us = rc*log(5.50/(5.50-5))
+    assert rlo*cmin > rc > 50 and rise_us > 50
     # e-peas §6.8. Current is delivered to STO. Input draw can be higher.
     # +20% current, -.5% resistor and 4 mA other draw are test assumptions.
     r18 = ohms(parts['R18'])
@@ -515,7 +521,7 @@ def usb_limits(parts):
                                   current_limit(124)[0]/1000, humidity[1])
     return dict(usb_nominal_mA=round(nominal*1000,3), usb_cc_stress_mA=round(stressed*1000,3),
                 usb_total_test_mA=round(INPUT_TEST*1000), usb_headroom_mV=round((4.75-required)*1000,2),
-                ovlo_history=history, divider_only_floor=divider_floor(rise, stress, peak),
+                ovlo_history=history, divider_only_floor=divider_floor(rise, stress, peak, rlo, fast),
                 ladder_at_5V_uA=round(5e6/sum(ladder),2), ovlo_loading=loading,
                 ov_pin_4p75_to_6p50_V=[round(v,5) for v in (min(ov),max(ov))],
                 u17_limit_mA=[round(i,3) for i in (imin,inom,imax)],
@@ -526,7 +532,7 @@ def usb_limits(parts):
                 u17_regulated_11ms_mJ=round(peak*imax*.011,3),
                 downstream_subtrip_W=round(fault,3),
                 c13_stress_uF=[round(c,2) for c in (cmin,cmax)],
-                c13_low_stress_rc_us=round(rlo*cmin,3), c13_ideal_5V_at_22uF_us=round(rise,2),
+                c13_low_stress_rc_us=round(rlo*cmin,3), c13_ideal_5V_at_22uF_us=round(rise_us,2),
                 r17_limited_mW=round(power*1000,2), r17_regulated_11ms_mJ=round(power*11,3),
                 c13_reverse_uJ=round(cmax*peak**2/2,1), r17_reverse_peak_W=round(peak**2/rlo,2),
                 r17_reverse_equivalent_us=round(rlo*cmax/2,2),

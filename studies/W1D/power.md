@@ -133,6 +133,8 @@ The [calculation](electrical/input_power.py) keeps three resistor errors, two pi
 
 **Changing only R12, R13 and R15 cannot solve the input window.** Ignore leakage, allow continuously variable resistor values and let `s = (1 + d)/(1 − d)` for independent resistance errors ±d. For divider ratio `k = (R12 + R13)/R15`, the low and high trip extremes are `1.183 × (1 + k/s)` and `1.223 × (1 + k × s)`. At ±0.50% the best possible high trip while clearing 5.15 V is at least 5.4070 V. That leaves at most 4.1 mV improvement over the present design. Clearing 5.25 V already requires at least 5.5125 V in the opposite corner, beyond U4's absolute maximum. The same conflict exists at 5.50 V even with perfect resistors. A wider usable input range needs a different protection or regulation strategy.
 
+Even with exact resistors, zero leakage and a 5.15 V minimum trip, the high trip is at least 5.32413 V. Start just below that high corner and repeat the [forced VSAFE calculation](#charge-remaining-after-overvoltage-cutoff) at 6.50 V for 3 µs with 3.942 Ω, 22 µF, 3.0613 µF bypass and zero ESR. VIN5 is 5.36411 V at cutoff but settles to **5.50287 V**. This is a counterexample within the model. The pulse and capacitances still require bounds.
+
 Keep the release gate open. For approved bench studies use a protected surrogate at the output, independently confirm the U3 state, monitor the OV pin with known loading, and compare direct attach and recovery at equal final voltage. Preserve the entire source, connector and output history. Do not use the fault models as instructions to expose U4 or a cell to unqualified voltages.
 
 #### Leakage at the overvoltage divider
@@ -238,7 +240,7 @@ The multipliers apply to both bypass capacitors. Assume the same 5.411 to 6.5 V 
 
 #### Input filter tradeoff
 
-**Hold. No board or BOM change.** The [filter study](electrical/usb_filter.py) leaves the divider and TVS at J2. It puts a hypothetical resistance between J2 and C11 at U3 IN. Unlike the [forced downstream test](#charge-remaining-after-overvoltage-cutoff), the step is imposed at J2. Start just at the 5.411013 V trip corner, use 22 µF at C13, and sweep the same four bypass and four ESR values. Assume fixed capacitances and lossless switches. Before opening, C11 and the bypass share the fast node. At opening remove only C11 from that node. Solve both RC modes analytically and check the worst examples by integrating currents at 1 ns steps. Include subsequent charge sharing in every maximum.
+**Hold. No board or BOM change.** The [filter study](electrical/usb_filter.py) leaves the divider and TVS at J2. It puts a hypothetical resistance between J2 and C11 at U3 IN. Unlike the [forced downstream test](#charge-remaining-after-overvoltage-cutoff), the step is imposed at J2. Start just at the 5.411013 V trip corner, use 22 µF at C13, and sweep the same four bypass and four ESR values. Assume fixed capacitances and lossless switches. Before opening, C11 and the bypass share the fast node. At opening remove only C11 from that node. Solve both RC modes analytically and check the worst examples by integrating currents at 0.5 ns steps. Include subsequent charge sharing in every maximum.
 
 For a 2.50 µF effective C11, compare the minimum added resistance that holds VIN5 to 5.45 V against the maximum allowed by DC charging. Use 45 mA VIN5 demand, an extra 1 mA through the input filter, 150 mΩ U17 and 50 mV other loss. At J2 = 4.75 V require VIN5 ≥ 4.40 V. The first column uses existing R17 values **with a hypothetical filter**. The other changes R17 to 2.70 Ω (2.438–2.962 Ω) and R14 to 124 kΩ. Treat the delays as assumptions. [TI §6.6](https://www.ti.com/lit/ds/symlink/tps25947.pdf#page=11) gives only typical time to the start of decay.
 
@@ -257,6 +259,18 @@ A [250 mA fuse](https://www.bourns.com/docs/product-datasheets/sf-0603fp-f.pdf#p
 - With lower R17 the 6.5 V, 3 µs case peaks at 5.44474 V, or **5.45767 V** with 0.90 µF. At 5 µs even 2.50 µF reaches 5.46603 V. At 8.6 V for 3 µs the pin is only 5.43075 V at cutoff but later reaches **5.50978 V**.
 - The lower R17 option leaves only 13 mV DC reserve. At 184.61 mA modeled minimum limit and 76.14 µF, the [ideal hard step](#startup) reaches 2.706 ms without extra cold-start load. The reverse peak could reach 2.22 A.
 - A short at C11 bypasses both switches. At 490 mA a 1.69 Ω resistor dissipates **406 mW**, above 330 mW at 70 °C. The SF-0603FP025F-2 has no guaranteed clearing deadline at that current. Even 500 mA allows 5 s at 25 °C. A higher terminal-temperature rating requires thermal evidence. Evaluate current-limited sources, faults before the fuse, fuse heating, inrush, contact bounce and repeated pulses. Verify unpowered U3 pin currents if the ladder remains powered with the fuse open.
+
+#### U17 with its output disconnected
+
+Check the same hypothetical filter at U17 IN and EN. If U17 has already latched off, C13 stops absorbing charge from the fast node. The ideal open-switch voltage at cutoff is `source − (source − initial) × exp(−duration / (series × (C11 + bypass)))`. Compare it to the connected two-capacitor solution. The script cross-checks the connected state at 0.5 ns and the disconnected state at 1 ns.
+
+| At 8.6 V for 3 µs, 2.049 Ω series | 0.90 µF C11 | 2.50 µF C11 |
+| --- | ---: | ---: |
+| U17 on, 4.30 Ω lower corner | 6.833 V | 6.384 V |
+| U17 on, 2.70 Ω lower corner | 6.723 V | 6.337 V |
+| U17 latched off, either path | **7.066 V** | 6.477 V |
+
+The smaller C11 case exceeds the [TI operating limit](https://www.ti.com/lit/ds/symlink/tps2553-1.pdf#page=5) while connected and the absolute limit when disconnected. With 1.10 µF bypass and 0.90 µF C11 the off case needs 2.175 Ω to stay at 7 V, or 3.591 Ω at 6.50 V. The latter already exceeds both DC budgets. At 2.049125 Ω the same 6.50 V screen requires at least 2.405 µF effective C11 rounded up. That alone still fails to cover VIN5. Treat these as reasons to reject the example, subject to the [same waveform limitations](#input-filter-tradeoff). Review both switch states on a protected surrogate before considering hardware.
 
 #### Interruption at each pin
 

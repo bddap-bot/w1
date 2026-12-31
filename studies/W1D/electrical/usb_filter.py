@@ -3,7 +3,7 @@
 Not populated. All units V, A, µF, µs and Ω unless indicated. See power.md.
 """
 from itertools import product
-from math import exp, sqrt
+from math import exp, log, sqrt
 
 
 def step(base, source, width, series, c11, bypass, path, esr, cap):
@@ -30,11 +30,11 @@ def step(base, source, width, series, c11, bypass, path, esr, cap):
 
 
 def check_step(args):
-    """Check the driven interval with 1 ns forward steps and charge balance."""
+    """Check the driven interval with 0.5 ns forward steps and charge balance."""
     base, source, width, series, c11, bypass, path, esr, cap = args
     safe = vc = base
     charge = 0
-    dt = .001
+    dt = .0005
     for _ in range(round(width/dt)):
         incoming = (source-safe)/series
         link = (safe-vc)/(path+esr)
@@ -45,6 +45,40 @@ def check_step(args):
     expected = step(*args)
     assert abs(safe-expected[0]) < .0001 and abs(vc-expected[1]) < .0001
     assert abs(base+carried/(cap+bypass)-expected[3]) < .00002
+
+
+def switch_input(base, source, width, series, c11, bypasses, esrs, path):
+    """U17 IN and EN, including the case where U17 has already latched off."""
+    # C13 then provides no load. With ideal U3 the isolated-node peak is
+    # at cutoff and depends only on the directly connected capacitance.
+    fast = c11 + min(bypasses)
+    off = source - (source-base)*exp(-width/(series*fast))
+    assert base < off < source
+    # Independent integration without a current path through U17.
+    safe = base
+    for _ in range(round(width/.001)):
+        safe += .001*(source-safe)/(series*fast)
+    assert abs(safe-off) < .0002
+
+    args = [(base, source, width, series, c11, cs, path, esr, 22)
+            for cs, esr in product(bypasses, esrs)]
+    on, case = max((step(*a)[0], a) for a in args)
+    check_step(case)
+    assert base < on < off
+
+    def required(target):
+        if source <= target:
+            return 0.
+        rc = width/log((source-base)/(source-target))
+        for scale in (.999, 1.001):
+            v = source - (source-base)*exp(-width/(scale*rc))
+            assert (v > target) == (scale < 1)
+        return rc
+
+    return dict(c11_uF=c11, enabled_V=round(on, 5), latched_off_V=round(off, 5),
+                off_min_ohm_for_7V=round(required(7)/fast, 5),
+                off_min_ohm_for_6p5V=round(required(6.5)/fast, 5),
+                off_min_c11_uF_for_6p5V=round(max(0, required(6.5)/series-min(bypasses)), 5))
 
 
 def screen(base, bypasses, esrs, load, routed, proposed, limit, cap_high):
@@ -85,7 +119,14 @@ def screen(base, bypasses, esrs, load, routed, proposed, limit, cap_high):
             check_step(args)
             rows.append(dict(J2_V=source, duration_us=width, for_5p45V_ohm=round(hi, 5),
                              pin_at_open_V=round(step(*args)[2], 5), peak_V=round(value, 5),
-                             smaller_c11_peak_V=round(peak(low, .9), 5)))
+                             smaller_c11_peak_V=round(peak(low, .9), 5),
+                             u17_input=[switch_input(base, source, width, low, c, bypasses,
+                                                     esrs, path) for c in (.9, 2.5)]))
+        small, large = rows[-1]['u17_input']
+        assert 6.5 < small['enabled_V'] < 7 < small['latched_off_V']
+        assert large['enabled_V'] < large['latched_off_V'] < 6.5
+        assert low < small['off_min_ohm_for_7V'] < high < small['off_min_ohm_for_6p5V']
+        assert .9 < small['off_min_c11_uF_for_6p5V'] < 2.5
         reports.append(dict(path=name, dc_max_ohm=round(dc_ceiling(path_high), 5),
                             cases=rows))
     assert dc_ceiling(routed[1]) < low < high < dc_ceiling(proposed[1])
