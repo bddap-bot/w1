@@ -16,7 +16,7 @@ From the repository root, edit [the reference face](bsp/src/face.rs), then run t
 make virtual
 ```
 
-Open `dist/W1D/W1D-Virtual-Watch.html` directly and install the sample app. Set `W1_CHROME` to a Chrome or Chromium executable before `make virtual` to run the optional offline browser checks. The preview workflow runs those checks on a disposable copy with a fresh browser profile at two window sizes. For just the 128 × 128 bitmap, run the following.
+Open `dist/W1D/W1D-Virtual-Watch.html` directly and install the sample app. Set `W1_CHROME` to a Chrome or Chromium executable before `make virtual` to run the optional offline browser checks. The preview workflow runs those checks on the actual offline page with fresh browser profiles at 390 and 1180 CSS pixels wide. For just the 128 × 128 bitmap, run the following.
 
 ```sh
 cd firmware

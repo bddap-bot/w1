@@ -147,7 +147,19 @@ def contacts(path, schematic, vias):
     return pads, expected, barrels
 
 
-def orientation(pads):
+def lcd_order(rear, nets):
+    """Project the ten flex fingers onto B.Cu independently of J1 numbering."""
+    # Pixel Y increases toward six. Sharp LD-28410A Fig. 8-1, rear view
+    # with tail down, shows SCLK on the left. In the front view, rotate
+    # the glass CCW and fold around Y. SCLK is now at twelve.
+    row = sorted((y, nets[key]) for key, (_,y) in rear if key.startswith('J1.'))
+    expected = 'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND'.split()
+    assert [net for y, net in row] == expected, ('Sharp terminal order', row)
+    for i, (y, _) in enumerate(row):
+        assert abs(y-(18-2.25+.5*i)*SCALE) <= 1, ('flex registration', i+1, y)
+
+
+def orientation(pads, nets):
     """Read from six toward twelve in the display view, on the specified side."""
     # D2 assembly drawing and connector conventions in board.md. A footprint
     # mirror can preserve the whole netlist while reversing physical order.
@@ -175,7 +187,17 @@ def orientation(pads):
             for (y, x), sign in zip(tabs, (-1, 1)):
                 assert abs(x-row[0][0]-dx*SCALE) <= 1, (ref, 'anchor side', x)
                 assert abs(y-mid-sign*dy*SCALE) <= 1, (ref, 'anchor pitch', y)
-    print('Verified J1, J3, C13 and PV1 contact order and both connector anchor pairs')
+    lcd_order(pads[6], nets)
+    # A fully mirrored assignment could agree with the schematic, IPC
+    # labels and routed copper simultaneously. Exercise the physical check.
+    mirrored = {f'J1.{i}': nets[f'J1.{11-i}'] for i in range(1,11)}
+    try:
+        lcd_order(pads[6], mirrored)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError('accepted a mirrored Sharp flex')
+    print('Verified folded Sharp terminal order, J1, J3, C13, PV1 and both anchor pairs')
 
 
 def components(image, pads, vias):
@@ -410,7 +432,7 @@ def plane_faults(image, vias, barrels, original):
 def verify(directory, schematic, copper_layers):
     vias = holes(directory/'W1D.drl')
     pads, expected, barrels = contacts(directory/'pads.d356', schematic, vias)
-    orientation(pads)
+    orientation(pads, expected)
     groups, fault_groups = [], []
     planes = {'In1.Cu':'GND', 'In3.Cu':'V3', 'In4.Cu':'GND'}
     coverage = {}

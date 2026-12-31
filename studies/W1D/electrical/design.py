@@ -49,8 +49,9 @@ def design():
             pair(f'R{45+i}', '1k', net, contact)
         pair(f'R{i+1}', '100k' if i else '10k', net, 'V3')
 
-    add('J1', 'FH34SRJ-10S-0.5SH', 'SCLK SI SCS EXTCOMIN DISP VDDA VDD EXTMODE VSS VSSA',
-        'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND', 'LCD connector')
+    # Use Hirose contact numbers. The folded Sharp tail mates 1 to 10.
+    add('J1', 'FH34SRJ-10S-0.5SH', 'VSSA VSS EXTMODE VDD VDDA DISP EXTCOMIN SCS SI SCLK',
+        'GND GND V3 V3 V3 DISP LCD_VCOM LCD_SCS LCD_SI LCD_SCLK', 'LCD connector')
     add('U2', 'SN74LVC1G17 DCK', 'NC A GND Y VCC', '- LCD_DISP GND DISP V3')
     pair('R53', '100k', 'LCD_SCLK')
     pair('R54', '100k', 'LCD_SI')

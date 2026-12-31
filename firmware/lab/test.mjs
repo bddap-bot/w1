@@ -1,5 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -72,18 +73,21 @@ assert.deepEqual(locked, image())
 check(0, 0, 1, 1, 1, 0)
 console.log('Virtual W1 passed enrollment, A/B trial, rollback, recovery, wipe and owner checks')
 
-// Only a disposable copy of the built page contains this smoke test.
-// It runs after the real WebAssembly module and event handlers are ready.
-function exercise() {
+// Run against the exact artifact. Chrome's virtual time budget can expire
+// before asynchronous Wasm compilation completes on a busy runner.
+async function exercise(width) {
+  const until = performance.now() + 10000
+  while (document.getElementById('controls')?.hidden && performance.now() < until) {
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
   const element = id => document.getElementById(id)
   const check = (ok, label) => {
     if (!ok) throw new Error(label)
-    document.documentElement.dataset.w1Step = label
   }
   const ctx = document.querySelector('canvas').getContext('2d')
   const picture = () => ctx.canvas.toDataURL()
   const fits = () => document.documentElement.scrollWidth <= innerWidth + 1
-  check(fits() && !element('controls').hidden, 'start')
+  check(innerWidth === width && fits() && !element('controls').hidden, 'start '+width)
   const first = picture()
   element('reset').click()
   check(fits() && first !== picture() && element('title').textContent === 'Ready for an update', 'lock')
@@ -107,24 +111,63 @@ function exercise() {
   check(select.value === '0' && !element('diagnostic').hidden && element('erase').hidden, 'done')
 }
 
+// Speak to a fresh headless browser over inherited pipes only. Use real
+// time and an explicit deadline, and size the CSS viewport, not the window.
+async function probe(chrome, file, width) {
+  const dir = mkdtempSync(join(tmpdir(), 'w1-lab-'))
+  const child = spawn(chrome, ['--headless', '--disable-gpu', '--disable-extensions',
+    '--disable-background-networking', '--no-first-run', '--no-default-browser-check',
+    '--user-data-dir='+dir, '--remote-debugging-pipe', 'about:blank'],
+    {stdio:['ignore','ignore','inherit','pipe','pipe']})
+  const closed = once(child, 'close')
+  const timer = setTimeout(() => child.kill('SIGKILL'), 30000)
+  const replies = child.stdio[4].setEncoding('utf8')[Symbol.asyncIterator]()
+  let buffer = '', sequence = 0
+  async function receive(match) {
+    for (;;) {
+      const end = buffer.indexOf('\0')
+      if (end < 0) {
+        const chunk = await replies.next()
+        assert(!chunk.done, 'Chrome closed before responding')
+        buffer += chunk.value
+        continue
+      }
+      const message = JSON.parse(buffer.slice(0,end))
+      buffer = buffer.slice(end+1)
+      if (match(message)) {
+        assert(!message.error, message.error?.message)
+        return message.result
+      }
+    }
+  }
+  async function send(method, params = {}, sessionId) {
+    const id = ++sequence
+    child.stdio[3].write(JSON.stringify({id, method, params, sessionId})+'\0')
+    return receive(m => m.id === id)
+  }
+  try {
+    const {targetId} = await send('Target.createTarget', {url:'about:blank'})
+    const {sessionId} = await send('Target.attachToTarget', {targetId, flatten:true})
+    const page = (method, params) => send(method, params, sessionId)
+    await page('Page.enable')
+    await page('Emulation.setDeviceMetricsOverride', {width, height:844, deviceScaleFactor:1, mobile:false})
+    const {errorText} = await page('Page.navigate', {url:pathToFileURL(file).href})
+    assert(!errorText, errorText)
+    await receive(m => m.sessionId === sessionId && m.method === 'Page.loadEventFired')
+    const result = await page('Runtime.evaluate', {
+      expression:'('+exercise.toString()+')('+width+')', awaitPromise:true, returnByValue:true
+    })
+    assert(!result.exceptionDetails, result.exceptionDetails?.exception?.description)
+    console.log('Virtual W1 offline browser controls and display passed at CSS width '+width)
+  } finally {
+    child.kill()
+    await closed
+    clearTimeout(timer)
+    rmSync(dir, {recursive:true, force:true, maxRetries:3})
+  }
+}
+
 const chrome = process.env.W1_CHROME || (process.env.GITHUB_ACTIONS === 'true' && 'google-chrome')
 if (chrome) {
-  const dir = mkdtempSync(join(tmpdir(), 'w1-lab-'))
-  try {
-    const file = join(dir, 'watch.html')
-    const html = readFileSync(process.argv[3], 'utf8')
-    writeFileSync(file, html.replace('start().catch(', () => 'start().then('+exercise.toString()+').catch('))
-    for (const width of [390, 1180]) {
-      const dom = execFileSync(chrome, ['--headless', '--disable-gpu', '--disable-extensions',
-        '--disable-background-networking', '--no-first-run', '--no-default-browser-check',
-        '--user-data-dir='+join(dir,'profile'+width), '--window-size='+width+',844',
-        '--virtual-time-budget=5000', '--dump-dom', pathToFileURL(file).href],
-        {encoding:'utf8', timeout:30000, maxBuffer:8*1024*1024})
-      const step = dom.match(/<html [^>]*data-w1-step="([^"]+)"/)?.[1]
-      assert.equal(step, 'done', 'Virtual W1 browser width '+width+' stopped after '+step)
-      console.log('Virtual W1 offline browser controls and display passed at requested width '+width)
-    }
-  } finally {
-    rmSync(dir, {recursive:true, force:true})
-  }
+  for (const width of [390, 1180]) await probe(chrome, process.argv[3], width)
 }

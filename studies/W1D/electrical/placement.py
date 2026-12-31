@@ -189,6 +189,7 @@ def lands(design, xy):
 
     lines = []
     put('U1','MDBT50Q_1MV2',(10.7,15.7),raytac())
+    # Rear Hirose contact 1 toward six accepts Sharp VSSA (terminal 10).
     put('J1','FH34SRJ_10',(3.8,7),
         [(-1.15, -.5*4.5+.5*i, .8,.3) for i in range(10)]
         + [(1.35, s*3.25,.8,.4) for s in (-1,1)])
@@ -253,8 +254,8 @@ def lands(design, xy):
         put(ref,'C_0402_Xtal',(.55,1.05),[(0,s*.45,.48,.44) for s in (-1,1)],(x,1.95),radius=.25)
     for i,y in enumerate((12.78,13.73),5):
         passive('C'+str(i),-14.14,y)
-    for ref,y in [('R53',-2.85),('R54',-1.95),('R5',-1.05),('R7',-.15),
-                  ('C7',.75),('C8',1.65),('C9',2.55)]:
+    for ref,y in [('R53',2.55),('R54',1.65),('R5',.75),('R7',-.15),
+                  ('C7',-1.05),('C8',-1.95),('C9',-2.85)]:
         passive(ref,-3.45,y,'L')
     passive('C10',1.96,4.0,'L')
     passive('R6',.92,7.3,'L')

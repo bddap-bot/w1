@@ -6,7 +6,28 @@ This study uses the Sharp LS013B7DH03. The primary reference is [Sharp LD-2023X0
 
 Table 3-1 (p. 13) gives a 26.60 × 30.30 mm module with 23.04 mm square active area. Turning it counterclockwise so the tail exits right gives **30.30 × 26.60 mm**. D2 aligns the upper glass edge with the 8 × 23 mm solar strip and leaves a [3.15 mm channel](README.md#front-layout) between them.
 
-The earlier [LD-28410A, Fig. 14-1, p. 41](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=43) puts the active center 17.23 ± 0.15 mm from the tail edge, hence 2.08 mm left of center after rotation. Its centered flex extends 13.63 ± 0.40 mm, narrowing from 9.47 mm to a 5.50 ± 0.05 mm tongue with 0.50 mm pitch and 0.30 ± 0.03 mm reinforced thickness. Contacts face rear before folding. Pin 1 is on the right in the rear view with the tail down. Seen through the front with the tail exiting right, it projects toward six o’clock. Folding about a vertical axis preserves that position. Recheck against the current drawing and sample.
+The earlier [LD-28410A, Fig. 14-1, p. 41](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=43) puts the active center 17.23 ± 0.15 mm from the tail edge, hence 2.08 mm left of center after rotation. Its centered flex extends 13.63 ± 0.40 mm, narrowing from 9.47 mm to a 5.50 ± 0.05 mm tongue with 0.50 mm pitch and 0.30 ± 0.03 mm reinforced thickness. Contacts face rear before folding.
+
+**Sharp terminal 1 mates to Hirose J1.10.** Reject any board or file set that puts SCLK at J1.1. A like-numbered connection puts SCLK and SI on the panel's two ground terminals.
+
+1. Lay the unfolded panel display up with the tail down. [Sharp LCP-1112045 Fig. 4-1](https://cdn.sparkfun.com/assets/d/e/8/9/7/LS013B7DH03_datasheet.pdf#page=10) puts SCLK on the right. From the rear, [LD-28410A Fig. 8-1](https://www1.futureelectronics.com/doc/SHARP/LS013B7DH03.pdf#page=36) shows it on the left.
+2. Rotate the display counterclockwise to put the tail on the right. SCLK is now toward twelve. The fold through the slot turns about the Y axis and preserves the order from twelve to six.
+3. Look directly at the back of the watch with twelve still up. The socket mouth points left. Turn the [Hirose mounting pattern](electrical/board.md) clockwise by 90° from its mouth-down drawing. Contact 1 is then at six.
+
+Read from twelve toward six. The terminal names follow LD-2023X05 Table 8-1-1. Check the lot drawing and prove continuity with a disconnected, numbered breakout before attaching any glass.
+
+| Sharp terminal | Function | J1 contact | Board net |
+| --- | --- | --- | --- |
+| 1 | SCLK | 10 | LCD_SCLK |
+| 2 | SI | 9 | LCD_SI |
+| 3 | SCS | 8 | LCD_SCS |
+| 4 | EXTCOMIN | 7 | LCD_VCOM |
+| 5 | DISP | 6 | DISP |
+| 6 | VDDA | 5 | V3 |
+| 7 | VDD | 4 | V3 |
+| 8 | EXTMODE | 3 | V3 |
+| 9 | VSS | 2 | GND |
+| 10 | VSSA | 1 | GND |
 
 Follow §§8-1–8-2 (pp. 48–49). Bend toward the rear within 0.8–6.0 mm of the glass along the unfolded tail. Keep the inner radius above 0.45 mm, avoid glass contact and limit folding to three cycles. Confirm engagement and latch access. Sharp lists the dual-contact [Hirose FH34SRJ-10S-0.5SH](https://www.hirose.com/en/product/p/CL0580-1251-5-50) with a 7.0 × 3.8 × 1.0 mm closed body for a 0.30 mm flex.
 

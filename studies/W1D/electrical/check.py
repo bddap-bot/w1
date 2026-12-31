@@ -135,11 +135,15 @@ def audit(pins, parts):
         net(f'SW{i+1}', '1 1p 2 2p', f'KEY{i}_SW KEY{i}_SW GND GND')
         net(f'R{45+i}', '1 2', f'KEY{i} KEY{i}_SW')
         net(f'R{i+1}', '1 2', f'KEY{i} V3')
-    net('J1', '1 2 3 4 5 6 7 8 9 10', 'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND')
+    # Walk the panel in Sharp order, independently of schematic iteration.
+    contacts = '10 9 8 7 6 5 4 3 2 1'
+    assert [parts['J1'].pins[k] for k in contacts.split()] == (
+        'SCLK SI SCS EXTCOMIN DISP VDDA VDD EXTMODE VSS VSSA'.split())
+    net('J1', contacts, 'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND')
     net('U2', '2 3 4 5', 'LCD_DISP GND DISP V3')
     net('C10', '1 2', 'V3 GND')
     # Sharp LD-2023X05 Fig. 10-1 specifies the DISP capacitor return to VSS.
-    only('DISP', 'C7.1 U2.4 J1.5')
+    only('DISP', 'C7.1 U2.4 J1.6')
     net('C7', '2', 'GND')
     assert parts['C7'].value == '560p'
     for ref, value in [('C8','1u VDDA'), ('C9','1u VDD')]:
@@ -648,6 +652,20 @@ def negative_tests(pins, parts):
         except AssertionError:
             continue
         raise AssertionError(f'missed fault {ref}.{pad}')
+    # Reassign both labels and nets as if matching like-numbered contacts,
+    # and check swaps of adjacent identical supply/ground nets separately.
+    for a,b in [(None,None), ('1','2'), ('3','4'), ('4','5')]:
+        broken = deepcopy(parts)
+        for row in [broken['J1'].pins, broken['J1'].nets]:
+            if a is None:
+                row.update(zip(map(str,range(1,11)), [row[str(i)] for i in range(10,0,-1)]))
+            else:
+                row[a], row[b] = row[b], row[a]
+        try:
+            audit(pins, broken)
+        except AssertionError:
+            continue
+        raise AssertionError(('unnoticed display contact reversal or swap', a, b))
     # A netlist-only check cannot catch a reversed pair of ground labels.
     broken = deepcopy(parts)
     row = broken['J3'].pins
@@ -655,7 +673,7 @@ def negative_tests(pins, parts):
     try:
         audit(pins, broken)
     except AssertionError:
-        return len(faults)+1
+        return len(faults)+4+1
     raise AssertionError('J3 thermistor return and pack negative interchanged')
 
 

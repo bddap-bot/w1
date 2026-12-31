@@ -18,7 +18,16 @@ FLEX_SLOT = (9.85, -5.48, 11.97, 5.48, .55)
 
 def inputs(pads, parts):
     small = {(p.ref, p.pin): p for p in pads if p.package == 'C1005'}
+    # Negotiate away from U6 using a reflected local fanout. This
+    # reserves a clear bus approach from the module. display_fanout
+    # discards the entire temporary launch up to the actual J1 lands.
+    row = [p for p in pads if p.ref == 'J1' and p.pin]
+    assert [p.pin for p in row] == [str(i) for i in range(1,11)]
     for pad in pads:
+        if pad.ref == 'J1' and pad.pin:
+            pad = replace(pad, net=row[-int(pad.pin)].net)
+        elif pad.ref in ('R53','R54','R5','R7','C7','C8','C9'):
+            pad = replace(pad, y=round(-.30-pad.y, 2))
         # Hold the negotiated approaches on the east side of the IR
         # cluster and at the microphone bypass. Recenter the LED escapes below, then check the final
         # tracks against the full shifted lands in KiCad.
@@ -309,6 +318,77 @@ def detail_escapes(paths, pads, parts):
     return final
 
 
+def display_fanout(paths, pads):
+    """Replace the complete provisional J1 launch, including its vias."""
+    # Preserve the paired approaches from the radio, and all other
+    # negotiated buses except the AUX4 dogleg around the connector.
+    # Coordinates here are grid points (100 µm). No terminal identity
+    # is inferred from the internal router's provisional lane order.
+    from collections import Counter
+
+    signals = ('LCD_SCLK', 'LCD_SI', 'LCD_SCS', 'LCD_VCOM')
+    row = sorted((p for p in pads if p.ref == 'J1' and p.pin), key=lambda p: -p.y)
+    assert [p.net for p in row] == [*signals, 'DISP', 'V3','V3','V3','GND','GND']
+
+    def local(net, layer, x, y, *end):
+        if net in signals:
+            if layer in ('V','B'):
+                return x > -55
+            return x >= -90 or (net == 'LCD_SCS' and x == -97)
+        if net == 'AUX4' and layer == 'F':
+            return y > 0
+        if net == 'DISP':
+            return (layer in ('V','B') and x < 0) or (layer == 'F' and x == 3)
+        if net in ('V3','GND'):
+            a,b = end or (x,y)
+            return min(x,a) <= 0 and max(x,a) >= -25 and min(y,b) <= 30 and max(y,b) >= -30
+        return False
+
+    removed = Counter()
+    for line in paths:
+        net, layer, *coords = line.split()
+        if local(net, layer, *map(int,coords)):
+            removed[net] += 1
+        else:
+            yield line
+    assert removed == dict(GND=4, V3=8, DISP=6, AUX4=4, LCD_SCLK=8,
+                           LCD_SI=9, LCD_SCS=7, LCD_VCOM=9), removed
+    # Keep the SPI pair on opposite sides of In1 ground. Take AUX4
+    # east of their via row. C8/C9 now share a local supply via with
+    # the three tied inputs, with a new ground return at C8.
+    for net, layer, points in [
+        ('LCD_SCLK', 'V', [(-23,24)]),
+        ('LCD_SI', 'V', [(-22,17)]),
+        ('LCD_SCS', 'V', [(-22,10)]),
+        ('LCD_VCOM', 'V', [(-23,3)]),
+        ('LCD_SCLK', 'B', [(-29,26),(-27,24),(-23,24),(-22,23),(-13,23)]),
+        ('LCD_SI', 'B', [(-29,17),(-22,17),(-21,18),(-13,18)]),
+        ('LCD_SCS', 'B', [(-29,8),(-27,10),(-22,10),(-19,13),(-13,13)]),
+        ('LCD_VCOM', 'B', [(-29,-2),(-24,3),(-23,3),(-22,3),(-17,8),(-13,8)]),
+        ('DISP', 'B', [(-30,-11),(-28,-11),(-19,-2),(-19,0),(-16,3),(-13,3),(-5,3)]),
+        ('DISP', 'V', [(-5,3)]),
+        ('GND', 'V', [(-22,-26)]),
+        ('GND', 'B', [(-13,-18),(-13,-23),(-16,-26),(-22,-26)]),
+        ('V3', 'V', [(-22,-16)]),
+        ('V3', 'B', [(-30,-28),(-30,-19),(-27,-16),(-22,-16),(-19,-13),(-13,-13),(-13,-8),(-13,-3)]),
+        ('DISP', 'F', [(3,35),(-5,27),(-5,3)]),
+        ('AUX4', 'F', [(-28,100),(-28,52),(-13,37),(-13,-6),(-7,-12)]),
+        ('LCD_SCLK', 'In2', [(-90,4),(-36,4),(-29,-3),(-19,-3),(-16,0),(-16,18),(-22,24),(-23,24)]),
+        ('LCD_SCS', 'In2', [(-97,15),(-50,15),(-45,10),(-22,10)]),
+        ('LCD_SI', 'F', [(-90,4),(-36,4),(-29,-3),(-19,-3),(-16,0),(-16,11),(-22,17)]),
+        ('LCD_VCOM', 'F', [(-89,12),(-32,12),(-23,3)]),
+        ('GND', 'V', [(-46,-14)]),
+        ('GND', 'B', [(-46,-14),(-40,-14)]),
+    ]:
+        if layer == 'V':
+            for x,y in points:
+                yield f'{net} V {x} {y}'
+        else:
+            for (x,y),(a,b) in zip(points, points[1:]):
+                assert x == a or y == b or abs(x-a) == abs(y-b)
+                yield f'{net} {layer} {x} {y} {a} {b}'
+
+
 def check_coil(pads, parts, paths):
     """Only L1 and its two rear feeds may enter the CAD land envelope."""
     from shapely.geometry import box, LineString, Point
@@ -466,26 +546,10 @@ def connect(pads, parts, xy):
         raise RuntimeError(routes.stderr.strip() or f'Router exited with {routes.returncode}')
 
     paths = detail_escapes(control_links(battery(routes.stdout.splitlines()), pads), pads, parts)
+    paths = list(display_fanout(paths, pads))
     paths.append('GND B 101 72 105 72')
     check_coil(pads, parts, paths)
     check_reference(paths)
-    # Sharp LD-28410A Fig 8-1. From twelve down in display view the
-    # folded flex must still run from SCLK to VSSA. Check the physical
-    # lanes without assuming anything about the socket's pin numbers.
-    row = sorted((p for p in pads if p.ref == 'J1' and p.pin), key=lambda p: -p.y)
-    panel = 'LCD_SCLK LCD_SI LCD_SCS LCD_VCOM DISP V3 V3 V3 GND GND'.split()
-    if [p.net for p in row] != panel:
-        print('J1 approaches in 100 um grid units, pending reassignment')
-        for line in paths:
-            _, _, *coords = line.split()
-            xs, ys = list(map(int, coords[::2])), list(map(int, coords[1::2]))
-            if min(xs) <= 50 and max(xs) >= -175 and min(ys) <= 95 and max(ys) >= -80:
-                print('LCDPATH', line)
-        for line in obstacles.splitlines():
-            _, _, x, y, *_ = line.split()
-            if -18 < float(x) < 6 and -9 < float(y) < 11:
-                print('LCDOBS', line)
-        raise AssertionError(('Reversed LCD contact row', [p.net for p in row]))
     # Keep the complete crystal networks on the rear, including both
     # capacitor branches. The plot reconstruction checks every terminal.
     from math import dist
