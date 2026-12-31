@@ -1,4 +1,4 @@
-use super::adapter::{config, event, output, CLOCK, GPIOTE, RTC};
+use super::adapter::{config, event, restore_pins, CLOCK, GPIOTE, RTC};
 #[cfg(not(test))]
 use super::mmio::Io;
 #[cfg(test)]
@@ -25,9 +25,7 @@ const GPIO_IRQ: u32 = 1 << 6;
 const RTC_IRQ: u32 = 1 << (36 - 32);
 
 pub(super) fn initialize(io: &mut Io) -> [bool; 2] {
-    for pin in [IR_EN, SENS_EN, BAT_EN, IR_TX, MIC_CLK, BUZZ] {
-        output(io, pin, false);
-    }
+    restore_pins(io);
     let routed = super::recovery::routed(io);
     io.write(CLOCK + 0x100, 0);
     io.write(CLOCK, 1);
@@ -329,7 +327,9 @@ fn stop_on_fault(controls: &mut Controls, fault: super::Error) -> ! {
 /// NVIC and zeroed BSS. Never call with another application or radio stack.
 #[cfg(not(test))]
 pub unsafe fn run_bench() -> ! {
-    let mut controls = unsafe { Controls::claim() };
+    // initialize restores every D2 GPIO used by Controls before the
+    // clock can observe a key or try to signal a fault.
+    let mut controls = Controls(Io);
     let [reset, crystal] = initialize(&mut controls.0);
     let mut panel =
         unsafe { super::Lcd::claim() }.unwrap_or_else(|e| stop_on_fault(&mut controls, e));

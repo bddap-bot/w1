@@ -1,5 +1,5 @@
 //! Reset-time recovery entry, local first activation and a separate factory wipe.
-use super::adapter::{key_inputs, key_levels, start_lfxo, Error, CLOCK, MAX_POLLS};
+use super::adapter::{key_inputs, key_levels, prepare_rtc, Error, CLOCK, MAX_POLLS};
 #[cfg(not(test))]
 use super::mmio::Io;
 #[cfg(test)]
@@ -69,7 +69,7 @@ impl RecoveryKeys {
     }
 
     pub(super) fn measure(io: &mut Io, gesture: Gesture) -> Result<Option<u32>, Error> {
-        start_lfxo(io)?;
+        prepare_rtc(io, RTC1)?;
         io.write(PRESCALER, DIVIDER);
         if io.read(PRESCALER) != DIVIDER {
             return Err(Error::Tick);

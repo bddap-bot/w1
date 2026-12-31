@@ -27,6 +27,8 @@ mod mmio;
 mod probe;
 #[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 pub use adapter::{Controls, Error, Lcd};
+#[cfg(all(not(test), target_arch = "arm", target_os = "none"))]
+pub use adapter::reset_pins;
 
 /// Shared display and input types, also usable by host previews.
 pub use w1_bsp as bsp;

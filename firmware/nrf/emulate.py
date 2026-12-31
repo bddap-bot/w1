@@ -31,6 +31,7 @@ class Machine:
         self.screen = [bytes([255]*16)]*128
         self.wire = bytearray()
         self.selected_at = None
+        self.rtc2_ready = False
         self.motion = bytearray(64)
         self.motion[0x0f] = 0x33
         self.motion_fault = None
@@ -107,6 +108,11 @@ class Machine:
             assert self.read(0x40000518) == 1
             self.set(0x40000104, 1)
             self.set(0x40000418, 0x10001)
+        elif addr == RTC + 4 and value == 0:
+            assert self.read(0x40000418) & 0x10003 == 0x10001
+            self.rtc2_ready = True
+        elif addr == RTC + 0x508:
+            assert self.rtc2_ready
         elif addr == RTC:
             assert self.wire == b'\x20\0'
             assert self.selected_at is None and self.read(SPI + 0x500) == 0

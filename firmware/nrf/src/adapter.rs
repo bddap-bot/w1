@@ -31,12 +31,64 @@ fn set(io: &mut Io, pin: Pin, high: bool) {
 }
 pub(super) fn output(io: &mut Io, pin: Pin, high: bool) {
     set(io, pin, high);
+    drive_output(io, pin);
+}
+
+fn drive_output(io: &mut Io, pin: Pin) {
     let drive = match pin {
         LCD_DISP => 3 << 8,
         RGB_R | RGB_G | RGB_B => 1 << 8, // H0S1: high drive only when sinking
         _ => 0,
     };
     io.write(config(pin), drive | 3);
+}
+
+/// Restore D2 pin idle states before checking power or taking a boot path.
+/// GPIO configuration can survive a System OFF wake. This does not clear
+/// retained LCD pixels or provide a controlled power-down sequence.
+///
+/// # Safety
+///
+/// Call at startup only on D2 with masked interrupts, exclusive GPIO
+/// ownership, reset peripherals, no live DMA, and no competing pin routes.
+/// Run before claiming any peripheral or handing control to another image.
+#[cfg(not(test))]
+pub unsafe fn reset_pins() {
+    restore_pins(&mut Io);
+}
+
+pub(super) fn restore_pins(io: &mut Io) {
+    // Clear all retained high drive on each bank together. Preload the
+    // latch before changing direction. Keep clocks low before cutting SENS.
+    let low0 = [LCD_DISP, LCD_SCS, LCD_SCLK, LCD_SI, MIC_CLK, IR_TX, FLASH, BUZZ];
+    let low1 = [LCD_VCOM, SENS_EN, IR_EN, BAT_EN];
+    let clear = |io: &mut Io, pins: &[Pin]| {
+        let bank = port(pins[0]);
+        let mut mask = 0;
+        for &pin in pins {
+            assert_eq!(port(pin), bank);
+            mask |= pin.mask();
+        }
+        io.write(bank + 0x50c, mask);
+        for &pin in pins {
+            drive_output(io, pin);
+        }
+    };
+    clear(io, &low0);
+    // Remove pulls, SENSE and any output drive, including on exposed
+    // auxiliary contacts. Leave RESET, crystal, NFCT and NC alone.
+    for pin in [
+        SENS_SCL, SENS_SDA, MIC_DATA, IR_RX, BAT_SENSE, MOTION_INT, MOTION_SCL,
+        MOTION_SDA, AUX1, AUX2, AUX3, AUX4, AUX5, AUX6,
+    ] {
+        io.write(config(pin), 2);
+    }
+    clear(io, &low1);
+    control_defaults(io);
+    // The clock uses direct GPIO DETECT, never the latched aggregate.
+    for bank in [port(LCD_DISP), port(KEY1)] {
+        io.write(bank + 0x524, 0);
+    }
 }
 
 pub(super) fn event(io: &Io, register: u32, polls: u32) -> bool {
@@ -79,6 +131,15 @@ pub(super) fn start_lfxo(io: &mut Io) -> Result<(), Error> {
     Ok(())
 }
 
+// Nordic anomaly 20. Once LFCLK is running, prime the power domain
+// of each RTC before relying on configuration readback. A zero write
+// does not trigger STOP. Do this even when inheriting the trial LFXO.
+pub(super) fn prepare_rtc(io: &mut Io, base: u32) -> Result<(), Error> {
+    start_lfxo(io)?;
+    io.write(base + 4, 0);
+    Ok(())
+}
+
 /// Dedicated display adapter. Dropping it leaves the inversion clock running.
 pub struct Lcd {
     pub(super) io: Io,
@@ -92,8 +153,8 @@ impl Lcd {
     /// # Safety
     ///
     /// Call on D2 with stable LCD power and reset-state RTC2, GPIOTE 0/1,
-    /// PPI 0, SPIM2 and LCD GPIOs. SPIM2 and LCD pins may instead be idle
-    /// after a successful loader clear. Reserve those resources
+    /// PPI 0 and SPIM2. LCD GPIOs may be reset or restored to idle by
+    /// reset_pins. SPIM2 and LCD pins may also be idle after a loader clear. Reserve those resources
     /// exclusively, including from interrupts. Own LFCLK startup if stopped.
     /// No conflicting PPI endpoints, BLE stack, RAM reclamation or second claim.
     #[cfg(not(test))]
@@ -106,8 +167,8 @@ impl Lcd {
     ///
     /// # Safety
     ///
-    /// Only on a cold D2 with stable LCD power, reset-state SPIM2 and LCD
-    /// pins, exclusive ownership and no conflicting tasks or interrupts.
+    /// Only on D2 with stable LCD power, reset-state SPIM2 and reset or
+    /// idle LCD pins, exclusive ownership and no conflicting tasks or interrupts.
     /// On error keep DMA memory reserved and do not launch until reset.
     #[cfg(not(test))]
     pub unsafe fn clear_before_handoff() -> Result<(), Error> {
@@ -116,7 +177,7 @@ impl Lcd {
 
     pub(super) fn configure(io: Io) -> Result<Self, Error> {
         let mut panel = Self::transport(io)?;
-        start_lfxo(&mut panel.io)?;
+        prepare_rtc(&mut panel.io, RTC)?;
         Ok(panel)
     }
 
@@ -289,6 +350,13 @@ pub(super) fn key_levels(io: &Io) -> [bool; 3] {
     [KEY1, KEY2, KEY3].map(|pin| high & pin.mask() == 0)
 }
 
+fn control_defaults(io: &mut Io) {
+    key_inputs(io);
+    for pin in [RGB_R, RGB_G, RGB_B] {
+        output(io, pin, true);
+    }
+}
+
 impl Controls {
     /// Configure the three keys and set all four visible LED channels off.
     ///
@@ -302,11 +370,8 @@ impl Controls {
     }
 
     pub(super) fn configure(mut io: Io) -> Self {
-        key_inputs(&mut io);
         output(&mut io, FLASH, false);
-        for pin in [RGB_R, RGB_G, RGB_B] {
-            output(&mut io, pin, true);
-        }
+        control_defaults(&mut io);
         Self(io)
     }
 

@@ -206,6 +206,10 @@ impl Io {
             0x4002_d004 if !self.stop_fault => {
                 self.registers.insert(0x4002_d104, 1);
             }
+            0x4001_1508 | 0x4002_4508 => {
+                assert_eq!(self.read(0x4000_0418) & 0x10003, 0x10001);
+                assert_eq!(self.registers.get(&(addr - 0x504)), Some(&0));
+            }
             0x4002_4000 if !self.rtc_fault => self.tick(),
             _ => {
                 for p in [P0, P1] {
@@ -548,8 +552,8 @@ fn boot_checks_both_reset_words_and_releases_clock_and_loads() {
         assert_eq!(io.read(0x1000_1200), a);
         assert_eq!(io.read(0x1000_1204), b);
         assert_eq!(io.read(0x4000_0004), 1);
-        assert_eq!(io.read(P1 + 0x504), 0);
-        assert_eq!(io.read(P0 + 0x504), 0);
+        assert_eq!(io.read(P1 + 0x504), 0x101);
+        assert_eq!(io.read(P0 + 0x504), 1 << 24);
     }
     let mut io = Io {
         crystal_missing: true,
@@ -557,6 +561,35 @@ fn boot_checks_both_reset_words_and_releases_clock_and_loads() {
     };
     assert_eq!(bench::initialize(&mut io), [false, false]);
     assert_eq!(io.read(0x4000_0004), 1);
+}
+
+#[test]
+fn restore_all_retained_pins_except_reserved_pads() {
+    let mut io = Io::default();
+    for (bank, width) in [(P0, 32), (P1, 16)] {
+        io.write(bank + 0x504, if bank == P0 { 0xfeff_ffff } else { 0xfefe });
+        io.write(bank + 0x524, 1);
+        for bit in 0..width {
+            io.write(bank + 0x700 + 4 * bit, 0x3000d);
+        }
+    }
+    crate::adapter::restore_pins(&mut io);
+    assert_eq!(io.read(P0 + 0x504), !0x0ab0_0150);
+    assert_eq!(io.read(P1 + 0x504), 0x1dff);
+    for (bank, width) in [(P0, 32), (P1, 16)] {
+        assert_eq!(io.read(bank + 0x524), 0);
+        for bit in 0..width {
+            let expected = match (bank, bit) {
+                (P0, 4 | 6 | 8 | 20 | 21 | 23 | 27) | (P1, 9 | 13..=15) => 3,
+                (P0, 25) => 0x303,
+                (P0, 24) | (P1, 0 | 8) => 0x103,
+                (P0, 2 | 3 | 5 | 7 | 11..=16 | 19 | 22 | 26 | 28) => 2,
+                (P1, 10..=12) => 0,
+                _ => 0x3000d,
+            };
+            assert_eq!(io.read(bank + 0x700 + 4 * bit), expected, "{bank:#x}.{bit}");
+        }
+    }
 }
 
 #[test]

@@ -65,6 +65,10 @@ fn run() -> Result<(), Error> {
     {
         return Err(Error::Flash);
     }
+    // SAFETY: simulated D2 reset with masked interrupts, exclusive GPIO,
+    // reset peripherals and no active DMA. GPIO itself may be retained.
+    // Restore idle levels even on early exits and before any flash work.
+    unsafe { w1_nrf::reset_pins() };
     // SAFETY: simulator-only cold boot with IRQ delivery masked, no other
     // writer or DMA, and emulated write power. On any failure halt until reset.
     // Consume the command once. A watchdog reset may retain the fixture

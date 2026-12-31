@@ -45,6 +45,9 @@ class Board(Machine):
         super().__init__(flash, 0xa5)
         if pixels is not None:
             self.screen = pixels.copy()
+        self.rtc1_ready = False
+        self.pending_clears = []
+        self.observed_idle = False
         self.stall_clear = stall_clear
         self.stall_qr = False
         self.missing_tick = False
@@ -81,12 +84,57 @@ class Board(Machine):
         self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RTC1, end=RTC1 + 0xfff)
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=RTC1 + 0x504, end=RTC1 + 0x504)
 
+    def retain_pins(self):
+        """Simulate GPIO retained across System OFF. Peripherals are reset."""
+        self.pending_clears = [(P0, 0x0ab00150), (P1, 0xe200)]
+        for port, width, output in ((P0, 32, 0xfeffffff), (P1, 16, 0xfefe)):
+            self.set(port + 0x504, output)
+            self.set(port + 0x524, 1)
+            for bit in range(width):
+                self.set(port + 0x700 + bit*4, 0x3000d)
+        # The first command read must follow cleanup even if no flash
+        # operation or LCD transfer ever occurs.
+        self.cpu.hook_add(UC_HOOK_MEM_READ, self.before_command, begin=MAILBOX, end=MAILBOX)
+
+    def before_command(self, cpu, access, addr, size, value, data):
+        self.check_idle_pins()
+        self.observed_idle = True
+
+    def check_idle_pins(self):
+        assert not self.pending_clears and not self.divider and not self.rgb()
+        for bank, size, low, high, released, keys in (
+            (P0, 32, 0x0ab00150, 0x01000000, 0x1449f8ac, 0),
+            (P1, 16, 0xe200, 0x0101, 0, 0x1c00),
+        ):
+            assert self.read(bank + 0x504) == ((1 << size)-1) ^ low
+            assert self.read(bank + 0x524) == 0
+            for bit in range(size):
+                pin = 1 << bit
+                expected = 0x3000d  # untouched RESET, XL, NFCT and NC
+                if pin & low:
+                    expected = 0x303 if (bank, bit) == (P0, 25) else 3
+                elif pin & high:
+                    expected = 0x103
+                elif pin & released:
+                    expected = 2
+                elif pin & keys:
+                    expected = 0
+                assert self.read(bank + 0x700 + 4*bit) == expected, (bank, bit)
+
     def gpio(self, cpu, access, addr, size, mask, port):
+        if self.pending_clears:
+            assert addr == port + 0x50c and (port, mask) == self.pending_clears.pop(0)
+            if port == P1:
+                # No clock, pull or drive into a bank as it loses power.
+                for bit in (14, 16, 19, 22, 28):
+                    assert self.read(P0 + 0x700 + 4*bit) == 2
+                assert self.read(P0 + 0x750) == 3
         start = self.selected_at
         super().gpio(cpu, access, addr, size, mask, port)
         if self.entered is None and not self.edges:
             assert not self.read(P0 + 0x504) & (1 << 25)
-            assert not self.read(P1 + 0x504) & (1 << 9)
+            if not self.pending_clears:
+                assert not self.read(P1 + 0x504) & (1 << 9)
         if start is not None and self.selected_at is None:
             if self.wire[start:] == b'\x20\0' and not self.short_spi:
                 # Model the glass accepting a complete clear on SCS falling.
@@ -179,6 +227,11 @@ class Board(Machine):
                 assert self.read(RTC1 + 0x508) == 31
                 assert self.read(0x40000418) == 0x10001
                 self.running = True
+            elif addr == RTC1 + 4 and value == 0:
+                assert self.read(0x40000418) == 0x10001 and not self.running
+                self.rtc1_ready = True
+            elif addr == RTC1 + 0x508:
+                assert self.rtc1_ready
             elif addr == RTC1 + 4:
                 assert value == 1
                 self.running = False
@@ -226,11 +279,11 @@ class Board(Machine):
         super().write(cpu, access, addr, size, value, data)
 
     def reset(self, cmd=0, data=b'', nonce=1, confirmation=(0, 0), *,
-              wrong_id=False, reset_pin=None, keys=(), lose_power_at=None):
+              wrong_id=False, reset_pin=None, keys=(), lose_power_at=None, power=True):
         self.gesture = keys
         self.lose_power_at = lose_power_at
         self.set_keys()
-        for addr, value in inputs(cmd, data, nonce, confirmation=confirmation).items():
+        for addr, value in inputs(cmd, data, nonce, power=power, confirmation=confirmation).items():
             self.set(addr, value)
         if reset_pin is not None:
             self.set(0x10001204, reset_pin)
@@ -318,7 +371,21 @@ def main():
     flash = blank()
     check_unowned(flash)
     u = Board(flash)
+    u.retain_pins()
+    prior = u.cpu.mem_read(P0, 0xC00)
     assert u.reset(wrong_id=True) == flash and u.result == 0xee
+    assert not u.observed_idle and u.cpu.mem_read(P0, 0xC00) == prior
+    for scenario in ('idle', 'watchdog', 'power', 'routing'):
+        retained = Board(flash)
+        retained.retain_pins()
+        if scenario == 'watchdog':
+            retained.set(RUNSTATUS, 1)
+        saved = retained.reset(power=scenario != 'power',
+                               reset_pin=17 if scenario == 'routing' else 18)
+        assert saved == flash and retained.result == (8 if scenario == 'idle' else 0xee)
+        assert retained.observed_idle and not retained.transfers
+        retained.check_idle_pins()
+    print('Retained D2 GPIO cleared before boot, power, watchdog and reset-routing exits.')
     for pin in (0xffffffff, 17, 0x80000012):
         unprovisioned = Board(flash)
         assert unprovisioned.reset(reset_pin=pin) == flash
@@ -438,7 +505,9 @@ def main():
     fallback.reset()
     assert fallback.result == 1 and not fallback.entered and not fallback.rgb_events
     retry = Board(staged, pixels=short.screen)
+    retry.retain_pins()
     retry.reset()
+    assert retry.observed_idle
     retry.check_handoff('a', 9, True)
     retry.health()
     print('Preserved the staged trial across stalled and short pre-launch LCD clears.')
