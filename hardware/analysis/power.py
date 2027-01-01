@@ -64,6 +64,12 @@ def led(sys):
     return {**white, 49: ma(HIGH - 1, 49), 50: ma(sys - 1.4, 50), 51: ma(sys - 2.1, 51), 52: ma(sys - 2.1, 52)}
 
 
+# firmware/nrf adapter PULLED_UP. UBX-19033353 T10, 11 kohm minimum.
+PULL_K = 11
+KEYS = {'KEY1': 18, 'KEY2': 19, 'KEY3': 20}
+INTERNAL = 6 * HIGH / PULL_K
+
+
 def all_on(out):
     # Budget sustained DC or maximum average switching. Simultaneous
     # edge charge is additional (step below). No GPIO contention here.
@@ -85,7 +91,7 @@ def all_on(out):
             sum(ma(HIGH, i) for i in (15, 21, 22, 23, 24, 32, 33, 43, 44, 45, 46)),
             'circuit.py pulls',
         ),
-        'keys/USB/STAT pulls': (6 * HIGH / 11, MCU + ' 11k min'),
+        'keys/USB/STAT pulls': (INTERNAL, MCU + ' 11k min'),
     }
     total = sum(x for x, _ in loads.values())
     out.detail('V3 simultaneous loads in mA (0..45 C)')
@@ -294,15 +300,16 @@ def heat(out, load, usb_load, pack_load, fault):
     # Sealed 49.44 x 36.5 x 10.42 mm. W1 worn case screen
     # above 405 mW, also use as estimate for the idle charger.
     theta = 28
-    # Replace six internal pull-ups by actual forced output loads.
-    # R15/32/33 were already in all_on. Keys are open unless pressed.
+    # Replace all_on's six pull-ups with USB_N/STAT conflicts and
+    # explicit key states. Held inputs and forced outputs are alternatives.
     # SCL, SDA held low draw through pulls, an opposed ACK is a
     # separate edge fault. The kernel must bound it and IR duty.
     pulls = sum(ma(HIGH, i) for i in (15, 32, 33))
     fight = sum(ma(HIGH, i) for i in (6, 7, 34, 55))
-    internal = 6 * HIGH / 11
+    held = [HIGH / (PULL_K + r(i, -1) / 1000) for i in KEYS.values()]
+    forced = sum(ma(HIGH, i) for i in KEYS.values())
     ir = led(0)[49]
-    base = load - ir - pulls - internal
+    base = load - ir - pulls - INTERNAL
     ledger = {
         'V3 electronics incl radio': base,
         'IR carrier': ir * IR_DUTY,
@@ -316,21 +323,24 @@ def heat(out, load, usb_load, pack_load, fault):
         out.detail(f'  {label:36} {current:7.3f} mA {current * 5.25:8.3f} mW')
     total = sum(ledger.values())
     out.hi('W5', '5.25V after cutoff', 5.25 * total, 13000 / 28, 'mW', f'{total:.4f} mA, 28K/W worn screen')
-    battery = pack_load - internal + ma(HIGH, 34)
+    for net, current in zip(KEYS, held):
+        out.detail(f'  {net} held via R{KEYS[net]} and {PULL_K}k pull  +{current:.4f} mA ({MCU})')
+    battery = pack_load - INTERNAL + ma(HIGH, 34) + forced
     out.hi('E6', 'pack held, IR stopped', battery - ir, AH, 'mA', PACK + ' after C32')
-    out.hi('E6', 'pack at carrier duty', battery - ir * (1 - IR_DUTY), AH, 'mA', PACK + ' keys open')
+    out.hi('E6', 'pack at carrier duty', battery - ir * (1 - IR_DUTY), AH, 'mA', PACK + ' keys driven high and pressed')
 
     # Lowest full-current transition 2.9 V, 1 ohm cell allowance.
     def charge_loss(v):
         return (v - 2.9) * CC_MAX / 1000 + (CC_MAX / 1000) ** 2
 
     charge = charge_loss(VBUS_MAX) + VBUS_MAX * 0.002
-    stuck = VBUS_MAX * total / 1000
-    combined = stuck + charge_loss(VBUS_MAX)
+    driven = VBUS_MAX * (total + forced) / 1000
+    held_load = total + sum(held)
+    combined = VBUS_MAX * held_load / 1000 + charge_loss(VBUS_MAX)
     for name, watts in [
-        ('pins static after C32', stuck - VBUS_MAX * ir * IR_DUTY / 1000),
-        ('5.25V after cutoff', 5.25 * total / 1000),
-        ('5.5V after cutoff', stuck),
+        ('pins static after C32', driven - VBUS_MAX * ir * IR_DUTY / 1000),
+        ('5.25V cutoff all held', 5.25 * held_load / 1000),
+        ('5.5V cutoff all held', VBUS_MAX * held_load / 1000),
         ('charging idle', charge),
         ('battery 1C', CV_MAX * AH / 1000),
     ]:
@@ -343,7 +353,6 @@ def heat(out, load, usb_load, pack_load, fault):
     out.proof('W5', 'case mesh placement',
         placement == 'b0d658a88c20da3896224cbb60b915d53eb482ee467048e12cbed9c68925321b',
         'W1 mesh b0d658a8, rerun thermal model if placement changes')
-    out.hi('W5', 'after cutoff mesh power', stuck * 1000, 452, 'mW', 'W1 mesh worst rear/rim 42.14C at 452mW')
     out.hi('W5', '452mW mesh rear/rim', 42.14, 43, 'C', 'W1 mesh 26.86K/W above ambient, outer face 44.13C')
     # At 627 mW U4 reaches 41.5 C after 29.7..32.4s from 35 C,
     # 6.08..6.16 K above cell. Allow additional lag into 5 J/K of case
@@ -351,9 +360,20 @@ def heat(out, load, usb_load, pack_load, fault):
     delay = 0.75 + off_delay_ms() / 1000
     out.hi('W5', 'conditional cutoff peak', 41.65 + 0.627 * max(0, delay - 1) / 5, 43, 'C',
         f'W1 worn at 627mW, cell 35.34..35.42C at trip, total lag {delay:.2f}s, zero gate leakage')
-    out.hi('W5', '5.25V charging vs mesh', 5.25 * total + 1000 * charge_loss(5.25), 627, 'mW',
-        'W1 simulation at 627mW only, first trip 29.7..32.4s, 1s lag')
-    out.hi('W5', '5.5V charging vs mesh', combined * 1000, 627, 'mW', 'W1 worn, require finite cutoff')
+    # Extrapolate the rise at fixed heat distribution and boundaries.
+    # Scale both phases by the larger power ratio so neither is
+    # understated. Retain the original trip time and at least 1s lag.
+    for state, keys in [('open', 0), ('one held', max(held)), ('all held', sum(held)), ('driven high, held', forced)]:
+        after = VBUS_MAX * (total + keys)
+        before = after + 1000 * charge_loss(VBUS_MAX)
+        scale = max(1, before / 627, after / 452)
+        peak = 30 + (41.65 - 30) * scale + before * max(0, delay - 1) / 5000
+        out.hi('W5', '5.5V cutoff ' + state, 30 + 26.86 * after / 1000, 43, 'C',
+            f'W1 mesh scaled {after:.3f}mW at 26.86K/W from 452mW')
+        out.hi('W5', '5.5V charging ' + state, peak, 43, 'C',
+            f'W1 mesh scaled {before:.3f}/{after:.3f}mW vs 627/452mW, {delay:.2f}s lag')
+    out.info('W5', 'driven keys 28K/W sensitivity', 30 + theta * driven, '<=', 43, 'C',
+        f'W1 worn screen at {driven * 1000:.3f}mW, needs <= {13 / driven:.2f} K/W')
     out.need('W5', 'cutoff on wrist', 'W1 mesh with 627mW maintained reaches 45.40C, see E1')
     # Additional local rise from JEDEC theta JA. Check both charge foldback
     # and survival at 45 C. Reaching foldback invalidates charge timing.

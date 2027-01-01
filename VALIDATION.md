@@ -5,12 +5,13 @@ Nobody has built this watch. Each requirement in [REQUIREMENTS.md](REQUIREMENTS.
 - **Pass.** Every check it names has been made and passes.
 - **Hardware.** Every check that can be made without a watch passes. What only a built watch can show is in the last column.
 - **Firmware.** The board supports it and the parts that exist pass in simulation. The last column says what is still to be written. [Ready to order](REQUIREMENTS.md#how-to-use-it) allows that after ordering.
+- **Fail.** A calculated margin is negative. The U3 reverse voltage calculation fails E4 and B7 at opposite capacitance limits.
 
-None fails. IO4 is left out, as it allows.
+IO4 is left out, as it allows.
 
 | Short name | Evidence | Repeat it with |
 | --- | --- | --- |
-| margins | [analysis.txt](hardware/fab/analysis.txt), every margin with its data sheet limit | `python3 hardware/analysis.py` |
+| margins | [analysis.txt](hardware/fab/analysis.txt), selected margins. The command prints the full table | `python3 hardware/analysis.py` |
 | board checks | [checks.txt](hardware/fab/checks.txt), design rules, electrical rules, assembly rules and the package | `nix-shell --run 'make hardware'` |
 | stock | [stock.csv](hardware/fab/stock.csv) and [price.csv](hardware/fab/price.csv) | `python3 hardware/stock.py` |
 | circuit | [circuit.py](hardware/circuit.py), every pin of every part, compared with its data sheet by someone other than the author | `python3 hardware/circuit.py` |
@@ -25,7 +26,7 @@ None fails. IO4 is left out, as it allows.
 | W2 | Pass | Any 20 mm pass-through strap up to 1.05 mm thick, [case guide](case/README.md) | |
 | W3 | Hardware | Every opening has a film, filter or plug | 20 s under a tap, and after sweat and key wear |
 | W4 | Hardware | USB contacts have clamps rated 8 kV contact beside the socket. Every other opening is sealed, and the keys' grounded covers face it | |
-| W5 | Hardware | Strap side and rim 42.1 °C with every load on, pins stuck and USB in, in the margins. The glass reaches 44 °C and faces away from the wrist. Each light is exempt or low risk at its current | Surface temperature, charging and with all loads on. The lights behind their window |
+| W5 | Hardware | The model gives 42.11 °C on the strap side and rim with keys released, 42.21 °C with all held and 42.76 °C if the processor also drives them high. The glass faces away from the wrist | Measure surface temperatures under load and during charge cutoff. Check the lights behind their window |
 
 ## Display and time
 
@@ -76,9 +77,9 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | E1 | Hardware | 105 mAh pack with its own protection. Charged to at most 4.12 V and 66 mA against 4.2 V and 105 mA, only from 10 to 40 °C, with no firmware involved | Charge cut off when warmed and cooled |
 | E2 | Hardware | 5.1 kΩ on both CC pins. 90% in 2.6 h | Time to charge, both cables |
 | E3 | Hardware | All loads at once take 92 mA of the pack's 105, and every supply stays in range down to the cutoff, in the margins | The board test's combined run on a low pack |
-| E4 | Hardware | Plugging, unplugging and flat packs, in the margins. The clock clears the panel before it stops. The [tightest](#tightest-margins) case is pulling the pack with every light on | Pulling USB and the pack while running |
+| E4 | Fail | Pulling power with every light on can exceed the modeled reverse limit at U3. See [tightest margins](#tightest-margins) | Scope both rails together over temperature and capacitor lots |
 | E5 | Hardware | USB runs the watch with no pack and wakes a tripped one | A start from a drained pack |
-| E6 | Pass | Every pin held either way and every load left on, in the margins. Charge limits are set by resistors | |
+| E6 | Hardware | Charge limits are set by resistors. Pin loads and conflicts are in the margins | Check sustained output conflicts and pulse currents |
 
 ## Building
 
@@ -90,7 +91,7 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | B4 | Hardware | Two plugs and a case, 28 minutes by the [case guide](case/README.md) | One timed build |
 | B5 | Hardware | Case checks at ±0.2 mm | A print that closes |
 | B6 | Pass | About $122 each for five, before shipping and tax: board 84, display 12, pack 6, case and strap 19 | |
-| B7 | Pass | The margins. Typical values carry the allowance stated on their line | |
+| B7 | Fail | U3 exceeds its reverse limit by 7.58 mV in the mixed capacitor calculation | Verify diode sharing and effective capacitance |
 | B8 | Hardware | Electrical and design rules give 0 errors and 0 warnings. Two independent checks compared each part with its data sheet, and its position and angle with the published rotation tables | The service's own preview, which needs the upload. [ORDER.md](ORDER.md#3-check-the-preview) says what to compare |
 | B9 | Hardware | A US$12 probe on a socket, one command, no soldering. Rails and reset have labelled pads. The [board test](firmware/README.md#board-test) covers every function | Ten minutes, timed |
 
@@ -100,11 +101,11 @@ Measure these first on a built watch.
 
 | What | Calculated | Limit |
 | --- | --- | --- |
-| U3's output above its input for about 0.2 ms, when the pack is pulled with every light on (E4) | 0.300 V from typical diodes plus 10%, 0.319 V if both diodes are the worst the maker ships | 0.300 V |
+| U3's output above its input when the pack is pulled with every light on (E4) | Typical diode voltage plus 10% gives 0.29964 V at both minimum capacitances and **0.30758 V** at minimum SYS and maximum V3. Interpolating maximum diode voltages gives 0.319 V at both minimum capacitances | 0.300 V |
 | The display's common input above its supply in the same moment (E4) | 0.13 V, 63 µA | 0 V by the maker's table. A junction needs about 0.5 V to conduct |
 | The panel's supply when every load starts at once on a pack at cutoff (E3) | 2.72 V | 2.70 V |
 | Capacity between full charge and cutoff (usable range) | 86 mAh, from typical curves of this cell type | 84 mAh |
-| Strap side with USB at 5.5 V and every load on (W5) | 42.6 °C | 43 °C |
+| Strap side with USB at 5.5 V and every load on (W5) | 42.76 °C extrapolated at 26.86 K/W with all keys held against high outputs. At 28 K/W the estimate rises to 43.30 °C | 43 °C |
 | Battery voltage reading with every load on (IO14) | 46 mV | 50 mV |
 | Receiving infrared with the weakest parts (IO13) | 1.34 m | 1.25 m, the 1 m required plus 25% |
 

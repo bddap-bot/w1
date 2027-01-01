@@ -7,7 +7,7 @@ from circuit import MODULE, PARTS, nets
 from . import (
     ALS, BQ, BUF, CAT, FET, GAUGE, GPIO, PINS, drive, HIGH, IR, MCU, R_HIGH, MIC, RGB, RX, SYS_MAX, VBUS_MAX, WHITE, cap,
     nominal, path, pf, r, value, vias)
-from .power import IR_DROP, IR_MA, MIC_DROP, MIC_MA, RON, led, ma
+from .power import KEYS, IR_DROP, IR_MA, MIC_DROP, MIC_MA, RON, led, ma
 
 BAT54 = 'CJ BAT54X p1'
 XTAL = 'Epson Q13FC13500003 p1 / UBX T11'
@@ -174,9 +174,9 @@ def stress(out, low):
         out.hi('E6', f'{ref} {part.item.value}', power, 62.5, 'mW', part.item.maker + ' 0402 1/16 W')
     # UBX-19033353 T2,10. No absolute GPIO current table. Compare
     # to characterized drive, flag unbounded push-pull conflicts.
-    # No held key in steady state. Kernel owns open-drain I2C,
+    # Allow a pressed key against a driven pin. Kernel owns I2C,
     # IR_RX, MIC_DATA and COM_SENSE (inputs only).
-    faults = {'STAT1': 6, 'STAT2': 7, 'MOTION_INT': 34, 'USB_N': 55}
+    faults = {**KEYS, 'STAT1': 6, 'STAT2': 7, 'MOTION_INT': 34, 'USB_N': 55}
     transient = 0
     for pin in MODULE:
         net = pin['net']
@@ -188,8 +188,6 @@ def stress(out, low):
             transient += current
         elif net in ('SDA_MCU', 'SCL_MCU'):
             current = ma(HIGH, 32 if net == 'SDA_MCU' else 33)
-        elif net.startswith('KEY'):
-            current = HIGH / 11  # pressed against pull-up
         elif net == 'FLASH':
             current = HIGH / 100  # CAT T2, internal 200k allow -50%
         elif net in ('BUZZ_A', 'BUZZ_B'):

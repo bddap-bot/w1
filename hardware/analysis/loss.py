@@ -66,8 +66,9 @@ def collapse(out, current):
     cs = bulk('SYS')
     cv = bulk('V3')
     imax = idle + tails(HIGH)
-    pair = imax * cv / (cs + cv)
-    out.hi('E4', 'D4/14 coupled peak', pair, 200, 'mA', RB + ' min effective bulks, one diode takes all')
+    large = bulk('V3', 1)
+    pair = imax * large / (cs + large)
+    out.hi('E4', 'D4/14 coupled peak', pair, 200, 'mA', RB + ' min SYS, max V3, one diode takes all')
     # RB521S30 T7. Interpolate in log current between published
     # points, not a guaranteed maximum between test currents.
     curve = [(0.1, 0.13, 0.19), (1, 0.19, 0.25), (10, 0.255, 0.30), (100, 0.355, 0.41), (200, 0.42, 0.50)]
@@ -79,13 +80,17 @@ def collapse(out, current):
                 return a[column] + share * (b[column] - a[column])
         return math.inf
 
-    branch = pair / count
+    branch = imax * cv / (cs + cv) / count
     out.hi('E4', 'U3 reverse coupled', vf(branch, 1) * 1.10, 0.3, 'V',
-        f'{RB} {branch:.3f}mA each, typ +10% vs {LDO}')
-    out.info('E4', 'U3 reverse interpolation', vf(branch, 2), '<=', 0.3, 'V', RB + ' max points at 25C')
-    large = bulk('V3', 1)
-    out.info('E4', 'U3 reverse high V3 bulk', vf(imax * large / (cs + large) / count, 1) * 1.10, '<=', 0.3,
-        'V', RB + ' mixed capacitor corners, typ +10%')
+        f'{RB} min bulks, {branch:.3f}mA each, typ +10% vs {LDO}')
+    out.info('E4', 'U3 reverse interpolation', vf(branch, 2), '<=', 0.3, 'V', RB + ' min bulks, max points at 25C')
+    # Invert the same log interpolation at the regulator limit to
+    # show the SYS capacitance needed at maximum V3 capacitance.
+    a, b = curve[2:4]
+    allowed = a[0] * (b[0] / a[0]) ** ((0.3 / 1.10 - a[1]) / (b[1] - a[1]))
+    required = large * max(0, imax / (count * allowed) - 1)
+    out.hi('E4', 'U3 reverse high V3 bulk', vf(pair / count, 1) * 1.10, 0.3, 'V',
+        f'{RB} {pair / count:.3f}mA each, typ +10% vs {LDO}, SYS {cs:.3f}uF needs {required:.3f}uF at V3 {large:.3f}uF')
     out.need('E4', 'reverse voltage at U3', RB + ' verify actual bulk ratio, sharing and cold Vf')
     out.hi('E4', 'D4 reverse blocking', SYS_PEAK, 30, 'V', RB)
     # Bounds for every independently powered pin family. Same-rail

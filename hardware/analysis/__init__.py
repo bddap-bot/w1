@@ -92,10 +92,10 @@ def bulk(net, corner=-1):
 
 HIGHLIGHTS = ('COM oscillator', 'SCS pulse', 'available gap', 'full frames', 'pack all on full',
               'USB flat V3 load step', 'battery V3 load step', 'CV high', 'fast charge', 'termination min', 'termination max',
-              'cold/hot trip', '5.25V after cutoff', '452mW mesh', '5.5V charging', 'conditional cutoff', 'pack surge at BAT', 'usable nominal', 'min usable runtime',
+              'cold/hot trip', '5.25V after cutoff', '5.5V charging all', '5.5V charging driven', '5.5V cutoff all', 'driven keys', 'pack surge at BAT', 'usable nominal', 'min usable runtime',
               'TX range', 'RX qualified', 'high bin 50%', 'steady gauge', 'crystal load', 'SDA 400',
-              'battery headroom model', 'trip incl drift', 'DISP 10-90%', 'U3 reverse', 'EXTCOMIN', 'D4/14', 'IR_RX excess',
-              'BAT surge sensitivity', 'LCD SI vs', 'LCD CLK vs', 'LCD SCS vs', 'LCD DISP vs',
+              'battery headroom model', 'trip incl drift', 'DISP 10-90%', 'U3 reverse', 'EXTCOMIN via', 'D4/14', 'IR_RX excess',
+              'BAT surge sensitivity', 'LCD SI vs', 'LCD CLK vs', 'LCD SCS vs', 'LCD DISP vs', 'EXTCOMIN vs',
               'D1 VBUS contact', 'R16 powered over', 'IR exempt', 'B visible proxy 85%', 'VINDPM near CV')
 
 
