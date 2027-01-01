@@ -6892,25 +6892,25 @@
       (layer "B.Fab")
       (uuid "1485d353-012b-59ad-a784-56e50b880985")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "Value" "1.18M 1%"
+    (property "Value" "100k 1%"
       (at 0 0 270)
       (layer "B.Fab")
       (hide yes)
       (uuid "43031b4d-8f35-55ef-b448-a58e0ac19fa8")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "Manufacturer" "Vishay"
+    (property "Manufacturer" "UNI-ROYAL"
       (at 0 0 270)
       (layer "B.Fab")
       (hide yes)
       (uuid "f692d24f-e46b-5a24-86ba-64075b488a0a")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "MPN" "CRCW04021M18FKED"
+    (property "MPN" "0402WGF1003TCE"
       (at 0 0 270)
       (layer "B.Fab")
       (hide yes)
       (uuid "4dca540f-a0c2-5a16-9539-acd6eb5ab8e1")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "LCSC" "C2078625"
+    (property "LCSC" "C25741"
       (at 0 0 270)
       (layer "B.Fab")
       (hide yes)
@@ -9806,25 +9806,25 @@
       (layer "B.Fab")
       (uuid "b44cd5ca-3544-5919-953a-dc7f298c405b")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "Value" "1.18M 1%"
+    (property "Value" "100k 1%"
       (at 0 0 270)
       (layer "B.Fab")
       (hide yes)
       (uuid "cd4bb0e2-ddf1-58d8-b855-874f4f603b5f")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "Manufacturer" "Vishay"
+    (property "Manufacturer" "UNI-ROYAL"
       (at 0 0 270)
       (layer "B.Fab")
       (hide yes)
       (uuid "9cf8ac7d-959c-50e9-8053-3a9fa9cebcc2")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "MPN" "CRCW04021M18FKED"
+    (property "MPN" "0402WGF1003TCE"
       (at 0 0 270)
       (layer "B.Fab")
       (hide yes)
       (uuid "24774f7f-7b44-5e47-98f2-9349bd64dd62")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "LCSC" "C2078625"
+    (property "LCSC" "C25741"
       (at 0 0 270)
       (layer "B.Fab")
       (hide yes)

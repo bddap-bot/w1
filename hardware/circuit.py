@@ -234,7 +234,7 @@ add('R28', '4M7', 'LCD_COM OSC_P')
 add('R29', '1M18', 'LCD_COM OSC_N')
 add('C19', '10n', 'OSC_N GND')
 # Lets the firmware keep chip select clear of a COM edge, but never stop COM.
-add('R53', '1M18', 'LCD_COM COM_SENSE')
+add('R53', '100k', 'LCD_COM COM_SENSE')
 
 # Sensors share one always-powered 100 kHz bus.
 add('R30', '200R', 'SDA_MCU SDA')
@@ -271,7 +271,7 @@ add('C27', '100n', 'IR_VS GND')
 add('D13', 'small_schottky', 'V3 IR_VS')
 add('U12', 'ir_rx', '- IR_VS IR_OUT - - GND PHOTO GND')
 add('D8', 'photodiode', 'PHOTO GND')
-add('R41', '1M18', 'IR_OUT IR_RX')
+add('R41', '100k', 'IR_OUT IR_RX')
 
 # AC coupling lets the 38 kHz carrier through but no steady level.
 add('C32', '100n', 'IR_TX IR_GATE')
