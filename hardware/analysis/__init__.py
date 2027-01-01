@@ -1,0 +1,198 @@
+"""Common units: V, mA, ohms, uF, mm, ns. Positive margin is spare."""
+
+import csv
+import math
+import re
+from collections import defaultdict
+from pathlib import Path
+
+from board import placement
+from circuit import PARTS
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def rows(name):
+    with (ROOT / name).open() as f:
+        yield from csv.DictReader(f)
+
+
+pos = {ref: xy[1:3] for ref, xy in placement().items()}
+length = defaultdict(float)
+copper = defaultdict(float)
+nominal = defaultdict(float)
+vias = defaultdict(int)
+for segment in rows('routes.csv'):
+    net = segment['net']
+    if segment['kind'] == 'via':
+        vias[net] += 1
+        continue
+    x, y, x2, y2, width = (float(segment[k]) for k in ('x1', 'y1', 'x2', 'y2', 'width'))
+    run = math.hypot(x - x2, y - y2)
+    length[net] += run
+    # Bound by charging every branch with full current. 20% etch loss
+    # (MANUFACTURING, covered copper), allow 15 um Cu, 20 nOhm m hot.
+    foil = 0.0175 if segment['kind'].startswith('In') else 0.035
+    nominal[net] += 0.000018 * run / (foil * width)
+    copper[net] += 0.000020 * run / (0.015 * width * 0.8)
+
+
+def path(net):
+    return copper[net] + 0.002 * vias[net]  # allow 2 milliohm/barrel
+
+
+def pf(net):
+    # 50 ohm FR4, 6 ps/mm -> 0.12 pF/mm. Allow 50% plus 0.5 pF/via.
+    return 0.18 * length[net] + 0.5 * vias[net]
+
+
+def dist(a, b):
+    return math.dist(pos[a], pos[b])
+
+
+def value(ref):
+    return PARTS[ref].item.value
+
+
+def r(i, corner=0):
+    nominal, tolerance = value(f'R{i}').split()
+    # 0402WGF, RC0402FR, RTT02: tolerance in BOM. Allow 200 ppm/K
+    # and 0.2% drift. Programming codes checked separately at 25 C.
+    tol = float(tolerance.rstrip('%')) / 100 + 25 * 0.0002 + 0.002
+    return float(nominal[:-1]) * {'R': 1, 'k': 1000, 'M': 1e6}[nominal[-1]] * (1 + corner * tol)
+
+
+def cap(i, corner=0):
+    number, _, dielectric = value(f'C{i}').split()
+    c = float(number[:-2]) * {'pF': 1e-6, 'nF': 0.001, 'uF': 1}[number[-2:]]
+    # J C0G: 5%, 30 ppm/K. K X5R/X7R: 10%, 15% (EIA-198).
+    # Screening allowances where vendor curves have no lower bound:
+    # 5 decades after reflow at 2%/decade; retain 45% under bias for
+    # high density parts, 80% for 100/220 nF. Verify actual lots.
+    if dielectric == 'C0G':
+        tol = 0.01 if PARTS[f'C{i}'].item.mpn.startswith('CC0603F') else 0.05
+        return c * (1 + corner * (tol + 30e-6 * 25))
+    bias = 0.45 if c >= 1 else 0.8
+    return c * {-1: 0.90 * 0.85 * 0.90 * bias, 0: 1, 1: 1.1 * 1.15}[corner]
+
+
+caps = {int(ref[1:]): set(p.nets.values()) for ref, p in PARTS.items() if ref.startswith('C')}
+
+
+def bulk(net, corner=-1):
+    # UBX-19033353 T2 lists 4.7 uF on both VCC and VCCH.
+    # Count once for minimum, twice at startup if separate.
+    internal = {-1: 4.7 * 0.30, 0: 4.7, 1: 2 * 4.7 * 1.265} if net == 'V3' else {}
+    return internal.get(corner, 0) + sum(cap(i, corner) for i, nets in caps.items() if nets == {net, 'GND'})
+
+
+class Report:
+    def __init__(self):
+        self.failed = []
+        self.count = 0
+        print('W1 | 0..45 C | FAIL includes negative screens and unproven bounds')
+        print(
+            'ID     check                                    result       limit       margin unit   source / assumptions'
+        )
+
+    def row(self, req, name, result, relation, limit, unit, src, diagnostic=False):
+        margin = (result - limit) * (1 if relation == '>=' else -1)
+        if abs(margin) < 1e-10:
+            margin = 0
+        self.count += 1
+        if margin < 0 and not diagnostic:
+            self.failed.append(name)
+        print(
+            f'{req:6} {name:35} {result:10.5g} {relation}{limit:9.5g} {margin:+11.4g} {unit:6} '
+            f'{"info" if diagnostic else "FAIL" if margin < 0 else " ok "} {src}'
+        )
+
+    def info(self, req, name, result, relation, limit, unit, src):
+        self.row(req, name, result, relation, limit, unit, src, diagnostic=True)
+
+    def lo(self, req, name, result, limit, unit, src):
+        self.row(req, name, result, '>=', limit, unit, src)
+
+    def hi(self, req, name, result, limit, unit, src):
+        self.row(req, name, result, '<=', limit, unit, src)
+
+    def bounds(self, req, name, low, high, minimum, maximum, unit, src):
+        self.lo(req, name + ' min', low, minimum, unit, src)
+        self.hi(req, name + ' max', high, maximum, unit, src)
+
+    def proof(self, req, name, supported, src):
+        self.lo(req, name, int(supported), 1, 'proof', src)
+
+
+# References shared by multiple budgets. Numbers in checks use these tables
+# unless marked as firmware choices, design targets or stated allowances.
+PACK = 'PKCELL QA.S.0228 Forms 1-2'
+AH, MIN_AH, FULL = 105, 95, 4.2  # mAh, mAh, V. 1C = 105 mA.
+BQ = 'SLUSF65B pp5-8, T6-1'
+LDO = 'DS9080-07 pp4-6'
+LCD = 'LD-26X06A pp10-15'
+MCU = 'UBX-19033353 T1,6,7,10'
+GPIO = '4413_417 GPIO electrical'
+GAUGE = '19-6171 p2'
+TMP = 'SBOS904A pp4-5, T7-1/2'
+BUF = 'SCES381O pp4-6'
+COMP = 'SLVSE13J §§5.1-5.8'
+FET = 'DS31783 p2'
+ACC, BAR, MAG = 'DocID029682 T5', 'DocID030890 T4', 'DocID030621 T5,11'
+ALS, MIC, RX = 'Vishay 84968 pp2-3', 'DS-000357 T1-7', 'Vishay 82748 pp1-2'
+WHITE = 'CUW Y3SH.B2 pp3-5,8-10'
+IR, RGB = 'Vishay 84209 pp1-4', 'DSAO6897 pp1-2'
+CAT = 'CAT4002A/D T1-5'
+PIEZO = 'VPPT-BUZJ083-D p2'
+USB = 'USB Type-C R2 §4, USB2 §7.2'
+VBUS_MIN, VBUS_MAX = 4.4, 5.5  # low-power legacy port at sink, upper design limit
+V3 = int(re.fullmatch(r'RT9080-(\d+)', value('U3'))[1]) / 10
+# DS9080-07 DC, line, load at 25 C. Add 0.5% for temperature and low Vin.
+ERROR = 0.02 + 0.0035 + 0.01 + 0.005
+LOW, HIGH = V3 * (1 - ERROR), V3 * (1 + ERROR)
+SYS_MAX = 4.5 * 1.02  # BQ §5.5
+CUTOFF = 3.4  # proposed loaded terminal floor; capacity checked separately
+SPARE = 1.25  # B7
+
+
+def inventory(out):
+    # Never silently carry an IC's limits over to an unlike replacement.
+    devices = dict(
+        U1='BMD-340',
+        U2='BQ25185',
+        U3='RT9080-30',
+        U4='TMP390A2',
+        U5='MAX17048',
+        U6='SN74LVC2G17',
+        U7='TLV7031',
+        U8='LIS2DW12',
+        U9='LPS22HH',
+        U10='LIS2MDL',
+        U11='VEML3328',
+        U12='VSOP38338',
+        MK1='T3902',
+        BZ1='PKMCS0909E4000',
+        D4='RB521S30',
+        D8='VEMD2023SLX01',
+        D9='CUW Y3SH.B2',
+        D10='CUW Y3SH.B2',
+        D11='VSMY14940',
+        D12='APHF1608',
+    )
+    for prefix, group, part in [
+        ('D', (1, 2, 3), 'TPD1E05U06'),
+        ('D', (5, 6, 7), 'BAT54X'),
+        ('Q', range(1, 8), 'DMG1012T'),
+    ]:
+        devices.update({prefix + str(i): part for i in group})
+    if 'U13' in PARTS:
+        devices['U13'] = 'CAT4002A'
+        devices.pop('Q1')
+    changed = [ref for ref, expected in devices.items() if value(ref) != expected]
+    out.proof('B7', 'device limits applicable', not changed, 'circuit.py ' + ','.join(changed))
+    out.proof(
+        'B7',
+        'placed parts covered',
+        set(PARTS) == set(pos) and all(ref in devices or ref.startswith(('C', 'R', 'SW', 'J', 'Y')) for ref in pos),
+        'placement.csv / circuit.py',
+    )
