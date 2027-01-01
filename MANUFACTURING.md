@@ -1,6 +1,6 @@
 # W1 manufacturing guide
 
-Design for **JLCPCB Standard PCBA**, turnkey, two faces, one repeated design. Keep [PCBWay turnkey](https://www.pcbway.com/assembly-capabilities.html) as second choice if distributor procurement dominates. JLC has a searchable assembly library, a published fee model and a placement preview. Its Economic line is single-sided. **Fabrication remains blocked** by the [engineering review](studies/W1D/review.md). This is a layout contract, not approval of the D2 files.
+Design for **JLCPCB Standard PCBA**, turnkey, two faces, one repeated design. Keep [PCBWay turnkey](https://www.pcbway.com/assembly-capabilities.html) as second choice if distributor procurement dominates. JLC has a searchable assembly library, a published fee model and a placement preview. Its Economic line is single-sided. **Fabrication remains blocked** by the [engineering review](studies/W1D/review.md). These are process rules and suggested targets. The [requirements](REQUIREMENTS.md#left-free) leave layer count, thickness and one- or two-sided assembly free. Nothing here approves the D2 files.
 
 ## Layout rules
 

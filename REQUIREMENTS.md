@@ -101,7 +101,7 @@ The following are properties of D2 that a new layout may change, as long as the 
 - Individual sensors, sounder, microphone type, NFC coil, light sources and bus arrangement
 - Keeping the clock running after the low-battery cutoff
 - The case construction, fasteners, window and colors, and the earlier rule that tied body size to the display plus solar panel
-- The assembly service
+- The assembly service. [MANUFACTURING.md](MANUFACTURING.md) records the current choice and its rules, which B2 and B8 are checked against. Its stackup and sidedness are suggestions
 - The generators, Fit Lab, virtual watch and printed model
 
 ## Open items
