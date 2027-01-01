@@ -85,7 +85,7 @@ def check_power():
     assert u.charge() == '80%+'
     u.stat = (True, True)
     assert u.settle().charge() == '80%'
-    u.parts.words[0x36][2] = 3199*64//5
+    u.parts.words[0x36][2] = 3299*64//5
     u.sleep()
     assert not u.off, 'USB keeps the watch on'
     u.tap('KEY1').tap('KEY1')

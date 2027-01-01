@@ -16,7 +16,7 @@ const A: [u16; 2] = [high(TOP), high(0)];
 const B: [u16; 2] = [high(0), high(TOP)];
 const CYCLE: [[u16; 2]; STEPS] = [A, A, A, A, B, B, B, B];
 
-/// The piezo sounder. A tone ends by itself after 32 s.
+/// The piezo sounder. A tone falls silent by itself after 32 s.
 pub struct Sounder {
     pub(crate) io: Io,
     wave: Wave,

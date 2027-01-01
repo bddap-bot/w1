@@ -91,7 +91,7 @@ The default app shows hours, minutes and charge ([P7](../REQUIREMENTS.md#program
 | KEY2 | Next page: minutes, seconds, set |
 | KEY1, KEY3 on the set page | Hour or minute forward. Hold to repeat. The page closes after 30 seconds |
 
-At [3.2 V](bsp/src/battery.rs) on battery, read twice, the clock clears the display, turns it off and stops the processor until USB power arrives. It loses the time when it restarts.
+At [3.3 V](bsp/src/battery.rs) on battery, read twice, the clock clears the display, turns it off and stops the processor until USB power arrives. It loses the time when it restarts.
 
 A program that cannot go on blinks the red light: twice for a dead crystal, three times for the display.
 
@@ -105,7 +105,7 @@ A failed measurement has the value -1.
 | --- | --- | --- |
 | DISPLAY | You saw black, two checkerboards and white, and COM runs at 50 to 65 Hz | COM period, µs |
 | KEYS | Each key was pressed alone and released | One bit per key |
-| GAUGE | It answers and reads 3.2 to 4.25 V | mV |
+| GAUGE | It answers and reads 3.3 to 4.25 V | mV |
 | MOTION | Its self-test moves every axis within the maker's limits | Smallest shift, mg |
 | AIR | The pressure is plausible | Pa |
 | FIELD | The field is above 1 µT and not saturated | Largest axis, nT |

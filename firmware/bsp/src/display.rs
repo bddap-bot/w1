@@ -159,10 +159,10 @@ impl<'a, P: Panel> Display<'a, P> {
     /// Send the dirty lines and return how many.
     /// After a transfer error the next flush repaints the entire image.
     ///
-    /// Each select starts as COM rises, so COM inverts at most once between
-    /// selects and never within one. SCS stays low for at least the 7.7 ms
-    /// that its coupling needs. Table 6-3-2 also asks for a COM slower than
-    /// the selects, which no still image can satisfy.
+    /// Each select starts as COM rises, so within one flush COM inverts at most
+    /// once between selects, and never within a select. SCS stays low for at
+    /// least the 7.7 ms that its coupling needs. Table 6-3-2 also asks for a COM
+    /// slower than the selects, which no still image can satisfy.
     pub fn flush(&mut self) -> Result<usize, P::Error> {
         let count = self.dirty.count_ones() as usize;
         while self.dirty != 0 {
