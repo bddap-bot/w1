@@ -6,7 +6,7 @@ from itertools import product
 from circuit import MODULE
 from . import BUF, COMP, HIGH, LCD, MCU, R_HIGH, R_STD, cap, pf, r
 
-CLOCK = 500_000  # firmware choice, mode 0, LSB first
+CLOCK = 500_000  # firmware choice, mode 0, MSB first with reversed address
 SETUP, HOLD = 10, 5  # us at U1
 LINES, WIDTH = 128, 128  # LD-26X06A §3
 BLOCK = 26  # BSP display.rs, multiple lines §6-5-2
@@ -64,11 +64,11 @@ def oscillator(out, low):
     # continuous drawing. A strict fSCS > fEXTCOMIN cannot apply in
     # still mode (T6-4). Select just after each rise so no further
     # active edge can occur within a write (§6-5-5).
-    out.bounds('T1', 'select rate while drawing', 1e6 / max(periods), 1e6 / min(periods), 54, 65, 'Hz',
-        LCD + ' T6-3-1 one select per COM rise')
     if SENSE:
         delay = math.log(10) * r(53, 1) * (pf('COM_SENSE') + 10) * 1e-6
         start = delay + 20 + 10  # lcd.rs polling + 10us dispatch allowance
+        out.bounds('T1', 'select rate while drawing', 1e6 / (max(periods) + start),
+            1e6 / (min(periods) - start), 54, 65, 'Hz', LCD + ' T6-3-1 one select per COM rise incl jitter')
         gap = min(periods) - start - PULSE - STRETCH
         out.lo('T1', 'available gap', gap, GAP, 'us', LCD + ' 20us poll, 10us dispatch, 100us overhead')
         out.lo('T1', 'COM rise to clear end', CLEAR - 0.1, 5, 'us', LCD + ' p19 while DISP high')
