@@ -6,8 +6,8 @@ from board import pad_outlines
 from circuit import PARTS
 from . import BQ, BUF, CAT, CLAMPS, COMP, GAUGE, HIGH, LCD, LDO, MCU, MIC, R_HIGH, RX, TMP, V3, VBUS_MAX, bulk, cap, pf, r
 from .display import CLEAR
-from .interfaces import BAT54
-from .power import BAT_PEAK, CV_MAX, POF_LATE, POF_SRC, SYS_PEAK, led, ma, white_ma
+from .interfaces import BAT54, PULL_MAX
+from .power import KEYS, BAT_PEAK, CV_MAX, POF_LATE, POF_SRC, SYS_PEAK, led, ma, white_ma
 
 TVS = 'SLVSBO7O §§5.3-4,7.4'
 RB = 'RB521S30 T5,7'
@@ -185,9 +185,9 @@ def collapse(out, current):
         ('U1/U8..11 SDA', 'SDA', r(32, 1), 110, 0.3, 'ST T10/8/9 + MCU'),
         ('U1/U8..11 SCL', 'SCL', r(33, 1), 110, 0.3, 'ST T10/8/9 + MCU'),
         ('U1 MOTION_INT', 'MOTION_INT', r(34, 1), 10, 0.3, MCU),
-        ('U1 STAT1', 'STAT1', 16000 + r(6, 1), 10, 0.3, MCU),
-        ('U1 STAT2', 'STAT2', 16000 + r(7, 1), 10, 0.3, MCU),
-        ('U1 USB_N', 'USB_N', 16000 + r(55, 1), 10, 0.3, MCU),
+        ('U1 STAT1', 'STAT1', PULL_MAX + r(6, 1), 10, 0.3, MCU),
+        ('U1 STAT2', 'STAT2', PULL_MAX + r(7, 1), 10, 0.3, MCU),
+        ('U1 USB_N', 'USB_N', PULL_MAX + r(55, 1), 10, 0.3, MCU),
         ('U1 RESET', 'RESET', r(15, 1), 10, 0.3, MCU),
         ('MK1 CLK', 'MIC_CK', 75, 15, 0.3, MIC),
         ('U1 IR_EN via C27', 'IR_VS', R_HIGH + r(40, 1), cap(27, 1) * 1e6, 0.3, RX),
@@ -198,6 +198,11 @@ def collapse(out, current):
             out.info('E4', label + ' vs VDD', lag, '<=', limit, 'V', LCD + ' T5 open-circuit RC estimate')
             limit = 0.15
         out.hi('E4', label + ' lag', lag, limit, 'V', src + ' RC conduction screen')
+    for net, i in KEYS.items():
+        # Open switch, pull still enabled. Lump both tracks and allow
+        # 10 pF each for the pad and switch beyond the series resistor.
+        lag = slew * (PULL_MAX + r(i, 1)) * (pf(net) + pf(net + '_SW') + 20) * 1e-6
+        out.hi('E4', net + ' lag', lag, 0.3, 'V', MCU + ' 16k pull, 20pF pad/switch, RC screen')
     out.hi('E4', 'D7 negative excursion', 0.40 + 0.05, 0.5, 'V', BAT54 + ' 10mA cold / U6')
     out.hi('E4', 'D7 maximum drive', ma(HIGH, 54), 10, 'mA', BAT54 + ' R54 limits clamp')
     discharge = slew * cap(27, 1) * 1000

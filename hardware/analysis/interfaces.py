@@ -1,16 +1,20 @@
 """Clock, status, bus and fault-current checks."""
 
 import math
+import re
 from itertools import product
 
 from circuit import MODULE, PARTS, nets
 from . import (
-    ALS, BQ, BUF, CAT, FET, GAUGE, GPIO, PINS, drive, HIGH, IR, MCU, R_HIGH, MIC, RGB, RX, SYS_MAX, VBUS_MAX, WHITE, cap,
+    ACC, ALS, BQ, BUF, CAT, FET, GAUGE, GPIO, PINS, drive, HIGH, IR, LCD, LDO, MCU, R_HIGH, MIC, RGB, RX, SYS_MAX, VBUS_MAX, WHITE, cap,
     nominal, path, pf, r, value, vias)
-from .power import KEYS, IR_DROP, IR_MA, MIC_DROP, MIC_MA, PULL_K, RON, led, ma
+from .power import KEYS, PULL_K, adapter, IR_DROP, IR_MA, MIC_DROP, MIC_MA, RON, led, ma
 
 BAT54 = 'CJ BAT54X p1'
 XTAL = 'Epson Q13FC13500003 p1 / UBX T11'
+SWITCH = 'EVQP7/P3/9P7 p1'
+CONTACT, INSULATION = 0.5, 100e6  # ohm, apply 100 V insulation test as ohmic
+PULL_MAX = 16000  # UBX-19033353 p19 T10, adapter.rs PULLED_UP
 
 
 def crystal(out):
@@ -39,6 +43,14 @@ def crystal(out):
 
 
 def signals(out, low):
+    # U8 push-pull INT1 during the wake test. Double the 0.2 V
+    # output loss at 4 mA (T5, 25 C) for supply and temperature.
+    irq = 0.4 + r(34, 1) * 1e-6
+    out.lo('B7', 'MOTION_INT high', low - irq, 0.7 * low, 'V', ACC + ' x2, 1uA vs ' + MCU)
+    out.hi('B7', 'MOTION_INT low', irq, 0.3 * low, 'V', ACC + ' x2, 1uA vs ' + MCU)
+    out.lo('B7', 'RESET released', low - r(15, 1) * 1e-6, 0.7 * low, 'V', MCU + ' R15 only, 1uA')
+    en = (SYS_MAX / r(14, -1) + 1e-6) * (CONTACT + path('EN') + 0.1)
+    out.hi('B7', 'SW4 EN pressed low', en, 0.4, 'V', LDO + ' 1uA, 0.1 ohm return, ' + SWITCH)
     # Report voltage at pack connector during discharge and charge.
     error = 20 + 0.625 + 105 * (path('BAT') + 0.10)  # 19-6171 p2, half LSB + return/lead allowance
     out.info('IO14', 'maximum current at 50mV', (50 - 20 - 0.625) / (path('BAT') + 0.10), '>=', 105, 'mA',
@@ -49,12 +61,12 @@ def signals(out, low):
     out.hi('IO14', 'quiet sample after steady 5mA', 20 + 0.625 + 5 * (path('BAT') + 0.10), 50, 'mV',
         GAUGE + ' wake, wait 16 x 250ms (+3.5%), hibernate interval 45s')
     for i in (6, 7):
-        vol = 0.4 + (HIGH - 0.4) * r(i, 1) / (11000 + r(i, 1))
+        vol = 0.4 + (HIGH - 0.4) * r(i, 1) / (PULL_K * 1000 + r(i, 1))
         out.hi('IO14', f'R{i} STAT low', vol, 0.3 * low, 'V', BQ + ' T6-2 charging H/L only with BAT')
-        out.lo('IO14', f'R{i} STAT high', low - (16000 + r(i, 1)) * 1e-6, 0.7 * low, 'V', BQ)
-    out.hi('IO14', 'USB_N asserted', (HIGH * (r(55, 1) + RON) / (11000 + r(55, 1) + RON)), 0.3 * low, 'V',
+        out.lo('IO14', f'R{i} STAT high', low - (PULL_MAX + r(i, 1)) * 1e-6, 0.7 * low, 'V', BQ)
+    out.hi('IO14', 'USB_N asserted', (HIGH * (r(55, 1) + RON) / (PULL_K * 1000 + r(55, 1) + RON)), 0.3 * low, 'V',
         FET + ' 11k pull')
-    out.lo('IO14', 'USB_N released', low - (16000 + r(55, 1)) * 1e-6, 0.7 * low, 'V', FET + ' allow 1uA drain')
+    out.lo('IO14', 'USB_N released', low - (PULL_MAX + r(55, 1)) * 1e-6, 0.7 * low, 'V', FET + ' allow 1uA drain')
     for line, series, pull in [('SDA', 30, 32), ('SCL', 31, 33)]:
         # 60 pF MAX17048, 10 pF per remaining device (UM10204
         # Fast mode), route on both sides of the series resistor.
@@ -228,6 +240,41 @@ def stress(out, low):
     return transient
 
 
+def buttons(out):
+    # U1's pull and thresholds track the same VDD. Evaluate both logic
+    # margins at the panel floor (also checked during E3 steps). The
+    # absolute margin is smallest there for a valid divider. Leakage
+    # sources current when pressed and sinks it when released.
+    vdd, leakage = 2.7, 1e-6  # LD-26X06A pp10-11, GPIO allowance
+    pull = PULL_K * 1000
+    vil, vih = 0.3 * vdd, 0.7 * vdd  # UBX-19033353 T10
+    src = f'UBX-19033353 T10, {SWITCH}, {LCD} floor, 1uA'
+    inputs = {p['net'] for p in MODULE if p['mode'] == 'active_low'}
+    # Check membership in the firmware list used by restore_pins.
+    rust = adapter.read_text() if adapter.exists() else ''
+    pins = re.search(r'^\s*(?:pub(?:\(crate\))?\s+)?const\s+PULLED_UP\s*:[^=]+=\s*\[([^]]*)\]',
+                     re.sub(r'//.*|/\*[\s\S]*?\*/', '', rust), re.M)
+    pulled = {name.strip() for name in pins[1].split(',')} if pins else set()
+    usable = set()
+    for net, i in KEYS.items():
+        sw, node = 'SW' + net[-1], net + '_SW'
+        wired = (net in inputs & pulled and value(sw) == 'EVQP7J01P'
+                 and set(PARTS[sw].nets.values()) == {node, 'GND'}
+                 and set(PARTS[f'R{i}'].nets.values()) == {net, node})
+        out.proof('B7', net + ' active low path', wired, f'pins.csv, circuit.py R{i} {sw}, adapter.rs PULLED_UP')
+        down = r(i, 1) + path(net) + path(node) + CONTACT + 0.1  # allow 100 mohm return
+        pressed = (vdd + leakage * pull) * down / (pull + down)
+        # Omitting the series resistor maximizes open-contact leakage.
+        released = (vdd - leakage * PULL_MAX) / (1 + PULL_MAX / INSULATION)
+        out.hi('B7', net + ' pressed low', pressed, vil, 'V', src + f' R{i} max, 11k up, 0.1 ohm return')
+        out.lo('B7', net + ' released high', released, vih, 'V', src + ' 16k up, 100Mohm open')
+        out.lo('B7', net + ' contact current', 1000 * (vdd - leakage * PULL_MAX) / (PULL_MAX + down),
+            0.010, 'mA', SWITCH + ' 16k up, 1uA')
+        if wired and pressed <= vil and released >= vih:
+            usable.add(net)
+    return usable
+
+
 def platform(out):
     # Hardware prerequisites only. No throughput, isolation or crash
     # recovery claims about software from the presence of peripherals.
@@ -245,5 +292,6 @@ def platform(out):
     for req in ('P5', 'P6'):
         out.proof(req, 'on-chip random generator', value('U1') == 'BMD-340',
             src + ' check generation and erasure in firmware')
-    out.proof('P7', 'default app I/O', {'KEY1', 'LCD_SCLK', 'LCD_SI', 'LCD_SCS', 'FLASH'} <= PINS.keys(),
-        src + ' see T1, T3 and IO11')
+    keys = buttons(out)
+    out.proof('P7', 'default app I/O', 'KEY1' in keys and {'LCD_SCLK', 'LCD_SI', 'LCD_SCS', 'FLASH'} <= PINS.keys(),
+        src + ' clock.rs Key::One, see B7 key levels, T1, T3 and IO11')

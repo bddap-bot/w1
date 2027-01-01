@@ -40,7 +40,7 @@ IO4 is left out, as it allows.
 
 | ID | Status | Shown | Left for a built watch |
 | --- | --- | --- | --- |
-| IO1 | Hardware | Three side keys, 1.6 N click, film and reach in the case checks | Feel through the film |
+| IO1 | Hardware | Three side keys, 1.6 N click, film and reach in the case checks. At 2.7 V on V3 with pull-ups enabled, calculated margins are at least 0.36 V pressed and 0.79 V released | Feel through the film, contact bounce and leakage |
 | IO2 | Hardware | SW4 behind a 1.7 mm guard hole. It cuts the processor's power | Reach with a paper clip, no accidental press |
 | IO3 | Hardware | u-blox BMD-340 at the board edge, no copper within 4.7 mm of it where its maker asks 4.4 | A link at 5 m, worn |
 | IO4 | **Left out** | See [below](#nfc) | |
