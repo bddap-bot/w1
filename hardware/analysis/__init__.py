@@ -91,12 +91,12 @@ def bulk(net, corner=-1):
 
 
 HIGHLIGHTS = ('COM oscillator', 'SCS pulse', 'available gap', 'full frames', 'pack all on full',
-              'USB flat V3 load step', 'battery V3 load step', 'CV high', 'fast charge', 'termination min', 'termination max',
-              'cold/hot trip', '5.25V after cutoff', '5.5V charging all', '5.5V charging driven', '5.5V cutoff all', 'driven keys', 'pack surge at BAT', 'usable nominal', 'min usable runtime',
-              'TX range', 'RX qualified', 'high bin 50%', 'steady gauge', 'crystal load', 'SDA 400',
-              'battery headroom model', 'trip incl drift', 'DISP 10-90%', 'U3 reverse', 'EXTCOMIN via', 'D4/14', 'IR_RX excess',
+              'battery V3 load step', 'battery step vs early POF', 'late POF to MCU', 'CV high', 'fast charge',
+              '5.5V charging all', '5.5V charging driven', '5.5V cutoff all', 'driven keys', 'pack surge at BAT', 'usable nominal', 'min usable runtime',
+              'TX range', 'RX qualified', 'steady gauge', 'SDA 400',
+              'battery headroom model', 'trip incl drift', 'DISP 10-90%', 'U3 reverse', 'EXTCOMIN via', 'IR_RX excess',
               'BAT surge sensitivity', 'LCD SI vs', 'LCD CLK vs', 'LCD SCS vs', 'LCD DISP vs', 'EXTCOMIN vs',
-              'D1 VBUS contact', 'R16 powered over', 'IR exempt', 'B visible proxy 85%', 'VINDPM near CV')
+              'R16 powered over', 'B visible proxy 85%', 'VINDPM near CV')
 
 
 class Report:
@@ -217,6 +217,10 @@ def drive(net):
     return 0.5 if PINS[net] in SLOW else 5
 
 
+CLAMPS = tuple(ref for ref, part in PARTS.items()
+               if part.item.value == 'RB521S30' and part.nets == {'1': 'SYS', '2': 'V3'})
+
+
 def inventory(out):
     # Never silently carry an IC's limits over to an unlike replacement.
     devices = dict(
@@ -232,6 +236,9 @@ def inventory(out):
     ]:
         devices.update({prefix + str(i): part for i in group})
     devices.update(U14='SN74LVC2G17', D13='BAT54X', D14='RB521S30')
+    for ref in CLAMPS:
+        devices.setdefault(ref, 'RB521S30')
+    out.proof('E4', 'U3 clamp orientation', {'D4', 'D14'} <= set(CLAMPS), 'circuit.py RB521S30 cathode to SYS')
     devices['U13'] = 'CAT4002A'
     changed = [ref for ref, expected in devices.items() if ref not in PARTS or value(ref) != expected]
     missing = sorted(set(nets()) - set(length))

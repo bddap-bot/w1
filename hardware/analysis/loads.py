@@ -3,7 +3,7 @@
 import math
 
 from . import (
-    ACC, AH, ALS, BAR, BQ, BUF, CAT, COMP, FET, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
+    ACC, AH, ALS, BAR, BQ, BUF, CAT, CLAMPS, COMP, FET, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
     PIEZO, R_HIGH, RGB, RX, SPARE, SYS_MAX, V3, WHITE, cap, length, r)
 from .display import FRAME, SENSE
 from .power import CPU, IR_DROP, IR_MA, PZT_NF, RON, SWITCH_MIC, TONE, led, white_ma
@@ -42,7 +42,7 @@ def sleep(out, fractions):
         ('R53 COM sense', 0.1 if SENSE else 0, 'allow 0.1 input leakage'),
         ('R21/23/24 serial active', sum(V3 * 1e6 / r(i) for i in (21, 23, 24)) * FRAME / 60, 'circuit.py'),
         ('U12 off/D8/BZ1 R37..41', 0.1, 'both bridge pins and IR_EN low, allow 0.1'),
-        ('D4..7 D13/14 leakage', 0.6, 'allow 0.1 each at low bias; D7 at 0 V'),
+        ('D5..7 D13 and U3 clamps', (4 + len(CLAMPS)) * 0.1, 'allow 0.1 each at low bias including D7'),
         ('Q2..5 off drains/R43..52', 0.4, FET + ' 100 nA each, gates grounded'),
         ('Q7 USB_N pull', 0.1, FET + ' off drain'),
         ('R6/7 STAT and R15 RESET', 0.3, 'allow 0.1 per input, STAT pulls off'),

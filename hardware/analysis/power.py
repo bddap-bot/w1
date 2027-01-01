@@ -2,6 +2,7 @@
 
 import hashlib
 import math
+import re
 
 from board import HERE
 from circuit import PARTS
@@ -9,6 +10,18 @@ from . import (
     ACC, BIAS, SAMSUNG, AH, ALS, BAR, BQ, BUF, CABLE, CAT, COMP, CUTOFF, FET, FULL, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO,
     LOW, MAG, MCU, MIC, MIN_AH, PACK, R_HIGH, R_STD, RX, SOURCE_MIN, SYS_MAX, TMP, USB, V3, VBUS_MAX, VBUS_MIN, bulk, cap, caps, dist, drive,
     path, pf, r, value)
+
+# VCC and VCCH tied to V3 select normal mode. Read the firmware
+# POFCON write so E3 and E4 always use the same setting. Codes 4..15
+# give 1.7..2.8 V. Flag unrecognized firmware and show the V28 screen.
+POF_SRC = '4413_417 v1.9 pp84-85,96-97,155'
+adapter = HERE.parent / 'firmware/nrf/src/adapter.rs'
+codes = re.findall(r'^\s*io\.write\(CLOCK \+ 0x510, (\d+) << 1 \| 1\);',
+                   adapter.read_text() if adapter.exists() else '', re.M)
+POF_KNOWN = len(codes) == 1 and 4 <= int(codes[0]) <= 15
+POF = (13 + int(codes[0])) / 10 if POF_KNOWN else 2.8
+POF_LATE, POF_EARLY = POF * 0.95, POF * 1.05  # VPOFTOL +/-5%
+POF_REARM = POF_EARLY + 0.060  # VPOFHYST 40..60 mV
 
 # SLUSF65B table 6-1. Min and max actual ILIM from §5.5.
 HOT = {1620: 36, 1870: 38, 2150: 40, 2490: 42, 2870: 44, 3320: 46}[r(9)]  # SBOS904A T7-1
@@ -155,6 +168,9 @@ def supply(out, load):
         'USB absent': min(vin, 4.5 * 0.98),
         'USB flat': min(vin, 3.8 - 0.2),
     }  # VMINSYS typ minus 200 mV
+    out.proof('E3', 'enabled POFCON decoded', POF_KNOWN, POF_SRC + ' adapter.rs, fallback 2.8V if unknown')
+    # PPI clears FLASH/RGB and stops both waveforms while HFCLK runs.
+    # No guaranteed rejection of a short excursion in the POWER table.
     worst = HIGH
     for name, sys in rails.items():
         out.bounds('E3', name + ' U3 SYS', sys, SYS_MAX, 1.2, 5.5, 'V', LDO)
@@ -165,7 +181,12 @@ def supply(out, load):
         step = min(static, sys - sstep - dropout - load * path('V3') / 1000) - vstep
         worst = min(worst, step)
         out.lo('E3', name + ' V3 load step', step, 2.7, 'V', f'10 us, 50 mOhm + {q_edge:.2f} uC simultaneous edges')
+        out.lo('E3', name + ' step vs nominal POF', step, POF, 'V', POF_SRC + ' adapter.rs PPI load shed')
+        out.lo('E3', name + ' step vs early POF', step, POF_EARLY, 'V', POF_SRC + ' +5%, no blanking assumed')
     low = min(LOW, min(rails.values()) - dropout) - load * path('V3') / 1000
+    out.lo('E3', 'static V3 vs early POF', low, POF_EARLY, 'V', POF_SRC + ' can fire on enable')
+    out.lo('B7', 'static V3 vs POF rearm', low, POF_REARM, 'V', POF_SRC + ' +60mV, full load restored')
+    out.need('E3', 'POFWARN pulse response', POF_SRC + ' scope V3, POFWARN, outputs and rearm after shedding')
     peak = HIGH + load * (0.010 / bulk('V3') + 0.05 / 1000)
     out.hi('E3', 'V3 release overshoot', peak, 3.3, 'V', LCD + ' 10 us')
     for name, minimum, maximum, src, drop in [

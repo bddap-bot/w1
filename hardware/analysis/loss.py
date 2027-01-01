@@ -4,10 +4,10 @@ import math
 
 from board import pad_outlines
 from circuit import PARTS
-from . import BQ, BUF, CAT, COMP, GAUGE, HIGH, LCD, LDO, MCU, MIC, R_HIGH, RX, TMP, V3, VBUS_MAX, bulk, cap, pf, r
+from . import BQ, BUF, CAT, CLAMPS, COMP, GAUGE, HIGH, LCD, LDO, MCU, MIC, R_HIGH, RX, TMP, V3, VBUS_MAX, bulk, cap, pf, r
 from .display import CLEAR
 from .interfaces import BAT54
-from .power import BAT_PEAK, CV_MAX, SYS_PEAK, led, ma, white_ma
+from .power import BAT_PEAK, CV_MAX, POF_LATE, POF_SRC, SYS_PEAK, led, ma, white_ma
 
 TVS = 'SLVSBO7O §§5.3-4,7.4'
 RB = 'RB521S30 T5,7'
@@ -50,25 +50,29 @@ def collapse(out, current):
     idle = ma(HIGH, 14) + 0.1
     worst = idle + tails(HIGH - 0.3)
     # Allow the V3 reservoir to carry all the SYS loads through
-    # D4/D14 from the outset until the interrupt clears the enables.
+    # the clamps from the outset until PPI clears the enables.
     v3_load = current
     current += idle + tails(HIGH)
-    guard = bulk('V3') * (2.8 - 2.7) * 1000 / current
-    out.info('E4', 'POF 2.8 to panel min', guard, '>=', 50, 'us', MCU + ' controlled stop must precede POF')
-    out.lo('E4', 'POF 2.8 to MCU minimum', bulk('V3') * (2.8 - 1.75) * 1000 / current, 50, 'us',
-        MCU + ' drop LED enables within 50us')
-    out.info('E4', 'POF earliest reverse vs IRQ', bulk('SYS') * 0.3 * 1000 / worst, '>=', 50, 'us',
+    # A late warning minimizes the time available to shed loads.
+    source = f'{POF_SRC} -5% trip {POF_LATE:.3f}V, HFCLK running'
+    guard = bulk('V3') * max(0, POF_LATE - 2.7) * 1000 / current
+    out.info('E4', 'late POF to panel min', guard, '>=', 50, 'us', source + ' controlled stop must precede POF')
+    out.lo('E4', 'late POF to MCU minimum', bulk('V3') * (POF_LATE - 1.75) * 1000 / current, 50, 'us',
+        source + ' vs ' + MCU + ' incl detection and PPI')
+    out.info('E4', 'POF earliest reverse vs PPI', bulk('SYS') * 0.3 * 1000 / worst, '>=', 50, 'us',
         LDO + ' SYS already near V3')
     # At peak V3-SYS both slopes match. Equate (I3+Id)/C3
     # and (Isys-Id)/Csys. I3=0 gives the highest reverse current.
     # Allow either diode to carry all of it for the damage check.
-    count = sum(p.item.value == 'RB521S30' and p.nets == PARTS['D4'].nets for p in PARTS.values())
+    # If all clamps are absent the orientation check already fails.
+    # Continue the remaining estimates with one reference diode.
+    count = len(CLAMPS) or 1
     cs = bulk('SYS')
     cv = bulk('V3')
     imax = idle + tails(HIGH)
     large = bulk('V3', 1)
     pair = imax * large / (cs + large)
-    out.hi('E4', 'D4/14 coupled peak', pair, 200, 'mA', RB + ' min SYS, max V3, one diode takes all')
+    out.hi('E4', 'U3 clamp coupled peak', pair, 200, 'mA', RB + ' ' + '/'.join(CLAMPS) + ' min SYS, max V3, one diode takes all')
     # RB521S30 T7. Interpolate in log current between published
     # points, not a guaranteed maximum between test currents.
     curve = [(0.1, 0.13, 0.19), (1, 0.19, 0.25), (10, 0.255, 0.30), (100, 0.355, 0.41), (200, 0.42, 0.50)]
@@ -92,7 +96,7 @@ def collapse(out, current):
     out.hi('E4', 'U3 reverse high V3 bulk', vf(pair / count, 1) * 1.10, 0.3, 'V',
         f'{RB} {pair / count:.3f}mA each, typ +10% vs {LDO}, SYS {cs:.3f}uF needs {required:.3f}uF at V3 {large:.3f}uF')
     out.need('E4', 'reverse voltage at U3', RB + ' verify actual bulk ratio, sharing and cold Vf')
-    out.hi('E4', 'D4 reverse blocking', SYS_PEAK, 30, 'V', RB)
+    out.hi('E4', 'U3 clamps reverse blocking', SYS_PEAK, 30, 'V', RB)
     # Bounds for every independently powered pin family. Same-rail
     # I/O tracks the local rail unless a storage or external source
     # below can keep driving. Passive R networks stay between endpoints.
@@ -137,7 +141,7 @@ def collapse(out, current):
     # With V3 fully loaded the reverse current is smaller. Integrate
     # the VOSC lag for a high DISP from equality at dropout. Use
     # T7 log-linear diode current, min effective bulks, no forward
-    # support, 50us interrupt latency after V3 reaches 2.8V.
+    # support, 50us to shed loads after the latest falling trip.
     # Keep the full V3 load until U6 reaches 1.65V. DISP
     # sources R25 through 37.5 ohm (SCES381O, 0.6V/16mA).
     tau = (37.5 + r(25, 1)) * (cap(18, 1) + pf('VOSC') * 1e-6)
@@ -148,7 +152,7 @@ def collapse(out, current):
     for _ in range(int(2000 / dt)):
         if rail <= 1.65:
             break
-        if rail <= 2.8:
+        if rail <= POF_LATE:
             elapsed += dt
         diff = rail - sys
         if diff > curve[-1][1]:

@@ -5,7 +5,7 @@ Nobody has built this watch. Each requirement in [REQUIREMENTS.md](REQUIREMENTS.
 - **Pass.** Every check it names has been made and passes.
 - **Hardware.** Every check that can be made without a watch passes. What only a built watch can show is in the last column.
 - **Firmware.** The board supports it and the parts that exist pass in simulation. The last column says what is still to be written. [Ready to order](REQUIREMENTS.md#how-to-use-it) allows that after ordering.
-- **Fail.** A calculated margin is negative. The U3 reverse voltage calculation fails E4 and B7 at opposite capacitance limits.
+- **Fail.** A calculated margin is negative. The power-fail threshold and U3 reverse voltage calculations fail E3, E4 and B7.
 
 IO4 is left out, as it allows.
 
@@ -76,8 +76,8 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | --- | --- | --- | --- |
 | E1 | Hardware | 105 mAh pack with its own protection. Charged to at most 4.12 V and 66 mA against 4.2 V and 105 mA, only from 10 to 40 °C, with no firmware involved | Charge cut off when warmed and cooled |
 | E2 | Hardware | 5.1 kΩ on both CC pins. 90% in 2.6 h | Time to charge, both cables |
-| E3 | Hardware | All loads at once take 92 mA of the pack's 105, and every supply stays in range down to the cutoff, in the margins | The board test's combined run on a low pack |
-| E4 | Fail | Pulling power with every light on can exceed the modeled reverse limit at U3. See [tightest margins](#tightest-margins) | Scope both rails together over temperature and capacitor lots |
+| E3 | Fail | The pack current calculation passes, but the supply dip can trigger the power-fail warning and stop lights, infrared and sound | Monitor V3, POFWARN and outputs on simultaneous starts at low battery and on USB |
+| E4 | Fail | Pulling power with every light on can exceed the reverse limit at U3. A late warning at 2.66 V comes below the panel floor. Start orderly shutdown earlier. See [tightest margins](#tightest-margins) | Scope both rails together over temperature and capacitor lots |
 | E5 | Hardware | USB runs the watch with no pack and wakes a tripped one | A start from a drained pack |
 | E6 | Hardware | Charge limits are set by resistors. Pin loads and conflicts are in the margins | Check sustained output conflicts and pulse currents |
 
@@ -91,7 +91,7 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | B4 | Hardware | Two plugs and a case, 28 minutes by the [case guide](case/README.md) | One timed build |
 | B5 | Hardware | Case checks at ±0.2 mm | A print that closes |
 | B6 | Pass | About $122 each for five, before shipping and tax: board 84, display 12, pack 6, case and strap 19 | |
-| B7 | Fail | U3 exceeds its reverse limit by 7.58 mV in the mixed capacitor calculation | Verify diode sharing and effective capacitance |
+| B7 | Fail | The earliest warning is above the loaded rail. U3 exceeds its reverse limit by 7.58 mV in the mixed capacitor calculation | Verify diode sharing and effective capacitance |
 | B8 | Hardware | Electrical and design rules give 0 errors and 0 warnings. Two independent checks compared each part with its data sheet, and its position and angle with the published rotation tables | The service's own preview, which needs the upload. [ORDER.md](ORDER.md#3-check-the-preview) says what to compare |
 | B9 | Hardware | A US$12 probe on a socket, one command, no soldering. Rails and reset have labelled pads. The [board test](firmware/README.md#board-test) covers every function | Ten minutes, timed |
 
@@ -103,7 +103,8 @@ Measure these first on a built watch.
 | --- | --- | --- |
 | U3's output above its input when the pack is pulled with every light on (E4) | Typical diode voltage plus 10% gives 0.29964 V at both minimum capacitances and **0.30758 V** at minimum SYS and maximum V3. Interpolating maximum diode voltages gives 0.319 V at both minimum capacitances | 0.300 V |
 | The display's common input above its supply in the same moment (E4) | 0.13 V, 63 µA | 0 V by the maker's table. A junction needs about 0.5 V to conduct |
-| The panel's supply when every load starts at once on a pack at cutoff (E3) | 2.72 V | 2.70 V |
+| V3 when every load starts at once (E3) | 2.723 V on battery at cutoff and 2.776 V on USB with a dead or absent pack. Both clear the panel floor but fall below the nominal warning threshold. Response to a brief dip is unverified | Panel 2.70 V. POFWARN 2.80 V nominal, up to 2.94 V |
+| V3 at sustained load (E3) | 2.874 V minimum. A warning can fire on enable. Check rearming after load shedding and again at full load | Up to 3.00 V to rearm with hysteresis |
 | Capacity between full charge and cutoff (usable range) | 86 mAh, from typical curves of this cell type | 84 mAh |
 | Strap side with USB at 5.5 V and every load on (W5) | 42.76 °C extrapolated at 26.86 K/W with all keys held against high outputs. At 28 K/W the estimate rises to 43.30 °C | 43 °C |
 | Battery voltage reading with every load on (IO14) | 46 mV | 50 mV |
