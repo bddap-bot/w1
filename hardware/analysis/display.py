@@ -65,16 +65,8 @@ def oscillator(out, low):
         down = tau * math.log((peak - lower) / (bottom - lower)) + delay
         periods.append(up + down)
         widths.extend((up, down))
-    out.bounds(
-        'T1',
-        'COM oscillator',
-        1e6 / max(periods),
-        1e6 / min(periods),
-        54,
-        65,
-        'Hz',
-        COMP + ' / ' + LCD + ' 16384 corners',
-    )
+    out.bounds('T1', 'COM oscillator', 1e6 / max(periods), 1e6 / min(periods), 54, 65, 'Hz',
+        COMP + ' / ' + LCD + ' 16384 corners')
     out.lo('T1', 'EXTCOMIN high', min(widths), 2, 'us', LCD)
     # §6-5-5 explicitly allows an EXTCOMIN rise during SCS.
     # Check release timing and the note under Table 6-3-2 separately.
@@ -82,30 +74,20 @@ def oscillator(out, low):
     out.lo(
         'T1', 'select rate above COM', SELECT_HZ, 1e6 / min(periods) + 0.001, 'Hz', LCD + ' T6-3-2 note 1, 1mHz guard'
     )
-    out.info(
-        'T1',
-        'SCS extension to avoid COM edge',
-        STRETCH - 10,
-        '>=',
-        2 * GUARD,
-        'us',
-        LCD + ' predict ±100us around SCS fall',
-    )
+    out.lo('T1', 'SCS extension to avoid COM edge', STRETCH - 10, 2 * GUARD, 'us',
+        LCD + ' exclude ±100us around predicted edge')
     out.info('T1', 'alternative timer low', TRIM * 0.999, '>=', 1e6 / min(periods) + 0.001, 'Hz', LCD + ' 0.1% timer')
     out.info('T1', 'alternative timer high', TRIM * 1.001, '<=', 65, 'Hz', LCD + ' 0.1% timer')
     out.lo('T1', 'available gap', 1e6 / SELECT_HZ - PULSE - STRETCH, GAP, 'us', LCD + ' 210us extension')
-    out.info(
-        'T1',
-        'alternative timer gap',
-        1e6 / (TRIM * 1.001) - PULSE - STRETCH,
-        '>=',
-        GAP,
-        'us',
-        LCD + ' 210us extension',
-    )
+    out.info('T1', 'alternative timer gap', 1e6 / (TRIM * 1.001) - PULSE - STRETCH, '>=', GAP, 'us',
+        LCD + ' 210us extension')
     if SENSE:
         delay = math.log(10) * r(53, 1) * (pf('COM_SENSE') + 10) * 1e-6
-        out.lo('T1', 'COM guard to SCS', GUARD - delay - 5, 5, 'us', LCD + ' p19, allow IRQ 5us')
+        # If nominal release is within GUARD of a predicted edge,
+        # move it to prediction + GUARD, up to 2*GUARD later.
+        out.lo('T1', 'COM guard to SCS', GUARD - delay - 5 - 40 - 10, 5, 'us',
+            LCD + ' p19, 5us IRQ, 40us prediction, 10us jitter')
+        out.proof('T1', 'COM phase tracking validated', False, 'bound next-edge prediction error to 40us incl drift')
         out.lo('T1', 'COM sense high', low - 0.105 - 0.35 - 1e-6 * r(53, 1), 0.7 * low, 'V', MCU + ' allow 1uA')
         out.hi('T1', 'COM sense low', 0.35 + 1e-6 * r(53, 1), 0.3 * low, 'V', MCU)
         out.info(
@@ -131,14 +113,8 @@ def timing(out, low):
     out.lo('T1', 'SCS clear', CLEAR - 0.1, 22.55, 'us', LCD)
     out.lo('T1', 'SCS block', PULSE - 0.1, 153.45, 'us', LCD)
     out.lo('T1', 'frames incl 10us jitter', 1 / (FRAME + SELECTS * 10e-6), 10, 'Hz', LCD)
-    out.lo(
-        'T1',
-        'full frames',
-        1 / FRAME,
-        10,
-        'Hz',
-        f'{LCD} {FRAME * 1e3:.3f} ms, {BLOCK} lines/select, {SELECTS} selects',
-    )
+    out.lo('T1', 'full frames', 1 / FRAME, 10, 'Hz',
+        f'{LCD} {FRAME * 1e3:.3f} ms, {BLOCK} lines/select, {SELECTS} selects')
     out.hi('T1', 'still refresh', 60, 7200, 's', 'LD-26X06A p4')
     for net, i in [('LCD_SCLK', 23), ('LCD_SI', 24)]:
         drop = R_STD * (HIGH / r(i, -1) + 5e-6)  # allow 5 uA panel
@@ -147,21 +123,11 @@ def timing(out, low):
     out.hi('T1', 'SCS/DISP DC loss', 0.1, 0.1, 'V', BUF + ' 100uA')
     out.hi('T1', 'DISP initial loss', HIGH * 37.5 / r(25, -1), 0.1, 'V', BUF + ' 0.6V/16mA model')
     com_i = HIGH / r(29, -1) + HIGH / r(28, -1) + 5e-6 + (1e-6 if SENSE else 0)
-    out.hi(
-        'T1',
-        'COM DC loss model',
-        37.5 * 5e-6 + r(25, 1) * (com_i + 2e-6) + 0.35 / 0.003 * 2 * com_i,
-        0.1,
-        'V',
-        COMP + ' 2x Rout plus U6',
-    )
+    out.hi('T1', 'COM DC loss model', 37.5 * 5e-6 + r(25, 1) * (com_i + 2e-6) + 0.35 / 0.003 * 2 * com_i, 0.1, 'V',
+        COMP + ' 2x Rout plus U6')
     out.hi('B7', 'COM specified loss chain', 0.1 + 0.35 + r(25, 1) * com_i, 0.1, 'V', COMP + ' + U6')
     for net, resistance in [
-        ('LCD_SI', R_HIGH),
-        ('LCD_SCLK', R_HIGH),
-        ('SCS', 37.5),
-        ('DISP', 37.5),
-        ('LCD_COM', 0.35 / 0.003 * 2),
+        ('LCD_SI', R_HIGH), ('LCD_SCLK', R_HIGH), ('SCS', 37.5), ('DISP', 37.5), ('LCD_COM', 0.35 / 0.003 * 2),
     ]:
         # 20 pF connector/panel allowance. U6 source resistance derived
         # from 3 V/16 mA VOH. Include R25's load during the rising edge.
@@ -187,22 +153,10 @@ def timing(out, low):
     loss = r(21, -1) / (r(21, -1) + r(54, 1) + R_HIGH)
     start = (low - bound - residue - 0.05) * loss
     max_pulse = tau * math.log((start + sink) / (vt_minus + sink)) if start > 0 else 0
-    out.lo(
-        'T1',
-        'restart after stalled select',
-        12000,
-        recovery * math.log((HIGH + sink - bound) / residue),
-        'us',
-        BUF + ' clamp recovery',
-    )
-    out.hi(
-        'T1',
-        'select retrigger residue',
-        bound + residue,
-        low - 0.05 - vt_plus / loss,
-        'V',
-        BUF + ' R54 clamp fixed point',
-    )
+    out.lo('T1', 'restart after stalled select', 12000, recovery * math.log((HIGH + sink - bound) / residue), 'us',
+        BUF + ' clamp recovery')
+    out.hi('T1', 'select retrigger residue', bound + residue, low - 0.05 - vt_plus / loss, 'V',
+        BUF + ' R54 clamp fixed point')
     out.lo('T1', 'SCS_AC high after clamp', start, vt_plus, 'V', BUF + ' BAT54X p1')
     out.hi('T1', 'SCS pulse incl jitter', PULSE + STRETCH, max_pulse, 'us', BUF + ' RC + leakage')
     vt_low = 0.8 * low / 3 - 0.05

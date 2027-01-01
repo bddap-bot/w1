@@ -109,7 +109,7 @@ class Report:
             self.failed.append(name)
         print(
             f'{req:6} {name:35} {result:10.5g} {relation}{limit:9.5g} {margin:+11.4g} {unit:6} '
-            f'{"info" if diagnostic else "FAIL" if bad else " ok "} {src}'
+            f'{"info" if diagnostic else "FAIL" if bad else " ok "} {src.rstrip()}'
         )
 
     def info(self, req, name, result, relation, limit, unit, src):
@@ -173,27 +173,10 @@ def drive(net):
 def inventory(out):
     # Never silently carry an IC's limits over to an unlike replacement.
     devices = dict(
-        Y1='32.768 kHz 9 pF',
-        U1='BMD-340',
-        U2='BQ25185',
-        U3='RT9080-30',
-        U4='TMP390A2',
-        U5='MAX17048',
-        U6='SN74LVC2G17',
-        U7='TLV7031',
-        U8='LIS2DW12',
-        U9='LPS22HH',
-        U10='LIS2MDL',
-        U11='VEML3328',
-        U12='VSOP38338',
-        MK1='T3902',
-        BZ1='PKMCS0909E4000',
-        D4='RB521S30',
-        D8='VEMD2023SLX01',
-        D9='CUW Y3SH.B2',
-        D10='CUW Y3SH.B2',
-        D11='VSMY14940',
-        D12='APHF1608',
+        Y1='32.768 kHz 9 pF', U1='BMD-340', U2='BQ25185', U3='RT9080-30', U4='TMP390A2', U5='MAX17048',
+        U6='SN74LVC2G17', U7='TLV7031', U8='LIS2DW12', U9='LPS22HH', U10='LIS2MDL', U11='VEML3328',
+        U12='VSOP38338', MK1='T3902', BZ1='PKMCS0909E4000', D4='RB521S30', D8='VEMD2023SLX01', D9='CUW Y3SH.B2',
+        D10='CUW Y3SH.B2', D11='VSMY14940', D12='APHF1608',
     )
     for prefix, group, part in [
         ('D', (1, 2, 3), 'TPD1E05U06'),
@@ -214,49 +197,18 @@ def inventory(out):
         'placement.csv / routes.csv',
     )
     model = {
-        'R3': 'ILIM',
-        'R4': 'ISET',
-        'R9': 'SETA',
-        'R10': 'SETB',
-        'R11': 'TEMP_OK',
-        'R14': 'EN',
-        'R21': 'SCS_AC',
-        'R22': 'LCD_DISP',
-        'R25': 'VOSC',
-        'R26': 'OSC_P',
-        'R27': 'OSC_P',
-        'R28': 'LCD_COM',
-        'R29': 'OSC_N',
-        'R30': 'SDA',
-        'R31': 'SCL',
-        'R32': 'SDA',
-        'R33': 'SCL',
-        'U14': 'MIC_CK',
-        'R35': 'MIC_D',
-        'MK1': 'MIC_EN',
-        'R54': 'SCS_R',
-        'R43': 'IR_GATE',
-        'C32': 'IR_GATE',
-        'R56': 'CHG_OK',
-        'R47': 'WHITE_SET',
-        'R40': 'IR_VS',
-        'R41': 'IR_RX',
-        'R49': 'IRLED_A',
-        'C16': 'SCS_AC',
-        'C17': 'DISP',
-        'C18': 'VOSC',
-        'C19': 'OSC_N',
-        'C26': 'BZ_A',
-        'C27': 'IR_VS',
+        'R3': 'ILIM', 'R4': 'ISET', 'R9': 'SETA', 'R10': 'SETB', 'R11': 'TEMP_OK', 'R14': 'EN', 'R21': 'SCS_AC',
+        'R22': 'LCD_DISP', 'R25': 'VOSC', 'R26': 'OSC_P', 'R27': 'OSC_P', 'R28': 'LCD_COM', 'R29': 'OSC_N',
+        'R30': 'SDA', 'R31': 'SCL', 'R32': 'SDA', 'R33': 'SCL', 'U14': 'MIC_CK', 'R35': 'MIC_D', 'MK1': 'MIC_EN',
+        'R54': 'SCS_R', 'R43': 'IR_GATE', 'C32': 'IR_GATE', 'R56': 'CHG_OK', 'R47': 'WHITE_SET', 'R40': 'IR_VS',
+        'R41': 'IR_RX', 'R49': 'IRLED_A', 'C16': 'SCS_AC', 'C17': 'DISP', 'C18': 'VOSC', 'C19': 'OSC_N',
+        'C26': 'BZ_A', 'C27': 'IR_VS',
     }
     if 'COM_SENSE' in nets():
         model['R53'] = 'COM_SENSE'
     wrong = [ref for ref, net in model.items() if ref not in PARTS or net not in PARTS[ref].nets.values()]
     out.proof('B7', 'modeled signal paths', not wrong, 'circuit.py ' + ','.join(wrong))
     out.proof('B7', 'device limits applicable', not changed, 'circuit.py ' + ','.join(changed))
-    out.proof(
-        'B7',
-        'placed parts covered',
+    out.proof('B7', 'placed parts covered',
         set(PARTS) == set(pos) and all(ref in devices or ref.startswith(('C', 'R', 'SW', 'J', 'Y')) for ref in pos),
-        'placement.csv / circuit.py',
-    )
+        'placement.csv / circuit.py')

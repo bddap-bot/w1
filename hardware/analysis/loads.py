@@ -3,37 +3,8 @@
 import math
 
 from . import (
-    ACC,
-    AH,
-    ALS,
-    BAR,
-    BQ,
-    BUF,
-    CAT,
-    COMP,
-    FET,
-    GAUGE,
-    HIGH,
-    IR,
-    IR_DUTY,
-    LCD,
-    LDO,
-    MAG,
-    MCU,
-    MIC,
-    MIN_AH,
-    PACK,
-    PIEZO,
-    RGB,
-    RX,
-    SPARE,
-    SYS_MAX,
-    V3,
-    WHITE,
-    cap,
-    length,
-    r,
-)
+    ACC, AH, ALS, BAR, BQ, BUF, CAT, COMP, FET, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
+    PIEZO, RGB, RX, SPARE, SYS_MAX, V3, WHITE, cap, length, r)
 from .display import FRAME, SENSE
 from .power import CPU, PZT_NF, RON, SWITCH_MIC, TONE, led, white_ma
 
@@ -85,35 +56,14 @@ def sleep(out, fractions):
     for label, current, src in ledger:
         print(f'  {label:36} {current:7.3f}  {src}')
     total = sum(i for _, i, _ in ledger)
-    out.info(
-        'T3',
-        'wake interval incl COM waits',
-        100,
-        '>=',
-        FRAME * 1000,
-        'ms',
-        'sleep between bursts, use measured phase',
-    )
-    out.info(
-        'T3',
-        'max extra awake per min',
-        60 * (AH * typical * 1000 / (60 * 24 * SPARE) - total) / CPU,
-        '>=',
-        0,
-        'ms',
-        MCU + ' extra CPU time only',
-    )
+    out.info('T3', 'wake interval incl COM waits', 100, '>=', FRAME * 1000, 'ms',
+        'sleep between bursts, use measured phase')
+    out.info('T3', 'max extra awake per min', 60 * (AH * typical * 1000 / (60 * 24 * SPARE) - total) / CPU, '>=',
+        0, 'ms', MCU + ' extra CPU time only')
     out.hi('T3', 'average current', total, AH * typical * 1000 / (60 * 24 * SPARE), 'uA', PACK + ' typ curve')
     out.lo('T3', 'typ usable runtime', AH * typical * 1000 / total / 24, 60 * SPARE, 'days', PACK + ' BU-409 T2')
-    out.info(
-        'T3',
-        'steeper capacity sensitivity',
-        AH * alternative * 1000 / total / 24,
-        '>=',
-        60 * SPARE,
-        'days',
-        'BU-808 T4 text, same allowances',
-    )
+    out.info('T3', 'steeper capacity sensitivity', AH * alternative * 1000 / total / 24, '>=', 60 * SPARE, 'days',
+        'BU-808 T4 text, same allowances')
     for label, charge in [('rated', AH), ('minimum', MIN_AH), ('min usable', MIN_AH * usable)]:
         out.info('T3', label + ' runtime', charge * 1000 / total / 24, '>=', 60 * SPARE, 'days', PACK + ' +25%')
 
@@ -128,28 +78,16 @@ def light(out, floor, low, usable):
         amps = 2 * (white_ma() if name == 'cold typ' else white_ma(-1)) * 0.001
         if floor - vf < 0.100:
             amps = 0  # no lower bound outside regulation
-        out.lo(
-            'IO11',
-            name + ' white current',
-            amps * 1000,
-            5 * SPARE * 0.25 * 20 / (WINDOW * 3.26 * 0.85),
-            'mA',
-            WHITE + ' 50% window, 15% soak loss',
-        )
+        out.lo('IO11', name + ' white current', amps * 1000, 5 * SPARE * 0.25 * 20 / (WINDOW * 3.26 * 0.85), 'mA',
+            WHITE + ' 50% window, 15% soak loss')
         for trans in (WINDOW, FILM):
             lux = amps / 0.020 * 3.26 * trans / 0.5**2
             label = f'{name} {trans:.0%}'
             out.lo('IO11', label + ' initial', lux, 5 * SPARE, 'lx', WHITE + ' 50 cm')
             out.lo('IO11', label + ' after 10 min', lux * 0.85, 5 * SPARE, 'lx', WHITE + ' held above cutoff')
     q = (sum(led(SYS_MAX)[i] for i in (47, 48)) + 1) * TEN_MIN
-    out.lo(
-        'IO11',
-        '10 min from 10% usable',
-        0.10 * MIN_AH * usable,
-        q * SPARE,
-        'mAh',
-        PACK + ' white + 1mA, reserve above cutoff',
-    )
+    out.lo('IO11', '10 min from 10% usable', 0.10 * MIN_AH * usable, q * SPARE, 'mAh',
+        PACK + ' white + 1mA, reserve above cutoff')
     out.info(
         'IO11', 'minimum usable at start', 100 * q * SPARE / (MIN_AH * usable), '<=', 100, '%', PACK + ' above cutoff'
     )
@@ -170,28 +108,17 @@ def light(out, floor, low, usable):
     for name, swing in [('specified', low - 0.8), ('80 ohm model', low - 2 * 80 * (HIGH / r(43, -1) + 1e-6))]:
         out.lo('IO13', 'Q2 gate ' + name, swing * factor - leak, 1.8, 'V', FET + ' / ' + MCU + f' {duty:.0%} duty')
     out.hi('E6', 'IR gate negative excursion', HIGH + leak, 6, 'V', FET)
-    out.hi(
-        'E6',
-        'IR stuck to Vth',
-        r(43, 1) * (cap(32, 1) + gate) * math.log(HIGH / (0.5 - leak)) / 1000 if leak < 0.5 else math.inf,
-        1000,
-        'ms',
-        FET + ' 1s screen, LED checked even at DC',
-    )
+    out.hi('E6', 'IR stuck to Vth',
+        r(43, 1) * (cap(32, 1) + gate) * math.log(HIGH / (0.5 - leak)) / 1000 if leak < 0.5 else math.inf, 1000,
+        'ms', FET + ' 1s screen, LED checked even at DC')
     ir_ma = 1000 * max(0, low - 1.6) / (r(49, 1) + RON)
     intensity = 0.7 * 90 * ir_ma / 70 * duty / 0.5  # linear duty penalty, requires Vgs >=1.8
     specified_gate = (low - 0.8) * factor - leak
     for trans in (WINDOW, FILM):
         reach = math.sqrt(intensity * trans / 0.25)
         out.info('IO13', f'TX if Vgs >=1.8 {trans:.0%}', reach, '>=', 3 * SPARE, 'm', IR + ' / 82491 p2')
-        out.lo(
-            'IO13',
-            f'TX qualified range {trans:.0%}',
-            reach if specified_gate >= 1.8 else 0,
-            3 * SPARE,
-            'm',
-            IR + ' no Rds credit below 1.8V',
-        )
+        out.lo('IO13', f'TX qualified range {trans:.0%}', reach if specified_gate >= 1.8 else 0, 3 * SPARE, 'm',
+            IR + ' no Rds credit below 1.8V')
     out.info(
         'IO13', 'conditional TX at 3 m', intensity * WINDOW / 3**2, '>=', 0.25 * SPARE**2, 'mW/m2', IR + ' / 82491 p2'
     )
@@ -202,48 +129,21 @@ def light(out, floor, low, usable):
     for trans in (WINDOW, FILM):
         typ = 72 * trans
         minimum = math.sqrt(40 * trans * 0.7 * 0.8 / 10)
-        out.row(
-            'IO13',
-            f'RX min derated range {trans:.0%}',
-            minimum,
-            '>=',
-            SPARE,
-            'm',
-            RX + ' / 81010, 83493',
-            diagnostic=trans != FILM,
-        )
-        out.lo('IO13', f'38 kHz RX range {trans:.0%}', math.sqrt(typ / 10), SPARE, 'm', RX + ' / 81010 p2')
-        out.lo(
-            'IO13',
-            f'D8 typical power {trans:.0%}',
-            typ * 0.23,
-            10 * 0.23 * SPARE**2,
-            'nW',
-            '81010 p2, 83493 T2, U12 at 100uA DC',
-        )
+        out.row('IO13', f'RX min derated range {trans:.0%}', minimum, '>=', SPARE, 'm',
+            RX + ' / 81010, 83493 if IR_VS >=2.5V', diagnostic=trans != FILM)
+        out.lo('IO13', f'38 kHz RX range {trans:.0%}', math.sqrt(typ / 10), SPARE, 'm',
+            RX + ' / 81010 p2 if IR_VS >=2.5V')
+        out.lo('IO13', f'D8 typical power {trans:.0%}', typ * 0.23, 10 * 0.23 * SPARE**2, 'nW',
+            '81010 p2, 83493 T2, U12 at 100uA DC')
         out.lo('IO13', f'U12 typical {trans:.0%} vs 3x', typ * 1, 3 * 10, 'nA', RX + ' 100uA background')
         out.info(
             'IO13', f'U12 min light {trans:.0%}', 40 * trans * 0.7, '>=', 10, 'nA', RX + ' 81010 / 83493 at test bias'
         )
-        out.info(
-            'IO13',
-            f'U12 derated {trans:.0%}',
-            40 * trans * 0.7 * 0.8,
-            '>=',
-            10,
-            'nA',
-            RX + ' allow 20% spectrum/bias',
-        )
+        out.info('IO13', f'U12 derated {trans:.0%}', 40 * trans * 0.7 * 0.8, '>=', 10, 'nA',
+            RX + ' allow 20% spectrum/bias')
     received = 40 * WINDOW / 1**2
-    out.info(
-        'IO13',
-        'D8 min incident power 1 m',
-        received * 0.23,
-        '>=',
-        10 * SPARE**2 / (0.7 * 0.8) * 0.23,
-        'nW',
-        'Vishay 81010 p2 / 83493 pp1-2',
-    )
+    out.info('IO13', 'D8 min incident power 1 m', received * 0.23, '>=', 10 * SPARE**2 / (0.7 * 0.8) * 0.23, 'nW',
+        'Vishay 81010 p2 / 83493 pp1-2')
     photo = received * 0.7 * 0.8
     for name, threshold in [('dark', 0.8), ('100uA background', 10)]:
         out.info('IO13', 'U12 min ' + name, photo, '>=', SPARE**2 * threshold, 'nA', RX + ' 38 kHz')
@@ -253,29 +153,16 @@ def light(out, floor, low, usable):
     for name, i, vf, axis in [('R', 50, 1.8, 15), ('G', 51, 2.65, 90), ('B', 52, 2.65, 10)]:
         ma = 1000 * max(0, floor - vf - 0.1) / (r(i, 1) + RON)
         for trans in (WINDOW, POLYESTER):
-            out.info(
-                'IO12',
-                f'{name} visible proxy {trans:.0%}',
-                axis * ma / 2 * trans,
-                '>=',
-                SPARE,
-                'mcd',
-                RGB + ' 1mcd proxy',
-            )
+            out.info('IO12', f'{name} visible proxy {trans:.0%}', axis * ma / 2 * trans, '>=', SPARE, 'mcd',
+                RGB + ' 1mcd proxy')
     out.proof('IO12', 'front contrast', False, 'need ambient and aperture attenuation')
     # Friis at upper band edge, allow 2 dB per antenna and 20 dB
     # additional body/indoor loss. Assume symmetric phone at 0 dBm.
     rx = -4 - 20 - 20 * math.log10(4 * math.pi * 5 * SPARE * 2480e6 / 299792458)
     out.lo('IO3', 'BLE both ways at 6.25 m', rx, -96, 'dBm', MCU + ' symmetric phone, 24dB budget')
     out.lo('IO8', 'dark floor resolution', 1, 4 * 0.003 / POLYESTER * SPARE, 'lx', ALS + ' 3 dark counts +1, 400ms')
-    out.lo(
-        'IO8',
-        'range at minimum gain',
-        65535 * 0.003 * 8 * 4 * 8 * 3 / POLYESTER,
-        1e5 * SPARE,
-        'lx',
-        ALS + ' 85% film 50ms x0.5 DG1 SENS1, 100klx proxy',
-    )
+    out.lo('IO8', 'range at minimum gain', 65535 * 0.003 * 8 * 4 * 8 * 3 / POLYESTER, 1e5 * SPARE, 'lx',
+        ALS + ' 85% film 50ms x0.5 DG1 SENS1, 100klx proxy')
     # IEC 62471 table 6.1, unobstructed 200 mm. No concentrating
     # optics. IR >850 nm: corneal limit controls per Vishay 81935 p6.
     # Small RGB source: bound weighted blue by ALL electrical watts
@@ -285,14 +172,9 @@ def light(out, floor, low, usable):
         'W5', 'IR exempt screen', 0.090 * (currents[49] / 70) * 2 / 0.2**2, 100, 'W/m2', IR + ' x2, Vishay 81935 p6'
     )
     out.hi('W5', 'RGB angular diameter', math.hypot(1.6, 0.8) / 200, 0.011, 'rad', RGB + ' IEC 62471 T6.1')
-    out.hi(
-        'W5',
-        'RGB small source RG0/1',
-        2 * SYS_MAX * sum(currents[i] for i in (50, 51, 52)) * 0.001 / (math.pi * 0.2**2),
-        1,
-        'W/m2',
-        'IEC 62471 T6.1, model only',
-    )
+    out.hi('W5', 'RGB small source RG0/1',
+        2 * SYS_MAX * sum(currents[i] for i in (50, 51, 52)) * 0.001 / (math.pi * 0.2**2), 1, 'W/m2',
+        'IEC 62471 T6.1, model only')
     out.hi('IO11', 'U13 sink current', max(currents[47], currents[48]), 40, 'mA', CAT)
     out.lo('IO11', 'EN low for full scale reset', 6, 5, 'ms', CAT + ' then steady high, no PWM')
     out.hi('W5', 'white exempt each', max(currents[47], currents[48]), 40, 'mA', WHITE + ' Notes IEC exempt')
@@ -308,11 +190,5 @@ def sound(out, low):
     peak = low * abs(z / (series + z))
     out.hi('E6', 'BZ1 worst reversal', 2 * HIGH, 12.5, 'Vpk', PIEZO)
     out.hi('E6', 'BZ1 steady DC', 0, 0, 'V', 'C26 blocks, R39 discharges')
-    out.lo(
-        'IO10',
-        '4 kHz bridge at 10 cm',
-        65 + 20 * math.log10(peak / 1.5) - 10,
-        55 + 20 * math.log10(SPARE),
-        'dBA',
-        PIEZO + f' {peak:.2f} Vpk, allow 10 dB case',
-    )
+    out.lo('IO10', '4 kHz bridge at 10 cm', 65 + 20 * math.log10(peak / 1.5) - 10, 55 + 20 * math.log10(SPARE),
+        'dBA', PIEZO + f' {peak:.2f} Vpk, allow 10 dB case')

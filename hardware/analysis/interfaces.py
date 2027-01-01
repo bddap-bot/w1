@@ -5,32 +5,8 @@ from itertools import product
 
 from circuit import MODULE, PARTS, nets
 from . import (
-    ALS,
-    BQ,
-    BUF,
-    CAT,
-    FET,
-    GAUGE,
-    GPIO,
-    PINS,
-    drive,
-    HIGH,
-    IR,
-    MCU,
-    MIC,
-    RGB,
-    RX,
-    SYS_MAX,
-    VBUS_MAX,
-    WHITE,
-    cap,
-    nominal,
-    path,
-    pf,
-    r,
-    value,
-    vias,
-)
+    ALS, BQ, BUF, CAT, FET, GAUGE, GPIO, PINS, drive, HIGH, IR, MCU, MIC, RGB, RX, SYS_MAX, VBUS_MAX, WHITE, cap,
+    nominal, path, pf, r, value, vias)
 from .display import R_HIGH
 from .power import IR_MA, MIC_DROP, MIC_MA, RON, led, ma
 
@@ -66,45 +42,19 @@ def crystal(out):
 def signals(out, low):
     # Report voltage at pack connector during discharge and charge.
     error = 20 + 0.625 + 105 * (path('BAT') + 0.10)  # 19-6171 p2, half LSB + return/lead allowance
-    out.info(
-        'IO14',
-        'maximum current at 50mV',
-        (50 - 20 - 0.625) / (path('BAT') + 0.10),
-        '>=',
-        105,
-        'mA',
-        GAUGE + ' incl lead',
-    )
+    out.info('IO14', 'maximum current at 50mV', (50 - 20 - 0.625) / (path('BAT') + 0.10), '>=', 105, 'mA',
+        GAUGE + ' incl lead')
     out.hi('IO14', 'steady gauge 16x average', error, 50, 'mV', GAUGE + ' 100 mohm harness/return')
-    out.info(
-        'IO14',
-        'nominal copper estimate',
-        20 + 0.625 + 105 * (nominal['BAT'] + 0.002 * vias['BAT'] + 0.1),
-        '<=',
-        50,
-        'mV',
-        GAUGE + ' 35/17.5 um Cu',
-    )
-    out.hi(
-        'IO14',
-        'quiet sample after steady 5mA',
-        20 + 0.625 + 5 * (path('BAT') + 0.10),
-        50,
-        'mV',
-        GAUGE + ' wake, wait 16 x 250ms (+3.5%), hibernate interval 45s',
-    )
+    out.info('IO14', 'nominal copper estimate', 20 + 0.625 + 105 * (nominal['BAT'] + 0.002 * vias['BAT'] + 0.1),
+        '<=', 50, 'mV', GAUGE + ' 35/17.5 um Cu')
+    out.hi('IO14', 'quiet sample after steady 5mA', 20 + 0.625 + 5 * (path('BAT') + 0.10), 50, 'mV',
+        GAUGE + ' wake, wait 16 x 250ms (+3.5%), hibernate interval 45s')
     for i in (6, 7):
         vol = 0.4 + (HIGH - 0.4) * r(i, 1) / (11000 + r(i, 1))
         out.hi('IO14', f'R{i} STAT low', vol, 0.3 * low, 'V', BQ + ' T6-2 charging H/L only with BAT')
         out.lo('IO14', f'R{i} STAT high', low - (16000 + r(i, 1)) * 1e-6, 0.7 * low, 'V', BQ)
-    out.hi(
-        'IO14',
-        'USB_N asserted',
-        (HIGH * (r(55, 1) + RON) / (11000 + r(55, 1) + RON)),
-        0.3 * low,
-        'V',
-        FET + ' 11k pull',
-    )
+    out.hi('IO14', 'USB_N asserted', (HIGH * (r(55, 1) + RON) / (11000 + r(55, 1) + RON)), 0.3 * low, 'V',
+        FET + ' 11k pull')
     out.lo('IO14', 'USB_N released', low - (16000 + r(55, 1)) * 1e-6, 0.7 * low, 'V', FET + ' allow 1uA drain')
     for line, series, pull in [('SDA', 30, 32), ('SCL', 31, 33)]:
         # 60 pF MAX17048, 10 pF per remaining device (UM10204
@@ -118,28 +68,16 @@ def signals(out, low):
         out.hi('B7', line + ' sink current', ma(HIGH, pull), 3, 'mA', src)
         current = HIGH / (r(pull, -1) + r(series, 1) + R_HIGH)
         out.hi('B7', line + ' VOL high drive model', current * (R_HIGH + r(series, 1)), 0.4, 'V', ALS)
-        out.hi(
-            'B7',
-            line + ' VOL guaranteed',
-            0.4 + (HIGH - 0.4) * r(series, 1) / (r(pull, -1) + r(series, 1)),
-            0.4,
-            'V',
-            ALS + ' / ' + GPIO,
-        )
+        out.hi('B7', line + ' VOL guaranteed', 0.4 + (HIGH - 0.4) * r(series, 1) / (r(pull, -1) + r(series, 1)),
+            0.4, 'V', ALS + ' / ' + GPIO)
         out.lo('B7', line + ' high', low - 6e-6 * r(pull, 1), 0.8 * low, 'V', 'DocID029682 T5, 1uA per input')
     # nRF52840 PDMCLKCTRL 1280K, RATIO 80, standard mode.
     clk = 32 / 25
     out.bounds('IO9', 'PDM clock', clk, clk, 1, 3.3, 'MHz', MIC + ' 4413_417 PDM')
     out.bounds('IO9', 'PDM duty', 12 / 25 * 100, 13 / 25 * 100, 40, 60, '%', MIC)
     out.lo('IO9', 'sample rate', clk * 1000 / 80, 16, 'kHz', MIC)
-    out.hi(
-        'IO9',
-        'clock edge',
-        math.log(9) * (0.6 / 0.008) * (pf('MIC_CK') + 15) * 0.001,
-        25,
-        'ns',
-        MIC + ' 15pF pin',
-    )
+    out.hi('IO9', 'clock edge', math.log(9) * (0.6 / 0.008) * (pf('MIC_CK') + 15) * 0.001, 25, 'ns',
+        MIC + ' 15pF pin')
     rail = low - MIC_DROP
     out.lo('IO9', 'U14 CLK in high', low - 0.4, 2.0 + 0.1, 'V', BUF + ' 3V +100mV allowance')
     out.hi('IO9', 'U14 CLK in low', 0.4, 0.4, 'V', BUF + ' VT- min at 2.3V')
@@ -152,44 +90,21 @@ def signals(out, low):
     leakage = 1e-6 * (r(35, 1) + 0.3 * HIGH / 0.0005)
     out.lo('IO9', 'DATA high leakage model', rail - leakage, 0.7 * low, 'V', MIC + ' 1uA')
     out.hi('IO9', 'DATA low leakage model', leakage, 0.3 * low, 'V', MIC + ' 1uA')
-    out.hi(
-        'IO9',
-        'DATA settling',
+    out.hi('IO9', 'DATA settling',
         50 + 15 + math.log(9) * (r(35, 1) + 0.3 * HIGH / 0.0005) * (pf('MIC_DATA') + 10) * 0.001,
-        1000 * 0.48 / clk,
-        'ns',
-        MIC + ' T6, 10pF pin + 15ns clock buffer, secant driver',
-    )
+        1000 * 0.48 / clk, 'ns', MIC + ' T6, 10pF pin + 15ns clock buffer, secant driver')
     out.hi('IO9', 'CLK above MK1 supply', 0, 0.3, 'V', MIC)
     out.lo('IO9', 'startup discard', 25, 20, 'ms', MIC + ' modes of operation')
     out.hi('E6', 'U14 CLK high with MK1 off', HIGH, 5.5, 'V', BUF + ' Ioff')
     out.hi('E6', 'MIC_DATA backdrive, MIC_EN low', ma(HIGH, 35), 0.5, 'mA', MIC + ' output test current only')
     out.proof('E6', 'MK1 unpowered DATA injection', False, MIC + ' T7 no output injection limit')
-    out.lo(
-        'IO13',
-        'U12 OUT high',
-        low - 0.4 - IR_MA * r(40, 1) / 1000 - 0.25 - 1e-6 * (r(41, 1) + 33000),
-        0.7 * low,
-        'V',
-        RX + ' allow 1uA leakage',
-    )
+    out.lo('IO13', 'U12 OUT high', low - 0.4 - IR_MA * r(40, 1) / 1000 - 0.25 - 1e-6 * (r(41, 1) + 33000),
+        0.7 * low, 'V', RX + ' allow 1uA leakage')
     out.hi('IO13', 'U12 OUT low', 0.1 + 1e-6 * r(41, 1), 0.3 * low, 'V', RX + ' 1uA')
-    out.lo(
-        'IO13',
-        'OUT high leakage budget',
-        1e6 * (0.3 * low - 0.4 - IR_MA * r(40, 1) / 1000 - 0.25) / (r(41, 1) + 49500),
-        1,
-        'uA',
-        RX + ' 1uA screen',
-    )
-    out.hi(
-        'IO13',
-        'U12 OUT settling',
-        math.log(9) * (r(41, 1) + 33000 * 1.5) * (pf('IR_RX') + 10) * 1e-6,
-        (10 - 6) * 1e6 / 38000,
-        'us',
-        RX + ' min demodulated 10-cycle burst less 6 cycles, 10pF pin',
-    )
+    out.lo('IO13', 'OUT high leakage budget',
+        1e6 * (0.3 * low - 0.4 - IR_MA * r(40, 1) / 1000 - 0.25) / (r(41, 1) + 49500), 1, 'uA', RX + ' 1uA screen')
+    out.hi('IO13', 'U12 OUT settling', math.log(9) * (r(41, 1) + 33000 * 1.5) * (pf('IR_RX') + 10) * 1e-6,
+        (10 - 6) * 1e6 / 38000, 'us', RX + ' min demodulated 10-cycle burst less 6 cycles, 10pF pin')
     for i in (16, 17):
         for state, rail in [('powered', low), ('off', 0)]:
             # Worst possible injection (ideal short to rail), then
@@ -198,22 +113,10 @@ def signals(out, low):
             vf = (0.24 if inj <= 0.1 else 0.32 if inj <= 1 else 0.40) + 0.05
             out.hi('E4', f'R{i} {state} probe current', inj, 200, 'mA', BAT54 + ' DC')
             out.hi('E4', f'R{i} {state} over rail', min(3.3 - rail, vf), 0.3, 'V', BAT54 + ' +50mV cold vs ' + MCU)
-        out.hi(
-            'B9',
-            f'R{i} SWD settling 250kHz',
-            math.log(9) * r(i, 1) * (10 + 10 + 50) * 0.001,
-            2000,
-            'ns',
-            BAT54 + ' 10p+10p pin+50p cable',
-        )
-    out.hi(
-        'E4',
-        'off SWD possible backfeed',
-        sum(ma(3.3, i) for i in (16, 17)),
-        0,
-        'mA',
-        'no rail sink guaranteed, disconnect probe before off',
-    )
+        out.hi('B9', f'R{i} SWD settling 250kHz', math.log(9) * r(i, 1) * (10 + 10 + 50) * 0.001, 2000, 'ns',
+            BAT54 + ' 10p+10p pin+50p cable')
+    out.hi('E4', 'off SWD possible backfeed', sum(ma(3.3, i) for i in (16, 17)), 0, 'mA',
+        'no rail sink guaranteed, disconnect probe before off')
 
 
 def stress(out, low):
@@ -222,12 +125,7 @@ def stress(out, low):
     # full supply across pair. C26 bleeder sees bridge reversal.
     currents = led(SYS_MAX)
     for i, limit, src in [
-        (47, 40, WHITE),
-        (48, 40, WHITE),
-        (49, 70, IR),
-        (50, 30, RGB),
-        (51, 20, RGB),
-        (52, 20, RGB),
+        (47, 40, WHITE), (48, 40, WHITE), (49, 70, IR), (50, 30, RGB), (51, 20, RGB), (52, 20, RGB),
     ]:
         out.hi('E6', f'D{ {47: 9, 48: 10, 49: 11}.get(i, 12) } channel {i} continuous', currents[i], limit, 'mA', src)
     out.hi('E6', 'D11 junction', 45 + 390 * HIGH * currents[49] / 1000, 100, 'C', IR)
@@ -249,14 +147,8 @@ def stress(out, low):
         out.hi('E6', f'Q{q} Vgs', HIGH if q <= 5 else VBUS_MAX, 6, 'V', FET)
         out.hi('E6', f'Q{q} Vds', VBUS_MAX, 20, 'V', FET)
         # Include linear operation at half rail (maximum power transfer).
-        out.hi(
-            'E6',
-            f'Q{q} power',
-            max(current**2 * RON / 1000, VBUS_MAX * current / 4),
-            140,
-            'mW',
-            FET + ' half 25 C rating',
-        )
+        out.hi('E6', f'Q{q} power', max(current**2 * RON / 1000, VBUS_MAX * current / 4), 140, 'mW',
+            FET + ' half 25 C rating')
     watts = ((SYS_MAX - 2.4) * (currents[47] + currents[48]) + 0.75 * SYS_MAX) / 1000
     out.hi('E6', 'U13 junction', 45 + watts * 400, 125, 'C', CAT + ' allow 400 K/W')
     for ref, part in PARTS.items():
@@ -287,21 +179,13 @@ def stress(out, low):
     # UBX-19033353 T2,10. No absolute GPIO current table. Compare
     # to characterized drive, flag unbounded push-pull conflicts.
     faults = {
-        'STAT1': 6,
-        'STAT2': 7,
-        'KEY1': 18,
-        'KEY2': 19,
-        'KEY3': 20,
-        'SDA_MCU': 30,
-        'SCL_MCU': 31,
-        'MOTION_INT': 34,
-        'MIC_DATA': 35,
-        'IR_RX': 41,
+        'STAT1': 6, 'STAT2': 7, 'KEY1': 18, 'KEY2': 19, 'KEY3': 20, 'SDA_MCU': 30, 'SCL_MCU': 31,
+        'MOTION_INT': 34, 'MIC_DATA': 35, 'IR_RX': 41,
     }
     faults['USB_N'] = 55
     if 'R53' in PARTS:
         faults['COM_SENSE'] = 53
-    fault = battery = 0
+    transient = 0
     for pin in MODULE:
         net = pin['net']
         if net == '-' or pin['mode'] in ('power', 'crystal', 'debug'):
@@ -310,9 +194,7 @@ def stress(out, low):
         if net in faults:
             current = ma(HIGH, faults[net])
             if not net.startswith('KEY'):
-                fault += current
-                if net not in ('STAT1', 'STAT2', 'USB_N'):
-                    battery += current
+                transient += current
         elif net == 'FLASH':
             current = HIGH / 100  # CAT T2, internal 200k allow -50%
         elif net in ('BUZZ_A', 'BUZZ_B'):
@@ -329,14 +211,8 @@ def stress(out, low):
             ]
             current = sum(ma(HIGH, i) for i in pulls)
         out.hi('E6', pin['pin'] + ' ' + net + ' DC demand', current, limit, 'mA', GPIO + ' UBX T2')
-    out.hi(
-        'E6',
-        'BUZZ bridge initial reversal',
-        2 * HIGH * 1000 / (r(37, -1) + r(38, -1)),
-        5,
-        'mA',
-        GPIO + ' pulse, no DC',
-    )
+    out.hi('E6', 'BUZZ bridge initial reversal', 2 * HIGH * 1000 / (r(37, -1) + r(38, -1)), 5, 'mA',
+        GPIO + ' pulse, no DC')
     out.hi('E6', 'U8 interrupt contention', ma(HIGH, 34), 0.5, 'mA', 'DocID029682 T5, load screen')
     out.hi('E6', 'U12 OUT when IR_EN low', HIGH, 0.3, 'V', RX + ' no rail clamp on OUT specified')
     out.info(
@@ -344,42 +220,24 @@ def stress(out, low):
     )
     out.hi('E6', 'U12 sink contention', ma(HIGH, 41), 5, 'mA', RX)
     out.hi('E6', 'U2 STAT contention', max(ma(HIGH, i) for i in (6, 7)), 20, 'mA', BQ)
+    out.proof('E6', 'ACK duration bounded', False,
+        'require kernel control of SCL and SDA, slave may hold ACK until clock advances')
     out.hi('E6', 'U5 SDA contention', ma(HIGH, 30) + ma(HIGH, 32), 20, 'mA', GAUGE)
     out.hi('E6', 'U6 output continuous', ma(HIGH, 25), 50, 'mA', BUF)
     out.lo('E6', 'gate high drive', low - 0.4, 1.8, 'V', FET)
     out.hi('E6', 'gate low forced', 0.4, 0.5, 'V', FET + ' Vth at 250uA')
     for line, freq in [
-        ('IR_TX', 38000),
-        ('MIC_CLK', 1280000),
-        ('MIC_DATA', 1280000),
-        ('LCD_SCLK', 500000),
-        ('LCD_SI', 500000),
-        ('SDA_MCU', 100000),
-        ('SCL_MCU', 100000),
-        ('FLASH', 9000),
-        ('RGB_R', 9000),
-        ('RGB_G', 9000),
+        ('IR_TX', 38000), ('MIC_CLK', 1280000), ('MIC_DATA', 1280000), ('LCD_SCLK', 500000), ('LCD_SI', 500000),
+        ('SDA_MCU', 100000), ('SCL_MCU', 100000), ('FLASH', 9000), ('RGB_R', 9000), ('RGB_G', 9000),
         ('RGB_B', 9000),
     ]:
-        out.hi(
-            'E6',
-            PINS[line] + ' ' + line + ' pin rate',
-            freq,
-            9999 if drive(line) == 0.5 else 8000000,
-            'Hz',
-            MCU + ' UBX T2, 8MHz fast pad design ceiling',
-        )
+        out.hi('E6', PINS[line] + ' ' + line + ' pin rate', freq, 9999 if drive(line) == 0.5 else 8000000, 'Hz',
+            MCU + ' UBX T2, 8MHz fast pad design ceiling')
 
-    out.hi(
-        'E6',
-        'three pressed key conflicts',
-        sum(ma(HIGH, i) for i in (18, 19, 20)),
-        sum(drive('KEY' + str(i)) for i in range(1, 4)),
-        'mA',
-        GPIO + ' only when held',
-    )
+    out.hi('E6', 'three pressed key conflicts', sum(ma(HIGH, i) for i in (18, 19, 20)),
+        sum(drive('KEY' + str(i)) for i in range(1, 4)), 'mA', GPIO + ' only when held')
     held = sum(ma(HIGH, i) for i in (18, 19, 20))
-    return fault, battery, held  # before driver resistance
+    return transient, held  # before driver resistance
 
 
 def platform(out):
@@ -393,22 +251,11 @@ def platform(out):
     )
     out.lo('P2', 'app RAM after system', 256 - 128, 128, 'KiB', src + ' reserve 128KiB for system')
     out.lo('P3', 'two 256KiB images', 1024 - 2 * 256, 512, 'KiB', src + ' 512KiB available to system incl metadata')
-    out.proof(
-        'P4',
-        'hardware shutdown path',
+    out.proof('P4', 'hardware shutdown path',
         set(PARTS['SW4'].nets.values()) == {'EN', 'GND'} and 'EN' not in PINS,
-        'circuit.py SW4 independent of U1, see E5',
-    )
+        'circuit.py SW4 independent of U1, see E5')
     for req in ('P5', 'P6'):
-        out.proof(
-            req,
-            'on-chip random generator',
-            value('U1') == 'BMD-340',
-            src + ' check generation and erasure in firmware',
-        )
-    out.proof(
-        'P7',
-        'default app I/O',
-        {'KEY1', 'LCD_SCLK', 'LCD_SI', 'LCD_SCS', 'FLASH'} <= PINS.keys(),
-        src + ' see T1, T3 and IO11',
-    )
+        out.proof(req, 'on-chip random generator', value('U1') == 'BMD-340',
+            src + ' check generation and erasure in firmware')
+    out.proof('P7', 'default app I/O', {'KEY1', 'LCD_SCLK', 'LCD_SI', 'LCD_SCS', 'FLASH'} <= PINS.keys(),
+        src + ' see T1, T3 and IO11')

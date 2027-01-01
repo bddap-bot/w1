@@ -26,12 +26,8 @@ def esd(out):
         out.hi('W4', name + ' pad separation', gap, 2, 'mm', TVS + ' as close as possible, 2mm screen')
         if net.startswith('CC'):
             out.hi('W4', name + ' Rd transient voltage', 14 * 1.5, 50, 'V', TVS + ' 5A TLP x1.5, WG 0402')
-    out.proof(
-        'W4',
-        'shell and returns grounded',
-        all(PARTS['J1'].nets[p] == 'GND' for p in ('SH', 'A12', 'B12')),
-        'circuit.py',
-    )
+    out.proof('W4', 'shell and returns grounded', all(PARTS['J1'].nets[p] == 'GND' for p in ('SH', 'A12', 'B12')),
+        'circuit.py')
     for ref in ('SW1', 'SW2', 'SW3', 'SW4', 'J2'):
         signal = PARTS[ref].nets['1']
         clamped = any(signal in PARTS[d].nets.values() for d in ('D1', 'D2', 'D3'))
@@ -42,14 +38,8 @@ def esd(out):
     out.hi('W4', 'VBUS after redistribution', VBUS_MAX + dv, 25, 'V', BQ + ' C1 Q/C')
     out.lo('W4', 'VBUS unplugged negative', -dv, -0.3, 'V', BQ + ' C1 Q/C without diode')
     out.bounds('W4', 'U2 initial TLP screen', -7 * 1.5, 14 * 1.5, -0.3, 25, 'V', TVS + ' 5A x1.5, verify IEC')
-    out.hi(
-        'W4',
-        'VT filtered 100ns',
-        VBUS_MAX + 21 * (1 - math.exp(-0.1 / (r(8, -1) * cap(5, -1)))),
-        6,
-        'V',
-        TMP + ' rectangular 21 V pulse',
-    )
+    out.hi('W4', 'VT filtered 100ns', VBUS_MAX + 21 * (1 - math.exp(-0.1 / (r(8, -1) * cap(5, -1)))), 6, 'V',
+        TMP + ' rectangular 21 V pulse')
     out.proof('W4', 'IEC installed residual', False, 'TLP does not bound IEC peaks/trace inductance')
 
 
@@ -67,15 +57,8 @@ def collapse(out, current):
     worst += 0.75
     guard = bulk('V3') * (2.8 - 2.7) * 1000 / current
     out.lo('E4', 'POF 2.8 to panel min', guard, 10, 'us', MCU + ' allow 10us IRQ, no threshold error')
-    out.info(
-        'E4',
-        'POF earliest reverse vs IRQ',
-        bulk('SYS') * 0.3 * 1000 / worst,
-        '>=',
-        10,
-        'us',
-        LDO + ' SYS already near V3',
-    )
+    out.info('E4', 'POF earliest reverse vs IRQ', bulk('SYS') * 0.3 * 1000 / worst, '>=', 10, 'us',
+        LDO + ' SYS already near V3')
     # Even with mismatched parallel diodes, at twice the single
     # test current the pair cannot need more voltage if both meet
     # the same Vf ceiling. Each must survive all the current.
@@ -173,14 +156,8 @@ def collapse(out, current):
     out.hi('E4', 'D7 maximum drive', ma(HIGH, 54), 10, 'mA', BAT54 + ' R54 limits clamp')
     discharge = slew * cap(27, 1) * 1000
     out.hi('E4', 'D13 tracking current', discharge, 200, 'mA', BAT54 + ' C27 dV/dt')
-    out.hi(
-        'E4',
-        'D13 retained IR_VS',
-        (0.24 if discharge <= 0.1 else 0.32 if discharge <= 1 else 0.4) + 0.05,
-        0.3,
-        'V',
-        BAT54 + ' next test +50mV',
-    )
+    out.hi('E4', 'D13 retained IR_VS', (0.24 if discharge <= 0.1 else 0.32 if discharge <= 1 else 0.4) + 0.05, 0.3,
+        'V', BAT54 + ' next test +50mV')
     out.hi('E4', 'U14 VCC/CLK/Ioff', HIGH, 5.5, 'V', BUF)
     out.hi('E4', 'Q2 negative gate pulse', HIGH, 6, 'V', 'DS31783 p2 C32')
     # After a stuck high C16 stores the full swing. A high-Z
@@ -190,14 +167,8 @@ def collapse(out, current):
     out.hi('E4', 'R54 retained discharge', ma(HIGH, 54), 5, 'mA', MCU)
     out.hi('E4', 'IR_TX retained via C32', HIGH, 0.3, 'V', MCU + ' held high then high-Z')
 
-    out.hi(
-        'E4',
-        'U4 SET after VT loss',
-        0.000050 * max(r(9, 1), r(10, 1)) * VBUS_MAX / (r(8, -1) * cap(5, -1)),
-        0.3,
-        'V',
-        TMP + ' 50pF',
-    )
+    out.hi('E4', 'U4 SET after VT loss', 0.000050 * max(r(9, 1), r(10, 1)) * VBUS_MAX / (r(8, -1) * cap(5, -1)),
+        0.3, 'V', TMP + ' 50pF')
     out.hi('E4', 'U7 stored C19 into inputs', HIGH, 7, 'V', COMP)
     out.hi('E4', 'D13 reverse when IR off', HIGH, 21, 'V', BAT54)
     out.hi('E4', 'D7 reverse', HIGH, 21, 'V', BAT54)
@@ -205,13 +176,6 @@ def collapse(out, current):
     out.hi('E4', 'U12 retained IR_OUT', HIGH, 0.3, 'V', MCU + ' IR_EN high-Z during collapse')
     hold = bulk('V3') * (V3 - 1.7) * 1000 / current
     out.info('E4', 'hold to MCU minimum', hold, '>=', 100, 'us', MCU + ' 100us design write window')
-    out.info(
-        'E4',
-        'hold to LCD minimum',
-        bulk('V3') * (V3 - 2.7) * 1000 / current,
-        '>=',
-        CLEAR + 30,
-        'us',
-        LCD + ' abrupt loss, controlled off earlier',
-    )
+    out.info('E4', 'hold to LCD minimum', bulk('V3') * (V3 - 2.7) * 1000 / current, '>=', CLEAR + 30, 'us',
+        LCD + ' abrupt loss, controlled off earlier')
     out.proof('E4', 'persistent write integrity', False, 'requires protected boot and atomic credential update test')
