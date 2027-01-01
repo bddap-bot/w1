@@ -9,6 +9,8 @@ import zipfile
 
 from PIL import Image
 
+import batch
+
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT/'dist'
 PAGES = DIST/'pages'
@@ -175,9 +177,12 @@ def main():
     dims = re.search(r'W1 closed nominal \[([^\]]+)\]', report).group(1).split()
     assert len(dims) == 3
     template = (ROOT/'site/index.html').read_text()
-    html = template.replace('__DIMENSIONS__', ' × '.join(f'{float(d):.1f}' for d in dims))
-    html = html.replace('__REV__', rev)
+    dimensions = ' × '.join(f'{float(d):.1f}' for d in dims)
+    html = template.replace('__DIMENSIONS__', dimensions).replace('__REV__', rev)
     (PAGES/'index.html').write_text(html)
+    shared = batch.write(PAGES, rev, dimensions, re.search('<style>.*?</style>', template, re.S).group(0))
+    Links(PAGES).feed(shared)
+    assert '__' not in shared
     with (PAGES/'SHA256SUMS.txt').open('w') as f:
         for path in sorted(PAGES.rglob('*')):
             if path.is_file() and path.name != 'SHA256SUMS.txt':

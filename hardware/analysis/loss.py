@@ -87,12 +87,13 @@ def collapse(out, current):
     branch = imax * cv / (cs + cv) / count
     out.hi('E4', 'U3 reverse coupled', vf(branch, 1) * 1.10, 0.3, 'V',
         f'{RB} min bulks, {branch:.3f}mA each, typ +10% vs {LDO}')
-    out.info('E4', 'U3 reverse interpolation', vf(branch, 2), '<=', 0.3, 'V', RB + ' min bulks, max points at 25C')
     # Invert the same log interpolation at the regulator limit to
     # show the SYS capacitance needed at maximum V3 capacitance.
     a, b = curve[2:4]
     allowed = a[0] * (b[0] / a[0]) ** ((0.3 / 1.10 - a[1]) / (b[1] - a[1]))
     required = large * max(0, imax / (count * allowed) - 1)
+    out.info('E4', 'U3 reverse high V3 interpolated', vf(imax * large / (cs + large) / count, 2), '<=', 0.3,
+        'V', RB + ' mixed capacitor corners, between max points at 25C')
     out.hi('E4', 'U3 reverse high V3 bulk', vf(pair / count, 1) * 1.10, 0.3, 'V',
         f'{RB} {pair / count:.3f}mA each, typ +10% vs {LDO}, SYS {cs:.3f}uF needs {required:.3f}uF at V3 {large:.3f}uF')
     out.need('E4', 'reverse voltage at U3', RB + ' verify actual bulk ratio, sharing and cold Vf')

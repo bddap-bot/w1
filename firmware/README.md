@@ -44,8 +44,8 @@ The loader cannot receive an app yet, because there is no radio stack. Until the
 
 You need a [Raspberry Pi Debug Probe](https://www.raspberrypi.com/documentation/microcontrollers/debug-probe.html) and [probe-rs](https://probe.rs/docs/getting-started/installation/).
 
-1. Connect the probe's **D** port to J4, the three-pin socket on the back of the board, with the cable from its kit. Plug the probe into the computer.
-2. Power the watch. The probe does not. USB is enough to install an image, but the board test needs the pack.
+1. Power the watch first. The probe does not, and its signals must not reach an unpowered processor. USB is enough to install an image, but the board test needs the pack.
+2. Connect the probe's **D** port to J4, the three-pin socket on the back of the board, with the cable from its kit. Plug the probe into the computer. Unplug it from J4 before removing power.
 3. Install one image. This erases the whole processor, with any owner and apps.
 
 ```sh

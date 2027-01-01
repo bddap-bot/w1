@@ -100,7 +100,7 @@ Measure these first on a built watch.
 
 | What | Calculated | Limit |
 | --- | --- | --- |
-| U3's output above its input when the pack is pulled with every light on (E4) | 0.288 V from typical diodes plus 10%, with the least capacitance on one side and the most on the other. 0.300 V at 25 °C if all three diodes are the worst the maker ships | 0.300 V |
+| U3's output above its input when the pack is pulled with every light on (E4) | 0.288 V from typical diodes plus 10%, with the least capacitance on one side and the most on the other. Reading between the maker's maximum points, 0.308 V at the same extremes with the three worst diodes at 25 °C | 0.300 V |
 | The display's common input above its supply in the same moment (E4) | 0.13 V, 63 µA | 0 V by the maker's table. A junction needs about 0.5 V to conduct |
 | The 3 V supply when every load starts at once (E3) | 2.72 V on a pack at cutoff. The power-fail cutoff acts at 2.63 V or lower | Panel 2.70 V |
 | Capacity between full charge and cutoff (usable range) | 86 mAh, from typical curves of this cell type | 84 mAh |

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>W1 · Share a first batch</title>
+<meta name="description" content="Specs, parts, price per watch and the open risks of a first batch of W1, an open programmable wristwatch.">
+<meta property="og:title" content="W1 · Share a first batch">
+<meta property="og:description" content="An open wristwatch you program in Rust. Specs, parts, price per watch and what is unproven.">
+<meta property="og:image" content="https://bddap-bot.github.io/w1/case/perspective.png">
+__STYLE__
+<style>
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 12px 9px 0;border-top:1px solid var(--line);vertical-align:top}
+th{border:0;font:600 13px/1.5 ui-monospace,monospace;color:var(--sea)}
+.wide{overflow-x:auto;margin:24px 0}
+.price td:not(:first-child),.price th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{font-weight:700;border-top:2px solid var(--ink);font-size:18px}
+tfoot tr+tr td{font-size:15px;font-weight:400;border-top:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:4%;margin-top:30px}
+figure{margin:0}figcaption{font-size:14px;margin-top:8px}
+.specs th{width:11em;font:600 15px/1.55 system-ui,sans-serif;color:inherit;border-top:1px solid var(--line)}
+.risk dt{color:inherit;font:600 19px/1.4 system-ui,sans-serif;letter-spacing:-.01em;text-transform:none}
+.risk dd{font-size:17px;font-weight:400;letter-spacing:0;margin-bottom:22px}
+.risk dl{display:block;border:0;padding:10px 0}
+@media(max-width:780px){.pair{grid-template-columns:1fr}.specs th{width:7.5em}}
+</style>
+<header><a class="logo" style="color:inherit;text-decoration:none" href="index.html">W1</a><nav><a href="#specs">Specs</a><a href="#price">Price</a><a href="#unproven">Unproven</a><a href="#parts">Parts</a><a href="https://github.com/bddap-bot/w1/tree/__REV__">Source ↗</a></nav></header>
+<main>
+<section class="hero">
+<div>
+<div class="eyebrow">Ready to order · Never&nbsp;built</div>
+<h1>Share a first batch.</h1>
+<p>W1 is an open wristwatch its owner reprograms on a whim, with a screen that is always on and native apps in Rust. The board is designed, checked and priced. Nobody has made one yet, and it gets cheaper with company.</p>
+<div class="actions"><a href="#price">See the price</a><a href="#unproven">See the risks</a></div>
+</div>
+<a href="case/perspective.png"><img src="case/perspective.png" alt="Rendering of the closed watch with an example face, three side buttons and the strap rail"></a>
+</section>
+
+<section id="specs" class="specs">
+<div class="eyebrow">Specs</div>
+<h2>What is in it</h2>
+<div class="wide"><table>
+<tr><th>Display</th><td>1.28 inch reflective memory LCD, 128 × 128, always on, readable in sunlight, 11 full frames a second. No backlight</td></tr>
+<tr><th>Processor</th><td>nRF52840 in a u-blox BMD-340 module. Cortex-M4F at 64 MHz, 1 MB flash, 256 KB RAM, Bluetooth LE</td></tr>
+<tr><th>Battery</th><td>105 mAh. 81 days calculated for telling the time. USB-C, 90% in about 2.6 hours</td></tr>
+<tr><th>Senses</th><td>Motion, compass, air pressure, light and a microphone</td></tr>
+<tr><th>Lights and sound</th><td>Flashlight, RGB light, sounder, infrared remote sender and receiver</td></tr>
+<tr><th>Controls</th><td>Three side buttons, and a recovery button no app can block</td></tr>
+<tr><th>Expansion</th><td>Six spare pins, 3 V and ground on labelled pads. A three-pin debug socket</td></tr>
+<tr><th>Size</th><td>__DIMENSIONS__ mm without the rails. Any 20 mm pass-through strap</td></tr>
+<tr><th>Case</th><td>One printed PETG frame, two clear or blacked polyester covers, tape and film seals. Meant for splashes, not swimming</td></tr>
+<tr><th>Board</th><td>45.7 × 34 mm, four layers, 130 parts on two sides, assembled by machine. No soldering by hand</td></tr>
+<tr><th>License</th><td>Apache 2.0 or MIT, hardware and firmware</td></tr>
+</table></div>
+<p>Play with the <a href="virtual.html">virtual watch</a>, which runs the same Rust code, or take the case apart in the <a href="case/viewer.html">3D viewer</a>.</p>
+<div class="pair">
+<figure><a href="board/bare-bottom.png"><img src="board/bare-bottom.png" alt="Rendering of the rear of the bare board in its break-away frame"></a><figcaption>Rear of the bare board, still in its break-away frame. <a href="board/rear.png">Where each part goes</a></figcaption></figure>
+<figure><a href="board/bare-top.png"><img src="board/bare-top.png" alt="Rendering of the display side of the bare board"></a><figcaption>Display side. The glass covers the open left half. <a href="board/front.png">Where each part goes</a></figcaption></figure>
+</div>
+</section>
+
+<section class="detail">
+<a href="case/exploded.png"><img src="case/exploded.png" alt="Exploded view of lens, display, board, frame, battery and back"></a>
+<div>
+<div class="eyebrow">What you would do</div>
+<h2>Some assembly</h2>
+<p>The board arrives with every part on it. You snap it out of its frame, load the software through a US$12 probe that one person can lend round, plug in the display and the battery, and close the case. Closing up is planned at 28 minutes. Printing the frame and cutting the films come first and take longer.</p>
+<p><a href="https://github.com/bddap-bot/w1/blob/__REV__/case/README.md">Read the case guide</a></p>
+<a href="case/reverse.png"><img src="case/reverse.png" alt="Rendering of the back with the strap rails and the covered USB-C port"></a>
+</div>
+</section>
+
+<section id="price" class="price">
+<div class="eyebrow">Price · read __READ__</div>
+<h2>Price per watch</h2>
+__PRICES__
+<p>The board comes from JLCPCB. Its line includes bare boards, all parts, two-sided assembly, X-ray, UPS to the United States and 37.5% import duty. It is built from the house's published fees and live part prices, because its calculator prices assembly only after an upload. Five bare boards is the smallest order, so a batch of two leaves three spare.</p>
+<p>Display and battery are list prices at Digi-Key and Adafruit. The case line buys the guide's materials again for every five watches, which overstates large batches. Not included are sales tax, the probe, the printing and anyone's time. Coupons of $15 to $20 are offered on first orders.</p>
+<p>Allow two to three weeks for boards to arrive. At 50, check stock again on the day.</p>
+</section>
+
+<section id="unproven" class="risk">
+<div class="eyebrow">Unproven</div>
+<h2>What could go wrong</h2>
+<p>Design rules, electrical rules, a few hundred margin calculations and independent reviews of every connection pass. None of that is a working watch. If the first boards have a fault, the batch has it.</p>
+<dl>
+<dt>Phone updates do not exist yet</dt><dd>There is no radio software. The updater is tested in simulation, but until the radio is written, apps go in through the debug socket, with the case open.</dd>
+<dt>It may run warm on a charger</dt><dd>With every light on, USB at its highest voltage and a worn watch, the model gives 42.8 °C at the strap side against a limit of 43. Nobody has measured it.</dd>
+<dt>Battery life is calculated</dt><dd>It charges to 4.1 V to be gentle on the cell. The capacity left is 86 mAh by typical curves where 84 is needed, and sleep current has not been measured.</dd>
+<dt>Pulling the battery with every light on</dt><dd>For a fraction of a millisecond the 3 V regulator sees its output above its input, 0.29 V by typical figures and 0.31 V with the worst diodes, against a limit of 0.30. This needs the case open.</dd>
+<dt>The display has one source</dt><dd>It is Sharp's LS013B7DH03, still listed as active. The sounder is being discontinued and has a named replacement.</dd>
+<dt>The case has never been printed</dt><dd>Fit is checked on paper at ±0.2 mm. Button feel, splash resistance, static, sound and the light ports all need a sample.</dd>
+<dt>Infrared reaches a short way in</dt><dd>It receives from 2.4 m with typical parts and 1.3 m with the weakest.</dd>
+<dt>No certification</dt><dd>The radio module is certified. The watch is not, so this is a kit among friends and not a product.</dd>
+</dl>
+<p><a href="https://github.com/bddap-bot/w1/blob/__REV__/VALIDATION.md">Every requirement, with what has been shown and how to repeat it</a></p>
+</section>
+
+<section id="parts">
+<div class="eyebrow">Parts · read __READ__</div>
+<h2>Everything on the board</h2>
+<p>Prices are a board's share when buying for 5 or 50 boards, minimum quantities and spares included.</p>
+__PARTS__
+<p>Off the board: Sharp <a href="https://www.digikey.com/en/products/detail/sharp-microelectronics/LS013B7DH03/5300387">LS013B7DH03</a> display, Adafruit <a href="https://www.adafruit.com/product/1570">1570</a> battery, and the <a href="https://github.com/bddap-bot/w1/blob/__REV__/case/README.md#buy-for-five">case materials and strap</a>.</p>
+</section>
+<section>
+<h2>Want one?</h2>
+<p>Tell the person who sent you this page how many. To order alone, follow the <a href="https://github.com/bddap-bot/w1/blob/__REV__/ORDER.md">order guide</a>.</p>
+</section>
+</main>
+<footer><span>W1 · Open hardware and firmware</span><nav><a href="https://github.com/bddap-bot/w1/tree/__REV__/hardware">Hardware ↗</a><a href="https://github.com/bddap-bot/w1/blob/__REV__/REQUIREMENTS.md">Requirements ↗</a></nav></footer>
+</html>
