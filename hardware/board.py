@@ -88,12 +88,13 @@ def footprint(ref, part, where):
     out = ['footprint', q('W1:'+part.item.footprint), ['layer', q(side+'.Cu')], ['uuid', uid(ref)],
            ['at', *xy(x, y), str(angle)]]
     fab = side+'.Fab'
-    for name, value in [('Reference', ref), ('Value', part.item.value)]:
+    for name, value in [('Reference', ref), ('Value', part.item.value), ('Manufacturer', part.item.maker),
+                        ('MPN', part.item.mpn), ('LCSC', part.item.lcsc)]:
         effects = ['effects', ['font', ['size', '.5', '.5'], ['thickness', '.08']]]
         if side == 'B':
             effects.append(['justify', 'mirror'])
         out.append(['property', q(name), q(value), ['at', '0', '0', str(angle)], ['layer', q(fab)],
-                    *([['hide', 'yes']] if name == 'Value' else []), ['uuid', uid(ref+name)], effects])
+                    *([['hide', 'yes']] if name != 'Reference' else []), ['uuid', uid(ref+name)], effects])
     out += [['path', q('/'+text(uid('symbol/'+ref)))], ['attr', 'smd']]
     for index, node in enumerate(n for n in body[2:] if isinstance(n, list)):
         if node[0] != 'pad' and not node[0].startswith('fp_'):
@@ -109,8 +110,9 @@ def footprint(ref, part, where):
             number = text(node[1])
             if number:
                 net = part.nets[number]
-                if net != '-':
-                    node.append(['net', q(net)])
+                if net == '-':
+                    net = f'unconnected-({ref}-{part.pins[number]}-Pad{number})'
+                node.append(['net', q(net)])
                 node += [['pinfunction', q(part.pins[number])], ['pintype', q('passive')]]
         out.append(node+[['uuid', uid(f'{ref}/{index}')]])
     return out
