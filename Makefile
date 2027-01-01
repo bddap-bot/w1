@@ -11,6 +11,23 @@ verify: preview
 	python3 tools/pages.py
 	python3 tools/test_board.py
 
+# Rebuild the board from its sources and check it against the house's rules.
+.PHONY: hardware route stock
+hardware:
+	python3 hardware/circuit.py
+	python3 hardware/board.py
+	python3 hardware/schematic.py
+	python3 hardware/fab.py
+	set -o pipefail; python3 hardware/check.py | tee hardware/fab/checks.txt
+
+# Route again. The same sources give the same routes.
+route:
+	python3 hardware/route.py
+
+# Read live stock and prices.
+stock:
+	python3 hardware/stock.py
+
 .PHONY: d2 preview virtual arm simulate
 d2:
 	npm --prefix tools ci --ignore-scripts --no-audit --no-fund

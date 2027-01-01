@@ -1,9 +1,8 @@
 """Check the board and package against the W1 column of MANUFACTURING.md.
 
-python3 hardware/check.py    needs kicad-cli and KiCad's pcbnew module
+python3 hardware/check.py    needs kicad-cli
 """
 import csv
-import io
 import json
 import subprocess
 import sys
@@ -12,13 +11,12 @@ import zipfile
 from math import hypot
 from pathlib import Path
 
-from board import HERE, RULES, library, place, placement, route_rows
+from board import HERE, RULES, library, pad_outlines, place, placement, route_rows, tab_holes
 from circuit import ITEMS, PARTS
 from fab import OUT
-from route import pads
 from sexp import one, text
 
-SMD_PAD_GAP, WEB, PAD_HOLES, VIA_OFF_PAD = .15, .10, .45, .10
+SMD_PAD, SMD_PAD_GAP, WEB, PAD_HOLES, VIA_OFF_PAD = .25, .15, .10, .45, .10
 # JLCPCB minimum spacing: 0402-0402 .15, 0402-0603 .18, 0402-SOT .20, any-QFN 1.00. Families it does not list use .20.
 CHIP = {'R_0402': '0402', 'C_0402': '0402', 'DPY0002A': '0402', 'C_0603': '0603'}
 NO_LEAD = {'DLH0010A', 'TDFN-8_2x2', 'LGA-12_2x2', 'HLGA-10_2x2', 'BMD-340', 'LGA-5_3.5x2.65_Mic'}
@@ -83,18 +81,13 @@ def kicad():
 
 
 def copper():
-    out = io.StringIO()
-    pads(out)
-    lands, holes = [], []
-    for line in out.getvalue().splitlines():
-        name, net, layers, kind, x, y, n, *rest = line.split()
-        v = [float(r) for r in rest]
-        if kind in 'SH' and not name.endswith('.belly'):
-            lands.append((name, net, layers, list(zip(v[::2], v[1::2]))))
-        elif kind == 'N':
-            holes.append((name, list(zip(v[::2], v[1::2]))))
+    outlines = list(pad_outlines())
+    lands = [(name, net, side, points) for name, net, side, _, points in outlines if side]
+    holes = [(name, points) for name, _, side, _, points in outlines if not side]
+    worst = min((min(max(v)-min(v) for v in zip(*p[3])), p[0]) for p in lands)
+    report('narrowest pad', worst[0], SMD_PAD, worst[1])
     pairs = [(gap(a[3], b[3]), a, b) for i, a in enumerate(lands) for b in lands[:i]
-             if set(a[2]) & set(b[2]) and near(a[3], b[3])]
+             if a[2] == b[2] and near(a[3], b[3])]
     worst = min((p for p in pairs if p[1][1] != p[2][1] or p[1][1] == '-'), key=lambda p: p[0])
     report('gap between pads of different nets', worst[0], SMD_PAD_GAP, f'{worst[1][0]} {worst[2][0]}')
     # Two halves of one ring share a pad number and are meant to merge.
@@ -167,7 +160,8 @@ def package():
         holes = z.read('W1-PTH.drl').decode().count('\nX')
         vias = sum(r['kind'] == 'via' for r in route_rows())
         count('plated holes drilled differ from the vias routed', [] if holes == vias else [holes, vias])
-        count('bare holes other than the microphone port', [] if z.read('W1-NPTH.drl').decode().count('\nX') == 1 else ['W1-NPTH.drl'])
+        bare, want = z.read('W1-NPTH.drl').decode().count('\nX'), len(list(tab_holes()))+4+1
+        count('bare holes other than tabs, tooling and the microphone port', [] if bare == want else [bare, want])
 
 
 def main():

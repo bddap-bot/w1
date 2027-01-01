@@ -1,0 +1,14 @@
+USD,2 assembled,5 assembled,Source
+Five bare boards,25.20,25.20,https://cart.jlcpcb.com/quote
+Parts,91.50,205.41,stock.csv
+"Setup, two faces",51.12,51.12,https://jlcpcb.com/help/article/pcb-assembly-price
+"Stencils, two faces",16.42,16.42,https://jlcpcb.com/help/article/pcb-assembly-price
+Loading 48 part reels,73.44,73.44,https://jlcpcb.com/help/article/pcb-assembly-price
+"Placing 441 joints a board, at least $0.48",1.41,3.53,https://jlcpcb.com/help/article/pcb-assembly-price
+X-ray of 12 parts a board,19.68,29.40,https://jlcpcb.com/help/article/pcb-assembly-price
+"Two fixtures, packing and placement confirmation",17.37,17.37,https://jlcpcb.com/help/article/pcb-assembly-price
+Before freight and duty,296.14,421.88,
+"Freight, UPS Express Saver",25.54,25.54,https://cart.jlcpcb.com/quote
+"US duty, 37.5% of the goods",111.05,158.21,https://jlcpcb.com/help/article/us-tariff-policy-faq
+Delivered,432.73,605.63,
+"Delivered, per assembled board",216.37,121.13,

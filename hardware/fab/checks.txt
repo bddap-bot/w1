@@ -2,22 +2,23 @@ pass  KiCad design rules: 0
 pass  unconnected items: 0
 pass  board differs from schematic: 0
 pass  KiCad electrical rules: 0
+pass  narrowest pad: 0.250, needs 0.250 U2.1
 pass  gap between pads of different nets: 0.150, needs 0.150 U4.2 U4.1
 pass  mask web between openings: 0.150, needs 0.100 U4.2 U4.1
-pass  via hole to via hole: 0.376, needs 0.200 (17.4, 12.4, 'STAT1_IC') (16.85, 12.7, 'GND')
-pass  via land to pad: 0.100, needs 0.100 (34.55, 4.7) U1.47
-pass  via hole to component hole: 1.445, needs 0.450 (42.25, 26.6) MK1.x
-pass  component hole to tracks: 0.375, needs 0.200 
+pass  via hole to via hole: 0.326, needs 0.200 (23.9, 18.4, 'SDA') (24.45, 18.1, 'GND')
+pass  via land to pad: 0.100, needs 0.100 (34.8, 26.1) Q5.2
+pass  via hole to component hole: 0.654, needs 0.450 (1.2, 23.0) tab27.x
+pass  component hole to tracks: 0.374, needs 0.200 
 pass  narrowest track: 0.150, needs 0.150 
-pass  spacing, 0402 or 0603 to 0603: 0.250, needs 0.180 C4 C2
-pass  spacing, 0402 to 0402: 0.220, needs 0.150 D2 R1
+pass  spacing, 0402 or 0603 to 0603: 0.245, needs 0.180 R12 C4
+pass  spacing, 0402 to 0402: 0.220, needs 0.150 C30 R13
 pass  spacing, no-lead part to chip or no-lead part: 1.000, needs 1.000 U10 U8
-pass  spacing, other parts: 0.270, needs 0.200 R26 U7
+pass  spacing, other parts: 0.270, needs 0.200 D6 R17
 pass  BOM and placement references differ: 0
 pass  references listed twice: 0
 pass  BOM rows without a maker, part number or order code: 0
 pass  order codes missing from the BOM: 0
 pass  fabrication files missing or extra: 0
 pass  plated holes drilled differ from the vias routed: 0
-pass  bare holes other than the microphone port: 0
+pass  bare holes other than tabs, tooling and the microphone port: 0
 all checks pass

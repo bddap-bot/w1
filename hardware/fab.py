@@ -10,9 +10,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from board import HERE, library, place, placement
+import drawing
+from board import FRAME_X, FRAME_Y, HERE, pad_outlines, placement
 from circuit import PARTS
-from sexp import find, one
 
 OUT = HERE/'fab'
 BOARD = HERE/'W1.kicad_pcb'
@@ -68,15 +68,13 @@ def bom():
             w.writerow([item.value, ','.join(sorted(refs, key=order)), item.package, code, item.maker, item.mpn])
 
 
-def centre(ref, where):
-    """Middle of the numbered pads, which is where the assembly library puts its origin."""
-    boxes = []
-    for pad in find(library(PARTS[ref].item.footprint), 'pad'):
-        x, y = [float(v) for v in one(pad, 'at')[1:3]]
-        w, h = [float(v) for v in one(pad, 'size')[1:]]
-        boxes.append((x-w/2, y-h/2, x+w/2, y+h/2))
-    x0, y0, x1, y1 = [pick(b[i] for b in boxes) for i, pick in enumerate((min, min, max, max))]
-    return place(where, (x0+x1)/2, (y0+y1)/2)
+def centres():
+    """Middle of each part's lands, which is where the assembly library puts its origin."""
+    lands = {}
+    for name, _, side, _, points in pad_outlines():
+        if side:
+            lands.setdefault(name.split('.')[0], []).extend(points)
+    return {ref: [(min(v)+max(v))/2 for v in zip(*points)] for ref, points in lands.items()}
 
 
 def rotation(ref, side, angle):
@@ -85,13 +83,14 @@ def rotation(ref, side, angle):
 
 
 def cpl():
+    middle = centres()
     with (OUT/'W1-CPL.csv').open('w', newline='') as f:
         w = csv.writer(f, lineterminator='\n')
         w.writerow(['Designator', 'Mid X', 'Mid Y', 'Rotation', 'Layer'])
         for ref, where in sorted(placement().items(), key=lambda p: order(p[0])):
             side, angle = where[0], where[3]
-            x, y = centre(ref, where)
-            w.writerow([ref, f'{x:.4f}', f'{y:.4f}', rotation(ref, side, angle), {'F': 'Top', 'B': 'Bottom'}[side]])
+            x, y = middle[ref]
+            w.writerow([ref, f'{x-FRAME_X:.4f}', f'{y-FRAME_Y:.4f}', rotation(ref, side, angle), {'F': 'Top', 'B': 'Bottom'}[side]])
 
 
 def main():
@@ -99,6 +98,7 @@ def main():
     plots()
     bom()
     cpl()
+    drawing.write(OUT/'W1-assembly.pdf')
     print('wrote', *sorted(p.name for p in OUT.iterdir()))
 
 

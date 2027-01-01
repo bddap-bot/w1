@@ -6,7 +6,7 @@ from sexp import dump, text
 COLUMNS = [('U1', 'Radio module'), ('J1', 'USB-C and charger'), ('R8', 'Charge temperature window'),
            ('U3', '3 V supply, recovery and gauge'), ('C10', 'Reset, clock and SWD'), ('J3', 'Display and COM clock'),
            ('R30', 'Sensors'), ('MK1', 'Microphone and sounder'), ('R40', 'Infrared receiver'),
-           ('Q1', 'Light and infrared transmitters')]
+           ('C32', 'Light and infrared transmitters')]
 ROLES = {
     'power_out': {'ldo': 'VOUT', 'charger': 'SYS'},
     'output': {'buffer': '1Y 2Y', 'comparator': 'OUT', 'accel': 'INT1', 'mic': 'DATA', 'ir_rx': 'OUT'},
@@ -21,6 +21,7 @@ ROLES = {
     'bidirectional': {'accel': 'SDA', 'baro': 'SDA', 'compass': 'SDA', 'light': 'SDA', 'gauge': 'SDA', 'module': 'SWDIO'},
 }
 FLAGS = ['GND', 'VBUS', 'BAT', 'VT', 'VOSC', 'IR_VS']
+SWITCHED = {'IR_EN', 'MIC_EN'}  # processor pins that supply a part
 STEP = 1.27
 
 
@@ -30,7 +31,9 @@ def kind(item, name, net):
     for role, items in ROLES.items():
         if name in items.get(item, '').split():
             return role
-    return 'bidirectional' if item == 'module' and name[0] == 'P' else 'passive'
+    if item == 'module' and name[0] == 'P':
+        return 'power_out' if net in SWITCHED else 'bidirectional'
+    return 'passive'
 
 
 def mm(ticks):

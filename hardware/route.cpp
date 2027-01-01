@@ -18,11 +18,11 @@
 #include <vector>
 using namespace std;
 
-const double G = .05, WIDTH = 45.7, HEIGHT = 34.0, CORNER = 1.0, ANTENNA = 4.40;
-const double CLEAR = .125, EDGE = .40, VIA = .25, HOLE_GAP = .45;
+// WIDTH, HEIGHT, CORNER, ANTENNA, CLEAR, EDGE, VIA and TRACKS come from board.py through route.py.
+const double G = .05, HOLE_GAP = .50;
 const double PTH_CLEAR = .25, PTH_VIA = .45, OWN_VIA = .10;
-const double SAG = .003;  // a diagonal step passes closer to a pad corner than its ends
-const double HALF[2] = {.075, .125};
+const double SAG = .003;  // for polygons standing in for round corners, and for diagonal steps past a pad corner
+const double HALF[2] = {TRACKS};  // signal, power
 const int NX = int(WIDTH / G) + 1, NY = int(HEIGHT / G) + 1, N = NX * NY, L = 3;
 const char *NAMES[L] = {"F.Cu", "In2.Cu", "B.Cu"};
 const float LAYER_COST[L] = {1, 2.2f, 1};
@@ -116,7 +116,7 @@ void obstacles() {
                 for (int k = 0; k < 2; k++) if (d < clear + HALF[k] + SAG)
                     for (int l = 0; l < L; l++) if (p.layers >> l & 1) claim(fixedTrack[k][l * N + c], p.net);
                 if (d < OWN_VIA + VIA - 1e-4) fixedVia[c] = BLOCKED;
-                else if (d < via + VIA) claim(fixedVia[c], p.net);
+                else if (d < via + VIA + (p.kind == 'S' ? SAG : 0)) claim(fixedVia[c], p.net);
                 double e = hypot(at(c).x - p.c.x, at(c).y - p.c.y);
                 if (d < -.05) p.cells.push_back(c);
                 if (d < 0 && e < bd) bd = e, best = c;

@@ -132,7 +132,7 @@
         (length 2.54)
         (name "P0.07" (effects (font (size 1 1))))
         (number "23" (effects (font (size 1 1)))))
-      (pin bidirectional line
+      (pin power_out line
         (at -17.78 -16.51 0)
         (length 2.54)
         (name "P0.08" (effects (font (size 1 1))))
@@ -172,7 +172,7 @@
         (length 2.54)
         (name "P0.13" (effects (font (size 1 1))))
         (number "31" (effects (font (size 1 1)))))
-      (pin bidirectional line
+      (pin power_out line
         (at -17.78 -36.83 0)
         (length 2.54)
         (name "P0.14" (effects (font (size 1 1))))
@@ -182,7 +182,7 @@
         (length 2.54)
         (name "P0.15" (effects (font (size 1 1))))
         (number "33" (effects (font (size 1 1)))))
-      (pin no_connect line
+      (pin bidirectional line
         (at -17.78 -41.91 0)
         (length 2.54)
         (name "P0.16" (effects (font (size 1 1))))
@@ -197,7 +197,7 @@
         (length 2.54)
         (name "P0.21" (effects (font (size 1 1))))
         (number "36" (effects (font (size 1 1)))))
-      (pin no_connect line
+      (pin bidirectional line
         (at 17.78 36.83 180)
         (length 2.54)
         (name "P0.19" (effects (font (size 1 1))))
@@ -545,18 +545,18 @@
         (length 2.54)
         (name "EP" (effects (font (size 1 1))))
         (number "11" (effects (font (size 1 1)))))))
-  (symbol "18k"
+  (symbol "100k"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
     (in_bom yes)
     (on_board yes)
     (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "18k" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Value" "100k" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "18k_0_1"
+    (symbol "100k_0_1"
       (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "18k_1_1"
+    (symbol "100k_1_1"
       (pin passive line
         (at -7.62 0 0)
         (length 2.54)
@@ -589,18 +589,62 @@
         (length 2.54)
         (name "2" (effects (font (size 1 1))))
         (number "2" (effects (font (size 1 1)))))))
-  (symbol "1k"
+  (symbol "10u"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
     (in_bom yes)
     (on_board yes)
     (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "1k" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Value" "10u" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "1k_0_1"
+    (symbol "10u_0_1"
       (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "1k_1_1"
+    (symbol "10u_1_1"
+      (pin passive line
+        (at -7.62 0 0)
+        (length 2.54)
+        (name "1" (effects (font (size 1 1))))
+        (number "1" (effects (font (size 1 1)))))
+      (pin passive line
+        (at 7.62 0 180)
+        (length 2.54)
+        (name "2" (effects (font (size 1 1))))
+        (number "2" (effects (font (size 1 1)))))))
+  (symbol "1u"
+    (pin_names (offset 0.6))
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "1u" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "1u_0_1"
+      (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
+    (symbol "1u_1_1"
+      (pin passive line
+        (at -7.62 0 0)
+        (length 2.54)
+        (name "1" (effects (font (size 1 1))))
+        (number "1" (effects (font (size 1 1)))))
+      (pin passive line
+        (at 7.62 0 180)
+        (length 2.54)
+        (name "2" (effects (font (size 1 1))))
+        (number "2" (effects (font (size 1 1)))))))
+  (symbol "2k15"
+    (pin_names (offset 0.6))
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "2k15" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "2k15_0_1"
+      (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
+    (symbol "2k15_1_1"
       (pin passive line
         (at -7.62 0 0)
         (length 2.54)
@@ -642,6 +686,28 @@
         (length 2.54)
         (name "TAB" (effects (font (size 1 1))))
         (number "MP" (effects (font (size 1 1)))))))
+  (symbol "1k"
+    (pin_names (offset 0.6))
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "1k" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "1k_0_1"
+      (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
+    (symbol "1k_1_1"
+      (pin passive line
+        (at -7.62 0 0)
+        (length 2.54)
+        (name "1" (effects (font (size 1 1))))
+        (number "1" (effects (font (size 1 1)))))
+      (pin passive line
+        (at 7.62 0 180)
+        (length 2.54)
+        (name "2" (effects (font (size 1 1))))
+        (number "2" (effects (font (size 1 1)))))))
   (symbol "100n"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
@@ -710,18 +776,18 @@
         (length 2.54)
         (name "OUTA" (effects (font (size 1 1))))
         (number "6" (effects (font (size 1 1)))))))
-  (symbol "2k49"
+  (symbol "16k2"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
     (in_bom yes)
     (on_board yes)
     (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "2k49" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Value" "16k2" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "2k49_0_1"
+    (symbol "16k2_0_1"
       (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "2k49_1_1"
+    (symbol "16k2_1_1"
       (pin passive line
         (at -7.62 0 0)
         (length 2.54)
@@ -732,18 +798,40 @@
         (length 2.54)
         (name "2" (effects (font (size 1 1))))
         (number "2" (effects (font (size 1 1)))))))
-  (symbol "18k7"
+  (symbol "1M18"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
     (in_bom yes)
     (on_board yes)
     (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "18k7" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Value" "1M18" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "18k7_0_1"
+    (symbol "1M18_0_1"
       (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "18k7_1_1"
+    (symbol "1M18_1_1"
+      (pin passive line
+        (at -7.62 0 0)
+        (length 2.54)
+        (name "1" (effects (font (size 1 1))))
+        (number "1" (effects (font (size 1 1)))))
+      (pin passive line
+        (at 7.62 0 180)
+        (length 2.54)
+        (name "2" (effects (font (size 1 1))))
+        (number "2" (effects (font (size 1 1)))))))
+  (symbol "220n"
+    (pin_names (offset 0.6))
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "220n" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "220n_0_1"
+      (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
+    (symbol "220n_1_1"
       (pin passive line
         (at -7.62 0 0)
         (length 2.54)
@@ -785,28 +873,6 @@
         (length 2.54)
         (name "D" (effects (font (size 1 1))))
         (number "3" (effects (font (size 1 1)))))))
-  (symbol "100k"
-    (pin_names (offset 0.6))
-    (exclude_from_sim no)
-    (in_bom yes)
-    (on_board yes)
-    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "100k" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "100k_0_1"
-      (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "100k_1_1"
-      (pin passive line
-        (at -7.62 0 0)
-        (length 2.54)
-        (name "1" (effects (font (size 1 1))))
-        (number "1" (effects (font (size 1 1)))))
-      (pin passive line
-        (at 7.62 0 180)
-        (length 2.54)
-        (name "2" (effects (font (size 1 1))))
-        (number "2" (effects (font (size 1 1)))))))
   (symbol "ldo_U3"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
@@ -1140,28 +1206,6 @@
         (length 2.54)
         (name "TAB" (effects (font (size 1 1))))
         (number "MP" (effects (font (size 1 1)))))))
-  (symbol "1u"
-    (pin_names (offset 0.6))
-    (exclude_from_sim no)
-    (in_bom yes)
-    (on_board yes)
-    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "1u" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "1u_0_1"
-      (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "1u_1_1"
-      (pin passive line
-        (at -7.62 0 0)
-        (length 2.54)
-        (name "1" (effects (font (size 1 1))))
-        (number "1" (effects (font (size 1 1)))))
-      (pin passive line
-        (at 7.62 0 180)
-        (length 2.54)
-        (name "2" (effects (font (size 1 1))))
-        (number "2" (effects (font (size 1 1)))))))
   (symbol "buffer"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
@@ -1208,18 +1252,18 @@
         (length 2.54)
         (name "1Y" (effects (font (size 1 1))))
         (number "6" (effects (font (size 1 1)))))))
-  (symbol "220n"
+  (symbol "330p"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
     (in_bom yes)
     (on_board yes)
     (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "220n" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Value" "330p" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "220n_0_1"
+    (symbol "330p_0_1"
       (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "220n_1_1"
+    (symbol "330p_1_1"
       (pin passive line
         (at -7.62 0 0)
         (length 2.54)
@@ -1230,40 +1274,18 @@
         (length 2.54)
         (name "2" (effects (font (size 1 1))))
         (number "2" (effects (font (size 1 1)))))))
-  (symbol "1M21"
+  (symbol "10n_x7r"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
     (in_bom yes)
     (on_board yes)
     (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "1M21" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Value" "10n_x7r" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "1M21_0_1"
+    (symbol "10n_x7r_0_1"
       (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "1M21_1_1"
-      (pin passive line
-        (at -7.62 0 0)
-        (length 2.54)
-        (name "1" (effects (font (size 1 1))))
-        (number "1" (effects (font (size 1 1)))))
-      (pin passive line
-        (at 7.62 0 180)
-        (length 2.54)
-        (name "2" (effects (font (size 1 1))))
-        (number "2" (effects (font (size 1 1)))))))
-  (symbol "560p"
-    (pin_names (offset 0.6))
-    (exclude_from_sim no)
-    (in_bom yes)
-    (on_board yes)
-    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "560p" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "560p_0_1"
-      (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "560p_1_1"
+    (symbol "10n_x7r_1_1"
       (pin passive line
         (at -7.62 0 0)
         (length 2.54)
@@ -1359,18 +1381,18 @@
         (length 2.54)
         (name "2" (effects (font (size 1 1))))
         (number "2" (effects (font (size 1 1)))))))
-  (symbol "100R"
+  (symbol "200R"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
     (in_bom yes)
     (on_board yes)
     (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-    (property "Value" "100R" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Value" "200R" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (symbol "100R_0_1"
+    (symbol "200R_0_1"
       (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-    (symbol "100R_1_1"
+    (symbol "200R_1_1"
       (pin passive line
         (at -7.62 0 0)
         (length 2.54)
@@ -1676,6 +1698,74 @@
         (length 2.54)
         (name "VDD" (effects (font (size 1 1))))
         (number "5" (effects (font (size 1 1)))))))
+  (symbol "buffer_U14"
+    (pin_names (offset 0.6))
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "buffer_U14" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "buffer_U14_0_1"
+      (rectangle
+        (start -10.16 5.08)
+        (end 10.16 -5.08)
+        (stroke (width 0.2) (type default))
+        (fill (type background))))
+    (symbol "buffer_U14_1_1"
+      (pin input line
+        (at -12.7 2.54 0)
+        (length 2.54)
+        (name "1A" (effects (font (size 1 1))))
+        (number "1" (effects (font (size 1 1)))))
+      (pin power_in line
+        (at -12.7 0 0)
+        (length 2.54)
+        (name "GND" (effects (font (size 1 1))))
+        (number "2" (effects (font (size 1 1)))))
+      (pin input line
+        (at -12.7 -2.54 0)
+        (length 2.54)
+        (name "2A" (effects (font (size 1 1))))
+        (number "3" (effects (font (size 1 1)))))
+      (pin no_connect line
+        (at 12.7 2.54 180)
+        (length 2.54)
+        (name "2Y" (effects (font (size 1 1))))
+        (number "4" (effects (font (size 1 1)))))
+      (pin power_in line
+        (at 12.7 0 180)
+        (length 2.54)
+        (name "VCC" (effects (font (size 1 1))))
+        (number "5" (effects (font (size 1 1)))))
+      (pin output line
+        (at 12.7 -2.54 180)
+        (length 2.54)
+        (name "1Y" (effects (font (size 1 1))))
+        (number "6" (effects (font (size 1 1)))))))
+  (symbol "100R"
+    (pin_names (offset 0.6))
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "100R" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "100R_0_1"
+      (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
+    (symbol "100R_1_1"
+      (pin passive line
+        (at -7.62 0 0)
+        (length 2.54)
+        (name "1" (effects (font (size 1 1))))
+        (number "1" (effects (font (size 1 1)))))
+      (pin passive line
+        (at 7.62 0 180)
+        (length 2.54)
+        (name "2" (effects (font (size 1 1))))
+        (number "2" (effects (font (size 1 1)))))))
   (symbol "sounder"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
@@ -1776,6 +1866,52 @@
         (length 2.54)
         (name "A" (effects (font (size 1 1))))
         (number "A" (effects (font (size 1 1)))))))
+  (symbol "led_sink"
+    (pin_names (offset 0.6))
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "led_sink" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "led_sink_0_1"
+      (rectangle
+        (start -10.16 5.08)
+        (end 10.16 -5.08)
+        (stroke (width 0.2) (type default))
+        (fill (type background))))
+    (symbol "led_sink_1_1"
+      (pin passive line
+        (at -12.7 2.54 0)
+        (length 2.54)
+        (name "EN/DIM" (effects (font (size 1 1))))
+        (number "1" (effects (font (size 1 1)))))
+      (pin passive line
+        (at -12.7 0 0)
+        (length 2.54)
+        (name "RSET" (effects (font (size 1 1))))
+        (number "2" (effects (font (size 1 1)))))
+      (pin passive line
+        (at -12.7 -2.54 0)
+        (length 2.54)
+        (name "VIN" (effects (font (size 1 1))))
+        (number "3" (effects (font (size 1 1)))))
+      (pin passive line
+        (at 12.7 2.54 180)
+        (length 2.54)
+        (name "LED2" (effects (font (size 1 1))))
+        (number "4" (effects (font (size 1 1)))))
+      (pin passive line
+        (at 12.7 0 180)
+        (length 2.54)
+        (name "GND" (effects (font (size 1 1))))
+        (number "5" (effects (font (size 1 1)))))
+      (pin passive line
+        (at 12.7 -2.54 180)
+        (length 2.54)
+        (name "LED1" (effects (font (size 1 1))))
+        (number "6" (effects (font (size 1 1)))))))
   (symbol "white_led"
     (pin_names (offset 0.6))
     (exclude_from_sim no)
