@@ -2,6 +2,7 @@
   "about": "First matching rule. Run from the repo root in nix-shell. KiCad checks require the generated scene.",
   "rules": [
     {"paths": ["firmware/**", "rust-toolchain.toml"], "tests": ["nix-shell --run 'make check simulate virtual'"], "why": "The host tests, device emulation and browser clock all build from the Rust workspace"},
+    {"paths": ["hardware/**"], "tests": ["python3 hardware/circuit.py"], "why": "Every net must reach two pins and every part needs one order code"},
     {"paths": ["studies/W1D/**", "tools/**", "site/**"], "tests": ["nix-shell --run 'make verify'"], "why": "It regenerates the CAD, schematic, board and preview, then runs the KiCad checks and stages the site"},
     {"paths": ["**/*.md", ".gitignore", ".gitattributes", "test-map.json"], "tests": [], "why": "Documentation and local settings"},
     {"paths": ["**"], "tests": ["nix-shell --run 'make check simulate verify'"], "why": "The toolchain, Makefile and workflows reach every check"}
