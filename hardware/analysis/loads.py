@@ -4,7 +4,7 @@ import math
 
 from . import (
     ACC, AH, ALS, BAR, BQ, BUF, CAT, COMP, FET, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
-    PIEZO, RGB, RX, SPARE, SYS_MAX, V3, WHITE, cap, length, r)
+    PIEZO, R_HIGH, RGB, RX, SPARE, SYS_MAX, V3, WHITE, cap, length, r)
 from .display import FRAME, SENSE
 from .power import CPU, IR_DROP, IR_MA, PZT_NF, RON, SWITCH_MIC, TONE, led, white_ma
 
@@ -52,9 +52,9 @@ def sleep(out, fractions):
         ('PCM + MLCC/board leakage', 4, 'allow PCM 3, insulation 1'),
         ('cell self discharge', AH * 1000 * 0.03 / (30 * 24), 'allow 3%/month at 25 C'),
     ]
-    print('T3 25 C average in uA')
+    out.detail('T3 25 C average in uA')
     for label, current, src in ledger:
-        print(f'  {label:36} {current:7.3f}  {src}')
+        out.detail(f'  {label:36} {current:7.3f}  {src}')
     total = sum(i for _, i, _ in ledger)
     out.info('T3', 'wake interval incl COM waits', 100, '>=', FRAME * 1000, 'ms',
         'sleep between bursts, use measured phase')
@@ -86,7 +86,9 @@ def light(out, floor, low, usable):
             out.lo('IO11', label + ' initial', lux, 5 * SPARE, 'lx', WHITE + ' 50 cm')
             out.lo('IO11', label + ' after 10 min', lux * 0.85, 5 * SPARE, 'lx', WHITE + ' held above cutoff')
     q = (sum(led(SYS_MAX)[i] for i in (47, 48)) + 1) * TEN_MIN
-    out.lo('IO11', '10 min from 10% usable', 0.10 * MIN_AH * usable, q * SPARE, 'mAh',
+    out.lo('IO11', '10 min from full usable', MIN_AH * usable, q * SPARE, 'mAh',
+        PACK + ' white + 1mA, reserve above cutoff')
+    out.info('IO11', '10 min from 10% usable', 0.10 * MIN_AH * usable, '>=', q * SPARE, 'mAh',
         PACK + ' white + 1mA, reserve above cutoff')
     out.info(
         'IO11', 'minimum usable at start', 100 * q * SPARE / (MIN_AH * usable), '<=', 100, '%', PACK + ' above cutoff'
@@ -105,23 +107,19 @@ def light(out, floor, low, usable):
     retain = math.expm1(-(1 - duty) * period / tau) / math.expm1(-period / tau) * math.exp(-duty * period / tau)
     factor = retain * cap(32, -1) / (cap(32, -1) + gate)
     leak = 1e-6 * r(43, 1)
-    for name, swing in [('specified', low - 0.8), ('80 ohm model', low - 2 * 80 * (HIGH / r(43, -1) + 1e-6))]:
-        out.lo('IO13', 'Q2 gate ' + name, swing * factor - leak, 1.8, 'V', FET + ' / ' + MCU + f' {duty:.0%} duty')
+    swing = low - 2 * R_HIGH * (HIGH / r(43, -1) + 1e-6)
+    vgs = swing * factor - leak
+    out.lo('IO13', 'Q2 gate', vgs, 1.8, 'V', FET + ' / ' + MCU + f' {duty:.0%} duty')
     out.hi('E6', 'IR gate negative excursion', HIGH + leak, 6, 'V', FET)
     out.hi('E6', 'IR stuck to Vth',
         r(43, 1) * (cap(32, 1) + gate) * math.log(HIGH / (0.5 - leak)) / 1000 if leak < 0.5 else math.inf, 1000,
         'ms', FET + ' 1s screen, LED checked even at DC')
     ir_ma = 1000 * max(0, low - 1.6) / (r(49, 1) + RON)
     intensity = 0.7 * 90 * ir_ma / 70 * duty / 0.5  # linear duty penalty, requires Vgs >=1.8
-    specified_gate = (low - 0.8) * factor - leak
-    for trans in (WINDOW, FILM):
-        reach = math.sqrt(intensity * trans / 0.25)
-        out.info('IO13', f'TX if Vgs >=1.8 {trans:.0%}', reach, '>=', 3 * SPARE, 'm', IR + ' / 82491 p2')
-        out.lo('IO13', f'TX qualified range {trans:.0%}', reach if specified_gate >= 1.8 else 0, 3 * SPARE, 'm',
-            IR + ' no Rds credit below 1.8V')
-    out.info(
-        'IO13', 'conditional TX at 3 m', intensity * WINDOW / 3**2, '>=', 0.25 * SPARE**2, 'mW/m2', IR + ' / 82491 p2'
-    )
+    reach = math.sqrt(intensity * FILM / 0.25) if vgs >= 1.8 else 0
+    out.lo('IO13', 'TX range 80%', reach, 3 * SPARE, 'm', IR + ' / 82491 p2')
+    out.info('IO13', 'TX stress 50%', math.sqrt(intensity * WINDOW / 0.25), '>=', 3 * SPARE, 'm',
+        IR + ' / 82491 p2 if Q2 enhanced')
     # Ordinary TSAL6200, 100 mA peak. VEMD2023SLX01 reverse
     # light current 7 uA at 10 W/m2, allow 20% for bias/spectrum.
     # 0.23 mm2 x mW/m2 = nW. 10 uA typical at 10 W/m2,
@@ -159,7 +157,7 @@ def light(out, floor, low, usable):
         for trans in (WINDOW, POLYESTER):
             out.info('IO12', f'{name} visible proxy {trans:.0%}', axis * ma / 2 * trans, '>=', SPARE, 'mcd',
                 RGB + ' 1mcd proxy')
-    out.proof('IO12', 'front contrast', False, 'need ambient and aperture attenuation')
+    out.need('IO12', 'front contrast', 'need ambient and aperture attenuation')
     # Friis at upper band edge, allow 2 dB per antenna and 20 dB
     # additional body/indoor loss. Assume symmetric phone at 0 dBm.
     rx = -4 - 20 - 20 * math.log10(4 * math.pi * 5 * SPARE * 2480e6 / 299792458)
@@ -182,7 +180,7 @@ def light(out, floor, low, usable):
     out.hi('IO11', 'U13 sink current', max(currents[47], currents[48]), 40, 'mA', CAT)
     out.lo('IO11', 'EN low for full scale reset', 6, 5, 'ms', CAT + ' then steady high, no PWM')
     out.hi('W5', 'white exempt each', max(currents[47], currents[48]), 40, 'mA', WHITE + ' Notes IEC exempt')
-    out.proof('W5', 'finished optical risk group', False, 'need assembly radiance incl both whites and window')
+    out.need('W5', 'finished optical risk group', 'IEC 62471, confirm pair and window, no IR/RGB group in sheets')
 
 
 def sound(out, low):

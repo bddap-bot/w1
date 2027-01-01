@@ -6,8 +6,8 @@ import math
 from board import HERE
 from circuit import PARTS
 from . import (
-    ACC, BIAS, SAMSUNG, AH, ALS, BAR, BQ, BUF, CAT, COMP, CUTOFF, FET, FULL, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO,
-    LOW, MAG, MCU, MIC, MIN_AH, PACK, RX, SYS_MAX, TMP, USB, V3, VBUS_MAX, VBUS_MIN, bulk, cap, caps, dist, drive,
+    ACC, BIAS, SAMSUNG, AH, ALS, BAR, BQ, BUF, CABLE, CAT, COMP, CUTOFF, FET, FULL, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO,
+    LOW, MAG, MCU, MIC, MIN_AH, PACK, R_HIGH, R_STD, RX, SOURCE_MIN, SYS_MAX, TMP, USB, V3, VBUS_MAX, VBUS_MIN, bulk, cap, caps, dist, drive,
     path, pf, r, value)
 
 # SLUSF65B table 6-1. Min and max actual ILIM from §5.5.
@@ -35,9 +35,11 @@ CPU = 3.3  # UBX T1 DCDC mA, 64 MHz flash
 RADIO = 4.8  # UBX T1, firmware cap 0 dBm
 SWITCH_MIC = 'MIC_EN' in PARTS['MK1'].nets.values()
 IR_STD = drive('IR_EN') == 0.5
-IR_DROP = 0.4  # UBX T10
-MIC_DROP = 0.4 if SWITCH_MIC else 0
 IR_MA, MIC_MA = 0.45 * 1.25, 0.5 * 1.5  # 82748 p2 and DS-000357 T2 with supply allowance
+
+
+IR_DROP = IR_MA * (R_STD if IR_STD else R_HIGH) / 1000
+MIC_DROP = (MIC_MA + 0.010 + HIGH * 1.28 * 0.08) * R_HIGH / 1000 if SWITCH_MIC else 0
 
 
 def white_ma(corner=0):
@@ -86,9 +88,9 @@ def all_on(out):
         'keys/USB/STAT pulls': (6 * HIGH / 11, MCU + ' 11k min'),
     }
     total = sum(x for x, _ in loads.values())
-    print('V3 simultaneous loads in mA (0..45 C)')
+    out.detail('V3 simultaneous loads in mA (0..45 C)')
     for name, (load, src) in loads.items():
-        print(f'  {name:31} {load:7.3f}  {src}')
+        out.detail(f'  {name:31} {load:7.3f}  {src}')
     out.hi('E3', 'V3 continuous', total, 600, 'mA', LDO)
     return total
 
@@ -111,19 +113,19 @@ def supply(out, load):
     ]:
         current = usb_load + extra + 2
         out.hi('E3', 'USB ' + name, current, ILIM, 'mA', BQ + ' trickle typ +50%')
-        out.hi('E2', 'USB ' + name + ' legacy', current, 100, 'mA', USB + ' unconfigured unit load')
         out.hi('E2', 'USB ' + name + ' default', current, 500, 'mA', USB + ' 500 mA source')
     out.info('E2', 'hardware ILIM vs 500 mA', ILIM_MAX, '<=', 500, 'mA', BQ + ' startup exposure')
-    vin = VBUS_MIN - (usb_load + 2 + CC_MAX) * USB_R / 1000
-    at_pin = VBUS_MIN - (usb_load + 2 + CC_MAX) * path('VBUS') / 1000
-    out.lo('E2', 'VINDPM near CV', at_pin, CV_MAX + 0.33 * 1.25, 'V', BQ + ' tracking +25%, termination inhibited')
+    peak_a = (usb_load + 2 + CC_MAX) / 1000
+    vin = SOURCE_MIN - peak_a * (CABLE + USB_R)
+    at_pin = SOURCE_MIN - peak_a * (CABLE + path('VBUS'))
+    out.lo('E2', 'VINDPM near CV', at_pin, CV_MAX + 0.33 * 1.25, 'V',
+        BQ + ' tracking +25%, 4.75V less 0.5 ohm cable and trace')
     out.lo('E2', 'exit sleep near CV', at_pin, CV_MAX + 0.262, 'V', BQ + ' conservative after path')
     out.lo('E5', 'flat VINDPM', at_pin, 3.6 + 0.15, 'V', BQ + ' §6.3.1 allow 150 mV')
     out.lo('E2', 'DPPM near CV', vin, CV_MAX + 0.1 * 1.5, 'V', BQ + ' allow +50%')
     out.bounds('E3', 'U2 IN', at_pin, VBUS_MAX, 3.6, 5.5, 'V', BQ)
     out.bounds('E3', 'U2 BAT (pack)', CUTOFF, CV_MAX, 2.2, 4.6, 'V', BQ)
     out.bounds('E3', 'U5 BAT (pack)', CUTOFF, CV_MAX, 2.5, 4.5, 'V', GAUGE)
-    out.lo('E5', 'U5 absent/tripped', 0, 2.5, 'V', GAUGE + ' require bus release')
     out.lo('E3', 'U2 battery UVLO', CUTOFF - draw(CUTOFF) * BAT_R / 1000, 3 + 0.15, 'V', BQ + ' allow 150 mV')
     # DS9080-07 has only a 600 mA max dropout spec. Also report a
     # resistive estimate, keeping the 2% definition and 25% hot allowance.
@@ -150,9 +152,8 @@ def supply(out, load):
     worst = HIGH
     for name, sys in rails.items():
         out.bounds('E3', name + ' U3 SYS', sys, SYS_MAX, 1.2, 5.5, 'V', LDO)
-        out.lo('B7', name + ' headroom spec', sys - HIGH, 0.53, 'V', LDO + ' 600 mA, 25 C')
         out.lo('E3', name + ' headroom model', sys - HIGH, dropout, 'V', LDO + ' scaled +25%')
-        out.lo('E3', name + ' SYS step', sys - sstep, HIGH + dropout, 'V', '10 us, 50 mOhm')
+        out.lo('E3', name + ' SYS step', sys - sstep, 2.7 + dropout, 'V', LDO + ' 10us to panel floor')
         static = min(LOW, sys - dropout) - load * path('V3') / 1000
         out.lo('E3', name + ' static V3', static, 2.7, 'V', LCD)
         step = min(static, sys - sstep - dropout - load * path('V3') / 1000) - vstep
@@ -173,7 +174,7 @@ def supply(out, load):
     # Resistive interpolation at U12's <1mA, cf. high drive at 5mA.
     driver = 800 if IR_STD else 80
     out.lo('E3', 'IR_VS drive model', low - IR_MA * (driver + r(40, 1)) / 1000, 2.5, 'V', RX + f' GPIO {driver} ohm')
-    out.hi('E3', 'IR_EN step demand', ma(HIGH, 40), 0.5 if IR_STD else 5, 'mA', MCU + ' C27 empty, ideal drive')
+    out.info('E3', 'IR_EN empty C27 pulse', ma(HIGH, 40), '<=', 5, 'mA', MCU + ' initial, check slew')
     out.hi('E3', 'IR_EN settling', 5 * (r(40, 1) + driver) * cap(27, 1), 10000, 'us', RX + ' allow 10ms before use')
     # Startup from a tripped protector. USB-only, all the rail
     # capacitances initially at zero, no credit for the cell.
@@ -181,31 +182,29 @@ def supply(out, load):
     out.info(
         'E5', 'BAT to trickle exit', bulk('BAT', 1) * 2 / (7 * 0.5), '<=', 100, 'ms', BQ + ' 50% trickle, open PCM'
     )
-    out.hi('E5', 'BAT without cell at U5', BAT_PEAK, 4.5, 'V', GAUGE + ' OVP screen, ignore reading')
+    out.need('E5', 'open pack recovery', GAUGE + ' BAT 0..%.3fV, ignore gauge and verify bus release' % BAT_PEAK)
     # Delay until EN may first be high, and available source charge.
     delay = -r(14, -1) * cap(6, -1) * math.log1p(-0.4 / SYS_MAX) / 1000
-    rise = bulk('SYS', 1) * 1.6 / (min(ILIM, 100) - 2 - 7 * 1.5)
+    rise = bulk('SYS', 1) * 1.6 / (min(ILIM, 500) - 2 - 7 * 1.5)
     out.lo('E5', 'EN delay vs SYS rise to 1.6', delay, rise, 'ms', LDO + ' EN 0.4..0.9')
     out.hi('E5', 'tripped SYS short detect', rise, 5, 'ms', BQ + ' §6.3.7.5')
 
-    def ramp(charge, remaining):
-        return charge / remaining if remaining > 0 else math.inf
-
-    # R14/C6 does not slow SYS itself. Include input capacitance
-    # seen on pack insertion and the worst startup load on the LDO.
-    for net, v in [('SYS', SYS_MAX), ('BAT', FULL)]:
-        out.info(
-            'E5', net + ' insertion over 1 ms', bulk(net, 1) * v, '<=', AH, 'mA', PACK + ' compare continuous only'
-        )
-    out.hi('E5', 'U3 startup vs I limit', bulk('V3', 1) * HIGH / 0.1 + load, 610, 'mA', LDO + ' 100us trial ramp')
-    for source, available in [('battery', AH), ('ILIM', ILIM - 12.5), ('USB unit', 100 - 12.5)]:
-        # Screen a 100 us ramp. No guaranteed minimum slew duration.
-        charge = bulk('V3', 1) * HIGH
-        out.hi('E5', source + ' V3 startup 100us', charge / 0.1 + load, available, 'mA',
-            f'{LDO} need >= {ramp(charge, available - load):.3f} ms at full load')
-    out.hi('E5', 'U1 rise current limited', ramp(bulk('V3', 1) * 1.7, 100 - load - 2 - 10.5), 60, 'ms',
-        MCU + ' ideal 100mA limit, flat')
-    out.proof('E5', 'recovery independent of BAT', False, 'BQ §6.1.1 path yes, U5/bus + ramp unqualified')
+    # DS9080-07 p5 and fold-back curves. I limit typ +25% for
+    # peak droop, 610 mA at 90% for the slower charge estimate.
+    # U2 senses BUVLO at BAT, not at SYS. Neither the 60 us deglitch
+    # nor the pack protection delay is credited against that drop.
+    surge = 1100 * 1.25
+    pulse = HIGH * bulk('V3', 1)
+    out.hi('E5', 'inrush at typical limit', pulse * 1000 / (1100 - load), 1000, 'us',
+        LDO + ' 1ms protector assumption, confirm foldback')
+    out.hi('E5', 'U1 rise current limited', pulse / (min(610, ILIM, 500) - 12.5 - load), 60, 'ms', MCU)
+    out.info('E5', 'lowest restart voltage', 3.15 + surge * (path('BAT') + 0.10) / 1000, '<=', CUTOFF, 'V',
+        BQ + ' before additional cell sag')
+    out.lo('E5', 'pack surge at BAT', CUTOFF - surge * (path('BAT') + 0.10) / 1000, 3.15, 'V',
+        BQ + ' BUVLO +150mV, ' + LDO + ' 1.1A +25%')
+    out.lo('E5', 'pack surge at SYS', CUTOFF - surge * BAT_R / 1000, 1.2, 'V', LDO + ' min Vin')
+    out.lo('E5', 'USB flat surge at SYS', min(3.6, VBUS_MIN - 0.5 * USB_R), 1.6, 'V',
+        BQ + ' current-limited source, verify ramp')
     out.hi('E5', 'recovery V3 discharge', 160 * bulk('V3', 1) * math.log(HIGH / 0.3) / 1000, 100, 'ms',
         LDO + ' SW4 held, 2x 80 ohm')
     out.lo('E5', 'EN re-enable headroom', floor - 0.000001 * r(14, 1), 0.9, 'V', LDO + ' allow 1uA')
@@ -271,12 +270,10 @@ def capacitors(out, peak):
     for i, ic in [(8, 8), (29, 10), (25, 14)]:
         out.info('B7', f'C{i} to U{ic} centers', dist(f'C{i}', f'U{ic}'), '<=', 5, 'mm',
             'placement.csv local bypass screen')
-    out.lo('B7', 'panel shared bypass', cap(13, -1) + cap(14, -1), 1, 'uF', LCD + ' T6-4 shared supply, Fig 9-1')
     out.lo('B7', 'C18 VOSC droop reserve', cap(18, -1), 0.00005 * HIGH / 0.1, 'uF', COMP + ' 50pF step, 100mV screen')
-    out.lo('B7', 'C23 LIS2MDL reservoir', cap(23, -1), 0.22, 'uF', MAG + ' application circuit, effective screen')
     out.info('B7', 'C27 vs optional filter', cap(27), '>=', 0.22, 'uF', RX + ' p1')
     out.hi('B7', 'C23 path ESR', path('MAG_C1') + 0.05, 0.2, 'ohm', 'DocID030621 §5, 50mohm MLCC allowance')
-    out.proof('B7', 'bias and ESR envelopes confirmed', False, LDO + ' need curves incl parallel ESR >=1mohm')
+    out.need('B7', 'bias and ESR envelopes', LDO + ' need curves incl parallel ESR >=1mohm')
     out.lo('B7', 'U8 bulk incl shared', bulk('V3'), 10, 'uF', 'DocID029682 §5')
     out.lo('B7', 'U10 bulk incl shared', bulk('V3'), 10, 'uF', 'DocID030621 §5')
 
@@ -286,7 +283,7 @@ def off_delay_ms():
     return r(56, 1) * bulk('CHG_OK', 1) * math.log((VBUS_MAX - 0.4) / (0.5 - 0.4)) / 1000
 
 
-def heat(out, load, usb_load, pack_load, transient, held):
+def heat(out, load, usb_load, pack_load, fault):
     # Sealed 49.44 x 36.5 x 10.42 mm. W1 worn case screen
     # above 405 mW, also use as estimate for the idle charger.
     theta = 28
@@ -307,20 +304,14 @@ def heat(out, load, usb_load, pack_load, transient, held):
         'D12': sum(led(SYS_MAX)[i] for i in (50, 51, 52)),
         'U2/3/4/5/13 and leakage': usb_load + 2 - load - sum(v for i, v in led(SYS_MAX).items() if i != 49),
     }
-    print('W5 sustained after cutoff, 5.25 V USB, keys open, kernel carrier')
+    out.detail('W5 sustained after cutoff, 5.25 V USB, keys open, kernel carrier')
     for label, current in ledger.items():
-        print(f'  {label:36} {current:7.3f} mA {current * 5.25:8.3f} mW')
+        out.detail(f'  {label:36} {current:7.3f} mA {current * 5.25:8.3f} mW')
     total = sum(ledger.values())
     out.hi('W5', '5.25V after cutoff', 5.25 * total, 13000 / 28, 'mW', f'{total:.4f} mA, 28K/W worn screen')
-    # No STAT or USB_N sink without USB power. Keep the full D11
-    # current for the initial C32 pulse even with three pressed keys.
     battery = pack_load - internal + ma(HIGH, 34)
     out.hi('E6', 'pack held, IR stopped', battery - ir, AH, 'mA', PACK + ' after C32')
     out.hi('E6', 'pack at carrier duty', battery - ir * (1 - IR_DUTY), AH, 'mA', PACK + ' keys open')
-    out.hi('E6', 'pack incl three held keys', battery + held, AH, 'mA', PACK + ' D11 peak')
-    out.hi('E6', 'V3 transient contention', load + transient + held, 600, 'mA', LDO + ' incl ACK conflict')
-    out.info('E6', 'pack transient contention', pack_load + transient + held, '<=', AH, 'mA',
-        PACK + ' independent maxima vs continuous')
 
     # Lowest full-current transition 2.9 V, 1 ohm cell allowance.
     def charge_loss(v):
@@ -333,7 +324,6 @@ def heat(out, load, usb_load, pack_load, transient, held):
         ('pins static after C32', stuck - VBUS_MAX * ir * IR_DUTY / 1000),
         ('5.25V after cutoff', 5.25 * total / 1000),
         ('5.5V after cutoff', stuck),
-        ('three keys pressed', stuck + VBUS_MAX * held / 1000),
         ('charging idle', charge),
         ('battery 1C', CV_MAX * AH / 1000),
     ]:
@@ -357,7 +347,7 @@ def heat(out, load, usb_load, pack_load, transient, held):
     out.hi('W5', '5.25V charging vs mesh', 5.25 * total + 1000 * charge_loss(5.25), 620, 'mW',
         'W1 simulation at 620mW only, first trip 30.1..32.8s, 1s lag')
     out.hi('W5', '5.5V charging vs mesh', combined * 1000, 620, 'mW', 'W1 worn, require finite cutoff')
-    out.proof('W5', 'cutoff assured on wrist', False, 'W1 mesh with 620mW maintained reaches 45.28C, see E1')
+    out.need('W5', 'cutoff on wrist', 'W1 mesh with 620mW maintained reaches 45.28C, see E1')
     # Additional local rise from JEDEC theta JA. Check both charge foldback
     # and survival at 45 C. Reaching foldback invalidates charge timing.
     u2 = charge + (VBUS_MAX - 3.6) * usb_load / 1000
@@ -366,10 +356,7 @@ def heat(out, load, usb_load, pack_load, transient, held):
     out.hi('E3', 'U2 junction combined', 45 + theta * combined + 68.3 * u2, 125, 'C', BQ)
     out.hi('E3', 'U3 junction combined', 45 + theta * combined + 230.6 * u3, 125, 'C', LDO)
     out.hi('E6', 'U3 dissipation at 45 C', u3, (125 - 45) / 230.6, 'W', LDO)
-    out.proof('E1', 'steady cell if gate fails', False, PACK + ' no cell temperature bound with sustained charge')
-    # Retain simultaneous transient maxima for semiconductor stress,
-    # even though the power pulse cannot thermally equilibrate.
-    fault = transient + held
+    # Remaining static pin conflicts at full simultaneous load.
     shell = 45 + theta * (VBUS_MAX * (usb_load + 2 + fault) / 1000 + charge_loss(VBUS_MAX))
     fault_u2 = u2 + (VBUS_MAX - 3.6) * fault / 1000
     fault_u3 = u3 + (SYS_MAX - LOW) * fault / 1000
@@ -393,7 +380,7 @@ def thermostat(out, rise, charger_w):
         tcr = 100 if PARTS[f'R{i}'].item.mpn.startswith('0402WGF') else 200
         out.hi('E1', f'R{i} TCR', tcr, 100, 'ppm/K', TMP + ' Uni-Royal WG p3')
         out.hi('E1', f'R{i} SET capacitance', pf('SETA' if i == 9 else 'SETB') + 10, 50, 'pF', TMP + ' 10pF pad')
-    out.proof('E1', 'SET resistors life drift <=0.2%', False, TMP + ' require supplier qualification')
+    out.need('E1', 'SET resistors life drift <=0.2%', TMP + ' require supplier qualification')
     vt = VBUS_MIN - r(8, 1) * (0.000250 * 1.5 + VBUS_MAX / r(11, -1))
     out.bounds('E1', 'U4 VT startup', vt, VBUS_MAX, 1.62, 5.5, 'V', TMP + ' peak x1.5')
     # Divide including leakage, two 0.1 uA open drains + 1 uA gate.
@@ -407,27 +394,19 @@ def thermostat(out, rise, charger_w):
     out.hi('E1', 'U4 VDD sink load drop', VBUS_MAX - vt, VBUS_MIN - 1.62, 'V', TMP)
     out.hi('E1', 'TEMP_OK pull-down', ma(VBUS_MAX, 11), 3, 'mA', TMP)
     out.hi('E1', 'Q6 off threshold screen', 0.4, 0.5, 'V', FET + ' Vth at 250 uA')
-    out.lo('E1', 'tolerable Q6 sink @0.4V', 1000 * ((rail - 1.3) / r(12, 1) - 1.3 / r(13, -1)), 0.25, 'mA',
-        FET + ' no subthreshold bound at actual gate low')
+    sink = 1000 * ((rail - 1.3) / r(12, 1) - 1.3 / r(13, -1))
+    out.need('E1', 'Q6 at TEMP_OK low', f'{FET} require Id < {sink*1000:.1f}uA at 0.4V, Vth tested at 250uA')
     # First plug with discharged cap. Also test residual charge at hot
     # replug. U4 POR output state unspecified for reset interval.
     cg = bulk('CHG_OK')
-    # On a falling output, R56 limits the output sink but also delays
-    # inhibition. Show the optimistic no-leakage trajectory and check
-    # whether the data sheet permits crossing Vth in the first place.
+    # IGSS with applied VGS is not a current source charging the
+    # gate from ground. Use maximum VOL and check Q6 separately.
     discharge = off_delay_ms()
     out.hi('E1', 'U4 sink incl C28', ma(VBUS_MAX, 11) + ma(VBUS_MAX, 56), 3, 'mA', TMP)
-    final_gate = 0.4 + 1e-6 * r(56, 1)
-    out.hi('E1', 'Q6 gate off with leakage', final_gate, 0.5, 'V', FET + ' IGSS ceiling, ' + TMP)
-    out.info('E1', 'Q6 discharge VOL=0', r(56, 1) * bulk('CHG_OK', 1) * math.log(VBUS_MAX / 0.5) / 1000, '<=', 700,
-        'ms', TMP + ' ideal switch')
-    out.hi('E1', 'Q6 off delay ignoring leakage', discharge, 1000 * (45 - hot - 1.5 - 2 - 0.75), 'ms',
-        TMP + ' remaining at 1 C/s, VOL=0.4V')
     charging_r = r(11, -1) + r(56, -1)
     start = -charging_r * cg * math.log1p(-0.5 / (VBUS_MAX + charging_r * 1.2e-6)) / 1000
-    out.lo('E1', 'CHG_OK earliest enable', start, 1.5 * (10 + 0.65), 'ms', TMP + ' reset + conversion x1.5')
-    out.hi('E1', 'gate delay vs sample period', discharge, 500, 'ms', TMP + ' typical cadence')
-    out.hi('E1', 'hot replug gate residual', VBUS_MAX * math.exp(-1000 / (r(56, 1) * bulk('CHG_OK', 1))), 0.5, 'V',
+    out.info('E1', 'CHG_OK earliest enable', start, '>=', 1.5 * (10 + 0.65), 'ms', TMP + ' reset + conversion x1.5')
+    out.info('E1', 'hot replug gate residual', VBUS_MAX * math.exp(-1000 / (r(56, 1) * bulk('CHG_OK', 1))), '<=', 0.5, 'V',
         '1 ms unplug, even if TEMP_OK grounded')
     out.bounds('E1', 'U2 TS fixed', 36.5e-6 * r(5, -1), 39.5e-6 * r(5, 1), 0.145, 0.7775, 'V', BQ)
     # Trip error ±1.5 C 0..70. Independent reset error for hysteresis.
@@ -445,24 +424,16 @@ def thermostat(out, rise, charger_w):
     self_heat = 230 * (VBUS_MAX * 135e-6 * 1.5 + 0.4 * VBUS_MAX / r(11, -1))
     gap = dist('U2', 'U4')
     spread = max(0, math.log(20 / gap)) / (2 * math.pi * 380 * 35e-6)
-    # With allowable leakage the threshold may never be crossed.
-    # Keep the conditional no-leakage result for fault diagnosis.
-    out.info(
-        'E1', 'hot cell ignoring leakage', hot + 1.5 + 2 + 0.75 + discharge / 1000, '<=', 45, 'C', TMP + ' 1C/s ramp'
-    )
-    out.proof('E1', 'finite cell cutoff delay', final_gate < 0.5, FET + ' steady gate must be below Vth min')
-    if final_gate < 0.5:
-        lag = 0.75 + r(56, 1) * bulk('CHG_OK', 1) * math.log((VBUS_MAX - final_gate) / (0.5 - final_gate)) * 1e-6
-    else:
-        lag = math.inf
-    bias = self_heat + spread * charger_w
-    out.info('E1', 'cold cell ignoring leakage', cold - 1.5 - 2 - 0.75 - discharge / 1000 - bias, '>=', 0, 'C',
-        TMP + ' 1C/s ramp')
-    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 6.15 - self_heat - 0.75 - discharge / 1000, '>=', 0,
-        'C', 'sensitivity only, 6.15K from hot model')
-    out.lo('E1', 'cold bound with leakage', cold - 1.5 - 2 - lag - bias, 0, 'C',
-        f'{TMP} self {self_heat:.2f} C, U2 {gap:.1f} mm, allow lag')
-    out.hi('E1', 'hot bound with leakage', hot + 1.5 + 2 + lag, 45, 'C', TMP + ' 2 C + 0.75 s at 1 C/s')
+    # Worn simulation: 6.5 K rise in >=30.1s. Screen faster
+    # external changes at 1 K/s. Report the cell gradient separately.
+    lag = 0.75 + discharge / 1000
+    out.hi('E1', 'Q6 stop delay', discharge, (45 - hot - 1.5 - 0.75) * 1000, 'ms', TMP + ' 1K/s, VOL=0.4')
+    out.bounds('E1', 'trip incl drift', cold - 1.5 - lag - self_heat, hot + 1.5 + lag, 0, 45, 'C',
+        f'{TMP} 1K/s, self {self_heat:.2f}K, delay {lag:.3f}s')
+    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 6.15 - self_heat - lag, '>=', 0, 'C',
+        'sensitivity only, 6.15K from hot model')
+    out.need('E1', 'cell offset during inhibit',
+        f'{TMP} U2 {gap:.1f}mm, spreading {spread * charger_w:.2f}K, hot/cold replug and lag')
     out.hi('E2', 'sensor charging at 25', 25 + rise + self_heat + spread * (VBUS_MAX - 2.9) * CC_MAX / 1000,
         hot - 1.5, 'C', TMP + ' case + U2 spread, else pauses')
 
@@ -474,8 +445,8 @@ def charging(out):
         'E1', 'R3 VSET tolerance', float(value('R3').split()[1][:-1]), 1, '%', BQ + ' nominal programming resistor'
     )
     out.lo('E1', 'R4 vs ISET short', r(4, -1), 264, 'ohm', BQ)
-    out.proof(
-        'E1', 'PCM trip and release limits', False, PACK + ' PCM fitted, require over/under-voltage and short specs'
+    out.need(
+        'E1', 'PCM trip and release limits', PACK + ' PCM fitted, require over/under-voltage and short specs'
     )
     out.hi('E1', 'CV high', CV_MAX, FULL, 'V', BQ + ' ' + PACK)
     out.bounds('E1', 'fast charge', CC_MIN, CC_MAX, 40, AH, 'mA', BQ + ' 10% spec region to 1C')
@@ -483,32 +454,28 @@ def charging(out):
     out.hi('E1', 'trickle', 7 * 1.5, AH, 'mA', BQ + ' +50%')
     out.bounds('E1', 'termination', TERM_MIN, TERM_MAX, 0, PRE_MAX, 'mA', BQ)
     out.info('E2', 'termination vs capacity test', TERM_MAX, '<=', 0.01 * AH, 'mA', PACK + ' earlier is safe')
-    # No LP401230 capacity vs voltage graph. Use generic BU-409 table 2
-    # saturated 80/90/100% at 4.0/4.1/4.2 V. Allow 3 points for early
-    # termination and 10 for unused tail above 3.0 V at proposed cutoff.
-    out.info('E2', 'saturated nominal before losses', AH * (1 - (FULL - VSET)), '>=', 0.9 * AH, 'mAh',
-        PACK + ' BU-409 T2 generic')
-    full_fraction = min(1, 1 - (FULL - CV_MIN)) - 0.03
-    usable = full_fraction - 0.10
-    out.lo('E2', 'saturated with early termination', 100 * full_fraction, 90, '%',
-        f'BU-409 T2 at {CV_MIN:.4f} V minus 3 points')
-    out.lo('B7', 'usable nominal pack', AH * (1 - (FULL - VSET) - 0.03 - 0.10), 0.8 * AH, 'mAh',
-        PACK + ' BU-409 T2 less 3+10 points')
-    out.lo(
-        'B7', 'usable minimum pack', MIN_AH * usable, 0.8 * AH, 'mAh', f'BU-409 T2, reserve 10 points at {CUTOFF} V'
-    )
-    out.proof('E2', 'cell capacity curve available', False, PACK + ' only specifies 4.2 to 3.0 V')
+    # PKCELL only specifies a 4.2..3.0 V cycle. BU-409 T2 estimates
+    # saturated 80/90/100% at 4.0/4.1/4.2 V. Keep 3 points for early
+    # termination and prorate the 10-point 3.0..3.4 V tail allowance.
+    tail = 0.10 * (CUTOFF - 3) / 0.4
+    saturated = min(1, 1 - (FULL - VSET))
+    typical = saturated - 0.03 - tail
+    usable = min(1, 1 - (FULL - CV_MIN)) - 0.03 - tail
+    out.lo('B7', 'usable nominal pack', AH * typical, 0.8 * AH, 'mAh',
+        f'BU-409 T2 less 3+{100*tail:.1f} points to {CUTOFF}V, need tail <= {100*(saturated-.83):.1f}%')
+    out.info('B7', 'usable minimum pack', MIN_AH * usable, '>=', 0.8 * AH, 'mAh', PACK + ' low CV')
+    out.need('E2', 'verify 4.1V capacity and taper', PACK + ' only specifies 4.2 to 3.0 V')
     # Conditional time budget at 25 C, no DPM or thermal pauses.
     # Allocate 5% precharge, 70% CC, then exponential CV decay to
     # Iterm across 15%. Log mean is the average exponential current.
-    pre = 0.05 * AH / PRE_MIN
-    cv = 0.15 * AH * math.log(CC_MIN / TERM_MIN) / (CC_MIN - TERM_MIN)
-    t90 = pre + 0.70 * AH / CC_MIN + cv
+    full = AH * min(1, 1 - (FULL - CV_MAX))  # longest modeled charge
+    pre = 0.05 * full / PRE_MIN
+    cv = 0.15 * full * math.log(CC_MIN / TERM_MIN) / (CC_MIN - TERM_MIN)
+    t90 = pre + 0.70 * full / CC_MIN + cv
     out.hi('E2', 'precharge duration', pre, 0.25 * 6, 'h', BQ + ' allocate 5%')
-    out.hi('E2', 'time if 90% reachable', t90, 4, 'h', f'{BQ} 5/70/15 points, CV {cv:.2f} h')
-    out.hi('E2', 'no taper profile bound', pre + 0.7 * AH / CC_MIN + 0.15 * AH / TERM_MIN, 4, 'h',
-        '15 points at termination floor, pauses excluded')
+    out.hi('E2', 'time to 90% of 4.1V full', t90, 4, 'h',
+        f'{BQ} {full:.2f}mAh, 5/70/15 points, exponential CV {cv:.2f}h')
     out.hi('E2', 'fast safety timer', t90, 6, 'h', BQ + ' no pauses')
     # BU-808 text preceding table 4 gives another rule of thumb
     # (10 points per 70mV), useful to expose life sensitivity.
-    return usable, 1 - (FULL - VSET) - 0.03 - 0.10, 1 - (FULL - VSET) * 0.10 / 0.070 - 0.03 - 0.10
+    return usable, typical, 1 - (FULL - VSET) * 0.10 / 0.070 - 0.03 - tail

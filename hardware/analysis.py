@@ -12,8 +12,8 @@ def main():
     display.oscillator(out, low)
     display.timing(out, low)
     usable = power.charging(out)
-    transient, held = interfaces.stress(out, low)
-    power.thermostat(out, *power.heat(out, load, usb_load, pack_load, transient, held))
+    fault = interfaces.stress(out, low)
+    power.thermostat(out, *power.heat(out, load, usb_load, pack_load, fault))
     loads.sleep(out, usable)
     loads.light(out, floor, low, usable[0])
     loads.sound(out, low)
@@ -22,8 +22,7 @@ def main():
     interfaces.signals(out, low)
     loss.esd(out)
     loss.collapse(out, load)
-    print(f'{len(out.failed)} failed or unproven of {out.count} checks')
-    return int(bool(out.failed))
+    return out.finish()
 
 
 if __name__ == '__main__':

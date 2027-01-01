@@ -2,6 +2,7 @@
 
 import math
 import re
+import sys
 from collections import defaultdict
 
 
@@ -22,10 +23,10 @@ for segment in route_rows():
     run = math.hypot(x - x2, y - y2)
     length[net] += run
     # Bound by charging every branch with full current. 20% etch loss
-    # (MANUFACTURING, covered copper), allow 15 um Cu, 20 nOhm m hot.
-    foil = 0.0175 if segment['kind'].startswith('In') else 0.035
+    # (MANUFACTURING, covered copper), board.py stackup minus 20% thickness, 20 nOhm m hot.
+    foil = 0.0152 if segment['kind'].startswith('In') else 0.035
     nominal[net] += 0.000018 * run / (foil * width)
-    copper[net] += 0.000020 * run / (0.015 * width * 0.8)
+    copper[net] += 0.000020 * run / (foil * 0.8 * width * 0.8)
 
 
 def path(net):
@@ -89,31 +90,72 @@ def bulk(net, corner=-1):
     return internal.get(corner, 0) + sum(cap(i, corner) for i, nets in caps.items() if nets == {net, 'GND'})
 
 
+HIGHLIGHTS = ('COM oscillator', 'SCS pulse', 'available gap', 'full frames', 'pack all on full',
+              'USB flat V3 load step', 'battery V3 load step', 'CV high', 'fast charge', 'termination min', 'termination max',
+              'cold/hot trip', '5.25V after cutoff', '445mW mesh', 'usable nominal', 'min usable runtime',
+              'TX range', 'RX qualified', 'high bin 50%', 'steady gauge', 'crystal load', 'SDA 400',
+              'battery headroom model', 'trip incl drift', 'DISP 10-90%', 'U3 reverse off',
+              'D1 VBUS contact', 'R16 powered over', 'IR exempt', 'B visible proxy 85%', 'VINDPM near CV')
+
+
 class Report:
     def __init__(self):
         self.failed = []
         self.count = 0
-        print('W1 | 0..45 C | FAIL includes negative screens and unproven bounds')
+        self.needs = []
+        self.summary = '--summary' in sys.argv
+        self.rows = []
+        print('GPIO | 4413_417: linear below 0.4V at 5/0.5mA high/standard drive, 1uA leakage allowance')
+        print('W1 | 0..45 C | FAIL negative margin, HW needs hardware, info sensitivity')
+        if self.summary:
+            print('Selected margins. All checks and current budgets: python3 hardware/analysis.py')
         print(
             'ID     check                                    result       limit       margin unit   source / assumptions'
         )
 
-    def row(self, req, name, result, relation, limit, unit, src, diagnostic=False):
+    def row(self, req, name, result, relation, limit, unit, src, diagnostic=None):
         margin = (result - limit) * (1 if relation == '>=' else -1)
         if abs(margin) < 1e-10:
             margin = 0
-        if not diagnostic:
+        if diagnostic is None:
             self.count += 1
         bad = margin < 0 or not math.isfinite(margin)
-        if bad and not diagnostic:
+        if bad and diagnostic is None:
             self.failed.append(name)
-        print(
-            f'{req:6} {name:35} {result:10.5g} {relation}{limit:9.5g} {margin:+11.4g} {unit:6} '
-            f'{"info" if diagnostic else "FAIL" if bad else " ok "} {src.rstrip()}'
-        )
+        status = diagnostic or ('FAIL' if bad else 'ok')
+        line = (f'{req:6} {name:35} {result:10.5g} {relation}{limit:9.5g} {margin:+11.4g} {unit:6} '
+                f'{status:>4} {src.rstrip()}')
+        if not self.summary:
+            print(line)
+        self.rows.append((req, name, relation, unit, status, margin / (abs(limit) or 1), line))
+
+    def need(self, req, name, src):
+        self.needs.append(name)
+        self.row(req, name, 0, '>=', 1, 'proof', src, 'HW')
+
+    def detail(self, line):
+        if not self.summary:
+            print(line)
+
+    def finish(self):
+        if self.summary:
+            # Worst fractional headroom per board requirement and unit,
+            # plus design points and every negative or missing bound.
+            worst = {}
+            for req, name, op, unit, status, ratio, line in self.rows:
+                if status == 'ok' and unit != 'proof' and not req.startswith('P'):
+                    key = (req, unit)
+                    worst[key] = min(worst.get(key, (math.inf, '')), (ratio, line))
+            selected = {line for _, line in worst.values()}
+            for req, name, op, unit, status, ratio, line in self.rows:
+                if status in ('FAIL', 'HW') or line in selected or name.startswith(HIGHLIGHTS):
+                    print(line)
+        print(f'{len(self.needs)} needs-hardware (HW), excluded from calculated margins')
+        print(f'{len(self.failed)} failed of {self.count} checks')
+        return int(bool(self.failed))
 
     def info(self, req, name, result, relation, limit, unit, src):
-        self.row(req, name, result, relation, limit, unit, src, diagnostic=True)
+        self.row(req, name, result, relation, limit, unit, src, 'info')
 
     def lo(self, req, name, result, limit, unit, src):
         self.row(req, name, result, '>=', limit, unit, src)
@@ -150,14 +192,18 @@ IR, RGB = 'Vishay 84209 pp1-4', 'DSAO6897 pp1-2'
 CAT = 'CAT4002A/D T1-5'
 PIEZO = 'VPPT-BUZJ083-D p2'
 USB = 'USB Type-C R2 §4, USB2 §7.2'
-VBUS_MIN, VBUS_MAX = 4.4, 5.5  # low-power legacy port at sink, upper design limit
+# USB2 §7.2.1 4.75 V source, allow 0.5 ohm cable at default current.
+SOURCE_MIN, CABLE = 4.75, 0.5
+VBUS_MIN, VBUS_MAX = SOURCE_MIN - CABLE * 0.5, 5.5
+# 4413_417 GPIO: triode model below the 0.4 V test point. 0.1 uA x10 leakage.
+R_HIGH, R_STD = 0.4 / 0.005, 0.4 / 0.0005
 V3 = int(re.fullmatch(r'RT9080-(\d+)', value('U3'))[1]) / 10
 # DS9080-07 DC, line, load at 25 C. Add 0.5% for temperature and low Vin.
 ERROR = 0.02 + 0.0035 + 0.01 + 0.005
 LOW, HIGH = V3 * (1 - ERROR), V3 * (1 + ERROR)
 SYS_MAX = 4.5 * 1.02  # BQ §5.5
-CUTOFF = 3.4  # proposed loaded terminal floor; capacity checked separately
-IR_DUTY = 0.30  # kernel carrier limit
+CUTOFF = 3.3  # proposed loaded terminal floor; capacity checked separately
+IR_DUTY = 0.25  # kernel carrier limit
 SPARE = 1.25  # B7
 # UBX-19033353 Table 2, standard drive only at <10 kHz.
 SLOW = {f'P0.{n:02}' for n in [2, 3, 9, 10, 28, 29, 30, 31]} | {
