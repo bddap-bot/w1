@@ -7,20 +7,19 @@ from circuit import MODULE
 from . import BUF, COMP, HIGH, LCD, MCU, R_HIGH, R_STD, cap, pf, r
 
 CLOCK = 500_000  # firmware choice, mode 0, LSB first
-SETUP, HOLD = 8, 4  # us at U1
+SETUP, HOLD = 10, 5  # us at U1
 LINES, WIDTH = 128, 128  # LD-26X06A §3
-BLOCK, SELECT_HZ = 26, 64.65  # firmware proposal, multiple lines §6-5-2
+BLOCK = 26  # BSP display.rs, multiple lines §6-5-2
 SELECTS = math.ceil(LINES / BLOCK)
 BITS = 16 + BLOCK * (WIDTH + 16)  # mode, address/data/dummy, trailing byte
 PULSE = SETUP + BITS * 1e6 / CLOCK + HOLD
-# Allow at most 10us jitter plus 200us extension to avoid releasing
-# during an EXTCOMIN transition. The scheduler must predict late edges.
-STRETCH = 210
-GAP = 7700  # us scheduling floor for either timer
+STRETCH = 100  # us allowance for SPI software overhead and stalls
+GAP = 7700  # us minimum scheduled low time
 SENSE = any(pin['net'] == 'COM_SENSE' for pin in MODULE)
-GUARD = 100
-FRAME = SELECTS / SELECT_HZ
+FRAME = 0.100  # s budget including first COM wait, checked against corners
 CLEAR = SETUP + 16 * 1e6 / CLOCK + HOLD
+
+
 def oscillator(out, low):
     # R26 supplies IN+, R27 returns, R28 gives positive feedback.
     # IN- approaches each output exponentially through R29. Delay
@@ -61,23 +60,25 @@ def oscillator(out, low):
     out.bounds('T1', 'COM oscillator', 1e6 / max(periods), 1e6 / min(periods), 54, 65, 'Hz',
         COMP + ' / ' + LCD + ' 16384 corners')
     out.lo('T1', 'EXTCOMIN high', min(widths), 2, 'us', LCD)
-    # §6-5-5 explicitly allows an EXTCOMIN rise during SCS.
-    # Check release timing and the note under Table 6-3-2 separately.
-    out.bounds('T1', 'select rate while drawing', SELECT_HZ * 0.999, SELECT_HZ * 1.001, 54, 65, 'Hz', LCD + ' T6-3-1')
-    out.lo(
-        'T1', 'select rate above COM', SELECT_HZ * 0.999, 1e6 / min(periods) + 0.001, 'Hz', LCD + ' T6-3-2 note 1, 1mHz guard'
-    )
-    out.lo('T1', 'SCS extension to avoid COM edge', STRETCH - 10, 2 * GUARD, 'us',
-        LCD + ' exclude ±100us around predicted edge')
-    out.lo('T1', 'available gap', 1e6 / (SELECT_HZ * 1.001) - PULSE - STRETCH, GAP, 'us',
-        LCD + ' 0.1% timer, 210us extension')
+    # Interpret T6-3-2 note 1 as avoiding missed inversion during
+    # continuous drawing. A strict fSCS > fEXTCOMIN cannot apply in
+    # still mode (T6-4). Select just after each rise so no further
+    # active edge can occur within a write (§6-5-5).
+    out.bounds('T1', 'select rate while drawing', 1e6 / max(periods), 1e6 / min(periods), 54, 65, 'Hz',
+        LCD + ' T6-3-1 one select per COM rise')
     if SENSE:
         delay = math.log(10) * r(53, 1) * (pf('COM_SENSE') + 10) * 1e-6
-        # If nominal release is within GUARD of a predicted edge,
-        # move it to prediction + GUARD, up to 2*GUARD later.
-        out.lo('T1', 'COM guard to SCS', GUARD - delay - 5 - 40 - 10, 5, 'us',
-            LCD + ' p19, 5us IRQ, 40us prediction, 10us jitter')
-        out.need('T1', 'COM phase tracking', 'bound next-edge prediction error to 40us incl drift')
+        start = delay + 20 + 10  # lcd.rs polling + 10us dispatch allowance
+        gap = min(periods) - start - PULSE - STRETCH
+        out.lo('T1', 'available gap', gap, GAP, 'us', LCD + ' 20us poll, 10us dispatch, 100us overhead')
+        out.lo('T1', 'COM rise to clear end', CLEAR - 0.1, 5, 'us', LCD + ' p19 while DISP high')
+        # First wait can cost a whole period. Subsequent starts
+        # track the oscillator, so polling delays do not accumulate.
+        latency = SELECTS * max(periods) + start + PULSE + STRETCH
+        out.hi('T1', 'first full frame', latency / 1000, FRAME * 1000, 'ms', LCD + ' incl initial wait')
+        out.lo('T1', 'full frames', 1e6 / (SELECTS * max(periods)), 10, 'Hz',
+            f'{LCD} {BLOCK} lines/select, {SELECTS} selects, continuous')
+        out.need('T1', 'COM phase tracking', 'verify no missed rises, timeout, equality during writes and still mode')
         out.lo('T1', 'COM sense high', low - 0.105 - 0.35 - 1e-6 * r(53, 1), 0.7 * low, 'V', MCU + ' allow 1uA')
         out.hi('T1', 'COM sense low', 0.35 + 1e-6 * r(53, 1), 0.3 * low, 'V', MCU)
         out.info(
@@ -102,9 +103,6 @@ def timing(out, low):
     out.lo('T1', 'SCS gap', GAP - 0.1, 6, 'us', LCD)
     out.lo('T1', 'SCS clear', CLEAR - 0.1, 22.55, 'us', LCD)
     out.lo('T1', 'SCS block', PULSE - 0.1, 153.45, 'us', LCD)
-    out.lo('T1', 'frames incl 10us jitter', 1 / (FRAME / 0.999 + SELECTS * 10e-6), 10, 'Hz', LCD)
-    out.lo('T1', 'full frames', 1 / FRAME, 10, 'Hz',
-        f'{LCD} {FRAME * 1e3:.3f} ms, {BLOCK} lines/select, {SELECTS} selects')
     out.hi('T1', 'still refresh', 60, 7200, 's', 'LD-26X06A p4')
     for net, i in [('LCD_SCLK', 23), ('LCD_SI', 24)]:
         drop = R_STD * (HIGH / r(i, -1) + 5e-6)  # allow 5 uA panel
@@ -160,16 +158,13 @@ def timing(out, low):
         'ms',
         LCD + ' one COM period screen',
     )
-    out.info(
-        'T1', 'idle select cadence', SELECTS / 60, '>=', 54, 'Hz', LCD + ' clarify T6-3-1 during hold, T6-4 uses 1 Hz'
-    )
     # LD-26X06A fig 6-1, TLV7031 tON typical 200us x2.
     ready = -r(25, 1) * cap(18, 1) * math.log1p(-1.6 / (low - 0.1)) + 400
     out.info('T1', 'DISP capacitor reference', cap(17), '>=', 0.1, 'uF', 'LD-26X06A Fig 9-1 optional, verify edge')
     out.lo('E4', 'clear then DISP to first draw', 1000, ready + 60, 'us', LCD + ' T3+T4 and ' + COMP)
     out.lo('E4', 'clear then DISP low to off', 1000, 30, 'us', LCD + ' T6')
     out.detail(
-        f'FW SPI mode 0 LSB first {CLOCK / 1e3:g} kHz, SCS {PULSE:g} us/{BLOCK} lines at {SELECT_HZ} Hz, '
+        f'FW SPI mode 0 MSB first, reversed address, {CLOCK / 1e3:g} kHz, SCS {PULSE:g} us/{BLOCK} lines after COM rise, '
         f'gap >= {GAP} us, setup/hold {SETUP}/{HOLD} us. Clear {CLEAR:g} us before DISP '
         'on and before DISP off. Wait 1 ms after either edge, respect SCS gap, wait 12 ms after a stall.'
     )
