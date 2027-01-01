@@ -15,6 +15,7 @@ from . import (
     GAUGE,
     HIGH,
     IR,
+    IR_DUTY,
     LCD,
     LDO,
     MAG,
@@ -36,12 +37,13 @@ from . import (
 from .display import FRAME, SENSE
 from .power import CPU, PZT_NF, RON, SWITCH_MIC, TONE, led, white_ma
 
-WINDOW = 0.5  # transmission, all optical paths, no lens
+WINDOW = 0.5  # specified stress case, no lens
+FILM, POLYESTER = 0.80, 0.85  # case acceptance targets D8..11 and D12/U11
 TEN_MIN = 10 / 60
 
 
 def sleep(out, fractions):
-    usable, typical = fractions
+    usable, typical, alternative = fractions
     # All units uA. 25 C. Inputs driven to rails, no USB/debug, no
     # held key. Disable internal STAT pulls except when sampling.
     # Budget leakage explicitly when data sheets omit typical values.
@@ -103,11 +105,20 @@ def sleep(out, fractions):
     )
     out.hi('T3', 'average current', total, AH * typical * 1000 / (60 * 24 * SPARE), 'uA', PACK + ' typ curve')
     out.lo('T3', 'typ usable runtime', AH * typical * 1000 / total / 24, 60 * SPARE, 'days', PACK + ' BU-409 T2')
+    out.info(
+        'T3',
+        'steeper capacity sensitivity',
+        AH * alternative * 1000 / total / 24,
+        '>=',
+        60 * SPARE,
+        'days',
+        'BU-808 T4 text, same allowances',
+    )
     for label, charge in [('rated', AH), ('minimum', MIN_AH), ('min usable', MIN_AH * usable)]:
         out.info('T3', label + ' runtime', charge * 1000 / total / 24, '>=', 60 * SPARE, 'days', PACK + ' +25%')
 
 
-def light(out, floor, low):
+def light(out, floor, low, usable):
     # CUW Y3SH.B2 lowest GF bin 3.26 cd typical @20 mA. Use
     # constant 20 mA Vf (conservative below that current), linear
     # optical scaling, 60 mV cold and 15% hot/soak intensity loss.
@@ -125,13 +136,23 @@ def light(out, floor, low):
             'mA',
             WHITE + ' 50% window, 15% soak loss',
         )
-        for trans in (WINDOW, 0.8):
+        for trans in (WINDOW, FILM):
             lux = amps / 0.020 * 3.26 * trans / 0.5**2
             label = f'{name} {trans:.0%}'
             out.lo('IO11', label + ' initial', lux, 5 * SPARE, 'lx', WHITE + ' 50 cm')
             out.lo('IO11', label + ' after 10 min', lux * 0.85, 5 * SPARE, 'lx', WHITE + ' held above cutoff')
     q = (sum(led(SYS_MAX)[i] for i in (47, 48)) + 1) * TEN_MIN
-    out.lo('IO11', '10 min from 10% usable', 0.10 * 0.80 * AH, q, 'mAh', PACK + ' white + 1mA, reserve above cutoff')
+    out.lo(
+        'IO11',
+        '10 min from 10% usable',
+        0.10 * MIN_AH * usable,
+        q * SPARE,
+        'mAh',
+        PACK + ' white + 1mA, reserve above cutoff',
+    )
+    out.info(
+        'IO11', 'minimum usable at start', 100 * q * SPARE / (MIN_AH * usable), '<=', 100, '%', PACK + ' above cutoff'
+    )
     out.info('IO11', 'at cutoff remaining time', 0, '>=', 10, 'min', 'no discharge budget below loaded floor')
 
     # Vishay 84209 figs 3,6,7: conservatively retain 70% of linear
@@ -139,7 +160,7 @@ def light(out, floor, low):
     # AC-coupled Q2 gate. Solve the periodic high-pass recurrence
     # at the end of the high interval. A long burst is harder than
     # a single pulse. DS31783 p2 Ciss doubled, IGSS at 4.5V.
-    duty = 1 / 3
+    duty = IR_DUTY
     period = 1e6 / 38000
     gate = 2 * 60.67e-6
     tau = r(43, -1) * (cap(32, -1) + gate)
@@ -147,7 +168,7 @@ def light(out, floor, low):
     factor = retain * cap(32, -1) / (cap(32, -1) + gate)
     leak = 1e-6 * r(43, 1)
     for name, swing in [('specified', low - 0.8), ('80 ohm model', low - 2 * 80 * (HIGH / r(43, -1) + 1e-6))]:
-        out.lo('IO13', 'Q2 gate ' + name, swing * factor - leak, 1.8, 'V', FET + ' / ' + MCU + ' 1/3 duty')
+        out.lo('IO13', 'Q2 gate ' + name, swing * factor - leak, 1.8, 'V', FET + ' / ' + MCU + f' {duty:.0%} duty')
     out.hi('E6', 'IR gate negative excursion', HIGH + leak, 6, 'V', FET)
     out.hi(
         'E6',
@@ -159,28 +180,44 @@ def light(out, floor, low):
     )
     ir_ma = 1000 * max(0, low - 1.6) / (r(49, 1) + RON)
     intensity = 0.7 * 90 * ir_ma / 70 * duty / 0.5  # linear duty penalty, requires Vgs >=1.8
-    for trans in (WINDOW, 0.8):
+    specified_gate = (low - 0.8) * factor - leak
+    for trans in (WINDOW, FILM):
+        reach = math.sqrt(intensity * trans / 0.25)
+        out.info('IO13', f'TX if Vgs >=1.8 {trans:.0%}', reach, '>=', 3 * SPARE, 'm', IR + ' / 82491 p2')
         out.lo(
             'IO13',
-            f'38 kHz TX range {trans:.0%}',
-            math.sqrt(intensity * trans / 0.25),
+            f'TX qualified range {trans:.0%}',
+            reach if specified_gate >= 1.8 else 0,
             3 * SPARE,
             'm',
-            IR + ' / 82491 p2',
+            IR + ' no Rds credit below 1.8V',
         )
-    out.lo('IO13', '38 kHz TX at 3 m', intensity * WINDOW / 3**2, 0.25 * SPARE, 'mW/m2', IR + ' / Vishay 82491 p2')
+    out.info(
+        'IO13', 'conditional TX at 3 m', intensity * WINDOW / 3**2, '>=', 0.25 * SPARE**2, 'mW/m2', IR + ' / 82491 p2'
+    )
     # Ordinary TSAL6200, 100 mA peak. VEMD2023SLX01 reverse
     # light current 7 uA at 10 W/m2, allow 20% for bias/spectrum.
     # 0.23 mm2 x mW/m2 = nW. 10 uA typical at 10 W/m2,
     # responsivity already incorporates the size of D8.
-    for trans in (WINDOW, 0.8):
+    for trans in (WINDOW, FILM):
         typ = 72 * trans
+        minimum = math.sqrt(40 * trans * 0.7 * 0.8 / 10)
+        out.row(
+            'IO13',
+            f'RX min derated range {trans:.0%}',
+            minimum,
+            '>=',
+            SPARE,
+            'm',
+            RX + ' / 81010, 83493',
+            diagnostic=trans != FILM,
+        )
         out.lo('IO13', f'38 kHz RX range {trans:.0%}', math.sqrt(typ / 10), SPARE, 'm', RX + ' / 81010 p2')
         out.lo(
             'IO13',
             f'D8 typical power {trans:.0%}',
             typ * 0.23,
-            10 * 0.23 * SPARE,
+            10 * 0.23 * SPARE**2,
             'nW',
             '81010 p2, 83493 T2, U12 at 100uA DC',
         )
@@ -203,19 +240,19 @@ def light(out, floor, low):
         'D8 min incident power 1 m',
         received * 0.23,
         '>=',
-        10 * SPARE / (0.7 * 0.8) * 0.23,
+        10 * SPARE**2 / (0.7 * 0.8) * 0.23,
         'nW',
         'Vishay 81010 p2 / 83493 pp1-2',
     )
     photo = received * 0.7 * 0.8
     for name, threshold in [('dark', 0.8), ('100uA background', 10)]:
-        out.info('IO13', 'U12 min ' + name, photo, '>=', SPARE * threshold, 'nA', RX + ' 38 kHz')
+        out.info('IO13', 'U12 min ' + name, photo, '>=', SPARE**2 * threshold, 'nA', RX + ' 38 kHz')
     out.info('IO13', 'D8 recommended area', 0.23, '>=', 2.3, 'mm2', RX + f' PHOTO {length["PHOTO"]:.2f} mm')
     # Visibility proxy: 1 mcd at window per colour, not a specified
     # contrast. Kingbright typical axes and Vf, +0.1 V for cold.
     for name, i, vf, axis in [('R', 50, 1.8, 15), ('G', 51, 2.65, 90), ('B', 52, 2.65, 10)]:
         ma = 1000 * max(0, floor - vf - 0.1) / (r(i, 1) + RON)
-        for trans in (WINDOW, 0.8):
+        for trans in (WINDOW, POLYESTER):
             out.info(
                 'IO12',
                 f'{name} visible proxy {trans:.0%}',
@@ -230,14 +267,14 @@ def light(out, floor, low):
     # additional body/indoor loss. Assume symmetric phone at 0 dBm.
     rx = -4 - 20 - 20 * math.log10(4 * math.pi * 5 * SPARE * 2480e6 / 299792458)
     out.lo('IO3', 'BLE both ways at 6.25 m', rx, -96, 'dBm', MCU + ' symmetric phone, 24dB budget')
-    out.lo('IO8', 'dark floor resolution', 1, 4 * 0.003 / WINDOW * SPARE, 'lx', ALS + ' 3 dark counts +1, 400ms')
+    out.lo('IO8', 'dark floor resolution', 1, 4 * 0.003 / POLYESTER * SPARE, 'lx', ALS + ' 3 dark counts +1, 400ms')
     out.lo(
         'IO8',
         'range at minimum gain',
-        65535 * 0.003 * 8 * 4 * 8 * 3 / WINDOW,
+        65535 * 0.003 * 8 * 4 * 8 * 3 / POLYESTER,
         1e5 * SPARE,
         'lx',
-        ALS + ' 50ms x0.5 DG1 SENS1, 100klx proxy',
+        ALS + ' 85% film 50ms x0.5 DG1 SENS1, 100klx proxy',
     )
     # IEC 62471 table 6.1, unobstructed 200 mm. No concentrating
     # optics. IR >850 nm: corneal limit controls per Vishay 81935 p6.

@@ -119,7 +119,6 @@ def collapse(out, current):
         ('U1 SWD no probe, AUX open', HIGH, 3.9, MCU),
         ('U4 TEMP_OK/SETA/B', VBUS_MAX, 6, TMP),
         ('U8 MOTION_IRQ via R34', HIGH, 4.8, 'DocID029682 T10'),
-        ('U12 PHOTO', 0, 0.3, RX + ' D8 to GND, no external bias'),
         ('U4 VDD/outputs', VBUS_MAX, 6, TMP),
         ('U5 CELL', BAT_PEAK, 12, GAUGE),
         ('U5 VDD/CTG/QSTRT', BAT_PEAK, 6, GAUGE),
@@ -134,6 +133,9 @@ def collapse(out, current):
         ('J3 supplies/EXTMODE', HIGH, 3.6, LCD),
     ]:
         out.hi('E4', pins, peak, rating, 'V', src)
+    # U12 pin 7 specifies input current, no voltage limit. D8
+    # connected only to U12 and ground. Test a 100 W/m2 background.
+    out.hi('E4', 'U12 PHOTO ambient', 14 * 100 / 10 * 1.25, 400, 'uA', RX + ' 83493 p2, 100W/m2 at 950nm +25%')
     out.hi('E4', 'U13 EN/VIN/LED/RSET', ovp, 6, 'V', CAT)
     if SENSE:
         out.hi('E4', 'U7 OUT via COM_SENSE', HIGH, 0.3, 'V', COMP + ' sense driven with DISP low')
@@ -142,7 +144,7 @@ def collapse(out, current):
     out.hi('E4', 'U1 gates Q2..5', HIGH, 6, 'V', 'DS31783 p2, drains isolated')
     out.hi('E4', 'U1 BUZZ A/B retained', HIGH, 0.3, 'V', MCU + ' C26 held, pads high-Z')
     out.hi('E4', 'Q6/7 gate after VBUS loss', VBUS_MAX, 6, 'V', 'DS31783 p2')
-    out.hi('E4', 'D5/6 reverse, probe low', HIGH, 30, 'V', BAT54)
+    out.hi('E4', 'D5/6 reverse, probe low', HIGH, 21, 'V', BAT54)
     out.hi('E4', 'U2 BAT absent, BAT OVP', BAT_PEAK, 5.5, 'V', BQ + ' allow 10%')
     out.hi('E4', 'U4 outputs after VT loss', VBUS_MAX, 6, 'V', TMP + ' C28 retained')
     slew = current / (bulk('V3') * 1000)  # V/us
@@ -197,8 +199,8 @@ def collapse(out, current):
         TMP + ' 50pF',
     )
     out.hi('E4', 'U7 stored C19 into inputs', HIGH, 7, 'V', COMP)
-    out.hi('E4', 'D13 reverse when IR off', HIGH, 30, 'V', BAT54)
-    out.hi('E4', 'D7 reverse', HIGH, 30, 'V', BAT54)
+    out.hi('E4', 'D13 reverse when IR off', HIGH, 21, 'V', BAT54)
+    out.hi('E4', 'D7 reverse', HIGH, 21, 'V', BAT54)
     out.hi('E4', 'U1 MIC_DATA retained', HIGH, 0.3, 'V', MCU + ' C25 if MIC_EN floats')
     out.hi('E4', 'U12 retained IR_OUT', HIGH, 0.3, 'V', MCU + ' IR_EN high-Z during collapse')
     hold = bulk('V3') * (V3 - 1.7) * 1000 / current

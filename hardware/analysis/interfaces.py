@@ -12,6 +12,8 @@ from . import (
     FET,
     GAUGE,
     GPIO,
+    PINS,
+    drive,
     HIGH,
     IR,
     MCU,
@@ -284,9 +286,6 @@ def stress(out, low):
         out.hi('E6', f'{ref} {part.item.value}', power, 62.5, 'mW', part.item.maker + ' 0402 1/16 W')
     # UBX-19033353 T2,10. No absolute GPIO current table. Compare
     # to characterized drive, flag unbounded push-pull conflicts.
-    slow = {f'P0.{n:02}' for n in [2, 3, 9, 10, 28, 29, 30, 31]} | {
-        f'P1.{n:02}' for n in [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15]
-    }
     faults = {
         'STAT1': 6,
         'STAT2': 7,
@@ -307,7 +306,7 @@ def stress(out, low):
         net = pin['net']
         if net == '-' or pin['mode'] in ('power', 'crystal', 'debug'):
             continue
-        limit = 0.5 if pin['pin'] in slow else 5
+        limit = drive(net)
         if net in faults:
             current = ma(HIGH, faults[net])
             if not net.startswith('KEY'):
@@ -349,14 +348,67 @@ def stress(out, low):
     out.hi('E6', 'U6 output continuous', ma(HIGH, 25), 50, 'mA', BUF)
     out.lo('E6', 'gate high drive', low - 0.4, 1.8, 'V', FET)
     out.hi('E6', 'gate low forced', 0.4, 0.5, 'V', FET + ' Vth at 250uA')
-    out.hi('E6', 'slow pad PWM', 9000, 9999, 'Hz', MCU + ' FLASH and RGB, IR_TX on P0.27')
+    for line, freq in [
+        ('IR_TX', 38000),
+        ('MIC_CLK', 1280000),
+        ('MIC_DATA', 1280000),
+        ('LCD_SCLK', 500000),
+        ('LCD_SI', 500000),
+        ('SDA_MCU', 100000),
+        ('SCL_MCU', 100000),
+        ('FLASH', 9000),
+        ('RGB_R', 9000),
+        ('RGB_G', 9000),
+        ('RGB_B', 9000),
+    ]:
+        out.hi(
+            'E6',
+            PINS[line] + ' ' + line + ' pin rate',
+            freq,
+            9999 if drive(line) == 0.5 else 8000000,
+            'Hz',
+            MCU + ' UBX T2, 8MHz fast pad design ceiling',
+        )
+
     out.hi(
         'E6',
         'three pressed key conflicts',
         sum(ma(HIGH, i) for i in (18, 19, 20)),
-        3 * 0.5,
+        sum(drive('KEY' + str(i)) for i in range(1, 4)),
         'mA',
         GPIO + ' only when held',
     )
     held = sum(ma(HIGH, i) for i in (18, 19, 20))
     return fault, battery, held  # before driver resistance
+
+
+def platform(out):
+    # Hardware prerequisites only. No throughput, isolation or crash
+    # recovery claims about software from the presence of peripherals.
+    src = 'UBX-19033353 p5, T1-2'
+    antennas = sum(p['pin'] in ('P0.09', 'P0.10') and p['net'] != '-' for p in MODULE)
+    out.info('IO4', 'NFC pins connected', antennas, '>=', 2, 'pins', src + ' omitted, no loop to qualify at 10mm')
+    out.lo(
+        'P1', 'minimum link goodput', 1e6 * 0.05, 256 * 1024 * 8 / 60, 'bit/s', src + ' assume 5% payload on 1M PHY'
+    )
+    out.lo('P2', 'app RAM after system', 256 - 128, 128, 'KiB', src + ' reserve 128KiB for system')
+    out.lo('P3', 'two 256KiB images', 1024 - 2 * 256, 512, 'KiB', src + ' 512KiB available to system incl metadata')
+    out.proof(
+        'P4',
+        'hardware shutdown path',
+        set(PARTS['SW4'].nets.values()) == {'EN', 'GND'} and 'EN' not in PINS,
+        'circuit.py SW4 independent of U1, see E5',
+    )
+    for req in ('P5', 'P6'):
+        out.proof(
+            req,
+            'on-chip random generator',
+            value('U1') == 'BMD-340',
+            src + ' check generation and erasure in firmware',
+        )
+    out.proof(
+        'P7',
+        'default app I/O',
+        {'KEY1', 'LCD_SCLK', 'LCD_SI', 'LCD_SCS', 'FLASH'} <= PINS.keys(),
+        src + ' see T1, T3 and IO11',
+    )

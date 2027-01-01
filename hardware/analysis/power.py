@@ -2,7 +2,7 @@
 
 import math
 
-from circuit import MODULE, PARTS
+from circuit import PARTS
 from . import (
     ACC,
     BIAS,
@@ -20,6 +20,7 @@ from . import (
     GAUGE,
     HIGH,
     IR,
+    IR_DUTY,
     LCD,
     LDO,
     LOW,
@@ -39,6 +40,7 @@ from . import (
     cap,
     caps,
     dist,
+    drive,
     path,
     pf,
     r,
@@ -69,7 +71,7 @@ USB_R = path('VBUS') + path('SYS') + 0.47 * 1.5 + 0.05
 CPU = 3.3  # UBX T1 DCDC mA, 64 MHz flash
 RADIO = 4.8  # UBX T1, firmware cap 0 dBm
 SWITCH_MIC = 'MIC_EN' in PARTS['MK1'].nets.values()
-IR_STD = any(p['pin'] == 'P0.03' and p['net'] == 'IR_EN' for p in MODULE)
+IR_STD = drive('IR_EN') == 0.5
 IR_DROP = 0.4  # UBX T10
 MIC_DROP = 0.4 if SWITCH_MIC else 0
 IR_MA, MIC_MA = 0.45 * 1.25, 0.5 * 1.5  # 82748 p2 and DS-000357 T2 with supply allowance
@@ -382,6 +384,11 @@ def capacitors(out, peak):
     out.lo('B7', 'U10 bulk incl shared', bulk('V3'), 10, 'uF', 'DocID030621 §5')
 
 
+def off_delay_ms():
+    # TMP390 VOL(max) to DMG1012T Vth(min), ignoring gate leakage.
+    return r(56, 1) * bulk('CHG_OK', 1) * math.log((VBUS_MAX - 0.4) / (0.5 - 0.4)) / 1000
+
+
 def heat(out, load, usb_load, fault):
     # Sealed 49.44 x 36.5 x 10.42 mm design envelope, no strap or wrist sink.
     # Isothermal shell, all electrical input becomes heat except cell
@@ -400,7 +407,8 @@ def heat(out, load, usb_load, fault):
     infrared = VBUS_MAX * led(0)[49] / 1000
     for name, watts in [
         ('pins static after C32', stuck - infrared),
-        ('1/3 IR + charge', combined - 2 * infrared / 3),
+        ('kernel IR', stuck - (1 - IR_DUTY) * infrared),
+        ('kernel IR + charge', combined - (1 - IR_DUTY) * infrared),
         ('charging idle', charge),
         ('all stuck USB', stuck),
         ('charge + stuck', combined),
@@ -416,18 +424,66 @@ def heat(out, load, usb_load, fault):
             'C',
             f'{watts:.3f} W, sealed {theta:.2f} K/W, need <= {13 / watts:.1f} K/W',
         )
-    out.hi('W5', 'charge + stuck with 20 K/W', 30 + 20 * combined, 43, 'C', 'case design target, before cutoff')
-    # Thermostat inhibits only charging. Even a sensor tracking
-    # shell temperature perfectly cannot remove application heat.
-    hot = HOT + 1.5
+    # Alternative exposed area with 20 mm strap in place. Avoid
+    # counting gross-area occlusion allowance twice.
+    strap_theta = theta * area / 1.25 / (46.7e-4)
     out.hi(
         'W5',
-        'stuck after ideal cutoff',
-        max(30 + theta * stuck, min(hot, 30 + theta * combined)),
+        'strap kernel IR + charge',
+        30 + strap_theta * (combined - (1 - IR_DUTY) * infrared),
         43,
         'C',
-        TMP + ' assume no thermal or conversion lag',
+        f'case 46.7cm2 exposed, {strap_theta:.2f} K/W, isothermal',
     )
+    # W1 case study, 1 mm finite volumes, U13 at (12.2,17.4),
+    # h=4+5.37, 35 C wrist through webbing (20 W/m2/K), 3 mm air
+    # beside it. Upper brackets (W, hottest rear/rim C) at 30 C.
+    # Charge persists in this screen if Q6 fails to inhibit.
+    steady = [
+        (0.405, 40.73),
+        (0.445, 41.40),
+        (0.524, 42.72),
+        (0.620, 44.42),
+        (0.699, 45.74),
+        (0.762, 48.66),
+        (0.937, 51.66),
+    ]
+    kernel = stuck - (1 - IR_DUTY) * infrared
+    for name, watts in [
+        ('static', stuck - infrared),
+        ('30% IR', kernel),
+        ('full IR', stuck),
+        ('conflicts', stuck + contention),
+        ('30% IR + charge', kernel + combined - stuck),
+        ('full IR + charge', combined),
+        ('all + charge', combined + contention),
+    ]:
+        upper = next(((w, t) for w, t in steady if watts <= w), None)
+        if upper is None:
+            out.proof('W5', name + ' inside case model', False, f'{watts:.4f}W beyond thermal sweep')
+        else:
+            w, t = upper
+            out.hi('W5', name + ' rear/rim', t, 43, 'C', f'W1 worn mesh {watts:.4f} W rounded up to {w} W')
+    out.hi('W5', '30% IR insulated stripe', 30 + 42.36 * kernel, 43, 'C', 'W1 0.75mm mesh at 445mW, adiabatic strap')
+    # Conditional 600 s transient from 35 C with 41.5 C U4 cutoff.
+    # Model already includes 1 s delay. For extra delay allow all heat
+    # to enter just 5 J/K of case and pack (5 g, 1 J/g/K), no cooling.
+    # Do not take credit for these peaks without a finite cutoff.
+    delay = 0.75 + off_delay_ms() / 1000
+    for label, w, trip, peak, delta in [
+        ('30% IR', 0.620, 40, 40.96, 6.05),
+        ('full IR', 0.699, 33, 42.16, 6.11),
+        ('conflicts', 0.937, 28, 47.82, 6.20),
+    ]:
+        out.info(
+            'W5',
+            label + ' cutoff peak',
+            peak + w * max(0, delay - 1) / 5,
+            '<=',
+            43,
+            'C',
+            f'W1 worn mesh {w} W, trips {trip}s at 41.5C, cell {41.5 - delta:.2f}C, delay {delay:.2f}s',
+        )
     # Additional local rise from JEDEC theta JA. Check both charge foldback
     # and survival at 45 C. Reaching foldback invalidates charge timing.
     u2 = charge + (VBUS_MAX - 3.6) * usb_load / 1000
@@ -436,7 +492,13 @@ def heat(out, load, usb_load, fault):
     out.hi('E3', 'U2 junction combined', 45 + theta * combined + 68.3 * u2, 125, 'C', BQ)
     out.hi('E3', 'U3 junction combined', 45 + theta * combined + 230.6 * u3, 125, 'C', LDO)
     out.hi('E6', 'U3 dissipation at 45 C', u3, (125 - 45) / 230.6, 'W', LDO)
-    return charge * theta, u2
+    shell = 45 + theta * (combined + contention)
+    fault_u2 = u2 + (VBUS_MAX - 3.6) * fault / 1000
+    fault_u3 = u3 + (SYS_MAX - LOW) * fault / 1000
+    out.hi('E6', 'U2 junction with contention', shell + 68.3 * fault_u2, 125, 'C', BQ)
+    out.hi('E6', 'U3 junction with contention', shell + 230.6 * fault_u3, 125, 'C', LDO)
+    out.hi('E6', 'U3 power with contention', fault_u3, (125 - shell) / 230.6, 'W', LDO)
+    return charge * theta, fault_u2
 
 
 def thermostat(out, rise, charger_w):
@@ -487,9 +549,10 @@ def thermostat(out, rise, charger_w):
     # On a falling output, R56 limits the output sink but also delays
     # inhibition. Show the optimistic no-leakage trajectory and check
     # whether the data sheet permits crossing Vth in the first place.
-    discharge = r(56, 1) * bulk('CHG_OK', 1) * math.log((VBUS_MAX - 0.4) / (0.5 - 0.4)) / 1000
+    discharge = off_delay_ms()
     out.hi('E1', 'U4 sink incl C28', ma(VBUS_MAX, 11) + ma(VBUS_MAX, 56), 3, 'mA', TMP)
-    out.hi('E1', 'Q6 gate off with leakage', 0.4 + 1e-6 * r(56, 1), 0.5, 'V', FET + ' IGSS ceiling, ' + TMP)
+    final_gate = 0.4 + 1e-6 * r(56, 1)
+    out.hi('E1', 'Q6 gate off with leakage', final_gate, 0.5, 'V', FET + ' IGSS ceiling, ' + TMP)
     out.info(
         'E1',
         'Q6 discharge VOL=0',
@@ -535,17 +598,44 @@ def thermostat(out, rise, charger_w):
     self_heat = 230 * (VBUS_MAX * 135e-6 * 1.5 + 0.4 * VBUS_MAX / r(11, -1))
     gap = dist('U2', 'U4')
     spread = max(0, math.log(20 / gap)) / (2 * math.pi * 380 * 35e-6)
-    lag = 0.75 + discharge / 1000
+    # With allowable leakage the threshold may never be crossed.
+    # Keep the conditional no-leakage result for fault diagnosis.
+    out.info(
+        'E1', 'hot cell ignoring leakage', hot + 1.5 + 2 + 0.75 + discharge / 1000, '<=', 45, 'C', TMP + ' 1C/s ramp'
+    )
+    out.proof('E1', 'finite cell cutoff delay', final_gate < 0.5, FET + ' steady gate must be below Vth min')
+    if final_gate < 0.5:
+        lag = 0.75 + r(56, 1) * bulk('CHG_OK', 1) * math.log((VBUS_MAX - final_gate) / (0.5 - final_gate)) * 1e-6
+    else:
+        lag = math.inf
     bias = self_heat + spread * charger_w
+    out.info(
+        'E1',
+        'cold cell ignoring leakage',
+        cold - 1.5 - 2 - 0.75 - discharge / 1000 - bias,
+        '>=',
+        0,
+        'C',
+        TMP + ' 1C/s ramp',
+    )
+    out.info(
+        'E1',
+        'cold with worn mesh offset',
+        cold - 1.5 - 6.20 - self_heat - 0.75 - discharge / 1000,
+        '>=',
+        0,
+        'C',
+        'sensitivity only, 6.20K measured in hot model',
+    )
     out.lo(
         'E1',
-        'cell cold including board heat',
+        'cold bound with leakage',
         cold - 1.5 - 2 - lag - bias,
         0,
         'C',
         f'{TMP} self {self_heat:.2f} C, U2 {gap:.1f} mm, allow lag',
     )
-    out.hi('E1', 'cell hot including lag', hot + 1.5 + 2 + lag, 45, 'C', TMP + ' 2 C + 0.75 s at 1 C/s')
+    out.hi('E1', 'hot bound with leakage', hot + 1.5 + 2 + lag, 45, 'C', TMP + ' 2 C + 0.75 s at 1 C/s')
     out.hi(
         'E2',
         'sensor charging at 25',
@@ -563,6 +653,9 @@ def charging(out):
         'E1', 'R3 VSET tolerance', float(value('R3').split()[1][:-1]), 1, '%', BQ + ' nominal programming resistor'
     )
     out.lo('E1', 'R4 vs ISET short', r(4, -1), 264, 'ohm', BQ)
+    out.proof(
+        'E1', 'PCM trip and release limits', False, PACK + ' PCM fitted, require over/under-voltage and short specs'
+    )
     out.hi('E1', 'CV high', CV_MAX, FULL, 'V', BQ + ' ' + PACK)
     out.bounds('E1', 'fast charge', CC_MIN, CC_MAX, 40, AH, 'mA', BQ + ' 10% spec region to 1C')
     out.hi('E1', 'precharge', PRE_MAX, AH, 'mA', BQ)
@@ -620,4 +713,6 @@ def charging(out):
         '15 points at termination floor, pauses excluded',
     )
     out.hi('E2', 'fast safety timer', t90, 6, 'h', BQ + ' no pauses')
-    return usable, 1 - (FULL - VSET) - 0.03 - 0.10
+    # BU-808 text preceding table 4 gives another rule of thumb
+    # (10 points per 70mV), useful to expose life sensitivity.
+    return usable, 1 - (FULL - VSET) - 0.03 - 0.10, 1 - (FULL - VSET) * 0.10 / 0.070 - 0.03 - 0.10

@@ -6,7 +6,7 @@ from collections import defaultdict
 
 
 from board import placement, route_rows
-from circuit import PARTS, nets
+from circuit import MODULE, PARTS, nets
 
 pos = {ref: xy[1:3] for ref, xy in placement().items()}
 length = defaultdict(float)
@@ -157,12 +157,23 @@ ERROR = 0.02 + 0.0035 + 0.01 + 0.005
 LOW, HIGH = V3 * (1 - ERROR), V3 * (1 + ERROR)
 SYS_MAX = 4.5 * 1.02  # BQ §5.5
 CUTOFF = 3.4  # proposed loaded terminal floor; capacity checked separately
+IR_DUTY = 0.30  # kernel carrier limit
 SPARE = 1.25  # B7
+# UBX-19033353 Table 2, standard drive only at <10 kHz.
+SLOW = {f'P0.{n:02}' for n in [2, 3, 9, 10, 28, 29, 30, 31]} | {
+    f'P1.{n:02}' for n in [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15]
+}
+PINS = {pin['net']: pin['pin'] for pin in MODULE if pin['net'] != '-'}
+
+
+def drive(net):
+    return 0.5 if PINS[net] in SLOW else 5
 
 
 def inventory(out):
     # Never silently carry an IC's limits over to an unlike replacement.
     devices = dict(
+        Y1='32.768 kHz 9 pF',
         U1='BMD-340',
         U2='BQ25185',
         U3='RT9080-30',

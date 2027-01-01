@@ -7,15 +7,20 @@ from circuit import MODULE
 from . import BUF, COMP, HIGH, LCD, MCU, cap, pf, r
 
 CLOCK = 500_000  # firmware choice, mode 0, LSB first
-SETUP, HOLD, GAP = 8, 4, 350  # us at U1
+SETUP, HOLD = 8, 4  # us at U1
 LINES, WIDTH = 128, 128  # LD-26X06A §3
-LINE_BITS = 8 + 8 + WIDTH + 16  # §6-5-1
-PULSE = SETUP + LINE_BITS * 1e6 / CLOCK + HOLD
+BLOCK, SELECT_HZ = 26, 64  # firmware proposal, multiple lines §6-5-2
+SELECTS = math.ceil(LINES / BLOCK)
+BITS = 16 + BLOCK * (WIDTH + 16)  # mode, address/data/dummy, trailing byte
+PULSE = SETUP + BITS * 1e6 / CLOCK + HOLD
+# Allow at most 10us jitter plus 200us extension to avoid releasing
+# during an EXTCOMIN transition. The scheduler must predict late edges.
+STRETCH = 210
+TRIM = 64.65  # candidate Hz with 0.1% timer allowance
+GAP = 7700  # us scheduling floor for either timer
 SENSE = any(pin['net'] == 'COM_SENSE' for pin in MODULE)
-# Keep away from either transition. Timestamp each transition and
-# start no new lines within one select plus 20 us of the next one.
 GUARD = 100
-FRAME = (PULSE + GAP) * LINES / 1e6
+FRAME = SELECTS / SELECT_HZ
 CLEAR = SETUP + 16 * 1e6 / CLOCK + HOLD
 # UBX T10 and Nordic 4413_417 GPIO. DC models for loads below
 # specified current. Do not extend these to hard guarantees.
@@ -27,7 +32,7 @@ def oscillator(out, low):
     # R26 supplies IN+, R27 returns, R28 gives positive feedback.
     # IN- approaches each output exponentially through R29. Delay
     # continues the ramp past crossing. Evaluate independent signs.
-    periods, widths, rates = [], [], []
+    periods, widths = [], []
     for a, b, c, d, e, f, g, h, j, k, m, n, p, q in product((-1, 1), repeat=14):
         ra, rb, rc, rd = r(26, a), r(27, b), r(28, c), r(29, d)
         tau = rd * cap(19, e)  # us
@@ -60,10 +65,6 @@ def oscillator(out, low):
         down = tau * math.log((peak - lower) / (bottom - lower)) + delay
         periods.append(up + down)
         widths.extend((up, down))
-        # Conditional on predicting edges to within GUARD from a
-        # measured cycle. Count full transfers per actual half period.
-        lines = sum(max(0, (span - 2 * GUARD) // (PULSE + GAP + 10)) for span in (up, down))
-        rates.append(1e6 * lines / ((up + down) * LINES))
     out.bounds(
         'T1',
         'COM oscillator',
@@ -75,25 +76,40 @@ def oscillator(out, low):
         COMP + ' / ' + LCD + ' 16384 corners',
     )
     out.lo('T1', 'EXTCOMIN high', min(widths), 2, 'us', LCD)
-    out.hi('T1', 'select shorter than COM high', PULSE, min(widths) - 5, 'us', LCD + ' p19')
+    # §6-5-5 explicitly allows an EXTCOMIN rise during SCS.
+    # Check release timing and the note under Table 6-3-2 separately.
+    out.bounds('T1', 'select rate while drawing', SELECT_HZ, SELECT_HZ, 54, 65, 'Hz', LCD + ' T6-3-1')
+    out.lo(
+        'T1', 'select rate above COM', SELECT_HZ, 1e6 / min(periods) + 0.001, 'Hz', LCD + ' T6-3-2 note 1, 1mHz guard'
+    )
+    out.info(
+        'T1',
+        'SCS extension to avoid COM edge',
+        STRETCH - 10,
+        '>=',
+        2 * GUARD,
+        'us',
+        LCD + ' predict ±100us around SCS fall',
+    )
+    out.info('T1', 'alternative timer low', TRIM * 0.999, '>=', 1e6 / min(periods) + 0.001, 'Hz', LCD + ' 0.1% timer')
+    out.info('T1', 'alternative timer high', TRIM * 1.001, '<=', 65, 'Hz', LCD + ' 0.1% timer')
+    out.lo('T1', 'available gap', 1e6 / SELECT_HZ - PULSE - STRETCH, GAP, 'us', LCD + ' 210us extension')
+    out.info(
+        'T1',
+        'alternative timer gap',
+        1e6 / (TRIM * 1.001) - PULSE - STRETCH,
+        '>=',
+        GAP,
+        'us',
+        LCD + ' 210us extension',
+    )
     if SENSE:
         delay = math.log(10) * r(53, 1) * (pf('COM_SENSE') + 10) * 1e-6
         out.lo('T1', 'COM guard to SCS', GUARD - delay - 5, 5, 'us', LCD + ' p19, allow IRQ 5us')
         out.lo('T1', 'COM sense high', low - 0.105 - 0.35 - 1e-6 * r(53, 1), 0.7 * low, 'V', MCU + ' allow 1uA')
         out.hi('T1', 'COM sense low', 0.35 + 1e-6 * r(53, 1), 0.3 * low, 'V', MCU)
-        out.lo('T1', 'tracked COM frame average', min(rates), 10, 'Hz', LCD + ' guard each measured edge')
         out.info(
             'T1', 'COM sense leakage budget', 1e6 * (0.3 * low - 0.455) / r(53, 1), '>=', 1, 'uA', MCU + ' high level'
-        )
-        # Use a fixed safe window even on the longest half-cycle.
-        per_edge = max(0, int((min(widths) - 2 * GUARD) // (PULSE + GAP + 10)))
-        out.lo(
-            'T1',
-            'phase gated full frames',
-            1e6 / (math.ceil(LINES / per_edge) * max(widths)) if per_edge else 0,
-            10,
-            'Hz',
-            LCD + f' first {per_edge} lines/edge, begin +{GUARD}us',
         )
     else:
         out.lo('T1', 'async COM setup to SCS fall', 0, 5, 'us', LCD + ' p19, phase unconstrained')
@@ -113,9 +129,16 @@ def timing(out, low):
     out.lo('T1', 'SCS hold', HOLD - 0.1, 2, 'us', LCD)
     out.lo('T1', 'SCS gap', GAP - 0.1, 6, 'us', LCD)
     out.lo('T1', 'SCS clear', CLEAR - 0.1, 22.55, 'us', LCD)
-    out.lo('T1', 'SCS line', PULSE - 0.1, 153.45, 'us', LCD)
-    out.lo('T1', 'frames incl 10us jitter', 1 / (FRAME + LINES * 10e-6), 10, 'Hz', LCD)
-    out.lo('T1', 'full frames', 1 / FRAME, 10, 'Hz', f'{LCD} {FRAME * 1e3:.3f} ms, one line/select')
+    out.lo('T1', 'SCS block', PULSE - 0.1, 153.45, 'us', LCD)
+    out.lo('T1', 'frames incl 10us jitter', 1 / (FRAME + SELECTS * 10e-6), 10, 'Hz', LCD)
+    out.lo(
+        'T1',
+        'full frames',
+        1 / FRAME,
+        10,
+        'Hz',
+        f'{LCD} {FRAME * 1e3:.3f} ms, {BLOCK} lines/select, {SELECTS} selects',
+    )
     out.hi('T1', 'still refresh', 60, 7200, 's', 'LD-26X06A p4')
     for net, i in [('LCD_SCLK', 23), ('LCD_SI', 24)]:
         drop = R_STD * (HIGH / r(i, -1) + 5e-6)  # allow 5 uA panel
@@ -158,7 +181,7 @@ def timing(out, low):
     # (input leakage times R21 must also be below the clamp).
     # Solve the fixed point, independent C extremes in each phase.
     bound = max(clamp, 5e-6 * r(21, 1))
-    z = math.exp(-(PULSE + 10) / tau)
+    z = math.exp(-(PULSE + STRETCH) / tau)
     w = math.exp(-GAP / recovery)
     residue = (HIGH + sink - bound) * (1 - z) * w / (1 - z * w)
     loss = r(21, -1) / (r(21, -1) + r(54, 1) + R_HIGH)
@@ -167,7 +190,7 @@ def timing(out, low):
     out.lo(
         'T1',
         'restart after stalled select',
-        1000,
+        12000,
         recovery * math.log((HIGH + sink - bound) / residue),
         'us',
         BUF + ' clamp recovery',
@@ -181,7 +204,7 @@ def timing(out, low):
         BUF + ' R54 clamp fixed point',
     )
     out.lo('T1', 'SCS_AC high after clamp', start, vt_plus, 'V', BUF + ' BAT54X p1')
-    out.hi('T1', 'SCS pulse incl jitter', PULSE + 10, max_pulse, 'us', BUF + ' RC + leakage')
+    out.hi('T1', 'SCS pulse incl jitter', PULSE + STRETCH, max_pulse, 'us', BUF + ' RC + leakage')
     vt_low = 0.8 * low / 3 - 0.05
     leak = 5e-6 * r(21, 1)
     out.hi('T1', 'SCS_AC released', leak, vt_low, 'V', BUF)
@@ -195,6 +218,9 @@ def timing(out, low):
         'ms',
         LCD + ' one COM period screen',
     )
+    out.info(
+        'T1', 'idle select cadence', SELECTS / 60, '>=', 54, 'Hz', LCD + ' clarify T6-3-1 during hold, T6-4 uses 1 Hz'
+    )
     out.hi('E4', 'DISP input floating reset', min(HIGH, 5e-6 * r(22, 1)), vt_low, 'V', BUF)
     # LD-26X06A fig 6-1, TLV7031 tON typical 200us x2.
     ready = -r(25, 1) * cap(18, 1) * math.log1p(-1.6 / (low - 0.1)) + 400
@@ -202,7 +228,7 @@ def timing(out, low):
     out.lo('E4', 'clear then DISP to first draw', 1000, ready + 60, 'us', LCD + ' T3+T4 and ' + COMP)
     out.lo('E4', 'clear then DISP low to off', 1000, 30, 'us', LCD + ' T6')
     print(
-        f'FW SPI mode 0 LSB first {CLOCK / 1e3:g} kHz, SCS {PULSE:g} us/line, '
+        f'FW SPI mode 0 LSB first {CLOCK / 1e3:g} kHz, SCS {PULSE:g} us/{BLOCK} lines at {SELECT_HZ} Hz, '
         f'gap >= {GAP} us, setup/hold {SETUP}/{HOLD} us. Clear {CLEAR:g} us before DISP '
-        'on and before DISP off. Wait 1 ms after either edge and after a stall.'
+        'on and before DISP off. Wait 1 ms after either edge, respect SCS gap, wait 12 ms after a stall.'
     )
