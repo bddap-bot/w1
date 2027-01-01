@@ -16,7 +16,7 @@ THIRD = bytes(b ^ 0x5a for b in SEED)
 RNG = 0x4000d000
 VECTORS = {'a': 0x40200, 'b': 0x90200}
 # Synthetic command registers, LCD capture and RNG stimulus live outside
-# MCU SRAM. The clock has no dependency on them. Uploads use real RAM.
+# MCU SRAM. Apps have no dependency on them. Uploads use real RAM.
 MAILBOX = 0x60000000
 INPUT = 0x20004000
 REGISTERS = {
@@ -25,8 +25,6 @@ REGISTERS = {
     0x10000100: 0x52840,
     0x10000060: 0x57315349,
     0x10000064: 0x4d4f4e4c,
-    0x10001200: 18,
-    0x10001204: 18,
     0x4001e400: 1,
     0x4001e504: 0,
 }
@@ -41,16 +39,6 @@ def blank():
     stack, reset = struct.unpack_from('<II', loader)
     assert stack == 0x20040000 and reset & 1 and 256 <= reset-1 < len(loader)
     return loader.ljust(0x100000, b'\xff')
-
-
-def unowned_snapshot(flash, reset_selections):
-    """Check a simulated, halted unit against the build, without booting it.
-
-    A clean journal alone says nothing about leftover apps or user data.
-    Compare the full flash including the loader, padding and erased areas.
-    This fixture has no device access and does not qualify a release image.
-    """
-    return reset_selections == (18, 18) and flash == blank()
 
 
 def link_samples(index):

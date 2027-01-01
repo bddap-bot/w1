@@ -1,10 +1,13 @@
-//! Reset-time recovery entry, local first activation and a separate factory wipe.
-use super::adapter::{key_inputs, key_levels, prepare_rtc, Error, CLOCK, MAX_POLLS};
-#[cfg(not(test))]
-use super::mmio::Io;
-#[cfg(test)]
-use super::probe::Io;
-use w1_bsp::{buttons::DEBOUNCE_MS, pins::RESET};
+//! Recovery entry, first activation and the separate factory wipe.
+//!
+//! The recessed recovery button cuts the processor's power, which no app can
+//! prevent. Releasing it with KEY1 held asks for recovery.
+use crate::{
+    adapter::{key_levels, on_crystal, prepare_rtc, MAX_POLLS},
+    power::lost_supply,
+    Error, Io,
+};
+use w1_bsp::buttons::DEBOUNCE_MS;
 
 const RTC1: u32 = 0x4001_1000;
 const COUNTER: u32 = RTC1 + 0x504;
@@ -13,50 +16,40 @@ const HZ: u32 = 1024;
 const DIVIDER: u32 = 32768 / HZ - 1;
 // The first tick may follow a GPIO transition almost immediately.
 const QUIET: u32 = (DEBOUNCE_MS * HZ).div_ceil(1000) + 1;
-const CENTER: [bool; 3] = [false, true, false];
-const OUTER: [bool; 3] = [true, false, true];
+const ENTRY: [bool; 3] = [true, false, false];
+const CHORD: [bool; 3] = [true, false, true];
 const UP: [bool; 3] = [false; 3];
+/// How long KEY1 must stay down after power-up. A flat pack can also cut the
+/// supply while someone taps that key.
+const HOLD_MS: u16 = 1000;
 
-/// Check that both UICR reset selections route the D2 reset switch.
-///
-/// # Safety
-///
-/// Use only on an nRF52840 with readable UICR and no concurrent writes.
-#[cfg(not(test))]
-pub unsafe fn reset_routed() -> bool {
-    routed(&Io)
-}
-
-pub(super) fn routed(io: &Io) -> bool {
-    let reset = io.read(0x1000_1200);
-    reset == io.read(0x1000_1204) && reset & 0x8000_003f == RESET.psel()
-}
-
-/// A center-key request to bypass the app. Never sufficient to erase it.
+/// A request to bypass the app. Never sufficient to erase it.
 pub struct RecoveryKeys(Io);
 
 impl RecoveryKeys {
-    /// Latch KEY2 alone at reset. The presence of this token requests recovery.
+    /// Accept a power-up with KEY1 alone held for a second. Any other reset,
+    /// and any power-up without the key, is an ordinary boot.
     ///
     /// # Safety
     ///
-    /// Call once on a cold nRF52840 D2, before starting an app or radio.
-    /// Reserve the three key pins and reset-state RTC1 until this token is
-    /// consumed or dropped. Own LFCLK startup while measuring either gesture. Keep
-    /// interrupts masked and exclude other tasks and PPI triggers throughout.
-    #[cfg(not(test))]
+    /// Call once, after [`crate::reset_pins`] and before anything else has
+    /// written RESETREAS. Owns RTC1.
     pub unsafe fn sample() -> Option<Self> {
-        Self::latch(Io)
+        Self::latch(Io::default())
     }
 
     pub(super) fn latch(mut io: Io) -> Option<Self> {
-        key_inputs(&mut io);
-        io.wait_us(2);
-        (key_levels(&io) == CENTER).then_some(Self(io))
+        let held = lost_supply(&io)
+            && (0..HOLD_MS / 10).all(|_| {
+                let down = key_levels(&io) == ENTRY;
+                io.wait_ms(10);
+                down
+            });
+        held.then_some(Self(io))
     }
 
-    /// Unowned watches require a fresh center press for a full second
-    /// after stable release. This gesture can never produce a wipe duration.
+    /// A watch without an owner needs a fresh press of KEY1 for a full
+    /// second after a stable release. This gesture can never produce a wipe duration.
     pub fn wait_for_activation(mut self) -> Result<bool, Error> {
         Self::measure(&mut self.0, Gesture::Activate).map(|held| held.is_some())
     }
@@ -87,7 +80,6 @@ pub(super) enum Gesture {
 }
 
 enum Stage {
-    Entry,
     Release,
     Ready,
     Pair(u32),
@@ -98,18 +90,18 @@ enum Stage {
 fn poll(io: &Io, gesture: Gesture) -> Result<Option<u32>, Error> {
     use Stage::*;
     let (target, hold) = match gesture {
-        Gesture::Activate => (CENTER, HZ),
-        Gesture::Wipe => (OUTER, 5 * HZ),
+        Gesture::Activate => (ENTRY, HZ),
+        Gesture::Wipe => (CHORD, 5 * HZ),
     };
     let start = io.read(COUNTER);
     let mut last = start;
     let mut remaining = MAX_POLLS;
-    let mut keys = CENTER;
+    let mut keys = ENTRY;
     let mut changed = start;
-    let mut stage = Entry;
+    let mut stage = Release;
     loop {
         let now = io.read(COUNTER);
-        if io.read(CLOCK + 0x418) & 0x10003 != 0x10001 {
+        if !on_crystal(io) {
             return Err(Error::Clock);
         }
         // A fresh 24-bit RTC cannot wrap in this window. Reject lost
@@ -132,16 +124,10 @@ fn poll(io: &Io, gesture: Gesture) -> Result<Option<u32>, Error> {
             changed = now;
         }
         let quiet = now - changed >= QUIET;
-        let forbidden = if target == CENTER {
-            keys[0] || keys[2]
-        } else {
-            keys[1]
-        };
+        let forbidden = keys[1] || keys[2] && target == ENTRY;
         stage = match stage {
-            Entry if keys != CENTER => return Ok(None),
-            Entry if quiet => Release,
             Release if keys == UP && quiet => Ready,
-            Release if keys != CENTER && keys != UP => return Ok(None),
+            Release if keys != ENTRY && keys != UP => return Ok(None),
             Ready | Pair(_) | Holding(_) | Finish(_) if forbidden => return Ok(None),
             Ready if keys != UP => Pair(now),
             Pair(first) if now - first > HZ / 2 => return Ok(None),

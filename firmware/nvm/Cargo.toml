@@ -3,7 +3,7 @@ name = "w1-nvm"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "Bench prototype nRF52840 flash adapter for W1 D2 recovery"
+description = "Bench prototype nRF52840 flash adapter for W1 recovery"
 publish = false
 
 [target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]

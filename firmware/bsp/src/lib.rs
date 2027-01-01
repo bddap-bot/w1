@@ -1,8 +1,7 @@
-//! Drivers and input handling for the unbuilt W1 D2.
+//! Drivers and input handling for the W1.
 //!
-//! Applications draw in watch coordinates. The board adapter supplies SPI,
-//! pins and a sleep-safe inversion clock through [`display::Panel`]. Clock
-//! policy, BLE, recovery and charging do not belong to the application.
+//! Applications draw in watch coordinates. The board adapter supplies SPI
+//! and pins through [`display::Panel`] and the sensor bus through [`I2c`].
 //!
 //! ```
 //! use w1_bsp::{display::{Color, Display, Panel}, face};
@@ -23,6 +22,7 @@ pub mod battery;
 pub mod buttons;
 pub mod display;
 pub mod face;
+pub mod font;
 pub mod ir;
 pub mod light;
 pub mod motion;

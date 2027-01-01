@@ -1,9 +1,5 @@
 //! nRF52840 PS, RNG. One stopped, bias-corrected byte per START.
-use super::adapter::event;
-#[cfg(not(test))]
-use super::mmio::Io;
-#[cfg(test)]
-use super::probe::Io;
+use crate::{adapter::event, Io};
 use core::sync::atomic::{compiler_fence, Ordering};
 
 const RNG: u32 = 0x4000_d000;
@@ -42,9 +38,8 @@ impl RandomBlock {
     /// Call only in a trusted nRF52840 loader with exclusive access to
     /// a reset-state RNG, masked interrupts, and no PPI, radio stack or
     /// other RNG user. Protect the stack and clear RAM before handoff.
-    #[cfg(not(test))]
     pub unsafe fn generate() -> Result<Self, RngError> {
-        Self::collect(&mut Io)
+        Self::collect(&mut Io::default())
     }
 
     /// Use a separate block for each owner seed and each session challenge.

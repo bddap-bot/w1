@@ -1,4 +1,4 @@
-//! Debounce the three app keys independently. Hardware reset is separate.
+//! Debounce the three keys independently.
 
 /// The three right-hand keys, ordered from twelve to six o'clock.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

@@ -1,4 +1,4 @@
-# D2 loader flash adapter
+# Loader flash adapter
 
 This library is a bench prototype. The only public hardware entry point is `unsafe w1_nvm::claim(write_power)` on bare-metal Arm. It returns the [recovery Flash interface](../recovery/README.md). The [test loader](../device/src/bin/loader.rs) calls it under Renode and Unicorn after checking the fixture device identifier. This check guards against accidents only. All tests use simulated registers and memory. Do not flash the test program.
 
@@ -44,7 +44,7 @@ Verify the actual memory boundaries, reset sources, blocked write and erase beha
 
 The [NVMC reference](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/nvmc.html) defines READY, CONFIG, ERASEPAGE, write count and timing. The adapter polls READY, enables one operation, restores read mode and checks the resulting word or entire page with volatile reads. It refuses to program a previously changed word. Restore failures, readback mismatches and busy timeouts during mutation invalidate the handle. Reset before continuing. If READY stays low, the adapter avoids further configuration writes and the controller may remain write-enabled until reset.
 
-Code executing from flash can stall during programming. The poll limit bounds software iterations only. A separate watchdog must cover stalls. With HFXO the specified maxima are 41 µs per word and 85 ms per page. Erasing a full 80-page slot at that bound takes **6.8 seconds** before software overhead or programming. The blocking transfer API now erases each additional page when first written. A single page erase can still block a radio deadline. Move erases into scheduled work and provide explicit backpressure before integrating a BLE stack. Keep display inversion running independently, or shut the panel down correctly. Verify actual battery sag, timing, flash endurance, access protection and interruption behavior on silicon.
+Code executing from flash can stall during programming. The poll limit bounds software iterations only. A separate watchdog must cover stalls. With HFXO the specified maxima are 41 µs per word and 85 ms per page. Erasing a full 80-page slot at that bound takes **6.8 seconds** before software overhead or programming. The blocking transfer API now erases each additional page when first written. A single page erase can still block a radio deadline. Move erases into scheduled work and provide explicit backpressure before integrating a BLE stack. Verify actual battery sag, timing, flash endurance, access protection and interruption behavior on silicon.
 
 ## Reproduce from firmware/
 

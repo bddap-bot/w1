@@ -1,400 +1,233 @@
-//! LIS3DH on the D2 always-powered motion bus (TWIM0). The other I²C sensors
-//! use a switched supply and a separate bus. Use the sensor's native axes
-//! until placement and orientation are confirmed on a physical board.
+//! LIS2DW12 accelerometer. Its interrupt pin drives MOTION_INT, active high.
 //!
-//! See the [ST datasheet](https://www.st.com/resource/en/datasheet/lis3dh.pdf)
-//! §§6.1, 8.5, 8.8–8.16 and [AN3308](https://www.st.com/resource/en/application_note/cd00290365-lis3dh-mems-digital-output-motion-sensor-ultralowpower-highperformance-3axis-nano-accelerometer-stmicroelectronics.pdf#page=9)
-//! tables 3–4 and §§3.4, 9.3.1, 10 for operating modes, FIFO and activity.
+//! Register use follows the [ST data sheet](https://www.st.com/resource/en/datasheet/lis2dw12.pdf)
+//! and [AN5038](https://www.st.com/resource/en/application_note/an5038-lis2dw12-alwayson-3axis-accelerometer-stmicroelectronics.pdf).
 
-pub use crate::I2c;
+use crate::{
+    sensors::{Chip, Error, MOTION},
+    I2c,
+};
 
-/// Seven-bit address for U7 with CS and SA0 strapped high.
-pub const ADDRESS: u8 = 0x19;
-const WHO_AM_I: u8 = 0x0f;
-const FIFO_CTRL: u8 = 0x2e;
-const ACT_THS: u8 = 0x3e;
-const TEMP_CFG: u8 = 0x1f;
 const CTRL1: u8 = 0x20;
 const CTRL3: u8 = 0x22;
 const CTRL4: u8 = 0x23;
+const CTRL6: u8 = 0x25;
 const STATUS: u8 = 0x27;
-const OUT_X_L: u8 = 0x28;
-const BURST: u8 = 0x80;
+const OUT: u8 = 0x28;
+const WAKE_UP_SRC: u8 = 0x38;
+/// ±4 g.
+const SCALE: u8 = 1 << 4;
+/// A wake threshold step is 1/64 of full scale.
+const STEP_UG: u32 = 62_500;
 
-/// Low-power sample rate.
+/// Sample rate in low-power mode.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Rate {
-    /// One sample per second.
-    Hz1,
-    /// Ten samples per second.
-    Hz10,
-    /// Twenty-five samples per second.
-    Hz25,
+    /// 12.5 samples per second.
+    Hz12 = 0x20,
+    /// 25 samples per second.
+    Hz25 = 0x30,
+    /// 50 samples per second.
+    Hz50 = 0x40,
 }
 
-/// Acceleration in thousandths of standard gravity, including gravity.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Sample {
-    /// X, Y and Z in sensor coordinates. Each count represents 16 mg.
-    pub xyz_mg: [i16; 3],
-    /// One or more unread samples were overwritten before the status read.
-    pub overrun: bool,
+/// Counts are left-justified: 0.488 mg in bit 2 at ±4 g.
+fn milli_g(raw: i32, samples: i32) -> i32 {
+    raw * 122 / (1000 * samples)
 }
 
-/// Communication and configuration errors.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Error<E> {
-    /// Underlying transport error.
-    Bus(E),
-    /// Unexpected WHO_AM_I value.
-    Identity(u8),
-    /// The sensor did not retain the requested operating mode.
-    Configuration,
-    /// A conversion never arrived within the bounded poll window.
-    Timeout,
-    /// Data-ready stayed high or a sample was overwritten during acquisition.
-    Stale,
+fn start<B: I2c>(chip: &mut Chip<B>, mode: u8) -> Result<(), Error<B::Error>> {
+    chip.identify()?;
+    chip.reset()?;
+    chip.configure(0x21, 0x0c)?; // BDU, address increment.
+    chip.configure(CTRL6, SCALE)?;
+    chip.configure(CTRL1, mode)
 }
 
-/// Electrostatic response of U7 in normal mode at ±2 g.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct SelfTest {
-    /// Absolute differences between the two five-sample sums in native XYZ
-    /// order. Divide by five for the change in mean output in 10-bit counts.
-    pub delta_fifths: [u16; 3],
+/// Sample at a fixed rate until [`stop`]. Read with [`sample`].
+pub fn run<B: I2c>(bus: &mut B, rate: Rate) -> Result<(), Error<B::Error>> {
+    start(&mut Chip::new(bus, &MOTION), rate as u8)
 }
+
+/// After [`run`], hold MOTION_INT high while a reading waits.
+pub fn announce_data<B: I2c>(bus: &mut B) -> Result<(), Error<B::Error>> {
+    Chip::new(bus, &MOTION).configure(CTRL4, 1)
+}
+
+/// Return to power-down.
+pub fn stop<B: I2c>(bus: &mut B) -> Result<(), Error<B::Error>> {
+    Chip::new(bus, &MOTION).reset()
+}
+
+fn raw<B: I2c>(chip: &mut Chip<B>) -> Result<Option<[i16; 3]>, Error<B::Error>> {
+    if chip.read(STATUS)? & 1 == 0 {
+        return Ok(None);
+    }
+    chip.axes(OUT).map(Some)
+}
+
+/// A new reading in thousandths of standard gravity along the sensor's own
+/// axes, or `None` if none has arrived since the last call.
+pub fn sample<B: I2c>(bus: &mut B) -> Result<Option<[i16; 3]>, Error<B::Error>> {
+    let raw = raw(&mut Chip::new(bus, &MOTION))?;
+    Ok(raw.map(|r| r.map(|v| milli_g(i32::from(v), 1) as i16)))
+}
+
+/// Raise MOTION_INT, and hold it until [`woke`], once the acceleration on
+/// any axis changes by about `mg` (62 to 3937). Samples at 12.5 Hz.
+pub fn wake_on<B: I2c>(
+    bus: &mut B,
+    mg: u16,
+    mut sleep_ms: impl FnMut(u16),
+) -> Result<(), Error<B::Error>> {
+    let chip = &mut Chip::new(bus, &MOTION);
+    let steps = (u32::from(mg) * 1000 / STEP_UG).clamp(1, 63) as u8;
+    start(chip, Rate::Hz12 as u8)?;
+    chip.configure(0x34, steps)?;
+    chip.configure(CTRL3, 1 << 4)?; // Latch the interrupt.
+    chip.configure(0x3f, 1 << 5)?; // INTERRUPTS_ENABLE
+    // The high-pass filter starts from zero and reports gravity as a change.
+    sleep_ms(500);
+    chip.read(WAKE_UP_SRC)?;
+    chip.configure(CTRL4, 1 << 5) // Route wake-up to INT1.
+}
+
+/// Whether [`wake_on`] fired since the last call. Releases MOTION_INT.
+pub fn woke<B: I2c>(bus: &mut B) -> Result<bool, Error<B::Error>> {
+    Ok(Chip::new(bus, &MOTION).read(WAKE_UP_SRC)? & 1 << 3 != 0)
+}
+
+/// Change in mg on each axis while the sensor pushes its own proof mass.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SelfTest(pub [u16; 3]);
 
 impl SelfTest {
-    /// Per-axis screening against ST table 4 (17 through 360 counts inclusive).
-    /// The reference conditions are 2.5 V and 25 °C. Qualify D2 separately.
-    pub fn within_reference(self) -> [bool; 3] {
-        self.delta_fifths.map(|d| (5 * 17..=5 * 360).contains(&d))
+    /// Every axis within the 70 to 1500 mg of data sheet table 3.
+    pub fn passed(self) -> bool {
+        self.0.iter().all(|mg| (70..=1500).contains(mg))
     }
 }
 
-/// An active ±2 g, eight-bit sensor. Sampling continues on the always-on
-/// rail after dropping this handle. Call [Motion::power_down] to stop it.
-#[must_use = "call power_down when finished to stop sampling on the always-on rail"]
-pub struct Motion<'a, B> {
-    bus: &'a mut B,
+/// Run ST's self-test, AN5038 figure 19, on a watch that is lying still.
+/// Takes about half a second and leaves the sensor in power-down.
+pub fn self_test<B: I2c>(
+    bus: &mut B,
+    mut sleep_ms: impl FnMut(u16),
+) -> Result<SelfTest, Error<B::Error>> {
+    let mut chip = Chip::new(bus, &MOTION);
+    let result = (|| {
+        start(&mut chip, 0x44)?; // 50 Hz, high-performance mode.
+        let still = sum(&mut chip, &mut sleep_ms)?;
+        chip.configure(CTRL3, 1 << 6)?; // Positive self-test.
+        let pushed = sum(&mut chip, &mut sleep_ms)?;
+        Ok(SelfTest(core::array::from_fn(|i| {
+            milli_g(pushed[i] - still[i], 5).unsigned_abs() as u16
+        })))
+    })();
+    if !matches!(result, Err(Error::Identity(_))) {
+        chip.reset()?;
+    }
+    result
 }
 
-impl<'a, B: I2c> Motion<'a, B> {
-    /// Probe U7, discard a stale reading and start sampling without interrupts.
-    /// Allow at least 5 ms after the sensor rail stabilizes before calling.
-    /// A failed configuration requests power-down after a valid identity.
-    /// A bus fault or reset can still leave the sensor running.
-    pub fn start(bus: &'a mut B, rate: Rate) -> Result<Self, Error<B::Error>> {
-        Self::identify(bus)?;
-        if let Err(e) = Self::configure(bus, rate) {
-            // A failed write may still have reached U7. Once the identity
-            // is known, request a complete verified shutdown on any error.
-            Self::idle(bus)?;
-            return Err(e);
-        }
-        Ok(Self { bus })
-    }
-
-    fn identify(bus: &mut B) -> Result<(), Error<B::Error>> {
-        let mut id = [0];
-        bus.write_read(ADDRESS, &[WHO_AM_I], &mut id)
-            .map_err(Error::Bus)?;
-        if id[0] != 0x33 {
-            return Err(Error::Identity(id[0]));
-        }
-        Ok(())
-    }
-
-    fn configure(bus: &mut B, rate: Rate) -> Result<(), Error<B::Error>> {
-        Self::prepare(bus)?;
-        let ctrl = match rate {
-            Rate::Hz1 => 0x1f,
-            Rate::Hz10 => 0x2f,
-            Rate::Hz25 => 0x3f,
-        };
-        bus.write(ADDRESS, &[CTRL1, ctrl]).map_err(Error::Bus)?;
-        Self::verify(bus, ctrl, 0x80)
-    }
-
-    fn prepare(bus: &mut B) -> Result<(), Error<B::Error>> {
-        // The sensor survives CPU resets. Select FIFO bypass before
-        // clearing FIFO_EN, then disable the automatic 10 Hz mode.
-        for reg in [FIFO_CTRL, ACT_THS] {
-            bus.write(ADDRESS, &[reg, 0]).map_err(Error::Bus)?;
-            let mut mode = [0xff];
-            bus.write_read(ADDRESS, &[reg], &mut mode)
-                .map_err(Error::Bus)?;
-            if mode != [0] {
-                return Err(Error::Configuration);
+/// Settle, drop one reading and add up the next five.
+fn sum<B: I2c>(
+    chip: &mut Chip<B>,
+    sleep_ms: &mut impl FnMut(u16),
+) -> Result<[i32; 3], Error<B::Error>> {
+    let mut total = [0; 3];
+    sleep_ms(100);
+    chip.axes(OUT)?;
+    for _ in 0..5 {
+        let mut waits = 0;
+        let sample = loop {
+            if let Some(sample) = raw(chip)? {
+                break sample;
             }
-        }
-        Self::idle(bus)?;
-        bus.write_read(ADDRESS, &[BURST | OUT_X_L], &mut [0; 6])
-            .map_err(Error::Bus)?;
-        Ok(())
-    }
-
-    fn idle(bus: &mut B) -> Result<(), Error<B::Error>> {
-        // Disable ADC, sampling, both IRQ routes, high resolution and
-        // self-test. Clear filters and FIFO enable and retain only BDU.
-        Self::standby(bus, 7, 0x80)
-    }
-
-    fn standby(bus: &mut B, axes: u8, bdu: u8) -> Result<(), Error<B::Error>> {
-        bus.write(ADDRESS, &[BURST | TEMP_CFG, 0, axes, 0, 0, bdu, 0, 0])
-            .map_err(Error::Bus)?;
-        Self::verify(bus, axes, bdu)
-    }
-
-    fn verify(bus: &mut B, ctrl: u8, ctrl4: u8) -> Result<(), Error<B::Error>> {
-        // Reading through REFERENCE also resets the filter state.
-        let mut config = [0; 8];
-        bus.write_read(ADDRESS, &[BURST | TEMP_CFG], &mut config)
-            .map_err(Error::Bus)?;
-        if config[..7] != [0, ctrl, 0, 0, ctrl4, 0, 0] {
-            return Err(Error::Configuration);
-        }
-        Ok(())
-    }
-
-    /// Run the LIS3DH self-test (AN3308 §12, figure 35) on a stationary
-    /// board. Call at least 5 ms after power-up. The callback must wait at
-    /// least the requested milliseconds. Use a bus with bounded transfers.
-    /// Check [SelfTest::within_reference] even on a successful acquisition.
-    ///
-    /// After identifying U7, always request and verify power-down with
-    /// self-test off. Persistent bus errors can leave U7 active.
-    pub fn self_test(
-        bus: &mut B,
-        mut delay_ms: impl FnMut(u16),
-    ) -> Result<SelfTest, Error<B::Error>> {
-        Self::identify(bus)?;
-        let result = (|| {
-            Self::prepare(bus)?;
-            bus.write(ADDRESS, &[CTRL1, 0x47]).map_err(Error::Bus)?;
-            Self::verify(bus, 0x47, 0x80)?;
-            let baseline = Self::sums(bus, &mut delay_ms)?;
-            bus.write(ADDRESS, &[CTRL4, 0x82]).map_err(Error::Bus)?;
-            Self::verify(bus, 0x47, 0x82)?;
-            let active = Self::sums(bus, &mut delay_ms)?;
-            Self::verify(bus, 0x47, 0x82)?;
-            Ok(SelfTest {
-                delta_fifths: core::array::from_fn(|i| baseline[i].abs_diff(active[i])),
-            })
-        })();
-        Self::shutdown(bus, 0, 0)?;
-        result
-    }
-
-    fn sums(bus: &mut B, delay_ms: &mut impl FnMut(u16)) -> Result<[i16; 3], Error<B::Error>> {
-        let mut sums = [0i16; 3];
-        delay_ms(90);
-        for sample in 0..=5 {
-            // At 50 Hz the next conversion normally takes at most 20 ms.
-            let mut status = [0];
-            for _ in 0..25 {
-                bus.write_read(ADDRESS, &[STATUS], &mut status)
-                    .map_err(Error::Bus)?;
-                if status[0] & 0x08 != 0 {
-                    break;
-                }
-                delay_ms(2);
-            }
-            if status[0] & 0x08 == 0 {
+            if waits == 25 {
                 return Err(Error::Timeout);
             }
-            // The discarded sample may have overrun during settling.
-            if sample != 0 && status[0] & 0x80 != 0 {
-                return Err(Error::Stale);
-            }
-            let mut raw = [0; 6];
-            bus.write_read(ADDRESS, &[BURST | OUT_X_L], &mut raw)
-                .map_err(Error::Bus)?;
-            bus.write_read(ADDRESS, &[STATUS], &mut status)
-                .map_err(Error::Bus)?;
-            if status[0] & 0x08 != 0 {
-                return Err(Error::Stale);
-            }
-            if sample != 0 {
-                for (sum, pair) in sums.iter_mut().zip(raw.chunks_exact(2)) {
-                    *sum += i16::from_le_bytes([pair[0], pair[1]]) >> 6;
-                }
-            }
+            waits += 1;
+            sleep_ms(2);
+        };
+        for (sum, value) in total.iter_mut().zip(sample) {
+            *sum += i32::from(value);
         }
-        Ok(sums)
     }
-
-    /// Route data-ready to the active-high MOTION_INT pin. This can wake
-    /// the CPU at every sample even when the watch is stationary.
-    pub fn data_ready_irq(&mut self, enabled: bool) -> Result<(), Error<B::Error>> {
-        self.bus
-            .write(ADDRESS, &[CTRL3, if enabled { 0x10 } else { 0 }])
-            .map_err(Error::Bus)
-    }
-
-    /// Fetch a new XYZ reading if available. Drain both bytes per axis for
-    /// block data update. The signed high byte holds the left-aligned result.
-    pub fn sample(&mut self) -> Result<Option<Sample>, Error<B::Error>> {
-        let mut status = [0];
-        self.bus
-            .write_read(ADDRESS, &[STATUS], &mut status)
-            .map_err(Error::Bus)?;
-        if status[0] & 0x08 == 0 {
-            return Ok(None);
-        }
-        let mut raw = [0; 6];
-        self.bus
-            .write_read(ADDRESS, &[BURST | OUT_X_L], &mut raw)
-            .map_err(Error::Bus)?;
-        Ok(Some(Sample {
-            xyz_mg: [raw[1], raw[3], raw[5]].map(|b| i16::from(b as i8) * 16),
-            overrun: status[0] & 0x80 != 0,
-        }))
-    }
-
-    /// Stop sampling and remove the interrupt source while keeping I²C alive.
-    /// Verify the standby configuration. Retry once on failure and report
-    /// the original fault even when the second attempt succeeds.
-    pub fn power_down(self) -> Result<(), Error<B::Error>> {
-        Self::shutdown(self.bus, 7, 0x80)
-    }
-
-    fn shutdown(bus: &mut B, axes: u8, bdu: u8) -> Result<(), Error<B::Error>> {
-        if let Err(e) = Self::standby(bus, axes, bdu) {
-            Self::standby(bus, axes, bdu)?;
-            return Err(e);
-        }
-        Ok(())
-    }
+    Ok(total)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sensors::tests::Fake;
 
-    struct Trace<'a>(&'a [(&'a [u8], &'a [u8])]);
+    fn fake() -> Fake {
+        Fake::new(0x19, 0x0f, 0x44, (0x21, 1 << 6))
+    }
 
-    impl I2c for Trace<'_> {
-        type Error = ();
-
-        fn write(&mut self, address: u8, bytes: &[u8]) -> Result<(), ()> {
-            self.write_read(address, bytes, &mut [])
+    fn put(bus: &mut Fake, axes: [i16; 3]) {
+        for (i, v) in axes.into_iter().enumerate() {
+            bus.regs[0x28 + 2 * i..0x2a + 2 * i].copy_from_slice(&v.to_le_bytes());
         }
-
-        fn write_read(&mut self, address: u8, bytes: &[u8], out: &mut [u8]) -> Result<(), ()> {
-            let (&(expected, reply), remaining) = self.0.split_first().ok_or(())?;
-            assert_eq!(address, 0x19);
-            assert_eq!(bytes, expected);
-            out.copy_from_slice(reply);
-            self.0 = remaining;
-            Ok(())
-        }
+        bus.regs[0x27] |= 1;
     }
 
     #[test]
-    fn compare_means_without_rounding() {
-        for (delta_fifths, expected) in [
-            ([84, 85, 86], [false, true, true]),
-            ([1799, 1800, 1801], [true, true, false]),
-            ([0, 500, 5115], [false, true, false]),
-        ] {
-            assert_eq!(SelfTest { delta_fifths }.within_reference(), expected);
-        }
+    fn samples_scale_to_milli_g_once_each() {
+        let mut bus = fake();
+        run(&mut bus, Rate::Hz25).unwrap();
+        assert_eq!(bus.writes, [(0x21, 0x40), (0x21, 0x0c), (0x25, 0x10), (0x20, 0x30)]);
+        assert_eq!(sample(&mut bus), Ok(None));
+        put(&mut bus, [8192, -8192, i16::MIN]);
+        assert_eq!(sample(&mut bus), Ok(Some([999, -999, -3997])));
+        assert_eq!(bus.regs[0x28], 0);
+        stop(&mut bus).unwrap();
+        assert_eq!(bus.writes.last(), Some(&(0x21, 0x40)));
     }
 
     #[test]
-    fn self_test_rejects_a_wrong_identity_and_limits_polling() {
-        let mut wrong = Trace(&[(&[0x0f], &[0x32])]);
-        assert_eq!(
-            Motion::self_test(&mut wrong, |_| unreachable!()),
-            Err(Error::Identity(0x32))
-        );
-        let poll: (&[u8], &[u8]) = (&[0x27], &[0]);
-        let polls = [poll; 25];
-        let mut bus = Trace(&polls);
-        let mut elapsed = 0u16;
-        let result = Motion::sums(&mut bus, &mut |ms| elapsed += ms);
-        assert_eq!(result, Err(Error::Timeout));
-        assert_eq!(elapsed, 140);
-        assert!(bus.0.is_empty());
-    }
-
-    #[test]
-    fn warm_start_status_burst_sign_and_shutdown() {
-        for (rate, ctrl) in [(Rate::Hz1, 0x1f), (Rate::Hz10, 0x2f), (Rate::Hz25, 0x3f)] {
-            let enable = [0x20, ctrl];
-            let readback = [0, ctrl, 0, 0, 0x80, 0, 0, 0xab];
-            let mut bus = Trace(&[
-                (&[0x0f], &[0x33]),
-                (&[0x2e, 0], &[]),
-                (&[0x2e], &[0]),
-                (&[0x3e, 0], &[]),
-                (&[0x3e], &[0]),
-                (&[0x9f, 0, 7, 0, 0, 0x80, 0, 0], &[]),
-                (&[0x9f], &[0, 7, 0, 0, 0x80, 0, 0, 0x33]),
-                (&[0xa8], &[0xaa; 6]),
-                (&enable, &[]),
-                (&[0x9f], &readback),
-                (&[0x22, 0x10], &[]),
-                (&[0x27], &[0x07]),
-                (&[0x27], &[0x88]),
-                (&[0xa8], &[0x44, 0x80, 0x55, 0xff, 0x66, 0x7f]),
-                (&[0x27], &[0x08]),
-                (&[0xa8], &[1, 0, 2, 62, 3, 0xc2]),
-                (&[0x9f, 0, 7, 0, 0, 0x80, 0, 0], &[]),
-                (&[0x9f], &[0, 7, 0, 0, 0x80, 0, 0, 0]),
-            ]);
-            let mut sensor = Motion::start(&mut bus, rate).unwrap();
-            sensor.data_ready_irq(true).unwrap();
-            assert_eq!(sensor.sample(), Ok(None));
+    fn wake_latches_after_the_filter_settles() {
+        for (mg, steps) in [(0, 1), (125, 2), (4000, 63)] {
+            let mut bus = fake();
+            let mut slept = 0;
+            wake_on(&mut bus, mg, |ms| slept += ms).unwrap();
+            assert!(slept >= 160, "two samples at 12.5 Hz");
             assert_eq!(
-                sensor.sample(),
-                Ok(Some(Sample {
-                    xyz_mg: [-2048, -16, 2032],
-                    overrun: true
-                }))
+                bus.writes[4..],
+                [(0x34, steps), (0x22, 0x10), (0x3f, 0x20), (0x23, 0x20)]
             );
-            assert_eq!(
-                sensor.sample(),
-                Ok(Some(Sample {
-                    xyz_mg: [0, 992, -992],
-                    overrun: false
-                }))
-            );
-            sensor.power_down().unwrap();
-            assert!(bus.0.is_empty());
+            assert_eq!(woke(&mut bus), Ok(false));
+            bus.regs[0x38] = 0x0c;
+            assert_eq!(woke(&mut bus), Ok(true));
         }
     }
 
     #[test]
-    fn probe_before_writing_and_reject_bad_readback() {
-        let mut bus = Trace(&[(&[0x0f], &[0x32])]);
-        assert!(matches!(
-            Motion::start(&mut bus, Rate::Hz1),
-            Err(Error::Identity(0x32))
-        ));
-        assert!(matches!(
-            Motion::start(&mut bus, Rate::Hz1),
-            Err(Error::Bus(()))
-        ));
-        let mut bus = Trace(&[
-            (&[0x0f], &[0x33]),
-            (&[0x2e, 0], &[]),
-            (&[0x2e], &[0]),
-            (&[0x3e, 0], &[]),
-            (&[0x3e], &[0]),
-            (&[0x9f, 0, 7, 0, 0, 0x80, 0, 0], &[]),
-            (&[0x9f], &[0, 7, 0, 0, 0x80, 0, 0, 0x33]),
-            (&[0xa8], &[0; 6]),
-            (&[0x20, 0x1f], &[]),
-            (&[0x9f], &[0, 0x1f, 0, 0, 0, 0, 0, 0]),
-            (&[0x9f, 0, 7, 0, 0, 0x80, 0, 0], &[]),
-            (&[0x9f], &[0, 7, 0, 0, 0x80, 0, 0, 0]),
-        ]);
-        assert!(matches!(
-            Motion::start(&mut bus, Rate::Hz1),
-            Err(Error::Configuration)
-        ));
-        assert!(bus.0.is_empty());
+    fn self_test_compares_means_and_always_powers_down() {
+        for (push, mg, passed) in [(4592, 560, true), (570, 69, false), (12400, 1512, false)] {
+            let mut bus = fake();
+            bus.every_read = Some(|bus| {
+                let pushed = bus.regs[0x22] & 0x40 != 0;
+                let x = if pushed { bus.extra } else { 0 };
+                put(bus, [x - 600, 600 - x, x + 8192]);
+            });
+            bus.extra = push;
+            let result = self_test(&mut bus, |_| {}).unwrap();
+            assert_eq!(result, SelfTest([mg; 3]));
+            assert_eq!(result.passed(), passed);
+            assert_eq!(
+                bus.writes,
+                [(0x21, 0x40), (0x21, 0x0c), (0x25, 0x10), (0x20, 0x44), (0x22, 0x40), (0x21, 0x40)]
+            );
+        }
+        let mut silent = fake();
+        let mut slept = 0;
+        assert_eq!(self_test(&mut silent, |ms| slept += ms), Err(Error::Timeout));
+        assert_eq!(slept, 150);
+        assert_eq!(silent.writes.last(), Some(&(0x21, 0x40)));
+        let mut other = Fake::new(0x19, 0x0f, 0x33, (0x21, 1 << 6));
+        assert_eq!(self_test(&mut other, |_| {}), Err(Error::Identity(0x33)));
+        assert!(other.writes.is_empty());
     }
 }

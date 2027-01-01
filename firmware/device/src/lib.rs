@@ -1,23 +1,17 @@
-//! Emulator-only, command registers outside the nRF52840 memory map.
+//! What the loader takes from its surroundings: the simulators or the board.
 #![no_std]
-#![cfg(all(feature = "sim", target_arch = "arm"))]
+#![cfg(all(any(feature = "sim", feature = "board"), target_arch = "arm"))]
 
-use core::ptr::{read_volatile, write_volatile};
+#[cfg(feature = "sim")]
+#[path = "sim.rs"]
+mod host;
+#[cfg(not(feature = "sim"))]
+#[path = "board.rs"]
+mod host;
 
-const BASE: usize = 0x6000_0000;
-pub const INPUT: usize = 0x2000_4000;
-pub const MAX_INPUT: usize = 0x20000;
+pub use host::{command, permitted, serve, status, write_power};
 
-pub fn status(index: usize, value: u32) {
-    assert!(index < 16);
-    unsafe { write_volatile((BASE as *mut u32).add(index), value) }
-}
-
-pub fn input(index: usize) -> u32 {
-    assert!(index < 16);
-    unsafe { read_volatile((BASE as *const u32).add(index)) }
-}
-
+/// Wait for a reset.
 pub fn stop() -> ! {
     loop {
         unsafe { core::arch::asm!("wfi") }

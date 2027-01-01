@@ -1,4 +1,4 @@
-//! Short, fixed-pitch alerts on the D2 piezo.
+//! Short, fixed-pitch alerts on the piezo, driven by two complementary pins.
 //!
 //! ```
 //! use w1_bsp::sound::{play, Error, Output, Step::*};
@@ -8,29 +8,28 @@
 //! }
 //! ```
 
-/// Nominal square-wave frequency at 50% duty for BZ1.
+/// Nominal square-wave frequency, the resonance of the PKMCS0909E.
 pub const HZ: u32 = 4_000;
 /// Maximum duration of one blocking request, including rests.
-pub const MAX_MS: usize = 250;
+pub const MAX_MS: u16 = 250;
 
 /// One interval in milliseconds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Step {
     /// Drive the piezo at [`HZ`].
     Tone(u16),
-    /// Hold BUZZ low.
+    /// Hold both pins low.
     Rest(u16),
 }
 
-/// Exclusive, blocking driver for BUZZ.
+/// Driver for the sounder.
 pub trait Output {
     /// Hardware or timeout failure.
     type Error;
-    /// Stop driving any waveform and return BUZZ to low.
-    fn idle(&mut self);
-    /// Play one millisecond per entry. True means a [`HZ`] square wave at
-    /// 50% duty, false means low. Bound the wait even on hardware failure.
-    fn play_ms(&mut self, levels: &[bool]) -> Result<(), Self::Error>;
+    /// Start the [`HZ`] square wave, or return both pins to low.
+    fn tone(&mut self, on: bool) -> Result<(), Self::Error>;
+    /// Wait at least this long.
+    fn wait_ms(&mut self, ms: u16);
 }
 
 /// A pattern was rejected or playback failed.
@@ -42,85 +41,70 @@ pub enum Error<E> {
     Output(E),
 }
 
-/// Validate the entire pattern before starting a tone. Request low idle on
-/// every return path. An empty slice just requests idle.
+/// Play a pattern after checking all of it. Ends silent, also on an error.
 pub fn play<O: Output>(out: &mut O, pattern: &[Step]) -> Result<(), Error<O::Error>> {
-    out.idle();
-    if pattern.is_empty() {
-        return Ok(());
-    }
-    let mut levels = [false; MAX_MS];
-    let mut len = 0;
-    for &step in pattern {
-        let (ms, on) = match step {
-            Step::Tone(ms) => (usize::from(ms), true),
-            Step::Rest(ms) => (usize::from(ms), false),
-        };
-        if ms == 0 || ms > MAX_MS - len {
+    let mut total = 0;
+    for step in pattern {
+        let (Step::Tone(ms) | Step::Rest(ms)) = *step;
+        if ms == 0 || ms > MAX_MS - total {
             return Err(Error::Duration);
         }
-        levels[len..len + ms].fill(on);
-        len += ms;
+        total += ms;
     }
-    let result = out.play_ms(&levels[..len]);
-    out.idle();
-    result.map_err(Error::Output)
+    let result = pattern.iter().try_for_each(|step| {
+        let (on, ms) = match *step {
+            Step::Tone(ms) => (true, ms),
+            Step::Rest(ms) => (false, ms),
+        };
+        out.tone(on)?;
+        out.wait_ms(ms);
+        Ok(())
+    });
+    let silent = out.tone(false);
+    result.and(silent).map_err(Error::Output)
 }
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::{Step::*, *};
+    use std::{vec, vec::Vec};
 
     #[derive(Default)]
     struct Probe {
-        low: bool,
+        played: Vec<(bool, u16)>,
         fail: bool,
-        count: usize,
     }
 
     impl Output for Probe {
         type Error = ();
 
-        fn idle(&mut self) {
-            self.low = true;
+        fn tone(&mut self, on: bool) -> Result<(), ()> {
+            self.played.push((on, 0));
+            if self.fail && on { Err(()) } else { Ok(()) }
         }
 
-        fn play_ms(&mut self, levels: &[bool]) -> Result<(), ()> {
-            assert!(self.low);
-            self.low = false;
-            self.count += 1;
-            assert_eq!(levels, [true; MAX_MS]);
-            if self.fail {
-                Err(())
-            } else {
-                Ok(())
-            }
+        fn wait_ms(&mut self, ms: u16) {
+            self.played.last_mut().unwrap().1 += ms;
         }
     }
 
     #[test]
-    fn invalid_suffix_never_starts_a_tone() {
-        let mut probe = Probe::default();
+    fn a_bad_pattern_makes_no_sound() {
         for last in [Rest(0), Tone(0), Rest(250), Tone(u16::MAX)] {
-            probe.low = false;
+            let mut probe = Probe::default();
             assert_eq!(play(&mut probe, &[Tone(1), last]), Err(Error::Duration));
-            assert!(probe.low);
+            assert_eq!(probe.played, []);
         }
-        probe.low = false;
-        assert_eq!(play(&mut probe, &[]), Ok(()));
-        assert!(probe.low);
-        assert_eq!(probe.count, 0);
     }
 
     #[test]
-    fn full_duration_returns_to_idle_even_on_error() {
+    fn a_pattern_ends_silent_even_after_an_error() {
         let mut probe = Probe::default();
-        let pattern = [Tone(249), Tone(1)];
-        assert_eq!(play(&mut probe, &pattern), Ok(()));
-        assert!(probe.low);
-        probe.fail = true;
-        assert_eq!(play(&mut probe, &pattern), Err(Error::Output(())));
-        assert!(probe.low);
-        assert_eq!(probe.count, 2);
+        assert_eq!(play(&mut probe, &[Tone(200), Rest(30), Tone(20)]), Ok(()));
+        assert_eq!(probe.played, [(true, 200), (false, 30), (true, 20), (false, 0)]);
+        let mut probe = Probe { fail: true, ..Probe::default() };
+        assert_eq!(play(&mut probe, &[Tone(5)]), Err(Error::Output(())));
+        assert_eq!(probe.played, vec![(true, 0), (false, 0)]);
     }
 }

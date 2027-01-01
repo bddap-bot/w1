@@ -3,7 +3,7 @@ name = "w1"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "Host tools for W1 D2 update images and simulated recovery"
+description = "Host tools for W1 update images and simulated recovery"
 publish = false
 
 [dependencies]

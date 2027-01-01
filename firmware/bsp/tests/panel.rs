@@ -1,11 +1,13 @@
 use w1_bsp::{
+    battery::{Battery, Charger},
     display::{
         Color::{Black, White},
-        Display, Panel,
+        Display, Panel, MAX_WRITE, SIDE,
     },
-    face,
+    face, font,
 };
 
+/// Checks the limits of LD-26X06A table 6-3 and of the coupled select line.
 #[derive(Debug, Default)]
 struct Probe {
     selected: bool,
@@ -13,37 +15,34 @@ struct Probe {
     transactions: Vec<Vec<u8>>,
     micros: usize,
     last_edge: usize,
+    released: usize,
     last_data: usize,
     fail_on: Option<usize>,
-    fail_release: Option<usize>,
-    writes: usize,
 }
 
 impl Panel for Probe {
     type Error = &'static str;
 
-    fn select(&mut self, high: bool) -> Result<(), Self::Error> {
+    fn select(&mut self, high: bool) {
         assert_ne!(self.selected, high);
         if high {
-            assert!(self.micros - self.last_edge >= 6);
+            assert!(self.transactions.is_empty() || self.micros - self.released >= 100);
             self.transactions.push(Vec::new());
         } else {
             assert!(self.micros - self.last_data >= 2);
-            // Ideal 500 kHz wire time plus the requested SCS setup and hold.
-            // Keep even a full repaint below one 64 Hz EXTCOMIN half-period
-            // per transaction. This model has no CPU or DMA latency.
-            let high = self.micros - self.last_edge;
-            assert!(high * 128 < 1_000_000);
-            if self.enabled {
-                assert!(high >= 154);
-            }
+            assert!(self.micros - self.last_edge < 500);
+            self.released = self.micros;
         }
         self.last_edge = self.micros;
         self.selected = high;
-        if !high && self.fail_release == Some(self.writes) {
-            return Err("release");
-        }
-        Ok(())
+    }
+
+    fn display(&mut self, on: bool) {
+        assert!(!self.selected && self.enabled != on);
+        assert_eq!(self.transactions.last().unwrap(), &[0x20, 0]);
+        assert!(self.micros - self.last_edge >= 30);
+        self.enabled = on;
+        self.last_edge = self.micros;
     }
 
     fn delay_us(&mut self, micros: u16) {
@@ -51,27 +50,25 @@ impl Panel for Probe {
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<(), Self::Error> {
-        assert!(self.selected);
+        assert!(self.selected && bytes.len() <= MAX_WRITE);
         assert!(self.micros - self.last_edge >= 6);
-        assert_eq!(self.enabled, self.transactions.len() > 1);
-        self.writes += 1;
         self.micros += bytes.len() * 16;
         self.last_data = self.micros;
-        if self.fail_on == Some(self.writes) {
+        if self.fail_on == Some(self.transactions.len()) {
             return Err("cable");
         }
         self.transactions.last_mut().unwrap().extend(bytes);
         Ok(())
     }
+}
 
-    fn enable(&mut self, hz: u16) -> Result<(), Self::Error> {
-        assert!(!self.selected && !self.enabled);
-        assert_eq!(hz, 64);
-        assert_eq!(self.transactions, [[0x20, 0]]);
-        assert!(self.micros - self.last_edge >= 30);
-        self.enabled = true;
-        Ok(())
-    }
+/// Gate line and pixel bytes of each image transfer.
+fn lines(transactions: &[Vec<u8>]) -> Vec<(usize, Vec<u8>)> {
+    let line = |bytes: &Vec<u8>| {
+        assert_eq!((bytes.len(), bytes[0], &bytes[18..]), (20, 0x80, &[0, 0][..]));
+        (bytes[1].reverse_bits() as usize, bytes[2..18].to_vec())
+    };
+    transactions.iter().map(line).collect()
 }
 
 #[test]
@@ -99,47 +96,37 @@ fn corners_and_nonconsecutive_columns_match_the_wire_format() {
     assert_eq!(d.flush(), Ok(0));
     d.pixel(127, 1, White);
     assert_eq!(d.flush(), Ok(1));
-    assert_eq!(bus.transactions.len(), 4);
-    let mut frame = vec![0x80, 0x80, 0x7f];
-    frame.extend([0xff; 14]);
-    frame.extend([0xfe, 0, 0]);
-    assert_eq!(bus.transactions[1], frame);
-    let mut one = vec![0x80, 1];
-    one.extend([0xff; 15]);
-    one.extend([0xfd, 0, 0]);
-    assert_eq!(bus.transactions[2], one);
-    one[17] = 0xff;
-    assert_eq!(bus.transactions[3], one);
+    let line = |address, first, last| {
+        let mut line = vec![0x80, address, first];
+        line.extend([0xff; 14]);
+        line.extend([last, 0, 0]);
+        line
+    };
+    let expected = [line(0x80, 0x7f, 0xfe), line(1, 0xff, 0xfd), line(1, 0xff, 0xff)];
+    assert_eq!(bus.transactions[1..], expected);
 }
 
 #[test]
-fn all_pixels_map_to_their_expected_positions() {
+fn a_full_frame_maps_every_pixel_ten_times_a_second() {
     let mut bus = Probe::default();
     let mut d = Display::start(&mut bus).unwrap();
     let black = |x: i16, y: i16| (x + y * 5) % 13 < 3;
-    for y in 0..128 {
-        for x in 0..128 {
-            if black(x, y) {
-                d.pixel(x, y, Black);
-            }
-        }
-    }
-    assert_eq!(d.flush(), Ok(128));
-    assert_eq!(bus.transactions.len(), 129);
-    for (line, data) in bus.transactions[1..].iter().enumerate() {
-        assert_eq!(data.len(), 20);
-        assert_eq!(data[0], 0x80);
-        assert_eq!(data[1].reverse_bits() as usize, line + 1);
-        assert_eq!(&data[18..], &[0, 0]);
+    face::pattern(&mut d, black);
+    assert_eq!(d.flush(), Ok(SIDE));
+    let frame = bus.micros;
+    assert!(frame * 10 < 600_000, "{frame} µs leave time to draw");
+    let sent = &bus.transactions[1..];
+    for (n, (line, data)) in lines(sent).into_iter().enumerate() {
+        assert_eq!(line, n + 1);
         for i in 0..128 {
-            let dark = data[2 + i / 8] & (0x80 >> (i % 8)) == 0;
-            assert_eq!(dark, black(line as i16, 127 - i as i16));
+            let dark = data[i / 8] & (0x80 >> (i % 8)) == 0;
+            assert_eq!(dark, black(n as i16, 127 - i as i16));
         }
     }
 }
 
 #[test]
-fn interrupted_clear_never_enables_the_panel() {
+fn an_interrupted_clear_never_enables_the_panel() {
     let mut bus = Probe {
         fail_on: Some(1),
         ..Probe::default()
@@ -149,35 +136,30 @@ fn interrupted_clear_never_enables_the_panel() {
 }
 
 #[test]
-fn release_errors_abort_startup_and_invalidate_the_entire_frame() {
-    let mut bus = Probe {
-        fail_release: Some(1),
-        ..Probe::default()
-    };
-    assert!(matches!(Display::start(&mut bus), Err("release")));
-    assert!(!bus.selected && !bus.enabled);
-
-    for fail_on in [None, Some(2)] {
+fn power_off_clears_first_and_lowers_disp_even_after_an_error() {
+    for fail_on in [None, Some(3)] {
         let mut bus = Probe {
             fail_on,
-            fail_release: Some(2),
             ..Probe::default()
         };
         let mut d = Display::start(&mut bus).unwrap();
-        d.pixel(2, 0, Black);
-        d.pixel(9, 0, Black);
-        let error = if fail_on.is_some() { "cable" } else { "release" };
-        assert_eq!(d.flush(), Err(error));
-        assert_eq!(d.flush(), Ok(128));
-        assert_eq!(d.flush(), Ok(0));
-        assert_eq!(bus.writes, 130);
-        assert!(!bus.selected);
+        d.pixel(4, 4, Black);
+        d.flush().unwrap();
+        if fail_on.is_some() {
+            // The model insists on a clear, which the fault cuts short.
+            let off = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| d.power_off()));
+            assert!(off.is_err());
+            continue;
+        }
+        assert_eq!(d.power_off(), Ok(()));
+        assert_eq!(bus.transactions[2], [0x20, 0]);
+        assert!(!bus.enabled && bus.micros - bus.last_edge >= 30);
     }
 }
 
 #[test]
-fn interrupted_transfer_releases_select_and_repaints() {
-    for fault in [2, 3, 65, 129] {
+fn an_interrupted_transfer_releases_select_and_repaints() {
+    for fault in [2, 3, SIDE + 1] {
         let mut bus = Probe {
             fail_on: Some(fault),
             ..Probe::default()
@@ -185,16 +167,43 @@ fn interrupted_transfer_releases_select_and_repaints() {
         let mut d = Display::start(&mut bus).unwrap();
         d.fill(Black);
         assert_eq!(d.flush(), Err("cable"));
-        assert_eq!(d.flush(), Ok(128));
+        assert_eq!(d.flush(), Ok(SIDE));
         assert_eq!(d.flush(), Ok(0));
         assert_eq!(d.get(3, 19), Some(Black));
-        assert_eq!(bus.transactions.len(), fault + 128);
-        for (n, packet) in bus.transactions[fault..].iter().enumerate() {
-            assert_eq!(packet.len(), 20);
-            assert_eq!(packet[1].reverse_bits() as usize, n + 1);
-            assert_eq!(&packet[2..], &[0; 18]);
-        }
+        assert_eq!(bus.transactions.len(), fault + SIDE);
+        let sent = lines(&bus.transactions[fault..]);
+        assert_eq!(sent.len(), SIDE);
+        assert!(sent.iter().all(|line| line.1 == [0; 16]));
         assert!(!bus.selected);
+    }
+}
+
+#[test]
+fn the_charge_line_shows_percent_charging_and_a_silent_gauge() {
+    let read = |battery, charger| {
+        let mut bus = Probe::default();
+        let mut d = Display::start(&mut bus).unwrap();
+        face::draw_charge(&mut d, Some(Battery { millivolts: 4200, percent: 100 }), Charger::Charging);
+        face::draw_charge(&mut d, battery, charger);
+        let cell = |left: i16| -> [u8; 7] {
+            core::array::from_fn(|row| {
+                (0..5).fold(0, |bits, col| {
+                    bits << 1 | u8::from(d.get(left + 2 * col, 98 + 2 * row as i16) == Some(Black))
+                })
+            })
+        };
+        [40, 52, 64, 76, 88].map(cell)
+    };
+    let battery = |percent| Some(Battery { millivolts: 3700, percent });
+    for (battery, charger, expected) in [
+        (battery(7), Charger::Unplugged, "  7% "),
+        (battery(0), Charger::Fault, "  0% "),
+        (battery(60), Charger::Charging, " 60%+"),
+        (battery(100), Charger::Idle, "100% "),
+        (None, Charger::Unplugged, " --% "),
+    ] {
+        let cells: Vec<_> = expected.chars().map(font::rows).collect();
+        assert_eq!(read(battery, charger).to_vec(), cells, "{expected}");
     }
 }
 

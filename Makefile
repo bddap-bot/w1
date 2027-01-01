@@ -27,17 +27,23 @@ arm:
 	cd firmware && cargo build --release --locked --target thumbv7em-none-eabihf -p w1-nrf -p w1-nvm -p w1-recovery
 	cd firmware && bash device/build.sh
 
-simulate: arm
-	python3 firmware/ble/test_upload.py
-	python3 firmware/nrf/emulate.py
-	python3 firmware/nrf/shutdown.py
-	cd firmware && { rc=0; for test in device/{handoff,interactive,run}.py; do \
-		python3 "$$test" || rc=1; done; exit $$rc; }
-	python3 firmware/bsp/tests/scan.py
+.PHONY: release-images
+release-images: arm
+	python3 firmware/release.py
+
+SIMULATIONS := ble/test_upload.py bsp/tests/scan.py nrf/emulate.py nrf/selftest.py \
+	device/handoff.py device/interactive.py device/board.py device/run.py
+.PHONY: $(SIMULATIONS)
+$(SIMULATIONS):
+	python3 firmware/$@
+
+simulate: release-images
+	$(MAKE) --no-print-directory --keep-going --output-sync --jobs $(SIMULATIONS)
 
 virtual:
 	python3 firmware/lab/build.py
 
 preview: d2 virtual
+	cp dist/virtual.html dist/W1D/W1D-Virtual-Watch.html
 	python3 tools/preview.py
 	cd dist/preview && sha256sum --check SHA256SUMS.txt

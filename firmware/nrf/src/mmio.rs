@@ -1,32 +1,38 @@
+//! Registers, static DMA memory and busy waits on the real processor.
+//!
+//! DMA memory is static so that a transfer that never stops cannot write to
+//! an expired stack frame.
+use crate::{mic::SAMPLES, radio::PACKET, twim::CAPACITY};
 use core::{arch::asm, ptr};
+use w1_bsp::display::MAX_WRITE;
 
-use super::adapter::MAX_WRITE;
-use super::twim::{Bus, CAPACITY};
+static mut LCD: [u8; MAX_WRITE] = [0; MAX_WRITE];
+static mut BUS: [u8; 2 * CAPACITY] = [0; 2 * CAPACITY];
+static mut WAVES: [u32; 2] = [0; 2];
+static mut RADIO: [u8; PACKET] = [0; PACKET];
+static mut AUDIO: [[i16; SAMPLES]; 2] = [[0; SAMPLES]; 2];
 
-// A failed STOP must never leave DMA reading an expired stack frame.
-static mut TX: [u8; MAX_WRITE] = [0; MAX_WRITE];
-// One signed halfword in aligned, permanently allocated EasyDMA RAM.
-static mut ADC_RESULT: u32 = 0;
-// Word-aligned halfwords, one per millisecond and a low terminator.
-const SOUND_WORDS: usize = (w1_bsp::sound::MAX_MS + 1).div_ceil(2);
-static mut SOUND: [u32; SOUND_WORDS] = [0; SOUND_WORDS];
-
-// Each controller owns a permanent TX half and RX half, even if STOP fails.
-static mut MOTION_DMA: [u8; 2 * CAPACITY] = [0; 2 * CAPACITY];
-static mut SENS_DMA: [u8; 2 * CAPACITY] = [0; 2 * CAPACITY];
-
-fn bus_ram(bus: Bus) -> *mut u8 {
-    match bus {
-        Bus::Motion => ptr::addr_of_mut!(MOTION_DMA).cast::<u8>(),
-        Bus::Switched => ptr::addr_of_mut!(SENS_DMA).cast::<u8>(),
-    }
+/// Order memory accesses against the start or end of a transfer.
+fn fence() {
+    unsafe { asm!("dmb", options(nostack, preserves_flags)) };
 }
 
-pub(super) struct Io;
+/// # Safety
+///
+/// `dst` must be static memory of at least `bytes.len()` whose transfer has
+/// stopped.
+unsafe fn stage(dst: *mut u8, bytes: &[u8]) -> u32 {
+    unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len()) };
+    fence();
+    dst as u32
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Io;
 
 impl Io {
     pub fn read(&self, address: u32) -> u32 {
-        // Only the adapter constructs register addresses, under the claim contracts.
+        // Only the drivers build register addresses, under their claims.
         unsafe { ptr::read_volatile(address as *const u32) }
     }
 
@@ -34,80 +40,65 @@ impl Io {
         unsafe { ptr::write_volatile(address as *mut u32, value) }
     }
 
-    pub fn stage(&mut self, bytes: &[u8]) -> u32 {
-        let dst = ptr::addr_of_mut!(TX).cast::<u8>();
-        assert!(bytes.len() <= MAX_WRITE);
-        // The exclusive LCD claim only stages when idle. EasyDMA reads RAM only.
-        unsafe {
-            ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
-            asm!("dmb", options(nostack, preserves_flags));
-        }
-        dst as u32
-    }
-
     pub fn wait_us(&mut self, micros: u16) {
         if micros != 0 {
-            // At most one dependent decrement per 64 MHz CPU clock.
+            // At least three cycles a turn: one to subtract, two to branch.
             unsafe {
                 asm!("2:", "subs {n}, #1", "bne 2b",
-                    n = inout(reg) u32::from(micros) * 64 => _,
+                    n = inout(reg) u32::from(micros) * 22 => _,
                     options(nostack));
             }
         }
     }
 
-    pub fn stage_sound(&mut self, levels: &[bool]) -> u32 {
-        assert!(levels.len() <= w1_bsp::sound::MAX_MS);
-        let dst = ptr::addr_of_mut!(SOUND).cast::<u16>();
-        // Only the exclusive Sounder stages, never after an unconfirmed stop.
-        unsafe {
-            for (index, value) in super::sound::samples(levels).enumerate() {
-                ptr::write_volatile(dst.add(index), value);
-            }
-            asm!("dmb", options(nostack, preserves_flags));
-        }
-        dst as u32
-    }
-
-    pub fn stage_adc(&mut self) -> u32 {
-        let dst = ptr::addr_of_mut!(ADC_RESULT);
-        // The exclusive Battery claim stages only with the ADC stopped.
-        unsafe {
-            ptr::write_volatile(dst, 0);
-            asm!("dmb", options(nostack, preserves_flags));
-        }
-        dst as u32
-    }
-
-    pub fn finish_adc(&mut self) -> i16 {
-        // The caller requires END, one result and STOPPED before reading.
-        unsafe {
-            asm!("dmb", options(nostack, preserves_flags));
-            ptr::read_volatile(ptr::addr_of!(ADC_RESULT).cast::<i16>())
-        }
-    }
-
-    pub fn stage_bus(&mut self, bus: Bus, bytes: &[u8]) -> (u32, u32) {
-        assert!(bytes.len() <= CAPACITY);
-        let tx = bus_ram(bus);
-        // Each exclusive owner stages only while its own TWIM is stopped.
-        unsafe {
-            ptr::copy_nonoverlapping(bytes.as_ptr(), tx, bytes.len());
-            asm!("dmb", options(nostack, preserves_flags));
-        }
-        (tx as u32, tx.wrapping_add(CAPACITY) as u32)
-    }
-
-    pub fn finish_bus(&mut self, bus: Bus, out: &mut [u8]) {
-        assert!(out.len() <= CAPACITY);
-        // The caller checked STOPPED and both byte counts before reading EasyDMA RAM.
-        unsafe {
-            asm!("dmb", options(nostack, preserves_flags));
-            ptr::copy_nonoverlapping(bus_ram(bus).add(CAPACITY), out.as_mut_ptr(), out.len());
+    pub fn wait_ms(&mut self, ms: u16) {
+        for _ in 0..ms {
+            self.wait_us(1000);
         }
     }
 
     pub fn sleep(&mut self) {
         unsafe { asm!("dsb", "wfi", "isb", options(nostack, preserves_flags)) };
+    }
+
+    pub fn stage_lcd(&mut self, bytes: &[u8]) -> u32 {
+        assert!(bytes.len() <= MAX_WRITE);
+        unsafe { stage(ptr::addr_of_mut!(LCD).cast(), bytes) }
+    }
+
+    pub fn stage_bus(&mut self, bytes: &[u8]) -> (u32, u32) {
+        assert!(bytes.len() <= CAPACITY);
+        let tx = unsafe { stage(ptr::addr_of_mut!(BUS).cast(), bytes) };
+        (tx, tx + CAPACITY as u32)
+    }
+
+    pub fn finish_bus(&mut self, out: &mut [u8]) {
+        assert!(out.len() <= CAPACITY);
+        fence();
+        let rx = ptr::addr_of!(BUS).cast::<u8>().wrapping_add(CAPACITY);
+        unsafe { ptr::copy_nonoverlapping(rx, out.as_mut_ptr(), out.len()) };
+    }
+
+    pub fn stage_wave(&mut self, slot: usize, words: [u16; 2]) -> u32 {
+        assert!(slot < 2);
+        let dst = ptr::addr_of_mut!(WAVES).cast::<u32>().wrapping_add(slot);
+        let word = u32::from(words[0]) | u32::from(words[1]) << 16;
+        unsafe { stage(dst.cast(), &word.to_le_bytes()) }
+    }
+
+    pub fn stage_radio(&mut self, packet: &[u8; PACKET]) -> u32 {
+        unsafe { stage(ptr::addr_of_mut!(RADIO).cast(), packet) }
+    }
+
+    /// Addresses of the two recording blocks.
+    pub fn audio(&mut self) -> [u32; 2] {
+        let first = ptr::addr_of_mut!(AUDIO) as u32;
+        [first, first + 2 * SAMPLES as u32]
+    }
+
+    /// The second block, once the recording has stopped.
+    pub fn recording(&self) -> &[i16; SAMPLES] {
+        fence();
+        unsafe { &*ptr::addr_of!(AUDIO).cast::<[i16; SAMPLES]>().wrapping_add(1) }
     }
 }

@@ -12,10 +12,12 @@ w1-bsp = { path = "../bsp", optional = true }
 w1-recovery = { path = "../recovery", optional = true }
 
 [features]
-sim = ["dep:w1-nrf", "dep:w1-bsp", "dep:w1-recovery", "dep:w1-nvm"]
+sim = ["parts"]
+board = ["parts"]
+parts = ["dep:w1-nrf", "dep:w1-bsp", "dep:w1-recovery", "dep:w1-nvm"]
 
 [[bin]]
 name = "loader"
 path = "src/bin/loader.rs"
-required-features = ["sim"]
+required-features = ["parts"]
 test = false

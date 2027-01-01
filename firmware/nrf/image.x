@@ -9,6 +9,7 @@ SECTIONS {
     .vectors : { KEEP(*(.vectors)) } > FLASH
     .text : { *(.text*) *(.rodata*) } > FLASH
     .data : { *(.data*) } > RAM
+    .report (NOLOAD) : { KEEP(*(.report)) } > RAM
     .bss (NOLOAD) : {
         . = ALIGN(4);
         __bss_start = .;
@@ -20,5 +21,6 @@ SECTIONS {
 }
 ASSERT(ADDR(.vectors) == IMAGE && SIZEOF(.vectors) == 256, "bad nRF52840 vectors")
 ASSERT(SIZEOF(.data) == 0, "cold startup supports zero-initialized RAM only")
+ASSERT(ADDR(.report) == 0x20000000, "the README gives probes this address")
 ASSERT(__bss_end <= 0x20030000, "reserve at least 64 KiB for stack")
 ASSERT(IMAGE != 0 || LIMIT == 1M || __bss_end <= 0x20004000, "overlap with loader input")

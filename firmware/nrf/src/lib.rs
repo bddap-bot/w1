@@ -1,78 +1,67 @@
-//! Experimental nRF52840 display and controls for W1 D2. No physical validation.
+//! nRF52840 adapter for the W1: display, controls, sensors, sound, infrared,
+//! microphone, clocks and the recovery gestures.
+//!
+//! Every `claim` returns the only owner of its peripheral. Its caller runs
+//! with interrupts masked, before any other code has used that peripheral
+//! since reset, and never claims it twice.
 #![no_std]
 #![deny(missing_docs, unsafe_op_in_unsafe_fn)]
+#![cfg(any(test, all(target_arch = "arm", target_os = "none")))]
 
 #[cfg(test)]
 extern crate std;
 
-// Only opt in for an executable linked with image.x. Both entries call
-// their own no_mangle main after setting PRIMASK and clearing .bss.
-#[cfg(all(
-    feature = "startup",
-    not(test),
-    target_arch = "arm",
-    target_os = "none"
-))]
+// For executables linked with image.x. It masks interrupts, clears .bss and
+// calls their `main`.
+#[cfg(all(feature = "startup", not(test)))]
 core::arch::global_asm!(include_str!("startup.s"));
 
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-mod adapter;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-mod refresh;
-#[cfg(all(not(test), target_arch = "arm", target_os = "none"))]
-pub use refresh::wait_for_refresh;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-mod battery;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-pub use battery::{AdcError, Battery};
-#[cfg(all(not(test), target_arch = "arm", target_os = "none"))]
-mod mmio;
-#[cfg(test)]
-mod probe;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-pub use adapter::{Controls, Error, Lcd};
-#[cfg(all(not(test), target_arch = "arm", target_os = "none"))]
-pub use adapter::reset_pins;
-
-/// Shared display and input types, also usable by host previews.
+/// Shared drivers and display types.
 pub use w1_bsp as bsp;
 
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-mod twim;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-pub use twim::{BusError, MotionBus, SensorBus, Sensors};
-
-#[cfg(any(
-    test,
-    all(feature = "bringup", target_arch = "arm", target_os = "none")
-))]
-mod bench;
-#[cfg(all(
-    not(test),
-    feature = "bringup",
-    target_arch = "arm",
-    target_os = "none"
-))]
-pub use bench::run_bench;
-
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-mod sound;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-pub use sound::{SoundError, Sounder};
-
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-mod watchdog;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-pub use watchdog::{TrialWatchdog, WatchdogError};
-
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod adapter;
+#[cfg(any(test, feature = "clock"))]
+#[cfg_attr(test, allow(dead_code))]
+mod clock;
 mod entropy;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
-pub use entropy::{RandomBlock, RngError};
-
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod infrared;
+mod lcd;
+mod mic;
+#[cfg(not(test))]
+mod mmio;
+mod power;
+#[cfg(test)]
+mod probe;
+mod pwm;
+mod radio;
 mod recovery;
-#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+#[cfg(any(test, feature = "selftest"))]
+#[cfg_attr(test, allow(dead_code))]
+mod selftest;
+mod sound;
+mod stopwatch;
+mod ticker;
+mod twim;
+mod watchdog;
+
+#[cfg(not(test))]
+pub(crate) use mmio::Io;
+#[cfg(test)]
+pub(crate) use probe::Io;
+
+pub use adapter::{reset_pins, wait_ms, Controls, Error};
+#[cfg(feature = "clock")]
+pub use clock::run_clock;
+pub use entropy::{RandomBlock, RngError};
+pub use infrared::Infrared;
+pub use lcd::Lcd;
+pub use mic::Microphone;
+pub use power::{close_debug_port, off_until_usb};
+pub use radio::Beacon;
 pub use recovery::RecoveryKeys;
-#[cfg(all(not(test), target_arch = "arm", target_os = "none"))]
-pub use recovery::reset_routed;
+#[cfg(feature = "selftest")]
+pub use selftest::run_selftest;
+pub use sound::Sounder;
+pub use ticker::Ticker;
+pub use twim::SensorBus;
+pub use watchdog::{TrialWatchdog, WatchdogError};

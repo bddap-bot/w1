@@ -1,9 +1,8 @@
 //! One non-renewing trial window. See the nRF52840 PS, WDT and POWER.
-use super::adapter::{event, start_lfxo, MAX_POLLS};
-#[cfg(not(test))]
-use super::mmio::Io;
-#[cfg(test)]
-use super::probe::Io;
+use crate::{
+    adapter::{event, start_lfxo, MAX_POLLS},
+    Io,
+};
 
 const WDT: u32 = 0x4001_0000;
 const RUNSTATUS: u32 = WDT + 0x400;
@@ -15,7 +14,7 @@ const RELOAD: u32 = 4 * 32_768 - 1;
 /// The loader must not jump to a trial after any of these errors.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WatchdogError {
-    /// The external 32.768 kHz clock required by the LCD is unavailable.
+    /// The external 32.768 kHz clock is unavailable.
     Clock,
     /// The timer did not accept the four-second, run-in-sleep configuration.
     Configuration,
@@ -36,10 +35,9 @@ impl TrialWatchdog {
     /// access and no competing tasks, interrupts, PPI triggers or reloads.
     /// Retain that access until the token is consumed or dropped. Reserve
     /// LFCLK startup for `arm` while it runs. Sequential use by recovery
-    /// keys or the LCD may leave the same external crystal running.
-    #[cfg(not(test))]
+    /// keys may leave the same external crystal running.
     pub unsafe fn claim() -> Option<Self> {
-        Self::idle(Io)
+        Self::idle(Io::default())
     }
 
     pub(super) fn idle(io: Io) -> Option<Self> {

@@ -1,82 +1,141 @@
-//! Bounded, single-conversion reads of the two switched MEMS sensors.
+//! The parts on the 400 kHz sensor bus, and one-shot compass and pressure
+//! readings.
 //!
-//! Use the same 100 kHz bus as [the color sensor](crate::light). Start with
-//! a fresh SENS power cycle, wait for the rail to settle and allow 20 ms for
-//! boot. The adapter owns rail sequencing, bus timeouts and sleep in ms.
-//! The bus stays borrowed during the sleeps. After any error release the
-//! bank and cycle its supply before retrying. A late result can remain unread.
+//! The bus is powered whenever the processor is, so the parts outlive a
+//! processor reset. Every measurement therefore starts with a software
+//! reset, and every one leaves its part in its lowest power state.
 //!
-//! See [LIS2MDL](https://www.st.com/resource/en/datasheet/lis2mdl.pdf)
-//! tables 4, 11 and 25, and [AN5069](https://www.st.com/resource/en/application_note/an5069-lis2mdl-ultralowpower-highperformance-3d-magnetometer-stmicroelectronics.pdf)
-//! §§3–6. For U11 see [LPS22HB](https://www.st.com/resource/en/datasheet/lps22hb.pdf)
-//! §§9.5–9.6, 9.14–9.22 and [AN4833](https://www.st.com/resource/en/application_note/an4833-measuring-pressure-data-from-sts-lps22hb-digital-pressure-sensor-stmicroelectronics.pdf)
-//! §§1 and 5.
+//! Register use follows [LIS2MDL](https://www.st.com/resource/en/datasheet/lis2mdl.pdf)
+//! and [LPS22HH](https://www.st.com/resource/en/datasheet/lps22hh.pdf).
 
-use crate::I2c;
+use crate::{battery, light, I2c};
 
-/// U10 LIS2MDL seven-bit address.
-pub const COMPASS: u8 = 0x1e;
-/// U11 LPS22HB seven-bit address with SA0 low.
-pub const PRESSURE: u8 = 0x5c;
-
-const MAG_REG: u8 = 0x4f;
-const MAG_ID: u8 = 0x40;
-const BARO_REG: u8 = 0x0f;
-const BARO_ID: u8 = 0xb1;
-
-/// Expected identity bytes in board order U10, U11, U12.
-pub const EXPECTED_IDS: [u8; 3] = [MAG_ID, BARO_ID, crate::light::EXPECTED_ID];
-
-/// Read the compass, pressure and light IDs in board order, without
-/// changing configuration or triggering a measurement. Use a freshly
-/// powered, settled bank. Keep mismatches for display. A failed read
-/// yields `None` at that position, never a value from an earlier scan.
-/// A stalled bus can prevent subsequent probes too. Drop the session
-/// after this diagnostic and power cycle before doing other work.
-pub fn read_ids<B: I2c>(bus: &mut B) -> [Option<u8>; 3] {
-    let mag = Chip {
-        bus: &mut *bus,
-        address: COMPASS,
-    }
-    .read(MAG_REG);
-    let baro = Chip {
-        bus: &mut *bus,
-        address: PRESSURE,
-    }
-    .read(BARO_REG);
-    [mag.ok(), baro.ok(), crate::light::device_id(bus).ok()]
+/// A part on the sensor bus and how to recognize it.
+pub struct Part {
+    /// Name shown by [`crate::face::draw_sensor_ids`].
+    pub name: &'static str,
+    /// Seven-bit address.
+    pub address: u8,
+    id_register: u8,
+    /// Identities are bytes, except that the gauge and the light sensor
+    /// answer with a word whose telling byte is at this index.
+    id_byte: Option<usize>,
+    /// Identity, with a mask for bits that count silicon revisions.
+    pub id: (u8, u8),
+    /// Register and bit of the software reset.
+    reset: Option<(u8, u8)>,
 }
 
-/// A failed single measurement. Never interpret a partial transfer as a reading.
+impl Part {
+    /// Whether an observed identity belongs to this part.
+    pub fn matches(&self, id: u8) -> bool {
+        id & self.id.1 == self.id.0
+    }
+
+    /// Read the identity without changing any configuration.
+    pub fn read_id<B: I2c>(&self, bus: &mut B) -> Result<u8, B::Error> {
+        let mut bytes = [0; 2];
+        let length = if self.id_byte.is_some() { 2 } else { 1 };
+        bus.write_read(self.address, &[self.id_register], &mut bytes[..length])?;
+        Ok(bytes[self.id_byte.unwrap_or(0)])
+    }
+}
+
+/// LIS2DW12 accelerometer. See [`crate::motion`].
+pub const MOTION: Part = Part {
+    name: "MOTION",
+    address: 0x19,
+    id_register: 0x0f,
+    id_byte: None,
+    id: (0x44, 0xff),
+    reset: Some((0x21, 1 << 6)),
+};
+/// LPS22HH barometer.
+pub const PRESSURE: Part = Part {
+    name: "AIR",
+    address: 0x5c,
+    id_register: 0x0f,
+    id_byte: None,
+    id: (0xb3, 0xff),
+    reset: Some((0x11, 1 << 2)),
+};
+/// LIS2MDL compass.
+pub const COMPASS: Part = Part {
+    name: "FIELD",
+    address: 0x1e,
+    id_register: 0x4f,
+    id_byte: None,
+    id: (0x40, 0xff),
+    reset: Some((0x60, 1 << 5)),
+};
+/// VEML3328 color sensor. See [`crate::light`].
+pub const LIGHT: Part = Part {
+    name: "LIGHT",
+    address: light::ADDRESS,
+    id_register: 0x0c,
+    id_byte: Some(0),
+    id: (0x28, 0xff),
+    reset: None,
+};
+/// MAX17048 gauge. See [`crate::battery`].
+pub const GAUGE: Part = Part {
+    name: "GAUGE",
+    address: battery::ADDRESS,
+    id_register: 0x08,
+    id_byte: Some(1),
+    id: (0x10, 0xf0),
+    reset: None,
+};
+
+/// Every part on the bus, in the order of the sensor page.
+pub const PARTS: [Part; 5] = [GAUGE, MOTION, PRESSURE, COMPASS, LIGHT];
+
+/// Read all identities in [`PARTS`] order. A part that does not answer
+/// reads as `None`.
+pub fn read_ids<B: I2c>(bus: &mut B) -> [Option<u8>; PARTS.len()] {
+    PARTS.each_ref().map(|part| part.read_id(bus).ok())
+}
+
+/// Put every sensor in its lowest power state, whatever ran before. Tries
+/// all of them and returns the first error. The gauge sleeps by itself.
+pub fn park<B: I2c>(bus: &mut B) -> Result<(), Error<B::Error>> {
+    let parts = [
+        Chip::new(bus, &MOTION).reset(),
+        Chip::new(bus, &PRESSURE).reset(),
+        Chip::new(bus, &COMPASS).reset(),
+        light::shut_down(bus).map_err(Error::Bus),
+    ];
+    parts.into_iter().collect()
+}
+
+/// A failed configuration or measurement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error<E> {
     /// I²C transaction failed.
     Bus(E),
-    /// Actual WHO_AM_I byte. No configuration writes were attempted.
+    /// Another part answered. Nothing was written to it.
     Identity(u8),
-    /// Unexpected mode, inherited data or configuration readback mismatch.
-    State,
-    /// A pending result was overwritten.
-    Overrun,
-    /// No complete sample within the driver's two sleep intervals.
+    /// A register did not keep its value.
+    Configuration,
+    /// No reading arrived in time.
     Timeout,
 }
 
-/// Uncalibrated magnetic field in the sensor's native X, Y and Z axes.
+/// Uncalibrated magnetic field along the sensor's own axes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MagneticField {
-    /// Signed raw axis counts from one measurement.
+    /// Signed counts of 1.5 milligauss.
     pub counts: [i16; 3],
 }
 
 impl MagneticField {
-    /// Nominal nT at 1.5 milligauss per count, before board calibration.
+    /// Nominal nT, before board calibration.
     pub fn nanoteslas(self) -> [i32; 3] {
         self.counts.map(|v| i32::from(v) * 150)
     }
 }
 
-/// Pressure and sensor die temperature from a single acquisition.
+/// Pressure and sensor die temperature from one acquisition.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Pressure {
     /// Signed 24-bit pressure word, 4096 counts per hPa.
@@ -86,101 +145,102 @@ pub struct Pressure {
 }
 
 impl Pressure {
-    /// Pressure rounded to the nearest pascal. Validate the 260–1260 hPa
-    /// operating range separately before interpreting altitude.
+    /// Pressure rounded to the nearest pascal.
     pub fn pascals(self) -> i32 {
         let n = i64::from(self.counts);
         ((n * 100 + n.signum() * 2048) / 4096) as i32
     }
 }
 
-struct Chip<'a, B> {
+pub(crate) struct Chip<'a, B> {
     bus: &'a mut B,
-    address: u8,
+    part: &'static Part,
 }
 
-impl<B: I2c> Chip<'_, B> {
-    fn read(&mut self, reg: u8) -> Result<u8, Error<B::Error>> {
+impl<'a, B: I2c> Chip<'a, B> {
+    pub(crate) fn new(bus: &'a mut B, part: &'static Part) -> Self {
+        Self { bus, part }
+    }
+
+    fn fetch(&mut self, register: u8, out: &mut [u8]) -> Result<(), Error<B::Error>> {
+        self.bus.write_read(self.part.address, &[register], out).map_err(Error::Bus)
+    }
+
+    pub(crate) fn read(&mut self, register: u8) -> Result<u8, Error<B::Error>> {
         let mut byte = [0];
-        self.bus
-            .write_read(self.address, &[reg], &mut byte)
-            .map_err(Error::Bus)?;
+        self.fetch(register, &mut byte)?;
         Ok(byte[0])
     }
 
-    fn signed(&mut self, low: u8) -> Result<i16, Error<B::Error>> {
-        Ok(i16::from_le_bytes([self.read(low)?, self.read(low + 1)?]))
+    pub(crate) fn axes(&mut self, register: u8) -> Result<[i16; 3], Error<B::Error>> {
+        let mut raw = [0; 6];
+        self.fetch(register, &mut raw)?;
+        Ok(core::array::from_fn(|i| i16::from_le_bytes([raw[2 * i], raw[2 * i + 1]])))
     }
 
-    fn identify(&mut self, reg: u8, expected: u8) -> Result<(), Error<B::Error>> {
-        let id = self.read(reg)?;
-        if id != expected {
-            return Err(Error::Identity(id));
+    pub(crate) fn identify(&mut self) -> Result<(), Error<B::Error>> {
+        let id = self.part.read_id(self.bus).map_err(Error::Bus)?;
+        if self.part.matches(id) {
+            Ok(())
+        } else {
+            Err(Error::Identity(id))
+        }
+    }
+
+    fn write(&mut self, register: u8, value: u8) -> Result<(), Error<B::Error>> {
+        self.bus.write(self.part.address, &[register, value]).map_err(Error::Bus)
+    }
+
+    pub(crate) fn configure(&mut self, register: u8, value: u8) -> Result<(), Error<B::Error>> {
+        self.write(register, value)?;
+        if self.read(register)? != value {
+            return Err(Error::Configuration);
         }
         Ok(())
     }
 
-    fn write(&mut self, reg: u8, value: u8) -> Result<(), Error<B::Error>> {
-        self.bus
-            .write(self.address, &[reg, value])
-            .map_err(Error::Bus)
-    }
-
-    fn configure(&mut self, reg: u8, value: u8) -> Result<(), Error<B::Error>> {
-        self.write(reg, value)?;
-        if self.read(reg)? != value {
-            return Err(Error::State);
+    /// Restore the register defaults, in which every sensor is powered down.
+    /// The bit clears itself within microseconds.
+    pub(crate) fn reset(&mut self) -> Result<(), Error<B::Error>> {
+        let Some((register, bit)) = self.part.reset else {
+            return Ok(());
+        };
+        self.write(register, bit)?;
+        for _ in 0..8 {
+            if self.read(register)? & bit == 0 {
+                return Ok(());
+            }
         }
-        Ok(())
+        Err(Error::Timeout)
     }
 }
 
-/// Trigger one temperature-compensated low-power measurement. U10 returns
-/// to idle automatically. No offset cancellation or heading calibration.
-/// Allow one 8 ms sleep and another if needed (6.4 ms nominal turn-on).
+/// Take one temperature-compensated, low-power magnetic reading.
+/// Allows two sleeps of 8 ms, against a nominal turn-on of 6.4 ms.
 pub fn compass<B: I2c>(
     bus: &mut B,
     mut sleep_ms: impl FnMut(u16),
 ) -> Result<MagneticField, Error<B::Error>> {
-    const CFG_A: u8 = 0x60;
-    const STATUS: u8 = 0x67;
-    let mut chip = Chip {
-        bus,
-        address: COMPASS,
-    };
-    chip.identify(MAG_REG, MAG_ID)?;
-    // Only idle power-on state or our own finished mode. No filters,
-    // offset cancellation, active conversion or unread previous axes.
-    if !matches!(chip.read(CFG_A)?, 0x03 | 0x93)
-        || chip.read(0x61)? != 0
-        || chip.read(STATUS)? != 0
-    {
-        return Err(Error::State);
-    }
-    chip.configure(0x62, 0x10)?; // BDU, little endian, interrupts off.
-    chip.write(CFG_A, 0x91)?; // COMP_TEMP_EN | LP | MD=01.
+    const INCREMENT: u8 = 0x80;
+    const OUT: u8 = INCREMENT | 0x68;
+    let mut chip = Chip::new(bus, &COMPASS);
+    chip.identify()?;
+    chip.reset()?;
+    chip.axes(OUT)?; // Drop a reading left by an earlier program.
+    chip.configure(0x62, 0x10)?; // BDU
+    chip.write(0x60, 0x91)?; // COMP_TEMP_EN | LP | single measurement
     for _ in 0..2 {
         sleep_ms(8);
-        let status = chip.read(STATUS)?;
-        if status & 0xf0 != 0 {
-            return Err(Error::Overrun);
-        }
-        if status & 0x08 != 0 {
-            // Zyxda marks a full acquisition. MD returns to 11 at completion.
-            if chip.read(CFG_A)? != 0x93 {
-                return Err(Error::State);
-            }
-            return Ok(MagneticField {
-                counts: [chip.signed(0x68)?, chip.signed(0x6a)?, chip.signed(0x6c)?],
-            });
+        if chip.read(0x67)? & 0x08 != 0 {
+            return Ok(MagneticField { counts: chip.axes(OUT)? });
         }
     }
+    chip.reset()?;
     Err(Error::Timeout)
 }
 
-/// Acquire one low-current pressure and temperature sample. U11 returns
-/// to power-down automatically. Two 15 ms sleeps at most, a software
-/// timeout policy to verify on hardware.
+/// Take one low-current pressure and temperature reading.
+/// Allows two sleeps of 15 ms.
 ///
 /// ```
 /// use w1_bsp::{I2c, sensors};
@@ -196,222 +256,277 @@ pub fn pressure<B: I2c>(
     bus: &mut B,
     mut sleep_ms: impl FnMut(u16),
 ) -> Result<Pressure, Error<B::Error>> {
-    const CTRL1: u8 = 0x10;
-    const CTRL2: u8 = 0x11;
-    const RES: u8 = 0x1a;
-    const STATUS: u8 = 0x27;
-    let mut chip = Chip {
-        bus,
-        address: PRESSURE,
-    };
-    chip.identify(BARO_REG, BARO_ID)?;
-    // Accept the reset defaults or previous completed one-shot state.
-    if !matches!(chip.read(CTRL1)?, 0 | 2)
-        || !matches!(chip.read(CTRL2)?, 0x10 | 0)
-        || chip.read(STATUS)? & 0x33 != 0
-    {
-        return Err(Error::State);
-    }
-    chip.configure(CTRL1, 2)?; // BDU, ODR=000 (power-down).
-    // LC_EN may only change in power-down. Preserve reserved bit 1.
-    let resolution = (chip.read(RES)? & 2) | 1;
-    chip.configure(RES, resolution)?;
-    chip.write(CTRL2, 1)?; // ONE_SHOT, IF_ADD_INC=0 for byte reads without FIFO.
+    const OUT: u8 = 0x28;
+    const BOTH: u8 = 3;
+    let mut chip = Chip::new(bus, &PRESSURE);
+    chip.identify()?;
+    chip.reset()?;
+    let mut raw = [0; 5];
+    chip.fetch(OUT, &mut raw)?; // Drop a reading left by an earlier program.
+    chip.write(0x11, 0x11)?; // IF_ADD_INC | ONE_SHOT
     for _ in 0..2 {
         sleep_ms(15);
-        match chip.read(CTRL2)? {
-            1 => continue,
-            0 => {}
-            _ => return Err(Error::State),
-        }
-        let status = chip.read(STATUS)?;
-        if status & 0x30 != 0 {
-            return Err(Error::Overrun);
-        }
-        if status & 3 == 3 {
-            // Require T_DA and P_DA. Read PRESS_OUT_H last to release BDU.
-            let centi_celsius = chip.signed(0x2b)?;
-            let bytes = [0, chip.read(0x28)?, chip.read(0x29)?, chip.read(0x2a)?];
+        if chip.read(0x27)? & BOTH == BOTH {
+            chip.fetch(OUT, &mut raw)?;
             return Ok(Pressure {
-                counts: i32::from_le_bytes(bytes) >> 8,
-                centi_celsius,
+                counts: i32::from_le_bytes([0, raw[0], raw[1], raw[2]]) >> 8,
+                centi_celsius: i16::from_le_bytes([raw[3], raw[4]]),
             });
         }
     }
+    chip.reset()?;
     Err(Error::Timeout)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    extern crate std;
     use super::*;
+    use std::{vec, vec::Vec};
 
-    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-    enum Step {
-        Read(u8, u8),
-        Write(u8, u8),
-    }
-    use Step::*;
-
-    const MAG: [Step; 16] = [
-        Read(0x4f, 0x40),
-        Read(0x60, 3),
-        Read(0x61, 0),
-        Read(0x67, 0),
-        Write(0x62, 0x10),
-        Read(0x62, 0x10),
-        Write(0x60, 0x91),
-        Read(0x67, 7), // Individual flags alone are insufficient.
-        Read(0x67, 0x0f),
-        Read(0x60, 0x93),
-        Read(0x68, 0),
-        Read(0x69, 0x80),
-        Read(0x6a, 0xff),
-        Read(0x6b, 0xff),
-        Read(0x6c, 0xff),
-        Read(0x6d, 0x7f),
-    ];
-    const AIR: [Step; 18] = [
-        Read(0x0f, 0xb1),
-        Read(0x10, 0),
-        Read(0x11, 0x10),
-        Read(0x27, 0),
-        Write(0x10, 2),
-        Read(0x10, 2),
-        Read(0x1a, 2),
-        Write(0x1a, 3), // Preserve bit 1.
-        Read(0x1a, 3),
-        Write(0x11, 1),
-        Read(0x11, 1),
-        Read(0x11, 0),
-        Read(0x27, 3),
-        Read(0x2b, 0x2e),
-        Read(0x2c, 0xfb),
-        Read(0x28, 0x15),
-        Read(0x29, 0x54),
-        Read(0x2a, 0x3f),
-    ];
-
-    struct Trace<'a> {
+    /// One part: registers, a self-clearing reset and a fault to inject.
+    pub(crate) struct Fake {
         address: u8,
-        steps: &'a [Step],
+        reset: (u8, u8),
+        pub regs: [u8; 256],
+        pub writes: Vec<(u8, u8)>,
+        pub every_read: Option<fn(&mut Fake)>,
+        pub extra: i16,
+        pub fail_at: Option<usize>,
+        count: usize,
     }
 
-    impl Trace<'_> {
-        fn next(&mut self, address: u8) -> Result<Step, ()> {
-            assert_eq!(address, self.address);
-            let (&step, rest) = self.steps.split_first().ok_or(())?;
-            self.steps = rest;
-            Ok(step)
+    impl Fake {
+        pub(crate) fn new(address: u8, id_register: u8, id: u8, reset: (u8, u8)) -> Self {
+            let mut regs = [0; 256];
+            regs[usize::from(id_register)] = id;
+            Self {
+                address,
+                reset,
+                regs,
+                writes: vec![],
+                every_read: None,
+                extra: 0,
+                fail_at: None,
+                count: 0,
+            }
+        }
+
+        fn step(&mut self) -> Result<(), usize> {
+            self.count += 1;
+            if self.fail_at == Some(self.count) {
+                return Err(self.count);
+            }
+            Ok(())
         }
     }
 
-    impl I2c for Trace<'_> {
+    impl I2c for Fake {
+        type Error = usize;
+
+        fn write(&mut self, address: u8, bytes: &[u8]) -> Result<(), usize> {
+            assert_eq!(address, self.address);
+            self.step()?;
+            let &[register, value] = bytes else { panic!("{bytes:?}") };
+            self.writes.push((register, value));
+            let clear = if self.reset.0 == register { self.reset.1 } else { 0 };
+            self.regs[usize::from(register)] = value & !clear;
+            Ok(())
+        }
+
+        fn write_read(&mut self, address: u8, bytes: &[u8], out: &mut [u8]) -> Result<(), usize> {
+            assert_eq!(address, self.address);
+            self.step()?;
+            if let Some(hook) = self.every_read {
+                hook(self);
+            }
+            let &[register] = bytes else { panic!("{bytes:?}") };
+            // Of these parts only the LIS2MDL takes an increment flag.
+            assert!(register & 0x80 == 0 || address == 0x1e && out.len() > 1);
+            assert!(address != 0x1e || out.len() == 1 || register & 0x80 != 0);
+            let first = usize::from(register & 0x7f);
+            out.copy_from_slice(&self.regs[first..first + out.len()]);
+            if first == 0x28 || first == 0x68 {
+                // Reading a result clears its flags.
+                self.regs[first..first + out.len()].fill(0);
+                self.regs[if first == 0x28 { 0x27 } else { 0x67 }] = 0;
+            }
+            Ok(())
+        }
+    }
+
+    fn mag() -> Fake {
+        let mut bus = Fake::new(0x1e, 0x4f, 0x40, (0x60, 1 << 5));
+        // Left over from before a processor reset.
+        bus.regs[0x67] = 0x0f;
+        bus.regs[0x68..0x6e].fill(0xaa);
+        bus
+    }
+
+    fn air() -> Fake {
+        let mut bus = Fake::new(0x5c, 0x0f, 0xb3, (0x11, 1 << 2));
+        bus.regs[0x27] = 0x33;
+        bus.regs[0x28..0x2d].fill(0xaa);
+        bus
+    }
+
+    fn measure_mag(bus: &mut Fake) -> Result<MagneticField, Error<usize>> {
+        // The sleep cannot reach the bus, so complete on the second poll.
+        bus.every_read = Some(|bus| {
+            if bus.regs[0x60] == 0x91 {
+                bus.extra += 1;
+                if bus.extra == 2 {
+                    bus.regs[0x60] = 0x93;
+                    bus.regs[0x67] = 0x0f;
+                    bus.regs[0x68..0x6e].copy_from_slice(&[0, 0x80, 0xff, 0xff, 0xff, 0x7f]);
+                }
+            }
+        });
+        bus.extra = 0;
+        compass(bus, |ms| assert_eq!(ms, 8))
+    }
+
+    fn measure_air(bus: &mut Fake) -> Result<Pressure, Error<usize>> {
+        bus.every_read = Some(|bus| {
+            if bus.regs[0x11] == 0x11 {
+                bus.extra += 1;
+                // Temperature first: one flag alone is not a reading.
+                bus.regs[0x27] = if bus.extra == 1 { 2 } else { 3 };
+                bus.regs[0x28..0x2d].copy_from_slice(&[0x66, 0x55, 0x3f, 0x85, 0xff]);
+                if bus.extra == 2 {
+                    bus.regs[0x11] = 0x10;
+                }
+            }
+        });
+        bus.extra = 0;
+        pressure(bus, |ms| assert_eq!(ms, 15))
+    }
+
+    #[test]
+    fn compass_discards_old_data_and_reads_one_conversion() {
+        let mut bus = mag();
+        let field = measure_mag(&mut bus).unwrap();
+        assert_eq!(field.counts, [i16::MIN, -1, i16::MAX]);
+        assert_eq!(field.nanoteslas(), [-4_915_200, -150, 4_915_050]);
+        assert_eq!(bus.writes, [(0x60, 0x20), (0x62, 0x10), (0x60, 0x91)]);
+    }
+
+    #[test]
+    fn pressure_waits_for_both_results() {
+        let mut bus = air();
+        let air = measure_air(&mut bus).unwrap();
+        assert_eq!(air.counts, 0x3f5566);
+        assert_eq!(air.centi_celsius, -123);
+        assert_eq!(air.pascals(), 101_334);
+        assert_eq!(bus.writes, [(0x11, 0x04), (0x11, 0x11)]);
+        for (counts, pascals) in [(20, 0), (21, 1), (-21, -1), (4096, 100)] {
+            assert_eq!(Pressure { counts, centi_celsius: 0 }.pascals(), pascals);
+        }
+    }
+
+    #[test]
+    fn old_data_never_passes_for_a_reading_and_the_part_ends_idle() {
+        let mut bus = mag();
+        assert_eq!(compass(&mut bus, |_| {}), Err(Error::Timeout));
+        assert_eq!(bus.writes.last(), Some(&(0x60, 0x20)));
+        let mut bus = air();
+        assert_eq!(pressure(&mut bus, |_| {}), Err(Error::Timeout));
+        assert_eq!(bus.writes.last(), Some(&(0x11, 0x04)));
+    }
+
+    #[test]
+    fn every_bus_error_reaches_the_caller() {
+        for (new, run) in [
+            (mag as fn() -> Fake, (|b| measure_mag(b).map(drop)) as fn(&mut Fake) -> _),
+            (air, |b| measure_air(b).map(drop)),
+        ] {
+            let mut clean = new();
+            run(&mut clean).unwrap();
+            for n in 1..=clean.count {
+                let mut bus = new();
+                bus.fail_at = Some(n);
+                assert_eq!(run(&mut bus), Err(Error::Bus(n)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_wrong_part_is_never_written() {
+        let mut bus = mag();
+        bus.regs[0x4f] = 0x41;
+        assert_eq!(measure_mag(&mut bus), Err(Error::Identity(0x41)));
+        assert!(bus.writes.is_empty());
+        let mut bus = air();
+        bus.regs[0x0f] = 0xb1; // the similar LPS22HB
+        assert_eq!(measure_air(&mut bus), Err(Error::Identity(0xb1)));
+        assert!(bus.writes.is_empty());
+    }
+
+    /// The whole bus, with an optional missing part.
+    struct Bus {
+        missing: u8,
+        writes: Vec<(u8, Vec<u8>)>,
+    }
+
+    impl I2c for Bus {
         type Error = ();
 
         fn write(&mut self, address: u8, bytes: &[u8]) -> Result<(), ()> {
-            let Write(reg, value) = self.next(address)? else {
-                panic!("unexpected write");
-            };
-            assert_eq!(bytes, &[reg, value]);
+            if address == self.missing {
+                return Err(());
+            }
+            self.writes.push((address, bytes.to_vec()));
             Ok(())
         }
 
         fn write_read(&mut self, address: u8, bytes: &[u8], out: &mut [u8]) -> Result<(), ()> {
-            let Read(reg, value) = self.next(address)? else {
-                panic!("unexpected read");
+            if address == self.missing {
+                return Err(());
+            }
+            out.fill(0);
+            let reply: &[u8] = match (address, bytes) {
+                (0x36, [0x08]) => &[0x00, 0x12],
+                (0x19, [0x0f]) => &[0x44],
+                (0x5c, [0x0f]) => &[0xb3],
+                (0x1e, [0x4f]) => &[0x40],
+                (0x10, [0x0c]) => &[0x28, 0xa5],
+                _ => return Ok(()),
             };
-            assert_eq!(bytes, &[reg]);
-            out.copy_from_slice(&[value]);
+            out.copy_from_slice(reply);
             Ok(())
         }
     }
 
-    fn field(steps: &[Step]) -> Result<MagneticField, Error<()>> {
-        let mut bus = Trace {
-            address: 0x1e,
-            steps,
-        };
-        let mut elapsed = 0u16;
-        let result = compass(&mut bus, |ms| elapsed += ms);
-        assert!(elapsed <= 16 && bus.steps.is_empty());
-        result
-    }
-
-    fn air(steps: &[Step]) -> Result<Pressure, Error<()>> {
-        let mut bus = Trace {
-            address: 0x5c,
-            steps,
-        };
-        let mut elapsed = 0u16;
-        let result = pressure(&mut bus, |ms| elapsed += ms);
-        assert!(elapsed <= 30 && bus.steps.is_empty());
-        result
-    }
-
     #[test]
-    fn axis_order_signed_words_and_return_to_idle() {
-        let sample = field(&MAG).unwrap();
-        assert_eq!(sample.counts, [i16::MIN, -1, i16::MAX]);
-        assert_eq!(sample.nanoteslas(), [-4_915_200, -150, 4_915_050]);
-        let mut repeat = MAG;
-        repeat[1] = Read(0x60, 0x93);
-        assert_eq!(field(&repeat), Ok(sample));
-    }
-
-    #[test]
-    fn pressure_last_signed_temperature_and_rounding() {
-        let sample = air(&AIR).unwrap();
-        assert_eq!(sample.centi_celsius, -1234);
-        assert_eq!(sample.counts, 0x3f5415);
-        assert_eq!(sample.pascals(), 101_326);
-        let mut repeat = AIR;
-        repeat[1] = Read(0x10, 2);
-        repeat[2] = Read(0x11, 0);
-        repeat[6] = Read(0x1a, 1);
-        repeat[7] = Write(0x1a, 1);
-        repeat[8] = Read(0x1a, 1);
-        repeat[15..].copy_from_slice(&[Read(0x28, 0), Read(0x29, 0), Read(0x2a, 0x80)]);
-        assert_eq!(air(&repeat).unwrap().counts, -8_388_608);
-    }
-
-    #[test]
-    fn reject_wrong_devices_bad_modes_and_unread_samples() {
-        assert_eq!(field(&[Read(0x4f, 0)]), Err(Error::Identity(0)));
-        assert_eq!(air(&[Read(0x0f, 0xb3)]), Err(Error::Identity(0xb3)));
-        let mut mag = MAG;
-        mag[3] = Read(0x67, 8);
-        assert_eq!(field(&mag[..4]), Err(Error::State));
-        let mut p = AIR;
-        p[1] = Read(0x10, 0x10);
-        assert_eq!(air(&p[..2]), Err(Error::State));
-        let mut p = AIR;
-        p[8] = Read(0x1a, 2);
-        assert_eq!(air(&p[..9]), Err(Error::State));
-    }
-
-    #[test]
-    fn incomplete_conversions_time_out_and_overruns_fail() {
-        let mut mag = MAG;
-        mag[8] = Read(0x67, 0);
-        assert_eq!(field(&mag[..9]), Err(Error::Timeout));
-        mag[8] = Read(0x67, 0x88);
-        assert_eq!(field(&mag[..9]), Err(Error::Overrun));
-        let mut p = AIR;
-        p[12] = Read(0x27, 1);
-        assert_eq!(air(&p[..13]), Err(Error::Timeout));
-        p[12] = Read(0x27, 0x13);
-        assert_eq!(air(&p[..13]), Err(Error::Overrun));
-        p[11] = Read(0x11, 1);
-        assert_eq!(air(&p[..12]), Err(Error::Timeout));
-    }
-
-    #[test]
-    fn fail_every_individual_bus_transaction() {
-        for i in 0..MAG.len() {
-            assert_eq!(field(&MAG[..i]), Err(Error::Bus(())));
+    fn a_missing_part_hides_no_other() {
+        let all = [0x12, 0x44, 0xb3, 0x40, 0x28];
+        for (i, part) in PARTS.iter().enumerate() {
+            let mut bus = Bus { missing: part.address, writes: vec![] };
+            let mut expected = all.map(Some);
+            expected[i] = None;
+            assert_eq!(read_ids(&mut bus), expected);
+            assert!(bus.writes.is_empty());
+            assert!(part.matches(all[i]) && !part.matches(!all[i]));
         }
-        for i in 0..AIR.len() {
-            assert_eq!(air(&AIR[..i]), Err(Error::Bus(())));
+    }
+
+    #[test]
+    fn park_reaches_every_sensor_past_a_fault() {
+        let off: [(u8, &[u8]); 4] = [
+            (0x19, &[0x21, 0x40]),
+            (0x5c, &[0x11, 0x04]),
+            (0x1e, &[0x60, 0x20]),
+            (0x10, &[0x00, 0x01, 0x80]),
+        ];
+        for missing in [0, 0x19, 0x5c, 0x1e, 0x10] {
+            let mut bus = Bus { missing, writes: vec![] };
+            assert_eq!(park(&mut bus).is_ok(), missing == 0);
+            let expected: Vec<_> = off
+                .iter()
+                .filter(|w| w.0 != missing)
+                .map(|w| (w.0, w.1.to_vec()))
+                .collect();
+            assert_eq!(bus.writes, expected);
         }
     }
 }

@@ -1,18 +1,15 @@
-//! One-shot VEML3328 color and ambient light on D2's switched sensor bus.
-//! Supply power and the appropriate I²C adapter separately. Keep the RGB
-//! LED and other emitters dark during integration to measure ambient light.
+//! One-shot VEML3328 color and ambient light. Keep the RGB LED and other
+//! emitters dark during integration to measure ambient light.
 //!
 //! See [Vishay 84968](https://www.vishay.com/docs/84968/veml3328.pdf)
 //! tables 1–3 and [Vishay 80010](https://www.vishay.com/docs/80010/designingveml3328.pdf)
 //! on active force mode and reading the five channels.
 
-use crate::I2c;
+use crate::{sensors::LIGHT, I2c};
 
-/// Seven-bit address of U12.
+/// Seven-bit address.
 pub const ADDRESS: u8 = 0x10;
 const CONFIG: u8 = 0;
-const ID: u8 = 0x0c;
-pub(crate) const EXPECTED_ID: u8 = 0x28;
 const SHUTDOWN: u16 = 0x8001; // Both SD1 and SD0 must change together.
 const FORCE: u16 = 1 << 3;
 const TRIGGER: u16 = 1 << 2;
@@ -74,23 +71,22 @@ fn word<B: I2c>(bus: &mut B, register: u8) -> Result<u16, Error<B::Error>> {
     Ok(u16::from_le_bytes(bytes))
 }
 
-pub(crate) fn device_id<B: I2c>(bus: &mut B) -> Result<u8, Error<B::Error>> {
-    // Read both bytes, even though the high byte is reserved.
-    Ok(word(bus, ID)? as u8)
-}
-
 fn configure<B: I2c>(bus: &mut B, mode: u16) -> Result<(), B::Error> {
     let [lo, hi] = mode.to_le_bytes();
     bus.write(ADDRESS, &[CONFIG, lo, hi])
 }
 
+/// Stop any exposure and drop to standby current.
+pub(crate) fn shut_down<B: I2c>(bus: &mut B) -> Result<(), B::Error> {
+    configure(bus, SHUTDOWN)
+}
+
 /// Trigger a single exposure, read five stable words and request shutdown.
 ///
-/// Call with a stable sensor supply and 10–400 kHz bus. The caller provides
-/// a sleep in milliseconds. This borrows the bus across one integration
+/// The caller provides a sleep in milliseconds. This borrows the bus across one integration
 /// interval and, only if TRIG is still set, half an interval more. This is
 /// a bounded software timeout, not a guaranteed sensor conversion limit.
-/// Shutdown is attempted even on error once U12 has been identified.
+/// Shutdown is attempted even on error once the part has been identified.
 ///
 /// ```
 /// use w1_bsp::{I2c, light::{self, Integration}};
@@ -105,12 +101,12 @@ pub fn measure<B: I2c>(
     integration: Integration,
     mut sleep_ms: impl FnMut(u16),
 ) -> Result<Sample, Error<B::Error>> {
-    let id = device_id(bus)?;
-    if id != EXPECTED_ID {
+    let id = LIGHT.read_id(bus).map_err(Error::Bus)?;
+    if !LIGHT.matches(id) {
         return Err(Error::Identity(id));
     }
     // Stop any conversion inherited across an MCU reset before arming AF.
-    configure(bus, SHUTDOWN).map_err(Error::Shutdown)?;
+    shut_down(bus).map_err(Error::Shutdown)?;
     let result = (|| {
         let mode = FORCE | ((integration as u16) << 4);
         configure(bus, mode).map_err(Error::Bus)?;
@@ -138,7 +134,7 @@ pub fn measure<B: I2c>(
         }
         Err(Error::Timeout)
     })();
-    configure(bus, SHUTDOWN).map_err(Error::Shutdown)?;
+    shut_down(bus).map_err(Error::Shutdown)?;
     result
 }
 

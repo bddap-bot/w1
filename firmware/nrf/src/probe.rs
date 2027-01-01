@@ -1,1384 +1,695 @@
-use crate::{bench, recovery::Gesture, twim::Bus, BusError, Controls, Error, Lcd, MotionBus, Sensors};
-use std::{cell::Cell, collections::BTreeMap, vec::Vec};
-use w1_bsp::display::{Color, Display, Panel};
-use w1_bsp::I2c;
+//! A register model of the nRF52840 with the W1 around it, for host tests.
+use crate::{
+    adapter::{config, port, restore_pins},
+    mic::SAMPLES,
+    radio::PACKET,
+    recovery::Gesture,
+    Beacon, Controls, Error, Infrared, Lcd, Microphone, SensorBus, Sounder, Ticker,
+};
+use std::{cell::Cell, collections::BTreeMap, vec, vec::Vec};
+use w1_bsp::{
+    battery::Charger,
+    display::{Color, Display, Panel, MAX_WRITE, SIDE},
+    ir::Command,
+    pins::*,
+    sound::{Output, Step::*},
+    I2c,
+};
 
-const P0: u32 = 0x5000_0000;
-const P1: u32 = 0x5000_0300;
 const SPI: u32 = 0x4002_3000;
+const TWIM: u32 = 0x4000_3000;
+const PDM: u32 = 0x4001_d000;
+const RNG: u32 = 0x4000_d000;
+const RTC1: u32 = 0x4001_1000;
+const RTC2: u32 = 0x4002_4000;
+const SOUNDER: u32 = 0x4002_d000;
+const CARRIER: u32 = 0x4001_c000;
+const TIMER: u32 = 0x4000_9000;
+const RADIO: u32 = 0x4000_1000;
+const LFCLK: u32 = 0x4000_0418;
+
+/// What is wrong with the chip or the board.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Fault {
+    #[default]
+    None,
+    /// DMA ends after all but one byte.
+    Short,
+    /// The peripheral never reports its end, but does stop.
+    Hang,
+    /// It does not even stop.
+    Stuck,
+    /// No part answers on the sensor bus.
+    Nack,
+    /// A counter or crystal does not run.
+    Dead,
+    /// The random number source misses a configuration bit.
+    Register(u32),
+    /// The flag comes back after this many random bytes.
+    Stale(usize),
+}
 
 #[derive(Default)]
-pub(super) struct Io {
+pub(crate) struct Io {
     registers: BTreeMap<u32, u32>,
-    staged: Vec<u8>,
-    waveform: Vec<u16>,
-    pwm_timeout: bool,
-    pwm_no_end: bool,
-    pwm_stale: bool,
-    sent: Vec<u8>,
-    adc_start_fault: bool,
-    adc_end_fault: bool,
-    adc_short: bool,
-    adc_value: i16,
-    adc_stages: usize,
-    adc_delay_us: u16,
-    spi_fault: bool,
-    capture_offset: i32,
-    pulses: Vec<(u32, u32, u32)>,
-    timer_powered: bool,
-    drop_release_on_line: usize,
-    stuck_register: Option<(u32, u32)>,
-    stop_fault: bool,
-    rtc_fault: bool,
+    fault: Fault,
+    /// Microseconds waited.
+    waited: Cell<u64>,
+    memory: Vec<u8>,
+    waves: [[u16; 2]; 2],
+    frames: Vec<Vec<u8>>,
+    writes: Vec<(u8, Vec<u8>)>,
+    reply: Vec<u8>,
+    /// Pressed keys from each RTC1 tick on, as a bit mask.
     keys: &'static [(u32, u32)],
+    /// Microseconds waited after which every key is up.
+    let_go: Option<u64>,
     rtc1: Cell<u32>,
     rtc1_step: u32,
-    vcom: bool,
+    ticks: Cell<u32>,
+    random: Vec<u8>,
+    starts: usize,
+    audio: Vec<i16>,
+    /// Bits an addressed sensor still holds SDA low for.
+    sda_held: u32,
+    /// Receiver output follows the carrier.
+    reflect: bool,
     sleeps: usize,
-    race_on_sense: Option<(u32, u32)>,
-    crystal_missing: bool,
-    watchdog_fault: bool,
-    rng_bytes: Vec<u8>,
-    rng_starts: usize,
-    rng_stops: usize,
-    rng_running: bool,
-    rng_stale_after: Option<usize>,
-    rng_bad_register: Option<u32>,
-    twim_nack: bool,
-    twim_short: bool,
-    twim_timeout: bool,
-    lose_enable: bool,
-    power_waits: Vec<(bool, u16)>,
-    motion_config: [u8; 6],
-    bus_data: Vec<u8>,
-    disp: bool,
+    adverts: Vec<u32>,
 }
 
 impl Io {
-    pub fn read(&self, addr: u32) -> u32 {
-        if !self.keys.is_empty() {
-            let now = self.rtc1.get();
-            if addr == P1 + 0x510 {
-                let (_, mask) = self.keys.iter().rev().find(|(t, _)| *t <= now).unwrap();
-                return (!*mask & 7) << 10;
-            }
-            if addr == 0x4001_1504 {
-                assert_eq!(self.read(0x4001_1000), 1);
-                assert_eq!(self.read(0x4001_1508), 31);
-                self.rtc1.set((now + self.rtc1_step) & 0xff_ffff);
-                return self.rtc1.get();
-            }
-        }
+    fn faulty(fault: Fault) -> Self {
+        Self { fault, ..Self::default() }
+    }
+
+    fn get(&self, addr: u32) -> u32 {
         self.registers.get(&addr).copied().unwrap_or(0)
     }
 
-    pub fn write(&mut self, addr: u32, value: u32) {
-        if addr == 0x4000_6518 && value == 0 && self.sent.len() > 2 && self.drop_release_on_line > 0 {
-            self.drop_release_on_line -= 1;
-            return;
-        }
+    fn put(&mut self, addr: u32, value: u32) {
         self.registers.insert(addr, value);
-        if let Some((target, stuck)) = self.stuck_register {
-            if addr == target {
-                self.registers.insert(addr, stuck);
+    }
+
+    fn drives_high(&self, pin: Pin) -> bool {
+        self.get(port(pin) + 0x504) & pin.mask() != 0
+    }
+
+    fn input(&self, pin: Pin) -> bool {
+        if pin == IR_RX && self.reflect {
+            return self.get(CARRIER + 0x500) == 0;
+        }
+        if pin == SDA_MCU {
+            return self.sda_held == 0;
+        }
+        let keys = [KEY1, KEY2, KEY3];
+        if let Some(key) = keys.iter().position(|&key| key == pin) {
+            let now = self.rtc1.get();
+            let pressed = self.keys.iter().rev().find(|(t, _)| *t <= now);
+            let let_go = self.let_go.is_some_and(|at| self.waited.get() >= at);
+            return let_go || pressed.is_none_or(|(_, mask)| mask & 1 << key == 0);
+        }
+        // Everything else reads its test level, which is pulled up.
+        self.get(0x9000_0000 + pin.psel()) == 0
+    }
+
+    fn ground(&mut self, pin: Pin) {
+        self.put(0x9000_0000 + pin.psel(), 1);
+    }
+
+    pub fn read(&self, addr: u32) -> u32 {
+        for bank in 0..2u8 {
+            if addr == 0x5000_0510 + 0x300 * u32::from(bank) {
+                let pins = [KEY1, KEY2, KEY3, USB_N, STAT1, STAT2, IR_RX, SDA_MCU];
+                return pins
+                    .into_iter()
+                    .filter(|pin| pin.port == bank && self.input(*pin))
+                    .fold(0, |bits, pin| bits | pin.mask());
             }
         }
         match addr {
-            0x4000_0000 if !self.crystal_missing => {
-                self.registers.insert(0x4000_0100, 1);
-                self.registers.insert(0x4000_040c, 0x10001);
+            _ if addr == RTC1 + 0x504 => {
+                assert_eq!(self.get(RTC1), 1);
+                assert_eq!(self.get(RTC1 + 0x508), 31);
+                self.rtc1.set((self.rtc1.get() + self.rtc1_step) & 0xff_ffff);
+                self.rtc1.get()
             }
-            0x4000_d000 => {
-                assert_eq!(value, 1);
-                assert!(!self.rng_running);
-                assert_eq!(self.read(0x4000_d100), 0);
-                assert_eq!(self.read(0x4000_d200), 1);
-                assert_eq!(self.read(0x4000_d304), 0);
-                assert_eq!(self.read(0x4000_d504), 1);
-                if let Some(&byte) = self.rng_bytes.get(self.rng_starts) {
-                    self.registers.insert(0x4000_d508, u32::from(byte));
-                    self.registers.insert(0x4000_d100, 1);
-                    // VALRDY_STOP has stopped this sample.
-                } else {
-                    self.rng_running = true;
+            _ if addr == RTC2 + 0x504 => {
+                if self.fault != Fault::Dead && self.get(RTC2) == 1 {
+                    self.ticks.set(self.ticks.get() + 1);
                 }
-                self.rng_starts += 1;
+                self.ticks.get() / 8 & 0xff_ffff
             }
-            0x4000_d004 => {
-                assert_eq!(value, 1);
-                self.rng_running = false;
-                self.rng_stops += 1;
-            }
-            0x4000_d308 => {
-                assert_eq!(value, 1);
-                if self.rng_bad_register != Some(0x4000_d304) {
-                    self.registers.insert(0x4000_d304, 0);
-                }
-            }
-            0x4000_6308 | 0x4002_4308 => {
-                let remaining = self.read(addr - 4) & !value;
-                self.registers.insert(addr - 4, remaining);
-            }
-            0xe000_e180 | 0xe000_e184 | 0xe000_e280 | 0xe000_e284 => {
-                let remaining = self.read(addr - 0x80) & !value;
-                self.registers.insert(addr - 0x80, remaining);
-            }
-            0x5000_0a28 | 0x5000_0a2c | 0x5000_0a30 => {
-                assert_eq!(self.read(0x4000_6304) & (1 << 31), 0);
-                if let Some((target, levels)) = self.race_on_sense {
-                    if target == addr && value != 0 {
-                        self.registers.insert(P1 + 0x510, levels);
-                        self.registers.insert(0x4000_617c, 1);
-                        self.race_on_sense = None;
-                    }
-                }
-            }
-            0x4000_6304 => {
-                assert_eq!(self.read(0x4000_617c), 0);
-                for pin in 10..=12 {
-                    assert!(matches!(self.read(P1 + 0x700 + 4 * pin) >> 16, 2 | 3));
-                }
-            }
-            0x4000_d200 | 0x4000_d504 if Some(addr) == self.rng_bad_register => {
-                self.registers.insert(addr, 0);
-            }
-            0x4000_d100 if self.rng_stale_after == Some(self.rng_starts) => {
-                self.rng_stale_after = None;
-                self.registers.insert(addr, 1);
-            }
-            0x4001_0000 => {
-                assert_eq!(value, 1);
-                assert_eq!(self.read(0x4000_0418), 0x10001);
-                assert_eq!(self.read(0x4001_0504), 131_071);
-                assert_eq!(self.read(0x4001_0508), 1);
-                assert_eq!(self.read(0x4001_050c), 1);
-                if !self.watchdog_fault {
-                    self.registers.insert(0x4001_0400, 1);
-                }
-            }
-            0x4000_7000 => {
-                assert_eq!(self.read(P1 + 0x504) & (1 << 15), 1 << 15);
-                assert_eq!(self.read(P0 + 0x770), 2);
-                assert_eq!(self.read(0x4000_7500), 1);
-                assert_eq!(self.read(0x4000_7510), 5);
-                assert_eq!(self.read(0x4000_7514), 0);
-                assert_eq!(self.read(0x4000_7518), 0x50500);
-                assert_eq!(self.read(0x4000_75f0), 2);
-                assert_eq!(self.read(0x4000_762c), 0x2000_1020);
-                assert_eq!(self.read(0x4000_7630), 1);
-                assert!(self.adc_delay_us >= 5000);
-                self.adc_delay_us = 0;
-                if !self.adc_start_fault {
-                    self.registers.insert(0x4000_7100, 1);
-                }
-            }
-            0x4000_7004 => {
-                assert!(!self.adc_start_fault);
-                if !self.adc_end_fault {
-                    self.registers
-                        .insert(0x4000_7634, u32::from(!self.adc_short));
-                    self.registers.insert(0x4000_7104, 1);
-                }
-            }
-            0x4000_7008 if !self.stop_fault => {
-                self.registers.insert(0x4000_7114, 1);
-            }
-            0x4000_3008 | 0x4000_4008 => self.twim(addr - 8),
-            0x4000_3014 | 0x4000_4014 if !self.stop_fault => {
-                self.registers.insert(addr - 0x14 + 0x104, 1);
-            }
-            0x4000_4508 | 0x4000_450c => assert_eq!(self.read(0x4000_4500), 0),
-            0x4000_0008 => {
-                assert_eq!(self.read(0x4000_0518), 1);
-                self.registers.insert(0x4000_0418, 0x10001);
-                self.registers.insert(0x4000_0104, 1);
-            }
-            0x4001_f504 | 0x4001_f508 => {
-                let enabled = self.read(0x4001_f500);
-                let bits = self.read(addr);
-                let next = if addr == 0x4001_f504 { enabled | bits } else { enabled & !bits };
-                self.registers.insert(0x4001_f500, next);
-            }
-            0x4002_3010 => panic!("unexpected CPU start of SPIM2"),
-            0x4001_a010 => {
-                assert_eq!(value, 1);
-                assert_eq!(self.read(0x4001_f500) & 30, 0);
-                self.timer_powered = false;
-            }
-            0x4001_a000 => {
-                const TM: u32 = 0x4001_a000;
-                assert!(!self.timer_powered);
-                self.timer_powered = true; // STOP alone retains power (anomaly 78).
-                assert_eq!(self.read(0x4001_f500) & 30, 30);
-                assert_eq!(self.read(0x4000_6518), 0x10803);
-                assert_eq!(self.read(TM + 0x200), 1 << 10);
-                assert_eq!(self.read(TM + 0x510), 4);
-                let times = (self.read(TM + 0x540), self.read(TM + 0x544), self.read(TM + 0x548));
-                assert_eq!(times, (4, 16, 28 + 16*self.staged.len() as u32));
-                self.pulses.push(times);
-                for offset in [0x140, 0x144, 0x148] {
-                    self.registers.insert(TM+offset, 1);
-                }
-                assert_eq!(self.read(SPI + 0x500), 7);
-                assert_eq!(self.read(SPI + 0x118), 0);
-                assert!(matches!(self.staged.len(), 2 | 20));
-                assert_eq!(self.read(SPI + 0x544), 0x2000_0800);
-                assert_eq!(self.read(SPI + 0x548) as usize, self.staged.len());
-                assert_eq!(self.read(P0 + 0x504) & (1 << 8), 0);
-                if !self.spi_fault {
-                    let end = (times.2 as i32 - 12 + self.capture_offset) as u32;
-                    self.registers.insert(TM + 0x54c, end);
-                    self.sent.extend(&self.staged);
-                    self.registers.insert(SPI + 0x54c, self.staged.len() as u32);
-                    self.registers.insert(SPI + 0x118, 1);
-                }
-            }
-            0x4002_3014 if !self.stop_fault => {
-                self.registers.insert(SPI + 0x104, 1);
-            }
-            0x4002_d104 if self.pwm_stale => {
-                self.registers.insert(addr, 1);
-            }
-            0x4002_d008 => {
-                assert_eq!(value, 1);
-                assert_eq!(self.read(P0 + 0x76c), 0x303);
-                assert_eq!(self.read(P0 + 0x504) & (1 << 27), 0);
-                assert_eq!(self.read(0x4002_d560), 27);
-                assert_eq!(self.read(0x4002_d500), 1);
-                assert_eq!(self.read(0x4002_d200), 1);
-                assert_eq!(self.read(0x4002_d508), 4000);
-                assert_eq!(self.read(0x4002_d520), 0x2000_1200);
-                assert_eq!(self.read(0x4002_d524) as usize, self.waveform.len());
-                assert_eq!(self.read(0x4002_d528), 3);
-                for offset in [0x104, 0x108, 0x110, 0x504, 0x50c, 0x510, 0x514, 0x52c] {
-                    assert_eq!(self.read(0x4002_d000 + offset), 0);
-                }
-                if !self.pwm_timeout {
-                    self.registers.insert(0x4002_d108, 1);
-                    if !self.pwm_no_end {
-                        self.registers.insert(0x4002_d110, 1);
-                    }
-                    if !self.stop_fault {
-                        self.registers.insert(0x4002_d104, 1);
-                    }
-                }
-            }
-            0x4002_d004 if !self.stop_fault => {
-                self.registers.insert(0x4002_d104, 1);
-            }
-            0x4001_1508 | 0x4002_4508 => {
-                assert_eq!(self.read(0x4000_0418) & 0x10003, 0x10001);
-                assert_eq!(self.registers.get(&(addr - 0x504)), Some(&0));
-            }
-            0x4002_4000 if !self.rtc_fault => self.tick(),
-            _ => {
-                for p in [P0, P1] {
-                    let before = self.read(p + 0x504);
-                    if addr == p + 0x508 {
-                        self.registers.insert(p + 0x504, before | value);
-                    }
-                    if addr == p + 0x50c {
-                        self.registers.insert(p + 0x504, before & !value);
-                    }
-                }
-            }
+            _ => self.get(addr),
         }
     }
 
-    pub fn stage(&mut self, bytes: &[u8]) -> u32 {
-        self.staged = bytes.to_vec();
-        0x2000_0800
+    pub fn write(&mut self, addr: u32, value: u32) {
+        self.put(addr, value);
+        let ends = self.fault != Fault::Hang && self.fault != Fault::Stuck;
+        let stops = self.fault != Fault::Stuck;
+        match addr {
+            0x4000_0008 if self.fault != Fault::Dead => {
+                assert_eq!(self.get(0x4000_0518), 1, "the crystal, not the RC source");
+                self.put(LFCLK, 0x10001);
+                self.put(0x4000_0104, 1);
+            }
+            0x4000_0000 if self.fault != Fault::Dead => {
+                self.put(0x4000_0100, 1);
+                self.put(0x4000_040c, 0x10001);
+            }
+            0x5000_0508 | 0x5000_0808 | 0x5000_050c | 0x5000_080c => {
+                let bank = addr & !0xf | 4;
+                let before = self.get(bank);
+                let high = addr & 0xf == 8;
+                self.put(bank, if high { before | value } else { before & !value });
+                if high && addr == port(SCL_MCU) + 0x508 && value == SCL_MCU.mask() {
+                    self.sda_held = self.sda_held.saturating_sub(1);
+                }
+            }
+            0x4001_0000 => {
+                assert_eq!(self.get(LFCLK), 0x10001);
+                assert_eq!(self.get(0x4001_0504), 131_071);
+                assert_eq!(self.get(0x4001_0508), 1);
+                assert_eq!(self.get(0x4001_050c), 1);
+                self.put(0x4001_0400, u32::from(self.fault != Fault::Dead));
+            }
+            _ if addr == RNG => {
+                assert_eq!(self.get(RNG + 0x100), 0);
+                if let Some(&byte) = self.random.get(self.starts) {
+                    self.put(RNG + 0x508, byte.into());
+                    self.put(RNG + 0x100, 1);
+                }
+                self.starts += 1;
+            }
+            _ if addr == RNG + 0x308 => {
+                let stuck = self.fault == Fault::Register(RNG + 0x304);
+                self.put(RNG + 0x304, stuck.into());
+            }
+            _ if addr == RNG + 0x100 && self.fault == Fault::Stale(self.starts) => {
+                self.fault = Fault::None;
+                self.put(addr, 1);
+            }
+            _ if Fault::Register(addr) == self.fault => self.put(addr, 0),
+            _ if addr == SPI + 0x010 => {
+                assert_eq!(self.get(SPI + 0x500), 7);
+                assert!(self.drives_high(LCD_SCS));
+                assert_eq!(self.get(SPI + 0x508), LCD_SCLK.psel());
+                assert_eq!(self.get(SPI + 0x50c), LCD_SI.psel());
+                assert_eq!(self.get(SPI + 0x524), 0x0800_0000, "500 kHz");
+                assert_eq!(self.get(SPI + 0x554), 0, "mode 0, MSB first");
+                assert_eq!(self.get(SPI + 0x548) as usize, self.memory.len());
+                let sent = self.memory.len() as u32 - u32::from(self.fault == Fault::Short);
+                self.put(SPI + 0x54c, sent);
+                self.put(SPI + 0x118, ends.into());
+                if ends {
+                    self.frames.push(self.memory.clone());
+                }
+            }
+            _ if addr == TWIM + 0x008 => self.transfer(),
+            _ if [SPI + 0x014, TWIM + 0x014, PDM + 0x004].contains(&addr) => {
+                let stopped = addr & !0xfff | 0x104;
+                self.put(stopped, stops.into());
+            }
+            _ if [SOUNDER, CARRIER].contains(&(addr & !0xfff)) => {
+                let base = addr & !0xfff;
+                if addr == base + 0x008 {
+                    assert_eq!(self.get(base + 0x500), 1);
+                    assert_eq!((self.get(base + 0x510), self.get(base + 0x524)), (1, 2));
+                    assert_eq!(self.get(base + 0x200), 0, "nothing stops the wave");
+                }
+                if addr == base + 0x004 {
+                    self.put(base + 0x104, stops.into());
+                }
+            }
+            _ if addr == TIMER + 0x040 => {
+                let now = self.get(TIMER + 0x540);
+                self.put(TIMER + 0x540, now + 3);
+            }
+            _ if addr == TIMER + 0x00c => self.put(TIMER + 0x540, 0),
+            _ if addr == PDM => {
+                assert_eq!(self.get(PDM + 0x544), MIC_DATA.psel());
+                self.put(PDM + 0x100, ends.into());
+                self.put(PDM + 0x108, ends.into());
+            }
+            _ if addr == PDM + 0x108 && self.get(PDM) == 1 && ends => self.put(addr, 1),
+            _ if addr == RADIO => {
+                let channel = self.get(RADIO + 0x554);
+                assert_eq!(self.get(RADIO + 0x504), 0x2000_3000);
+                self.adverts.push(channel);
+                self.put(RADIO + 0x110, ends.into());
+            }
+            _ => {}
+        }
+    }
+
+    fn transfer(&mut self) {
+        assert_eq!(self.get(TWIM + 0x500), 6);
+        assert_eq!(self.get(TWIM + 0x508), SCL_MCU.psel());
+        assert_eq!(self.get(TWIM + 0x50c), SDA_MCU.psel());
+        assert_eq!(self.get(TWIM + 0x524), 0x0620_0000);
+        assert_eq!(self.get(TWIM + 0x548) as usize, self.memory.len());
+        let wanted = self.get(TWIM + 0x538);
+        assert_eq!(self.get(TWIM + 0x200), if wanted == 0 { 0x200 } else { 0x1080 });
+        self.writes.push((self.get(TWIM + 0x588) as u8, self.memory.clone()));
+        match self.fault {
+            Fault::Hang => return,
+            Fault::Nack | Fault::Stuck => return self.put(TWIM + 0x124, 1),
+            _ => {}
+        }
+        self.reply = (1..=wanted as u8).collect();
+        self.put(TWIM + 0x54c, self.memory.len() as u32);
+        self.put(TWIM + 0x53c, wanted - u32::from(self.fault == Fault::Short));
+        self.put(TWIM + 0x104, 1);
     }
 
     pub fn wait_us(&mut self, us: u16) {
-        self.adc_delay_us = us;
-        let powered = self.read(P1 + 0x504) & (1 << 13) != 0;
-        self.power_waits.push((powered, us));
+        self.waited.set(self.waited.get() + u64::from(us));
     }
 
-    pub fn stage_sound(&mut self, levels: &[bool]) -> u32 {
-        assert_eq!(self.read(0x4002_d500), 0);
-        assert_eq!(self.read(0x4002_d560), 1 << 31);
-        self.waveform = super::sound::samples(levels).collect();
-        0x2000_1200
-    }
-
-    pub fn stage_adc(&mut self) -> u32 {
-        self.adc_stages += 1;
-        0x2000_1020
-    }
-
-    pub fn finish_adc(&mut self) -> i16 {
-        assert_eq!(self.read(0x4000_7114), 1);
-        assert_eq!(self.read(0x4000_7500), 0);
-        assert!(
-            !self.stop_fault && !self.adc_start_fault && !self.adc_end_fault && !self.adc_short
-        );
-        self.adc_value
+    pub fn wait_ms(&mut self, ms: u16) {
+        self.waited.set(self.waited.get() + 1000 * u64::from(ms));
     }
 
     pub fn sleep(&mut self) {
         self.sleeps += 1;
+        self.ticks.set(8 * self.get(RTC2 + 0x540));
     }
 
-    pub fn stage_bus(&mut self, bus: Bus, bytes: &[u8]) -> (u32, u32) {
-        self.staged = bytes.to_vec();
-        match bus {
-            Bus::Motion => (0x2000_1000, 0x2000_1010),
-            Bus::Switched => (0x2000_1100, 0x2000_1110),
-        }
+    pub fn stage_lcd(&mut self, bytes: &[u8]) -> u32 {
+        self.memory = bytes.to_vec();
+        0x2000_0800
     }
 
-    pub fn finish_bus(&mut self, bus: Bus, bytes: &mut [u8]) {
-        assert_eq!(self.read(bus as u32 + 0x104), 1);
-        assert_eq!(self.read(bus as u32 + 0x500), 0);
-        bytes.copy_from_slice(&self.bus_data);
-        if self.lose_enable {
-            self.write(P1 + 0x50c, 1 << 13);
-        }
+    pub fn stage_bus(&mut self, bytes: &[u8]) -> (u32, u32) {
+        self.memory = bytes.to_vec();
+        (0x2000_1000, 0x2000_1010)
     }
 
-    fn twim(&mut self, base: u32) {
-        let n = self.read(base + 0x538);
-        let address = self.read(base + 0x588);
-        let tx = if base == 0x4000_3000 {
-            assert_eq!(address, 0x19);
-            0x2000_1000
-        } else {
-            assert_eq!(self.read(P1 + 0x504) & (1 << 13), 1 << 13);
-            assert_eq!(self.read(P0 + 0x504) & (1 << 20), 0);
-            assert_eq!(self.read(P0 + 0x738), 7 << 8);
-            assert_eq!(self.read(P0 + 0x740), 7 << 8);
-            assert_eq!(self.read(base + 0x508), 14);
-            assert_eq!(self.read(base + 0x50c), 16);
-            assert_eq!(self.read(base + 0x524), 0x0198_0000);
-            assert!(self.power_waits.ends_with(&SENS_WAITS));
-            0x2000_1100
-        };
-        assert_eq!(self.read(base + 0x500), 6);
-        assert_eq!(self.read(base + 0x544), tx);
-        assert_eq!(self.read(base + 0x534), tx + 16);
-        assert_eq!(self.read(base + 0x548), self.staged.len() as u32);
-        assert_eq!(self.read(base + 0x200), if n == 0 { 0x200 } else { 0x1080 });
-        assert_eq!(self.read(base + 0x124) | self.read(base + 0x104), 0);
-        if self.twim_timeout {
-            return;
-        }
-        if self.twim_nack {
-            self.registers.insert(base + 0x124, 1);
-            return;
-        }
-        self.bus_data.clear();
-        match (address, &self.staged[..]) {
-            (0x19, [0x0f]) => self.bus_data.push(0x33),
-            (0x19, [0x2e | 0x3e, 0]) => {}
-            (0x19, [0x2e | 0x3e]) => self.bus_data.push(0),
-            (0x19, [0x9f]) => {
-                self.bus_data.push(0);
-                self.bus_data.extend(self.motion_config);
-                self.bus_data.push(0);
-            }
-            (0x19, [0xa8]) => self.bus_data.extend([0; 6]),
-            (0x19, [0x9f, 0, rest @ ..]) => self.motion_config.copy_from_slice(rest),
-            (0x19, [0x20, config]) => self.motion_config[0] = *config,
-            (0x10, [0x0c]) => self.bus_data.extend([0x28, 0]),
-            (0x10, [0, 1, 0x80]) => {}
-            (0x1e, [0x4f]) => self.bus_data.push(0x40),
-            (0x5c, [0x0f]) => self.bus_data.push(0xb1),
-            _ => panic!("unexpected TWIM transaction"),
-        }
-        assert_eq!(self.bus_data.len() as u32, n);
-        self.registers.insert(base + 0x54c, self.staged.len() as u32);
-        self.registers
-            .insert(base + 0x53c, if self.twim_short { 0 } else { n });
-        self.registers.insert(base + 0x104, 1);
+    pub fn finish_bus(&mut self, out: &mut [u8]) {
+        assert_eq!(self.get(TWIM + 0x500), 0);
+        out.copy_from_slice(&self.reply);
     }
 
-    fn tick(&mut self) {
-        assert_eq!(self.read(0x4002_4344), 1);
-        assert_eq!(self.read(0x4001_f500), 1);
-        assert_eq!(self.read(0x4001_f510), 0x4002_4100);
-        assert_eq!(self.read(0x4001_f514), 0x4000_6000);
-        assert_eq!(self.read(0x4001_f910), 0x4000_6034);
-        assert_eq!(self.read(0x4000_6510), 0x32903);
-        assert_eq!(self.read(0x4000_6514), 0x11903);
-        self.registers.insert(0x4002_4100, 1);
-        self.vcom = !self.vcom;
-        self.disp = true;
+    pub fn stage_wave(&mut self, slot: usize, words: [u16; 2]) -> u32 {
+        self.waves[slot] = words;
+        0x2000_2000 + 4 * slot as u32
+    }
+
+    pub fn stage_radio(&mut self, packet: &[u8; PACKET]) -> u32 {
+        self.memory = packet.to_vec();
+        0x2000_3000
+    }
+
+    pub fn audio(&mut self) -> [u32; 2] {
+        [0x2000_4000, 0x2000_4800]
+    }
+
+    pub fn recording(&self) -> &[i16; SAMPLES] {
+        self.audio.as_slice().try_into().unwrap()
     }
 }
 
 #[test]
-fn full_refresh_rewrites_an_unchanged_frame_then_idles() {
-    let mut port = Lcd::configure(Io::default()).unwrap();
-    let mut screen = Display::start(&mut port).unwrap();
-    screen.pixel(127, 19, Color::Black);
-    assert_eq!(screen.flush(), Ok(1));
-    assert_eq!(screen.flush(), Ok(0));
-    assert_eq!(screen.refresh(), Ok(128));
-    assert_eq!(screen.flush(), Ok(0));
-    let sent = &port.io.sent;
-    assert_eq!(sent.len(), 2 + 20 + 128 * 20);
-    assert_eq!(&sent[2..22], &sent[sent.len() - 20..]);
+fn every_pin_starts_idle() {
+    let mut io = Io::default();
+    for bank in [0x5000_0504, 0x5000_0804] {
+        io.put(bank, u32::MAX);
+    }
+    restore_pins(&mut io);
+    let high_drive = [BUZZ_A, BUZZ_B, IR_EN];
+    for pin in [
+        LCD_SCS, LCD_DISP, LCD_SCLK, LCD_SI, MIC_CLK, IR_TX, FLASH, RGB_R, RGB_G, RGB_B, BUZZ_A,
+        BUZZ_B, IR_EN,
+    ] {
+        assert!(!io.drives_high(pin));
+        let expected = if high_drive.contains(&pin) { 0x303 } else { 3 };
+        assert_eq!(io.get(config(pin)), expected);
+    }
+    for pin in [SDA_MCU, SCL_MCU, MIC_DATA, IR_RX, MOTION_INT, AUX1, AUX2, AUX3, AUX4] {
+        assert_eq!(io.get(config(pin)), 2);
+    }
+    for pin in [KEY1, KEY2, KEY3, USB_N, STAT1, STAT2] {
+        assert_eq!(io.get(config(pin)), 0xc, "input with pull-up");
+    }
+    for pin in [RESET, XL1, XL2] {
+        assert!(!io.registers.contains_key(&config(pin)));
+    }
 }
 
 #[test]
-fn frame_traverses_spim_and_inversion_runs_without_cpu_writes() {
-    let mut port = Lcd::configure(Io::default()).unwrap();
+fn every_line_reaches_the_glass_in_its_own_select() {
+    let mut port = Lcd::configure(Io::default());
     let mut screen = Display::start(&mut port).unwrap();
     screen.pixel(0, 0, Color::Black);
     assert_eq!(screen.flush(), Ok(1));
-    let io = &mut port.io;
-    assert_eq!(io.read(SPI + 0x508), 4);
-    assert_eq!(io.read(SPI + 0x50c), 6);
-    assert_eq!(io.read(SPI + 0x510), 1 << 31);
-    assert_eq!(io.read(SPI + 0x524), 0x0800_0000);
-    assert_eq!(io.read(SPI + 0x554), 0);
-    assert_eq!(io.read(SPI + 0x500), 0);
-    assert_eq!(io.read(P0 + 0x504) & (1 << 8), 0);
-    assert_eq!(&io.sent[..4], &[0x20, 0, 0x80, 0x80]);
-    assert_eq!(&io.sent[4..19], &[0xff; 15]);
-    assert_eq!(&io.sent[19..], &[0xfe, 0, 0]);
-    assert_eq!(32768 / (io.read(0x4002_4508) + 1), 128);
-    assert!(io.disp && io.vcom);
-    for i in 1..=128 {
-        io.tick();
-        assert!(io.disp);
-        assert_eq!(io.vcom, i % 2 == 0);
-    }
-    assert_eq!(port.enable(64), Err(Error::Mode));
+    assert_eq!(screen.refresh(), Ok(SIDE));
+    let io = &port.io;
+    assert!(io.drives_high(LCD_DISP) && !io.drives_high(LCD_SCS));
+    assert_eq!(io.get(SPI + 0x500), 0);
+    assert_eq!(io.frames[0], [0x20, 0]);
+    assert_eq!(io.frames[1].len(), 20);
+    assert_eq!(io.frames[2..].len(), SIDE);
 }
 
 #[test]
-fn conflicting_clock_and_no_tick_fail_closed() {
-    let mut io = Io::default();
-    io.write(0x4000_0418, 0x10000);
-    assert!(matches!(Lcd::configure(io), Err(Error::Clock)));
-    let mut port = Lcd::configure(Io {
-        rtc_fault: true,
-        ..Io::default()
-    })
-    .unwrap();
-    assert_eq!(port.enable(60), Err(Error::Mode));
-    assert!(matches!(Display::start(&mut port), Err(Error::Tick)));
-    assert_eq!(port.io.read(0x4001_f508), 1);
-    assert_eq!(port.io.read(0x4002_4004), 1);
-    assert_eq!(port.io.read(0x4000_6514), 0);
-    assert_eq!(port.io.read(0x4000_6510), 0);
-}
-
-#[test]
-fn shutdown_rejects_idle_and_failed_startup_even_on_a_second_enable() {
-    let port = Lcd::configure(Io::default()).unwrap();
-    assert_eq!(unsafe { port.prepare_power_off() }, Err(Error::Mode));
-    let mut port = Lcd::configure(Io {
-        rtc_fault: true,
-        ..Io::default()
-    })
-    .unwrap();
-    assert!(matches!(Display::start(&mut port), Err(Error::Tick)));
-    assert_eq!(port.enable(64), Err(Error::Mode));
-    assert_eq!(unsafe { port.prepare_power_off() }, Err(Error::Mode));
-}
-
-#[test]
-fn shutdown_requires_idle_spi_and_intact_gpio() {
-    for (reg, value) in [
-        (SPI + 0x500, 7),
-        (SPI + 0x50c, 0),
-        (SPI + 0x510, 4),
-        (SPI + 0x538, 1),
-        (P0 + 0x504, 1 << 8),
-        (P1 + 0x504, 1 << 9),
-        (P0 + 0x764, 3),
+fn display_faults_release_the_glass_and_repaint() {
+    for (fault, error) in [
+        (Fault::Short, Error::Transfer),
+        (Fault::Hang, Error::Transfer),
+        (Fault::Stuck, Error::Stalled),
     ] {
-        let mut port = Lcd::configure(Io::default()).unwrap();
+        assert_eq!(Display::start(&mut Lcd::configure(Io::faulty(fault))).err(), Some(error));
+        let mut port = Lcd::configure(Io::default());
         Display::start(&mut port).unwrap();
-        port.io.write(reg, value);
-        assert_eq!(unsafe { port.prepare_power_off() }, Err(Error::Transfer));
-    }
-}
-
-#[test]
-fn unsafe_spi_settings_and_stale_end_prevent_panel_start() {
-    for fault in [
-        (SPI + 0x524, 0x1000_0000),
-        (SPI + 0x554, 2),
-        (SPI + 0x508, 0),
-        (SPI + 0x50c, 0),
-        (SPI + 0x510, 4),
-    ] {
-        let io = Io {
-            stuck_register: Some(fault),
-            ..Io::default()
-        };
-        assert!(matches!(Lcd::configure(io), Err(Error::Transfer)));
-    }
-    let mut port = Lcd::configure(Io {
-        stuck_register: Some((SPI + 0x118, 1)),
-        ..Io::default()
-    })
-    .unwrap();
-    assert!(matches!(Display::start(&mut port), Err(Error::Transfer)));
-    assert!(port.io.sent.is_empty());
-    assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
-    assert_eq!(port.io.read(0x4002_4000), 0);
-    assert!(!port.io.disp && !port.io.vcom);
-}
-
-#[test]
-fn incomplete_route_or_stale_tick_never_starts_rtc2() {
-    for fault in [
-        (0x4000_6510, 0),
-        (0x4000_6514, 0),
-        (0x4001_f510, 0),
-        (0x4001_f514, 0),
-        (0x4001_f910, 0),
-        (0x4001_f504, 30), // pulse channels work, inversion channel does not
-        (0x4002_4508, 0),
-        (0x4002_4344, 0),
-        (0x4002_4100, 1),
-    ] {
-        let mut port = Lcd::configure(Io {
-            stuck_register: Some(fault),
-            ..Io::default()
-        })
-        .unwrap();
-        assert!(matches!(Display::start(&mut port), Err(Error::Tick)));
-        assert_eq!(port.io.sent, [0x20, 0]);
-        assert_eq!(port.io.read(0x4002_4000), 0);
-        assert_eq!(port.io.read(0x4001_f508), 1);
-        assert_eq!(port.io.read(0x4000_6514), 0);
-        assert_eq!(port.io.read(0x4000_6510), 0);
-        assert!(!port.io.disp && !port.io.vcom);
-    }
-}
-
-#[test]
-fn hardware_pulse_checks_routes_and_rejects_stale_events_before_start() {
-    for fault in [
-        (0x4001_a510, 3),
-        (0x4001_a200, 0),
-        (0x4001_a540, 0),
-        (0x4001_a544, 0),
-        (0x4001_a548, 1),
-        (0x4001_a54c, 48),
-        (0x4001_a148, 1),
-        (0x4000_6518, 0),
-        (0x4001_f504, 0),
-        (0x4001_f51c, 0),
-        (0x4001_f524, 0),
-        (0x4001_f52c, 0),
-        (0x4001_f534, 0),
-        (0x4001_f91c, SPI + 0x10),
-    ] {
-        let mut lcd = Lcd::configure(Io {
-            stuck_register: Some(fault),
-            ..Io::default()
-        }).unwrap();
-        assert!(matches!(Display::start(&mut lcd), Err(Error::Transfer)), "{fault:?}");
-        assert!(lcd.io.pulses.is_empty());
-        assert_eq!(lcd.io.read(SPI+0x500), 0);
-        assert_eq!(lcd.io.read(0x4001_f500), 0);
-        assert_eq!(lcd.io.read(0x4000_6518), 0);
-    }
-}
-
-#[test]
-fn pulse_records_end_time_and_preserves_other_ppi_channels() {
-    for (offset, valid) in [(-2, false), (-1, true), (0, true), (8, true), (9, false)] {
-        let mut lcd = Lcd::transport(Io { capture_offset: offset, ..Io::default() }).unwrap();
-        lcd.io.write(0x4001_f504, 1 << 8);
-        assert_eq!(lcd.scrub().is_ok(), valid);
-        assert!(!lcd.io.timer_powered);
-        if valid {
-            for offset in [0x200, 0x540, 0x544, 0x548, 0x54c, 0x140, 0x144, 0x148, 0x14c] {
-                assert_eq!(lcd.io.read(0x4001_a000 + offset), 0);
-            }
-        }
-        assert_eq!(lcd.io.pulses, [(4, 16, 60)]);
-        assert_eq!(lcd.io.read(0x4001_f500), 1 << 8);
-        assert_eq!(lcd.io.read(0x4000_6518), 0);
-        assert_eq!(lcd.io.read(SPI+0x500), 0);
-    }
-}
-
-#[test]
-fn changed_settings_during_staging_prevent_a_pulse() {
-    for (addr, value) in [
-        (SPI + 0x524, 0),
-        (SPI + 0x510, 0),
-        (SPI + 0x200, 1),
-        (0x4001_f514, 0),
-    ] {
-        let mut lcd = Lcd::configure(Io::default()).unwrap();
-        Display::start(&mut lcd).unwrap();
-        lcd.select(true).unwrap();
-        lcd.io.write(addr, value);
-        assert!(lcd.write(&[0; 20]).is_err());
-        assert_eq!(lcd.io.pulses.len(), 1);
-        assert!(!lcd.io.timer_powered);
-        assert_eq!(lcd.io.read(0x4000_6518), 0);
-    }
-}
-
-#[test]
-fn stalled_host_cannot_select_glass_before_staging_or_repeat_a_pulse() {
-    let mut lcd = Lcd::transport(Io::default()).unwrap();
-    lcd.select(true).unwrap();
-    assert!(lcd.io.pulses.is_empty());
-    assert_eq!(lcd.io.read(0x4000_6518), 0);
-    assert_eq!(lcd.io.read(P0+0x504) & 256, 0);
-    for size in [0, 1, 3, 19, 21] {
-        assert_eq!(lcd.write(&[0; 21][..size]), Err(Error::Mode));
-    }
-    lcd.write(&[0; 20]).unwrap();
-    assert_eq!(lcd.write(&[0; 20]), Err(Error::Mode));
-    assert_eq!(lcd.io.pulses, [(4, 16, 348)]);
-    lcd.select(false).unwrap();
-}
-
-#[test]
-fn stale_stopped_quarantines_dma_but_leaves_inversion_running() {
-    let mut port = Lcd::configure(Io::default()).unwrap();
-    Display::start(&mut port).unwrap();
-    port.io.spi_fault = true;
-    port.io.stop_fault = true;
-    port.io.stuck_register = Some((SPI + 0x104, 1));
-    port.select(true).unwrap();
-    assert_eq!(port.write(&[0x80; 20]), Err(Error::Stalled));
-    assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
-    assert_eq!(port.io.read(SPI + 0x014), 1);
-    assert_eq!(port.write(&[0x20, 0]), Err(Error::Stalled));
-    assert_eq!(port.io.staged, [0x80; 20]);
-    for _ in 0..128 {
-        let previous = port.io.vcom;
-        port.io.tick();
-        assert!(port.io.disp && port.io.vcom != previous);
-    }
-}
-
-#[test]
-fn a_running_panel_rechecks_control_and_inversion_on_both_sides_of_each_line() {
-    for (addr, value, expected) in [
-        (P0 + 0x720, 0, Error::Transfer),
-        (P0 + 0x718, 0, Error::Transfer),
-        (P1 + 0x504, 1 << 9, Error::Transfer),
-        (SPI + 0x510, 4, Error::Transfer),
-        (0x4000_0418, 0x10000, Error::Tick),
-        (0x4001_f910, 0, Error::Tick),
-        (0x4002_4344, 0, Error::Tick),
-        (0x4000_6510, 0, Error::Tick),
-    ] {
-        for late in [false, true] {
-            let mut port = Lcd::configure(Io::default()).unwrap();
-            Display::start(&mut port).unwrap();
-            if late {
-                port.select(true).unwrap();
-                port.write(&[0x80; 20]).unwrap();
-            }
-            port.io.registers.insert(addr, value);
-            if late {
-                assert_eq!(port.select(false), Err(expected));
-            }
-            assert_eq!(port.select(true), Err(expected));
-            assert_eq!(port.io.sent.len(), if late { 22 } else { 2 });
-            assert_eq!(port.io.read(SPI + 0x500), 0);
-            assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
-        }
-    }
-}
-
-#[test]
-fn missed_task_disconnect_requires_repaint_or_reset() {
-    for drops in [1, 2] {
-        let mut port = Lcd::configure(Io {
-            drop_release_on_line: drops,
-            ..Io::default()
-        })
-        .unwrap();
-        let mut screen = Display::start(&mut port).unwrap();
-        screen.pixel(0, 0, Color::Black);
-        screen.pixel(1, 0, Color::Black);
-        if drops == 1 {
-            assert_eq!(screen.flush(), Err(Error::Transfer));
-            assert_eq!(screen.flush(), Ok(128));
-            assert_eq!(port.io.sent.len(), 2 + 20 + 128 * 20);
-        } else {
-            assert_eq!(screen.flush(), Err(Error::Stalled));
-            assert_eq!(screen.flush(), Err(Error::Stalled));
-            assert_eq!(port.io.sent.len(), 2 + 20);
-            assert_eq!(port.select(true), Err(Error::Stalled));
-        }
-        assert_eq!(port.io.read(SPI + 0x500), 0);
-        assert!(port.io.disp);
-    }
-}
-
-#[test]
-fn dma_retry_requires_stop_acknowledgement() {
-    for stalled in [false, true] {
-        let mut port = Lcd::configure(Io {
-            spi_fault: true,
-            stop_fault: stalled,
-            ..Io::default()
-        })
-        .unwrap();
-        let error = if stalled {
-            Error::Stalled
-        } else {
-            Error::Transfer
-        };
-        port.select(true).unwrap();
+        port.io.fault = fault;
+        port.select(true);
         assert_eq!(port.write(&[0x20, 0]), Err(error));
-        assert!(!port.io.timer_powered);
-        let ready = if stalled { Err(Error::Stalled) } else { Ok(()) };
-        assert_eq!(port.select(false), ready);
-        assert_eq!(port.io.read(P0 + 0x504) & (1 << 8), 0);
-        port.io.spi_fault = false;
-        assert_eq!(port.select(true), ready);
-        if stalled {
-            assert_eq!(port.write(&[0x80; 20]), Err(Error::Stalled));
-            assert_eq!(port.io.staged, [0x20, 0]);
-        } else {
-            assert_eq!(port.write(&[0x80; 20]), Ok(()));
-        }
+        port.io.fault = Fault::None;
+        let stuck = error == Error::Stalled;
+        assert_eq!(port.write(&[0x20, 0]), if stuck { Err(error) } else { Ok(()) });
     }
+    assert_eq!(
+        Lcd::configure(Io::default()).write(&[0; MAX_WRITE + 1]),
+        Err(Error::Invalid)
+    );
 }
 
 #[test]
-fn startup_faults_are_bounded_and_leave_the_led_off() {
-    for (fault, count) in [
-        (Error::Clock, 2),
-        (Error::Tick, 2),
-        (Error::Mode, 3),
-        (Error::Transfer, 3),
-        (Error::Stalled, 3),
-    ] {
-        let mut controls = Controls::configure(Io::default());
-        controls.signal_fault(fault);
-        let io = controls.0;
-        assert_eq!(io.power_waits, [(false, 40_000)].repeat(2 * count));
-        assert_eq!(io.read(P0 + 0x504), 1 << 24);
-        assert_eq!(io.read(P1 + 0x504), (1 << 8) | 1);
-        assert_eq!(io.read(0x4000_0008), 0);
-        assert_eq!(io.read(SPI + 0x500), 0);
-        assert!(io.sent.is_empty());
+fn the_loader_hands_over_a_blank_idle_display() {
+    let io = Lcd::configure(Io::default()).scrub().unwrap().io;
+    assert_eq!(io.frames, [[0x20, 0]]);
+    assert!(!io.drives_high(LCD_DISP) && !io.drives_high(LCD_SCS));
+    for register in [0x500, 0x544, 0x548] {
+        assert_eq!(io.get(SPI + register), 0);
     }
+    assert!(io.waited.get() >= 5000);
 }
 
 #[test]
-fn active_low_buttons_and_rgb_active_high_white() {
-    let mut controls = Controls::configure(Io::default());
-    // PIN_CNF for D4 uses H0S1 on all three cathodes. FLASH drives a MOSFET.
-    assert_eq!(controls.0.read(P0 + 0x760), 0x103);
-    assert_eq!(controls.0.read(P1 + 0x700), 0x103);
-    assert_eq!(controls.0.read(P1 + 0x720), 0x103);
-    assert_eq!(controls.0.read(P0 + 0x75c), 3);
-    controls.0.write(P1 + 0x510, 1 << 11);
-    assert_eq!(controls.pressed(), [true, false, true]);
-    assert_eq!(controls.0.read(P0 + 0x504), 1 << 24);
-    assert_eq!(controls.0.read(P1 + 0x504), (1 << 8) | 1);
+fn the_ticker_needs_the_crystal_and_a_running_counter() {
+    let ticker = Ticker::configure(Io::default()).unwrap();
+    assert_eq!(ticker.0.get(RTC2 + 0x508), 255);
+    assert!(ticker.on_crystal());
+    let mut busy = Io::default();
+    busy.put(LFCLK, 0x10000);
+    assert_eq!(Ticker::configure(busy).err(), Some(Error::Clock));
+    let mut stopped = Io::faulty(Fault::Dead);
+    stopped.put(LFCLK, 0x10001);
+    assert_eq!(Ticker::configure(stopped).err(), Some(Error::Tick));
+}
+
+#[test]
+fn a_wake_up_survives_the_wrap_and_refuses_the_past() {
+    let mut ticker = Ticker::configure(Io::default()).unwrap();
+    ticker.0.ticks.set(8 * 0xff_fff0);
+    let start = ticker.now();
+    assert!(ticker.arm(start, 100));
+    assert_eq!(ticker.0.get(RTC2 + 0x540), (start + 100) & 0xff_ffff);
+    assert!(ticker.arm(start, 1), "too near, so a little later");
+    assert!(ticker.0.get(RTC2 + 0x540) >= (start + 3) & 0xff_ffff);
+    ticker.0.ticks.set(8 * 0x100_0010);
+    assert!(!ticker.arm(start, 16));
+    ticker.0.ticks.set(0);
+    ticker.wait_for_rewrite();
+    assert_eq!(ticker.0.sleeps, 1);
+    assert!(ticker.now() >= 3600 * 128);
+}
+
+#[test]
+fn keys_lights_and_charger_use_their_own_levels() {
+    for mask in 0..8 {
+        let keys: &'static [(u32, u32)] = vec![(0, mask)].leak();
+        let controls = Controls(Io { keys, ..Io::default() });
+        assert_eq!(controls.pressed(), [0, 1, 2].map(|k| mask & 1 << k != 0));
+    }
+    let mut controls = Controls(Io::default());
     controls.rgb(true, false, true);
     controls.flashlight(true);
-    assert_eq!(controls.0.read(P0 + 0x504), 1 << 23);
-    assert_eq!(controls.0.read(P1 + 0x504), 1);
+    let on = [RGB_R, RGB_G, RGB_B, FLASH].map(|pin| controls.0.drives_high(pin));
+    assert_eq!(on, [true, false, true, true]);
+    assert_eq!(controls.charger(), Charger::Unplugged);
+    controls.0.ground(USB_N);
+    assert_eq!(controls.charger(), Charger::Idle);
+    controls.0.ground(STAT2);
+    assert_eq!(controls.charger(), Charger::Charging);
+    controls.signal_fault(Error::Clock);
+    assert!(!controls.0.drives_high(RGB_R) && !controls.0.drives_high(RGB_B));
 }
 
 #[test]
-fn boot_checks_both_reset_words_and_releases_clock_and_loads() {
-    for (a, b, expected) in [
-        (18, 18, true),
-        (18, 19, false),
-        (u32::MAX, u32::MAX, false),
-        (0x8000_0012, 0x8000_0012, false),
-    ] {
-        let mut io = Io::default();
-        io.write(0x1000_1200, a);
-        io.write(0x1000_1204, b);
-        io.write(P1 + 0x504, 0xe000);
-        io.write(P0 + 0x504, (1 << 20) | (1 << 21) | (1 << 27));
-        assert_eq!(bench::initialize(&mut io), [expected, true]);
-        assert_eq!(io.read(0x1000_1200), a);
-        assert_eq!(io.read(0x1000_1204), b);
-        assert_eq!(io.read(0x4000_0004), 1);
-        assert_eq!(io.read(P1 + 0x504), 0x101);
-        assert_eq!(io.read(P0 + 0x504), 1 << 24);
-    }
-    let mut io = Io {
-        crystal_missing: true,
-        ..Io::default()
-    };
-    assert_eq!(bench::initialize(&mut io), [false, false]);
-    assert_eq!(io.read(0x4000_0004), 1);
-}
-
-#[test]
-fn restore_all_retained_pins_except_reserved_pads() {
-    let mut io = Io::default();
-    for (bank, width) in [(P0, 32), (P1, 16)] {
-        io.write(bank + 0x504, if bank == P0 { 0xfeff_ffff } else { 0xfefe });
-        io.write(bank + 0x524, 1);
-        for bit in 0..width {
-            io.write(bank + 0x700 + 4 * bit, 0x3000d);
-        }
-    }
-    crate::adapter::restore_pins(&mut io);
-    assert_eq!(io.read(P0 + 0x504), !0x0ab0_0150);
-    assert_eq!(io.read(P1 + 0x504), 0x1dff);
-    for (bank, width) in [(P0, 32), (P1, 16)] {
-        assert_eq!(io.read(bank + 0x524), 0);
-        for bit in 0..width {
-            let expected = match (bank, bit) {
-                (P0, 4 | 6 | 8 | 20 | 21 | 23 | 27) | (P1, 9 | 13..=15) => 3,
-                (P0, 25) => 0x303,
-                (P0, 24) | (P1, 0 | 8) => 0x103,
-                (P0, 2 | 3 | 5 | 7 | 11..=16 | 19 | 22 | 26 | 28) => 2,
-                (P1, 10..=12) => 0,
-                _ => 0x3000d,
-            };
-            assert_eq!(io.read(bank + 0x700 + 4 * bit), expected, "{bank:#x}.{bit}");
+fn a_reset_during_a_read_leaves_a_usable_bus() {
+    for held in [0, 1, 9] {
+        let bus = SensorBus::configure(Io { sda_held: held, ..Io::default() });
+        assert_eq!(bus.io.sda_held, 0);
+        for pin in [SDA_MCU, SCL_MCU] {
+            assert!(bus.io.drives_high(pin));
+            assert_eq!(bus.io.get(config(pin)), 6 << 8, "open drain, no pull");
         }
     }
 }
 
 #[test]
-fn motion_probe_uses_repeated_start_and_leaves_sensor_idle() {
-    let mut bus = MotionBus::configure(Io::default());
-    assert_eq!(bus.io.read(0x4000_3508), 15);
-    assert_eq!(bus.io.read(0x4000_350c), 13);
-    assert_eq!(bus.io.read(0x4000_3524), 0x0198_0000);
-    assert!(bench::check_motion(&mut bus));
-    assert_eq!(bus.io.motion_config, [7, 0, 0, 128, 0, 0]);
-    assert_eq!(bus.io.read(0x4000_3500), 0);
-}
-
-#[test]
-fn failed_twim_never_returns_partial_data_or_reuses_stalled_ram() {
-    let mut bus = MotionBus::configure(Io::default());
-    let mut data = [0x55];
-    assert_eq!(bus.write(0x19, &[]), Err(BusError::Invalid));
-    assert_eq!(bus.write(0x81, &[1]), Err(BusError::Invalid));
-    assert_eq!(bus.write(0x19, &[1; 17]), Err(BusError::Invalid));
-    assert_eq!(
-        bus.write_read(0x19, &[15], &mut [0; 17]),
-        Err(BusError::Invalid)
-    );
-    bus.io.twim_short = true;
-    assert_eq!(
-        bus.write_read(0x19, &[15], &mut data),
-        Err(BusError::Transfer)
-    );
-    bus.io.twim_nack = true;
-    assert_eq!(
-        bus.write_read(0x19, &[15], &mut data),
-        Err(BusError::Transfer)
-    );
-    bus.io.stop_fault = true;
-    assert_eq!(
-        bus.write_read(0x19, &[15], &mut data),
-        Err(BusError::Stalled)
-    );
-    assert_eq!(data, [0x55]);
-    bus.io.twim_nack = false;
-    assert_eq!(bus.write(0x19, &[0x20, 0x07]), Err(BusError::Stalled));
-    assert_eq!(bus.io.staged, [15]);
-}
-
-#[test]
-fn key_wake_and_rtc_deadlines_survive_wrap_and_late_work() {
-    let mut keys = Controls::configure(Io::default());
-    keys.0.write(P1 + 0x510, 1 << 11);
-    let state = keys.pressed();
-    keys.0.write(0x4002_4504, 0xff_fffe);
-    bench::wait(&mut keys, state, 0xff_fffe, 1);
-    assert_eq!(keys.0.sleeps, 1);
-    assert_eq!(keys.0.read(0x4002_4540), 1);
-    assert_eq!(keys.0.read(0x4002_4304), 1 << 16);
-    assert_eq!(keys.0.read(0x4000_6304), 1 << 31);
-    assert_eq!(keys.0.read(0xe000_e100), 1 << 6);
-    assert_eq!(keys.0.read(0xe000_e104), 1 << 4);
-    for (pin, sense) in [(10, 2), (11, 3), (12, 2)] {
-        assert_eq!(keys.0.read(P1 + 0x700 + 4 * pin), sense << 16);
-    }
-    keys.0.write(0x4002_4504, 4);
-    bench::wait(&mut keys, state, 0xff_fffe, 4);
-    keys.0.write(P1 + 0x510, 0);
-    bench::wait(&mut keys, state, 4, 128);
-    assert_eq!(keys.0.sleeps, 1);
-}
-
-#[test]
-fn key_races_while_rearming_do_not_sleep_over_a_held_change() {
-    for before in 0..8 {
-        for after in 0..8 {
-            for pin in 10..=12 {
-                let mut keys = Controls::configure(Io::default());
-                keys.0.write(P1 + 0x510, before << 10);
-                let sample = keys.pressed();
-                bench::wait(&mut keys, sample, 0, 128);
-                assert_eq!(keys.0.sleeps, 1);
-                keys.0.race_on_sense = Some((P1 + 0x700 + 4 * pin, after << 10));
-                bench::wait(&mut keys, sample, 0, 128);
-                assert_eq!(keys.0.sleeps, if before == after { 2 } else { 1 });
-                assert!(keys.0.race_on_sense.is_none());
-                assert_eq!(keys.0.read(0x4000_617c), 0);
-            }
-        }
-    }
-}
-
-#[test]
-fn retire_both_pending_wakes_without_stopping_inversion() {
-    let mut keys = Controls::configure(Io::default());
-    bench::retire_wakes(&mut keys.0);
-    assert_eq!(keys.0.read(0x4002_4308), 0); // no RTC access before startup
-    bench::wait(&mut keys, [true; 3], 0, 10);
-    let io = &mut keys.0;
-    io.write(0x4000_617c, 1);
-    io.write(0x4002_4140, 1);
-    io.write(0x4002_4344, 1);
-    io.write(0x4001_f504, 1);
-    for (base, mask) in [(0xe000_e100, 0x40), (0xe000_e104, 0x10)] {
-        io.write(base, mask | 2);
-        io.write(base + 0x100, mask | 2);
-    }
-    bench::retire_wakes(io);
-    for addr in [0xe000_e100, 0xe000_e104, 0xe000_e200, 0xe000_e204] {
-        assert_eq!(io.read(addr), 2);
-    }
-    for addr in [
-        0x4000_617c, 0x4000_6304, 0x4002_4140, 0x4002_4304,
-        0x5000_0a28, 0x5000_0a2c, 0x5000_0a30,
-    ] {
-        assert_eq!(io.read(addr), 0);
-    }
-    assert_eq!(io.read(0x4002_4344), 1);
-    assert_eq!(io.read(0x4001_f500), 1);
-    assert_eq!(io.read(0x4002_4004), 0);
-}
-
-#[test]
-fn battery_releases_divider_and_rejects_stale_dma() {
-    use crate::{AdcError, Battery};
-    use w1_bsp::battery::Error as Reading;
-    let mut meter = Battery::configure(Io {
-        adc_value: 1792,
-        ..Io::default()
-    });
-    let off = |io: &Io| assert_eq!(io.read(P1 + 0x504) & (1 << 15), 0);
-    off(&meter.0.io);
-    assert_eq!(meter.millivolts(), Ok(4200));
-    off(&meter.0.io);
-    // A real prior result remains in the model. Never reuse it when
-    // the next conversion cannot start from cleared events.
-    for flag in [0x4000_7100, 0x4000_7104, 0x4000_7114] {
-        meter.0.io.stuck_register = Some((flag, 1));
-        assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Transfer)));
-        assert_eq!(meter.0.io.adc_stages, 1);
-        assert_eq!(meter.0.io.read(0x4000_7500), 0);
-        off(&meter.0.io);
-    }
-    meter.0.io.stuck_register = None;
-    // Reuse the same instance to leave old event flags and data behind.
-    for fault in 0..3 {
-        meter.0.io.adc_start_fault = fault == 0;
-        meter.0.io.adc_end_fault = fault == 1;
-        meter.0.io.adc_short = fault == 2;
-        assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Transfer)));
-        off(&meter.0.io);
-        assert_eq!(meter.0.io.read(0x4000_7500), 0);
-    }
-    meter.0.io.adc_short = false;
-    meter.0.io.adc_value = -1;
-    assert_eq!(meter.millivolts(), Err(Reading::OutOfRange(-1)));
-    off(&meter.0.io);
-    meter.0.io.adc_value = 1536;
-    assert_eq!(meter.millivolts(), Ok(3600));
-    meter.0.io.stop_fault = true;
-    assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Stalled)));
-    off(&meter.0.io);
-    meter.0.io.stop_fault = false;
-    let stages = meter.0.io.adc_stages;
-    assert_eq!(meter.millivolts(), Err(Reading::Adc(AdcError::Stalled)));
-    assert_eq!(meter.0.io.adc_stages, stages);
-    off(&meter.0.io);
-}
-
-#[test]
-fn sound_plays_four_cycles_per_ms_then_stops_low() {
-    use w1_bsp::sound::Step::*;
-    let mut io = Io::default();
-    io.write(P0 + 0x508, 1 << 27);
-    let mut buzzer = crate::Sounder::configure(io);
-    assert_eq!(buzzer.play(&[Tone(2), Rest(1), Tone(1)]), Ok(()));
-    let io = &buzzer.0.io;
-    assert_eq!(io.waveform, [0x87d0, 0x87d0, 0x8000, 0x87d0, 0x8000]);
-    assert_eq!(io.read(0x4002_d004), 0); // hardware stop, no CPU task
-    assert_eq!(io.read(0x4002_d500), 0);
-    assert_eq!(io.read(0x4002_d560), 1 << 31);
-    assert_eq!(io.read(P0 + 0x504) & (1 << 27), 0);
-    assert_eq!(buzzer.play(&[Tone(250)]), Ok(()));
-    assert_eq!(buzzer.0.io.waveform.len(), 251);
-}
-
-#[test]
-fn sound_clears_stale_events_and_never_reuses_stalled_dma() {
-    use crate::SoundError::*;
-    use w1_bsp::sound::{Error::Output, Step::*};
-    let mut buzzer = crate::Sounder::configure(Io::default());
-    assert_eq!(buzzer.play(&[Tone(1)]), Ok(()));
-    buzzer.0.io.pwm_stale = true;
-    assert_eq!(buzzer.play(&[Tone(2)]), Err(Output(Transfer)));
-    assert_eq!(buzzer.0.io.waveform, [0x87d0, 0x8000]);
-    buzzer.0.io.pwm_stale = false;
-    buzzer.0.io.pwm_no_end = true;
-    assert_eq!(buzzer.play(&[Tone(1)]), Err(Output(Transfer)));
-    buzzer.0.io.pwm_no_end = false;
-    buzzer.0.io.pwm_timeout = true;
-    assert_eq!(buzzer.play(&[Tone(1)]), Err(Output(Transfer)));
-    assert_eq!(buzzer.0.io.read(0x4002_d004), 1);
-    assert_eq!(buzzer.0.io.read(0x4002_d500), 0);
-    buzzer.0.io.pwm_timeout = false;
-    assert_eq!(buzzer.play(&[Tone(1)]), Ok(()));
-    buzzer.0.io.stop_fault = true;
-    assert_eq!(buzzer.play(&[Tone(1)]), Err(Output(Stalled)));
-    buzzer.0.io.stop_fault = false;
-    assert_eq!(buzzer.play(&[Tone(2)]), Err(Output(Stalled)));
-    let io = &buzzer.0.io;
-    assert_eq!(io.waveform, [0x87d0, 0x8000]);
-    assert_eq!(io.read(0x4002_d500), 0);
-    assert_eq!(io.read(0x4002_d560), 1 << 31);
-    assert_eq!(io.read(P0 + 0x504) & (1 << 27), 0);
-}
-
-const SENS_WAITS: [(bool, u16); 3] = [(false, 20_000), (true, 35_000), (true, 5)];
-
-fn sensor_io() -> Io {
-    let mut io = Io::default();
-    io.write(P0 + 0x510, (1 << 14) | (1 << 16)); // external pull-ups
-    io
-}
-
-fn assert_sensors_off(io: &Io) {
-    assert_eq!(io.read(P1 + 0x504) & (1 << 13), 0);
-    assert_eq!(io.read(P0 + 0x504) & (1 << 20), 0);
-    assert_eq!(io.read(P0 + 0x750), 3);
-    assert_eq!(io.read(P0 + 0x758), 2);
-    assert_eq!(io.read(P1 + 0x734), 3);
-    assert_eq!(io.read(P0 + 0x738), 2);
-    assert_eq!(io.read(P0 + 0x740), 2);
-    assert_eq!(io.read(0x4000_4500), 0);
-    assert_eq!(io.read(0x4000_4508), 1 << 31);
-    assert_eq!(io.read(0x4000_450c), 1 << 31);
-}
-
-#[test]
-fn sensor_probe_reads_only_the_three_id_registers() {
-    let mut bank = Sensors::configure(sensor_io());
-    let ids = w1_bsp::sensors::read_ids(&mut bank.power_on().unwrap());
-    assert_eq!(ids, [Some(0x40), Some(0xb1), Some(0x28)]);
-    assert_eq!(bank.io.power_waits, SENS_WAITS);
-    assert_sensors_off(&bank.io);
-    bank.io.twim_short = true;
-    assert_eq!(w1_bsp::sensors::read_ids(&mut bank.power_on().unwrap()), [None; 3]);
-    assert_sensors_off(&bank.io);
-}
-
-#[test]
-fn switched_twim_power_cycles_before_access_and_releases_on_drop() {
-    let mut io = sensor_io();
-    io.write(P0 + 0x508, 1 << 20);
-    io.write(P1 + 0x508, 1 << 13);
-    let mut bank = Sensors::configure(io);
-    assert_sensors_off(&bank.io);
-    {
-        let mut bus = bank.power_on().unwrap();
-        let mut data = [0; 2];
-        bus.write_read(0x10, &[0x0c], &mut data).unwrap();
-        assert_eq!(data, [0x28, 0]);
-        bus.write(0x10, &[0, 1, 0x80]).unwrap();
-        bus.write_read(0x1e, &[0x4f], &mut data[..1]).unwrap();
-        bus.write_read(0x5c, &[0x0f], &mut data[1..]).unwrap();
-        assert_eq!(data, [0x40, 0xb1]);
-    }
-    assert_sensors_off(&bank.io);
-    assert_eq!(bank.io.power_waits, SENS_WAITS);
-    drop(bank.power_on().unwrap());
-    assert_eq!(bank.io.power_waits.len(), 6);
-    assert_sensors_off(&bank.io);
-}
-
-#[test]
-fn switched_twim_rejects_transfers_after_loss_of_enable() {
-    let mut io = sensor_io();
-    io.lose_enable = true;
-    let mut bank = Sensors::configure(io);
-    {
-        let mut bus = bank.power_on().unwrap();
-        bus.write(0x10, &[0, 1, 0x80]).unwrap();
-        let mut data = [0x55; 2];
-        assert_eq!(
-            bus.write_read(0x10, &[0x0c], &mut data),
-            Err(BusError::Transfer)
-        );
-        assert_eq!(data, [0x55; 2]);
-    }
-    assert_eq!(bank.io.staged, [0, 1, 0x80]);
-    assert_sensors_off(&bank.io);
-}
-
-#[test]
-fn switched_twim_faults_release_power_and_never_publish_partial_reads() {
-    fn read(bank: &mut Sensors, out: &mut [u8]) -> Result<(), BusError> {
-        bank.power_on()?.write_read(0x10, &[0x0c], out)
-    }
+fn bus_errors_never_publish_data_and_a_stuck_bus_stays_reserved() {
+    let mut bus = SensorBus::configure(Io::default());
+    let mut data = [0; 3];
+    bus.write_read(0x19, &[0x28], &mut data).unwrap();
+    assert_eq!(data, [1, 2, 3]);
+    bus.write(0x19, &[0x20, 0]).unwrap();
+    assert_eq!(bus.io.writes, [(0x19, vec![0x28]), (0x19, vec![0x20, 0])]);
+    assert_eq!(bus.write(0x19, &[]), Err(Error::Invalid));
+    assert_eq!(bus.write(0x80, &[1]), Err(Error::Invalid));
+    assert_eq!(bus.write(0x19, &[0; 17]), Err(Error::Invalid));
+    assert_eq!(bus.write_read(0x19, &[1], &mut [0; 17]), Err(Error::Invalid));
     let mut data = [0x55; 2];
-    let mut bank = Sensors::configure(Io::default()); // lines stuck low
-    assert_eq!(read(&mut bank, &mut data), Err(BusError::Transfer));
-    assert!(bank.io.staged.is_empty());
-    assert_sensors_off(&bank.io);
-    for fault in 0..3 {
-        let mut bank = Sensors::configure(sensor_io());
-        bank.io.twim_nack = fault == 0;
-        bank.io.twim_short = fault == 1;
-        bank.io.twim_timeout = fault == 2;
-        assert_eq!(read(&mut bank, &mut data), Err(BusError::Transfer));
-        assert_eq!(data, [0x55; 2]);
-        assert_sensors_off(&bank.io);
-        bank.io.twim_nack = false;
-        bank.io.twim_short = false;
-        bank.io.twim_timeout = false;
-        assert_eq!(read(&mut bank, &mut [0; 2]), Ok(()));
+    for fault in [Fault::Nack, Fault::Hang, Fault::Short] {
+        bus.io.fault = fault;
+        assert_eq!(bus.write_read(0x19, &[0x28], &mut data), Err(Error::Transfer));
+        bus.io.fault = Fault::None;
+        bus.write(0x19, &[0x20, 0]).unwrap();
     }
+    bus.io.fault = Fault::Stuck;
+    assert_eq!(bus.write_read(0x19, &[0x28], &mut data), Err(Error::Stalled));
+    bus.io.fault = Fault::None;
+    assert_eq!(bus.write_read(0x19, &[0x28], &mut data), Err(Error::Stalled));
+    assert_eq!(data, [0x55; 2]);
 }
 
 #[test]
-fn switched_twim_stall_locks_only_its_own_controller() {
-    let mut io = sensor_io();
-    io.twim_nack = true;
-    io.stop_fault = true;
-    let mut bank = Sensors::configure(io);
-    {
-        let mut bus = bank.power_on().unwrap();
-        assert_eq!(bus.write(0x10, &[0, 1, 0x80]), Err(BusError::Stalled));
-        assert_eq!(bus.write(0x10, &[1]), Err(BusError::Stalled));
+fn the_sounder_legs_oppose_each_other_and_rest_low() {
+    let mut sounder = Sounder::configure(Io::default());
+    assert_eq!(sounder.io.get(SOUNDER + 0x560), BUZZ_A.psel());
+    assert_eq!(sounder.io.get(SOUNDER + 0x568), BUZZ_B.psel());
+    assert_eq!(16_000_000 / sounder.io.get(SOUNDER + 0x508), w1_bsp::sound::HZ);
+    sounder.tone(true).unwrap();
+    // High until the middle of the period, and high from it.
+    assert_eq!(sounder.io.waves[0], [0x8000 | 2000, 2000]);
+    assert_eq!(sounder.io.get(SOUNDER + 0x500), 1);
+    sounder.tone(false).unwrap();
+    assert_eq!(sounder.io.get(SOUNDER + 0x500), 0);
+    sounder.play(&[Tone(40), Rest(30), Tone(40)]).unwrap();
+    assert_eq!(sounder.io.waited.get(), 110_000);
+    assert_eq!(sounder.io.get(SOUNDER + 0x500), 0);
+    sounder.tone(true).unwrap();
+    sounder.io.fault = Fault::Stuck;
+    sounder.io.put(SOUNDER + 0x104, 0);
+    assert_eq!(sounder.tone(false), Err(Error::Stalled));
+    assert_eq!(sounder.tone(true), Err(Error::Stalled));
+}
+
+#[test]
+fn an_infrared_code_returns_through_the_receiver() {
+    const CODE: Command = Command { address: 0x20, command: 0xdf };
+    let mut ir = Infrared::configure(Io { reflect: true, ..Io::default() });
+    assert_eq!(ir.io.get(CARRIER + 0x560), IR_TX.psel());
+    assert_eq!(16_000_000 / ir.io.get(CARRIER + 0x508), 38_004);
+    ir.receiver(true);
+    assert!(ir.io.drives_high(IR_EN) && ir.io.waited.get() >= 2000);
+    assert_eq!(ir.echo(CODE), Ok(Some(CODE)));
+    assert_eq!(ir.io.get(CARRIER + 0x500), 0);
+    ir.io.reflect = false;
+    assert_eq!(ir.echo(CODE), Ok(None));
+    assert_eq!(ir.receive(10_000), Ok(None));
+    ir.send(CODE).unwrap();
+    ir.io.ground(IR_RX);
+    assert_eq!(ir.receive(10_000), Ok(None), "a stuck receiver ends the wait");
+    ir.receiver(false);
+    assert!(!ir.io.drives_high(IR_EN));
+}
+
+#[test]
+fn a_recording_needs_both_blocks_and_a_stop() {
+    let audio: Vec<i16> = (0..SAMPLES as i16).collect();
+    let mut mic = Microphone::configure(Io { audio: audio.clone(), ..Io::default() });
+    assert_eq!(mic.io.get(PDM + 0x540), MIC_CLK.psel());
+    assert_eq!(mic.io.get(PDM + 0x508), 3, "mono, sampled on the rising edge");
+    mic.start().unwrap();
+    assert_eq!(mic.finish().unwrap().as_slice(), audio);
+    assert_eq!(mic.io.get(PDM + 0x500), 0);
+    mic.io.fault = Fault::Hang;
+    assert_eq!(mic.start(), Err(Error::Transfer));
+    mic.io.fault = Fault::Stuck;
+    assert_eq!(mic.start(), Err(Error::Stalled));
+    mic.io.fault = Fault::None;
+    assert_eq!(mic.start(), Err(Error::Stalled));
+}
+
+#[test]
+fn the_beacon_is_one_valid_advertisement_on_three_channels() {
+    let mut beacon = Beacon::configure(Io::default()).unwrap();
+    beacon.advertise().unwrap();
+    assert_eq!(beacon.io.adverts, [37, 38, 39]);
+    let packet = &beacon.io.memory;
+    assert_eq!(usize::from(packet[1]), packet.len() - 2);
+    assert_eq!(packet[7] & 0xc0, 0xc0, "static random address");
+    let mut fields = &packet[8..];
+    while let Some((&length, rest)) = fields.split_first() {
+        fields = &rest[usize::from(length)..];
     }
-    assert!(matches!(bank.power_on(), Err(BusError::Stalled)));
-    assert_eq!(bank.io.staged, [0, 1, 0x80]);
-    assert_eq!(bank.io.read(P1 + 0x504) & (1 << 13), 0);
-    assert_eq!(bank.io.read(0x4000_4500), 6);
-    assert_eq!(bank.io.read(0x4000_4508), 14);
-    assert_eq!(bank.io.read(0x4000_450c), 16);
-    assert!(bench::check_motion(&mut MotionBus::configure(Io::default())));
+    beacon.io.fault = Fault::Hang;
+    assert_eq!(beacon.advertise(), Err(Error::Transfer));
+    assert_eq!(Beacon::configure(Io::faulty(Fault::Dead)).err(), Some(Error::Clock));
 }
 
 #[test]
 fn trial_watchdog_requires_an_idle_timer_and_valid_clock() {
     use crate::{TrialWatchdog, WatchdogError};
     let mut retained = Io::default();
-    retained.write(0x4001_0400, 1);
+    retained.put(0x4001_0400, 1);
     assert!(TrialWatchdog::idle(retained).is_none());
-
     let mut busy = Io::default();
-    busy.write(0x4000_0418, 0x10000); // RC, not the LCD crystal
-    assert_eq!(
-        TrialWatchdog::idle(busy).unwrap().arm(),
-        Err(WatchdogError::Clock)
-    );
-    let stuck = Io {
-        watchdog_fault: true,
-        ..Io::default()
+    busy.put(LFCLK, 0x10000);
+    let mut stuck = Io::faulty(Fault::Dead);
+    stuck.put(LFCLK, 0x10001);
+    for (io, expected) in [
+        (busy, Err(WatchdogError::Clock)),
+        (stuck, Err(WatchdogError::Start)),
+        (Io::default(), Ok(())),
+    ] {
+        assert_eq!(TrialWatchdog::idle(io).unwrap().arm(), expected);
+    }
+}
+
+#[test]
+fn random_bytes_are_fresh_corrected_and_refused_when_suspect() {
+    use crate::{RandomBlock, RngError::*};
+    let source = |fault, random: Vec<u8>| {
+        let mut io = Io { fault, random, ..Io::default() };
+        io.put(RNG + 0x100, 1); // A byte left from before.
+        io.put(RNG + 0x304, 1);
+        io
     };
-    assert_eq!(
-        TrialWatchdog::idle(stuck).unwrap().arm(),
-        Err(WatchdogError::Start)
-    );
-    assert_eq!(TrialWatchdog::idle(Io::default()).unwrap().arm(), Ok(()));
-}
-
-fn rng_fixture() -> Io {
-    let mut io = Io {
-        rng_bytes: (0..32).collect(),
-        ..Io::default()
-    };
-    io.registers.insert(0x4000_d304, 1);
-    io.registers.insert(0x4000_d100, 1);
-    io.registers.insert(0x4000_d508, 0xaa);
-    io
-}
-
-fn check_rng_idle(io: &Io, starts: usize) {
-    assert_eq!(io.rng_starts, starts);
-    assert_eq!(io.rng_stops, 2);
-    assert!(!io.rng_running);
-    assert_eq!(io.read(0x4000_d200), 0);
-    assert_eq!(io.read(0x4000_d100), 0);
-}
-
-#[test]
-fn rng_requests_one_fresh_corrected_byte_at_a_time() {
-    let mut io = rng_fixture();
-    let seed = crate::RandomBlock::collect(&mut io).unwrap();
-    assert_eq!(seed.as_bytes().as_slice(), io.rng_bytes.as_slice());
-    check_rng_idle(&io, 32);
-}
-
-#[test]
-fn rng_stops_after_configuration_stale_and_timeout_faults() {
-    use crate::{RandomBlock, RngError};
-    for address in [0x4000_d304, 0x4000_d200, 0x4000_d504] {
-        let mut io = rng_fixture();
-        io.rng_bad_register = Some(address);
-        assert_eq!(
-            RandomBlock::collect(&mut io).err(),
-            Some(RngError::Configuration)
-        );
-        check_rng_idle(&io, 0);
-    }
-    let mut io = rng_fixture();
-    io.rng_stale_after = Some(7);
-    assert_eq!(RandomBlock::collect(&mut io).err(), Some(RngError::Stale));
-    check_rng_idle(&io, 7);
-
-    let mut io = rng_fixture();
-    io.rng_bytes.truncate(31);
-    assert_eq!(
-        RandomBlock::collect(&mut io).err(),
-        Some(RngError::Timeout)
-    );
-    check_rng_idle(&io, 32);
-}
-
-#[test]
-fn rng_rejects_a_stuck_source_even_at_nonzero_values() {
-    for value in [0, 0x5a, 0xff] {
-        let mut io = rng_fixture();
-        io.rng_bytes.fill(value);
-        assert_eq!(
-            crate::RandomBlock::collect(&mut io).err(),
-            Some(crate::RngError::Constant)
-        );
-        check_rng_idle(&io, 32);
+    let good: Vec<u8> = (0..32).collect();
+    let mut io = source(Fault::None, good.clone());
+    assert_eq!(RandomBlock::collect(&mut io).unwrap().as_bytes().as_slice(), good);
+    assert_eq!(io.get(RNG + 0x504), 1, "bias correction");
+    for (fault, random, error, starts) in [
+        (Fault::Register(RNG + 0x304), good.clone(), Configuration, 0),
+        (Fault::Register(RNG + 0x200), good.clone(), Configuration, 0),
+        (Fault::Register(RNG + 0x504), good.clone(), Configuration, 0),
+        (Fault::Stale(7), good.clone(), Stale, 7),
+        (Fault::None, good[..31].to_vec(), Timeout, 32),
+        (Fault::None, vec![0x5a; 32], Constant, 32),
+    ] {
+        let mut io = source(fault, random);
+        assert_eq!(RandomBlock::collect(&mut io).err(), Some(error));
+        assert_eq!((io.starts, io.get(RNG + 4)), (starts, 1));
+        assert_eq!((io.get(RNG + 0x100), io.get(RNG + 0x200)), (0, 0));
     }
 }
 
-// Each pair gives the first RTC1 tick and the active-low keys pressed.
-fn recovery_trace(keys: &'static [(u32, u32)]) -> Io {
-    Io {
-        keys,
-        rtc1_step: 1,
-        ..Io::default()
+/// KEY1, and KEY1 with KEY3.
+const ONE: u32 = 1;
+const PAIR: u32 = 5;
+
+fn trace(keys: &'static [(u32, u32)]) -> Io {
+    Io { keys, rtc1_step: 1, ..Io::default() }
+}
+
+#[test]
+fn recovery_needs_a_power_up_with_the_first_key_alone() {
+    for mask in 0..8 {
+        for reason in [0, 1, 2, 4, 8, 1 << 16, 1 << 18] {
+            let mut io = trace(vec![(0, mask)].leak());
+            io.put(0x4000_0400, reason);
+            let latched = crate::RecoveryKeys::latch(io).is_some();
+            assert_eq!(latched, mask == ONE && reason == 0, "{mask} {reason:#x}");
+        }
     }
 }
 
 #[test]
-fn only_center_at_reset_latches_recovery() {
-    for mask in 0u32..8 {
-        let mut io = Io::default();
-        io.write(P1 + 0x510, (!mask & 7) << 10);
-        assert_eq!(crate::RecoveryKeys::latch(io).is_some(), mask == 2);
+fn a_tap_during_a_brownout_is_not_recovery() {
+    for (let_go, entered) in [(100_000, false), (980_000, false), (1_000_000, true)] {
+        let io = Io { let_go: Some(let_go), ..trace(&[(0, ONE)]) };
+        assert_eq!(crate::RecoveryKeys::latch(io).is_some(), entered, "{let_go}");
     }
 }
 
 #[test]
-fn activation_needs_release_new_center_hold_and_release_again() {
+fn activation_needs_release_a_new_hold_and_release_again() {
     // Stable at tick 122. Tick 1147 is the first full second after
-    // discounting a fractional tick, and must still sample KEY2 down.
+    // discounting a fractional tick, and must still sample KEY1 down.
     const CASES: &[(&[(u32, u32)], bool)] = &[
-        (&[(0, 2)], false),
-        (&[(0, 2), (40, 0)], false),
-        (&[(0, 2), (40, 0), (52, 2), (1600, 0)], false),
-        (&[(0, 2), (40, 0), (100, 2), (1147, 0)], false),
-        (&[(0, 2), (40, 0), (100, 2), (1148, 0)], true),
-        (&[(0, 2), (40, 0), (100, 2)], false),
-        (&[(0, 2), (40, 0), (100, 5), (5600, 0)], false),
-        (&[(0, 2), (40, 0), (100, 2), (1400, 7), (1500, 0)], false),
-        (&[(0, 2), (40, 0), (100, 2), (800, 0), (801, 2), (1600, 0)], false),
+        (&[(0, 1)], false),
+        (&[(0, 1), (40, 0)], false),
+        (&[(0, 1), (40, 0), (52, 1), (1600, 0)], false),
+        (&[(0, 1), (40, 0), (100, 1), (1147, 0)], false),
+        (&[(0, 1), (40, 0), (100, 1), (1148, 0)], true),
+        (&[(0, 1), (40, 0), (100, 1)], false),
+        (&[(0, 1), (40, 0), (100, 2), (5600, 0)], false),
+        (&[(0, 1), (40, 0), (100, 5), (5600, 0)], false),
+        (&[(0, 1), (40, 0), (100, 1), (1400, 7), (1500, 0)], false),
+        (&[(0, 1), (40, 0), (100, 1), (800, 0), (801, 1), (1600, 0)], false),
     ];
-    for &(trace, expected) in CASES {
-        let keys = crate::RecoveryKeys::latch(recovery_trace(trace)).unwrap();
-        assert_eq!(keys.wait_for_activation(), Ok(expected), "{trace:?}");
+    for &(keys, expected) in CASES {
+        let latched = crate::RecoveryKeys::latch(trace(keys)).unwrap();
+        assert_eq!(latched.wait_for_activation(), Ok(expected), "{keys:?}");
     }
 }
 
 #[test]
-fn activation_cannot_use_a_bad_clock_or_missing_samples() {
-    let trace: &'static [_] = &[(0, 2), (40, 0), (100, 2), (1400, 0)];
-    let mut io = recovery_trace(trace);
-    io.write(0x4000_0418, 1 << 16);
-    let keys = crate::RecoveryKeys::latch(io).unwrap();
-    assert_eq!(keys.wait_for_activation(), Err(Error::Clock));
-    for step in [0, 5] {
-        let mut io = recovery_trace(trace);
-        io.rtc1_step = step;
-        assert_eq!(
-            crate::RecoveryKeys::measure(&mut io, Gesture::Activate),
-            Err(Error::Tick)
-        );
-        assert_eq!(io.read(0x4001_1004), 1);
-    }
-}
-
-#[test]
-fn wipe_requires_new_outer_chord_full_hold_and_final_release() {
-    // Hold starts at tick 122 after 22 quiet ticks. At 5242 the RTC
+fn a_wipe_needs_a_new_chord_a_full_hold_and_release() {
+    // The hold starts at tick 122 after 22 quiet ticks. At 5242 the RTC
     // could still overestimate by almost one tick. Only 5243 qualifies.
     const CASES: &[(&[(u32, u32)], Option<u32>)] = &[
-        (&[(0, 2), (40, 0), (100, 5), (5243, 0)], None),
-        (&[(0, 2), (40, 0), (100, 5), (5244, 0)], Some(5000)),
-        (&[(0, 2), (40, 0), (80, 1), (400, 5), (5700, 0)], Some(5000)),
-        (&[(0, 2), (40, 0), (80, 4), (400, 5), (5700, 0)], Some(5000)),
-        (&[(0, 2), (40, 0), (80, 4), (620, 5), (5900, 0)], None),
-        (&[(0, 2), (40, 5), (5500, 0)], None),
-        (&[(0, 2), (40, 0), (52, 5), (5500, 0)], None),
-        (&[(0, 2), (40, 0), (100, 5), (600, 1), (601, 5), (6000, 0)], None),
-        (&[(0, 2), (40, 0), (100, 5), (600, 7), (601, 5), (6000, 0)], None),
-        (&[(0, 2), (40, 0), (100, 2), (150, 5), (6000, 0)], None),
-        (&[(0, 2), (40, 0), (100, 5), (5500, 4)], None),
-        (&[(0, 2), (40, 0), (100, 5)], None),
-        (&[(0, 2)], None),
+        (&[(0, 1), (40, 0), (100, 5), (5243, 0)], None),
+        (&[(0, 1), (40, 0), (100, 5), (5244, 0)], Some(5000)),
+        (&[(0, 1), (40, 0), (80, 1), (400, 5), (5700, 0)], Some(5000)),
+        (&[(0, 1), (40, 0), (80, 4), (400, 5), (5700, 0)], Some(5000)),
+        (&[(0, 1), (40, 0), (80, 4), (620, 5), (5900, 0)], None),
+        (&[(0, 1), (40, 5), (5500, 0)], None),
+        (&[(0, 1), (40, 0), (52, 5), (5500, 0)], None),
+        (&[(0, 1), (40, 0), (100, 5), (600, 1), (601, 5), (6000, 0)], None),
+        (&[(0, 1), (40, 0), (100, 5), (600, 7), (601, 5), (6000, 0)], None),
+        (&[(0, 1), (40, 0), (100, 2), (150, 5), (6000, 0)], None),
+        (&[(0, 1), (40, 0), (100, 1), (6000, 0)], None),
+        (&[(0, 1), (40, 0), (100, 5), (5500, 4)], None),
+        (&[(0, 1), (40, 0), (100, 5)], None),
+        (&[(0, 1)], None),
     ];
-    for &(trace, expected) in CASES {
-        let mut io = recovery_trace(trace);
-        assert_eq!(crate::RecoveryKeys::measure(&mut io, Gesture::Wipe), Ok(expected));
-        assert_eq!(io.read(0x4001_1004), 1);
+    for &(keys, expected) in CASES {
+        let mut io = trace(keys);
+        let held = crate::RecoveryKeys::measure(&mut io, Gesture::Wipe);
+        assert_eq!(held, Ok(expected), "{keys:?}");
+        assert_eq!(io.get(RTC1 + 4), 1);
     }
 }
 
 #[test]
-fn wipe_refuses_clock_faults_stalls_skips_and_rollover() {
-    // Hold KEY2 across the counter wrap so releasing it cannot end
-    // the gesture before the timebase fault is actually exercised.
-    let keys: &'static [_] = &[(0, 2)];
-    let mut io = recovery_trace(keys);
-    io.write(0x4000_0418, 1 << 16); // RC, not the required crystal
-    let held = crate::RecoveryKeys::latch(io).unwrap();
-    assert_eq!(held.wait_for_wipe(), Err(Error::Clock));
+fn a_gesture_needs_an_exact_clock() {
+    const HELD: &[(u32, u32)] = &[(0, ONE)];
+    const CHORD: &[(u32, u32)] = &[(0, ONE), (40, 0), (100, PAIR), (5700, 0)];
+    for (keys, gesture) in [(HELD, Gesture::Activate), (CHORD, Gesture::Wipe)] {
+        let mut io = trace(keys);
+        io.put(LFCLK, 0x10000); // The RC source.
+        assert_eq!(crate::RecoveryKeys::measure(&mut io, gesture), Err(Error::Clock));
+    }
     for (first, step) in [(0, 0), (0, 5), (0xff_ff00, 1)] {
-        let mut io = recovery_trace(keys);
+        let mut io = trace(HELD);
         io.rtc1.set(first);
         io.rtc1_step = step;
         assert_eq!(crate::RecoveryKeys::measure(&mut io, Gesture::Wipe), Err(Error::Tick));
-        assert_eq!(io.read(0x4001_1004), 1);
+        assert_eq!(io.get(RTC1 + 4), 1);
     }
-}
-
-#[test]
-fn loader_scrub_releases_spi_without_starting_inversion() {
-    let mut panel = Lcd::transport(Io::default()).unwrap();
-    panel.scrub().unwrap();
-    let io = panel.io;
-    assert_eq!(io.sent, [0x20, 0]);
-    for offset in [0x500, 0x544, 0x548, 0x118] {
-        assert_eq!(io.read(SPI + offset), 0);
-    }
-    assert_eq!(io.read(SPI + 0x508), 1 << 31);
-    assert_eq!(io.read(SPI + 0x50c), 1 << 31);
-    assert_eq!(io.read(0x4000_0008), 0);
-    assert_eq!(io.read(0x4002_4000), 0);
-    assert!(!io.disp && !io.vcom);
-    let mut app = Lcd::configure(io).unwrap();
-    Display::start(&mut app).unwrap();
-    assert!(app.io.disp && app.io.vcom);
 }

@@ -35,18 +35,20 @@ check(4, 0, 2, 1, 1, 0)
 
 const normal = image(1)
 assert.notDeepEqual(normal, image())
-const row = (px, i) => px.slice((38+i*32)*128, (52+i*32)*128)
-for (let n = 0; n < 3; ++n) {
-  const broken = image(2+n)
-  for (let i = 0; i < 3; ++i) {
+const top = i => 28 + 20*i // face::sensor_row
+const row = (px, i) => px.slice(top(i)*128, (top(i)+14)*128)
+const failed = (px, i) => px[top(i)*128 + 116] // the cross reaches the corner, the check does not
+const faults = [[2, 3], [3, 2], [4, 4]] // scene, row
+for (const [scene, n] of faults) {
+  const broken = image(scene)
+  for (let i = 0; i < 5; ++i) {
     if (i === n) assert.notDeepEqual(row(broken, i), row(normal, i))
     else assert.deepEqual(row(broken, i), row(normal, i))
+    assert.equal(failed(normal, i), 0)
+    assert.equal(failed(broken, i), Number(i === n))
+    assert.equal(failed(image(5), i), 1)
   }
-  const icon = px => px[(38+n*32)*128+102]
-  assert.equal(icon(normal), 0)
-  assert.equal(icon(broken), 1)
-  assert.equal(icon(image(5)), 1)
-  if (n === 1) assert.notDeepEqual(row(broken, n), row(image(5), n))
+  if (scene === 3) assert.notDeepEqual(row(broken, n), row(image(5), n))
   else assert.deepEqual(row(broken, n), row(image(5), n))
 }
 assert.deepEqual(normal, image(1))
@@ -100,9 +102,9 @@ async function exercise(width) {
     select.value = String(i)
     select.dispatchEvent(new Event('change'))
     check(fits() && element('reading').textContent.length > 0, 'reading'+i)
-    for (let row=0; row<3; row++) {
-      const dark = ctx.getImageData(102, 38+32*row, 1, 1).data[0] < 100
-      check(dark === (i===5 || i===row+2), 'scene'+i+'row'+row)
+    for (let row=0; row<5; row++) {
+      const dark = ctx.getImageData(116, 28+20*row, 1, 1).data[0] < 100
+      check(dark === (i===5 || row === [,,3,2,4][i]), 'scene'+i+'row'+row)
     }
   }
   element('recover').click()

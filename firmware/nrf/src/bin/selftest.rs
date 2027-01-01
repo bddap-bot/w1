@@ -1,11 +1,11 @@
-//! D2 clock. Start directly or after the test loader hands off a cold board.
+//! The board test. Runs alone from address zero.
 #![no_std]
 #![no_main]
 
 #[no_mangle]
 extern "C" fn main() -> ! {
-    // A trial may inherit the running LFXO and a non-renewing watchdog.
-    unsafe { w1_nrf::run_bench() }
+    // SAFETY: the reset handler calls this once.
+    unsafe { w1_nrf::run_selftest() }
 }
 
 #[panic_handler]

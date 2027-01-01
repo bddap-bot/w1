@@ -1,9 +1,8 @@
-//! Provisional D2 wiring from `studies/W1D/electrical/pins.csv`.
+//! Board wiring generated from `hardware/pins.csv`.
 //!
-//! These values describe connections only. RESET, XL1, XL2 and NFC1/2 have
-//! dedicated roles. Never repurpose those signals as application GPIO.
+//! RESET, XL1 and XL2 have dedicated roles and are never application GPIO.
 
-/// One nRF52840 connection on the Raytac module.
+/// One nRF52840 connection on the BMD-340 module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Pin {
