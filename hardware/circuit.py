@@ -187,9 +187,9 @@ add('C9', '100n', 'BAT GND')
 
 add('C10', '100n', 'V3 GND')
 add('R15', '10k', 'RESET V3')
-add('Y1', 'crystal', 'XL1 XL2')
-add('C11', '12p', 'XL1 GND')
-add('C12', '12p', 'XL2 GND')
+add('Y1', 'crystal', 'XL2 XL1')
+add('C11', '12p', 'XL2 GND')
+add('C12', '12p', 'XL1 GND')
 add('J4', 'swd', 'SWCLK_J GND SWDIO_J GND')
 add('R16', '1k', 'SWCLK_J SWDCLK')
 add('R17', '1k', 'SWDIO_J SWDIO')
@@ -272,8 +272,8 @@ add('R51', '1k', 'GREEN_R GREEN_K')
 add('R52', '1k', 'BLUE_R BLUE_K')
 
 # Bare pads, not placed: label -> net.
-PADS = {'GND': 'GND', '3V': 'V3', 'A1': 'AUX1', 'A2': 'AUX2', 'A3': 'AUX3', 'A4': 'AUX4',
-        'RST': 'RESET', 'EN': 'EN', 'SYS': 'SYS', 'BAT': 'BAT', 'USB': 'VBUS'}
+PADS = {'GND': 'GND', '3V': 'V3', 'RST': 'RESET', 'EN': 'EN', 'SYS': 'SYS', 'A1': 'AUX1',
+        'BAT': 'BAT', 'A2': 'AUX2', 'USB': 'VBUS', 'A3': 'AUX3', 'A4': 'AUX4'}
 
 
 def nets():

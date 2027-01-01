@@ -47,7 +47,7 @@
           (length 2.54)
           (name "GND" (effects (font (size 1 1))))
           (number "5" (effects (font (size 1 1)))))
-        (pin bidirectional line
+        (pin no_connect line
           (at -17.78 29.21 0)
           (length 2.54)
           (name "P0.25" (effects (font (size 1 1))))
@@ -177,7 +177,7 @@
           (length 2.54)
           (name "P0.13" (effects (font (size 1 1))))
           (number "31" (effects (font (size 1 1)))))
-        (pin no_connect line
+        (pin bidirectional line
           (at -17.78 -36.83 0)
           (length 2.54)
           (name "P0.14" (effects (font (size 1 1))))
@@ -192,7 +192,7 @@
           (length 2.54)
           (name "P0.16" (effects (font (size 1 1))))
           (number "34" (effects (font (size 1 1)))))
-        (pin no_connect line
+        (pin bidirectional line
           (at 17.78 41.91 180)
           (length 2.54)
           (name "P0.17" (effects (font (size 1 1))))
@@ -202,7 +202,7 @@
           (length 2.54)
           (name "P0.21" (effects (font (size 1 1))))
           (number "36" (effects (font (size 1 1)))))
-        (pin bidirectional line
+        (pin no_connect line
           (at 17.78 36.83 180)
           (length 2.54)
           (name "P0.19" (effects (font (size 1 1))))
@@ -222,7 +222,7 @@
           (length 2.54)
           (name "P0.22" (effects (font (size 1 1))))
           (number "40" (effects (font (size 1 1)))))
-        (pin no_connect line
+        (pin bidirectional line
           (at 17.78 26.67 180)
           (length 2.54)
           (name "P0.23" (effects (font (size 1 1))))
@@ -262,7 +262,7 @@
           (length 2.54)
           (name "P1.05" (effects (font (size 1 1))))
           (number "48" (effects (font (size 1 1)))))
-        (pin bidirectional line
+        (pin no_connect line
           (at 17.78 6.35 180)
           (length 2.54)
           (name "P1.06" (effects (font (size 1 1))))
@@ -1876,7 +1876,7 @@
         (pin passive line
           (at -7.62 0 0)
           (length 2.54)
-          (name "USB" (effects (font (size 1 1))))
+          (name "A4" (effects (font (size 1 1))))
           (number "1" (effects (font (size 1 1)))))))
     (symbol "W1:Flag"
       (pin_names (offset 0.6))
@@ -2016,27 +2016,23 @@
     (at 20.32 50.8 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "e8ff1eba-d260-5eb9-9fc9-2732ed60ba99"))
-  (global_label "BUZZ_A"
-    (shape passive)
-    (at 20.32 53.34 180)
-    (effects (font (size 1 1)) (justify right))
-    (uuid "7165fca0-de74-5c75-b58c-f0f6ade78401"))
-  (global_label "AUX3"
+  (no_connect (at 20.32 53.34) (uuid "7165fca0-de74-5c75-b58c-f0f6ade78401"))
+  (global_label "MOTION_INT"
     (shape passive)
     (at 20.32 55.88 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "b130d73c-7304-5c85-b813-e53003852919"))
-  (global_label "BUZZ_B"
+  (global_label "IR_TX"
     (shape passive)
     (at 20.32 58.42 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "bce5a0c8-f06f-5e09-abf0-15ecf4e45ab9"))
-  (global_label "FLASH"
+  (global_label "KEY3"
     (shape passive)
     (at 20.32 60.96 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "8782c949-0140-50e1-b5f3-0e2861517487"))
-  (global_label "KEY2"
+  (global_label "STAT1"
     (shape passive)
     (at 20.32 63.5 180)
     (effects (font (size 1 1)) (justify right))
@@ -2046,7 +2042,7 @@
     (at 20.32 66.04 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "4e0874f5-3989-5f56-b513-d0560a744ea0"))
-  (global_label "STAT1"
+  (global_label "FLASH"
     (shape passive)
     (at 20.32 68.58 180)
     (effects (font (size 1 1)) (justify right))
@@ -2061,7 +2057,7 @@
     (at 20.32 73.66 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "1d3f1807-0915-5acd-a190-0958fd208573"))
-  (global_label "MOTION_INT"
+  (global_label "AUX4"
     (shape passive)
     (at 20.32 76.2 180)
     (effects (font (size 1 1)) (justify right))
@@ -2081,17 +2077,17 @@
     (at 20.32 83.82 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "6d8bec50-1886-5859-9e62-9856d0676840"))
-  (global_label "RGB_B"
+  (global_label "IR_EN"
     (shape passive)
     (at 20.32 86.36 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "a14a362d-4a0c-5adc-a0b2-1444ae03de7b"))
-  (global_label "MIC_DATA"
+  (global_label "SCL_MCU"
     (shape passive)
     (at 20.32 88.9 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "e78fff30-adcc-5d5a-9b8f-80537eba82c1"))
-  (global_label "SCL_MCU"
+  (global_label "BUZZ_A"
     (shape passive)
     (at 20.32 91.44 180)
     (effects (font (size 1 1)) (justify right))
@@ -2101,24 +2097,24 @@
     (at 20.32 93.98 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "09ce0b78-0926-5e0e-b3e4-2b9cd06e8877"))
-  (global_label "AUX1"
+  (global_label "BUZZ_B"
     (shape passive)
     (at 20.32 96.52 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "0ee83af7-d120-5f68-8abd-c8f4191adbf2"))
-  (global_label "AUX2"
+  (global_label "AUX3"
     (shape passive)
     (at 20.32 99.06 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "fa981134-8a31-5e98-8cf7-9ad482c1f792"))
   (no_connect (at 20.32 101.6) (uuid "139d8883-4b9a-59a4-b00c-e3a4b588cd60"))
   (no_connect (at 20.32 104.14) (uuid "32309080-a467-51eb-976b-39a01b33ec04"))
-  (global_label "RGB_R"
+  (global_label "RGB_B"
     (shape passive)
     (at 20.32 106.68 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "22f92360-2504-5cb6-ad66-a5761c2f25bb"))
-  (global_label "LCD_SCLK"
+  (global_label "MIC_DATA"
     (shape passive)
     (at 20.32 109.22 180)
     (effects (font (size 1 1)) (justify right))
@@ -2133,25 +2129,29 @@
     (at 20.32 114.3 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "92f03c66-a272-53a2-95a3-9f30011859da"))
-  (global_label "LCD_SI"
+  (global_label "MIC_CLK"
     (shape passive)
     (at 20.32 116.84 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "b5dc9458-d289-5837-b973-93a9204d34bd"))
-  (no_connect (at 20.32 119.38) (uuid "ef241ef4-0d6e-5288-ab64-c7dc848a324e"))
-  (global_label "LCD_DISP"
+  (global_label "LCD_SCLK"
+    (shape passive)
+    (at 20.32 119.38 180)
+    (effects (font (size 1 1)) (justify right))
+    (uuid "ef241ef4-0d6e-5288-ab64-c7dc848a324e"))
+  (global_label "LCD_SI"
     (shape passive)
     (at 20.32 121.92 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "c046d039-5bcd-56f1-8608-71a7afac240e"))
   (no_connect (at 20.32 124.46) (uuid "2818db0d-cffd-56bc-84e6-70c4598b8c0a"))
-  (no_connect (at 55.88 40.64) (uuid "d17a4698-cacc-558a-889c-b8ae91e32132"))
-  (no_connect (at 55.88 43.18) (uuid "3a123fca-9c64-53fd-b2fe-2bd6e760eac3"))
-  (global_label "LCD_SCS"
+  (global_label "LCD_DISP"
     (shape passive)
-    (at 55.88 45.72 0)
+    (at 55.88 40.64 0)
     (effects (font (size 1 1)) (justify left))
-    (uuid "1c6bb4ea-a608-502b-ae72-3e0302cc1541"))
+    (uuid "d17a4698-cacc-558a-889c-b8ae91e32132"))
+  (no_connect (at 55.88 43.18) (uuid "3a123fca-9c64-53fd-b2fe-2bd6e760eac3"))
+  (no_connect (at 55.88 45.72) (uuid "1c6bb4ea-a608-502b-ae72-3e0302cc1541"))
   (no_connect (at 55.88 48.26) (uuid "03d5394b-f5e5-509b-815f-581a411964c4"))
   (global_label "RESET"
     (shape passive)
@@ -2159,7 +2159,11 @@
     (effects (font (size 1 1)) (justify left))
     (uuid "aa008f4b-b829-5eb8-bfda-ce333ad81311"))
   (no_connect (at 55.88 53.34) (uuid "41abc16f-9973-5c9d-9a4f-53f632ee2a32"))
-  (no_connect (at 55.88 55.88) (uuid "e233fd5d-321e-52a0-bb0a-ba7e9fc15db9"))
+  (global_label "LCD_SCS"
+    (shape passive)
+    (at 55.88 55.88 0)
+    (effects (font (size 1 1)) (justify left))
+    (uuid "e233fd5d-321e-52a0-bb0a-ba7e9fc15db9"))
   (no_connect (at 55.88 58.42) (uuid "8055414e-b0ba-518c-95e0-162811c282ee"))
   (global_label "SWDCLK"
     (shape passive)
@@ -2187,28 +2191,24 @@
     (effects (font (size 1 1)) (justify left))
     (uuid "90e22ab4-a37f-50e7-b967-d1c7dac5495a"))
   (no_connect (at 55.88 73.66) (uuid "305866b2-621b-5bef-a7c7-837f2541b556"))
-  (global_label "KEY3"
-    (shape passive)
-    (at 55.88 76.2 0)
-    (effects (font (size 1 1)) (justify left))
-    (uuid "865f7e0f-63db-569c-aaff-a5ef3e832da6"))
+  (no_connect (at 55.88 76.2) (uuid "865f7e0f-63db-569c-aaff-a5ef3e832da6"))
   (no_connect (at 55.88 78.74) (uuid "3aa3e70b-e5d8-5041-a7ee-6ad0fd078586"))
-  (global_label "MIC_CLK"
+  (global_label "AUX2"
     (shape passive)
     (at 55.88 81.28 0)
     (effects (font (size 1 1)) (justify left))
     (uuid "df83600a-61f8-54e1-9f9e-697a9fb5f1be"))
-  (global_label "IR_TX"
+  (global_label "AUX1"
     (shape passive)
     (at 55.88 83.82 0)
     (effects (font (size 1 1)) (justify left))
     (uuid "2d44604f-fe7d-5b40-8c29-f4337d00d8a6"))
-  (global_label "IR_EN"
+  (global_label "USB_N"
     (shape passive)
     (at 55.88 86.36 0)
     (effects (font (size 1 1)) (justify left))
     (uuid "ef4e2a08-86f3-5aba-9f1c-b637a6572f84"))
-  (global_label "IR_RX"
+  (global_label "RGB_R"
     (shape passive)
     (at 55.88 88.9 0)
     (effects (font (size 1 1)) (justify left))
@@ -2223,22 +2223,22 @@
   (no_connect (at 55.88 99.06) (uuid "b286579e-fd4a-5b98-8447-ead306268cbe"))
   (no_connect (at 55.88 101.6) (uuid "6726bbdb-b3b8-5750-9281-68f6f071328d"))
   (no_connect (at 55.88 104.14) (uuid "040174fe-d10c-5c70-8fc9-27d7c35774eb"))
-  (global_label "RGB_G"
+  (global_label "KEY2"
     (shape passive)
     (at 55.88 106.68 0)
     (effects (font (size 1 1)) (justify left))
     (uuid "b209c448-94c2-5837-a8ec-d87d980e32b5"))
-  (global_label "KEY1"
+  (global_label "IR_RX"
     (shape passive)
     (at 55.88 109.22 0)
     (effects (font (size 1 1)) (justify left))
     (uuid "ab409c62-082c-5813-995a-f51ebe52f9a5"))
-  (global_label "AUX4"
+  (global_label "RGB_G"
     (shape passive)
     (at 55.88 111.76 0)
     (effects (font (size 1 1)) (justify left))
     (uuid "692e6f5a-3de0-56d9-a450-f1b52d40dcfc"))
-  (global_label "USB_N"
+  (global_label "KEY1"
     (shape passive)
     (at 55.88 114.3 0)
     (effects (font (size 1 1)) (justify left))
@@ -3586,12 +3586,12 @@
     (pin "1" (uuid "d6e1d1e3-6c84-519f-879a-95506b206fdc"))
     (pin "2" (uuid "36331e1c-058b-57fa-9dff-ea505ffb7461"))
     (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "Y1") (unit 1)))))
-  (global_label "XL1"
+  (global_label "XL2"
     (shape passive)
     (at 274.32 60.96 180)
     (effects (font (size 1 1)) (justify right))
     (uuid "89cb5ea8-4608-5495-aba3-96ba9f179983"))
-  (global_label "XL2"
+  (global_label "XL1"
     (shape passive)
     (at 289.56 60.96 0)
     (effects (font (size 1 1)) (justify left))
@@ -3615,7 +3615,7 @@
     (pin "1" (uuid "bbf2bcdf-ccbd-555a-bd27-ea3d15725417"))
     (pin "2" (uuid "53fdcdfc-5eae-5836-b6bb-200c81107314"))
     (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "C11") (unit 1)))))
-  (global_label "XL1"
+  (global_label "XL2"
     (shape passive)
     (at 274.32 71.12 180)
     (effects (font (size 1 1)) (justify right))
@@ -3644,7 +3644,7 @@
     (pin "1" (uuid "765523f7-9469-5dde-82b1-e13017d69a0c"))
     (pin "2" (uuid "634c6c77-cb42-5963-9301-b578c91d5f47"))
     (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "C12") (unit 1)))))
-  (global_label "XL2"
+  (global_label "XL1"
     (shape passive)
     (at 274.32 81.28 180)
     (effects (font (size 1 1)) (justify right))
@@ -6407,18 +6407,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "2fa486ce-36ad-59f2-bb2b-fbf73b619989")
-    (property "Reference" "TP_A1" (at 647.7 55.626 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "AUX1" (at 647.7 57.277 0) (effects (font (size 1.1 1.1))))
+    (uuid "71a2e5ac-2467-5e05-8046-8d6ea0bc3b5d")
+    (property "Reference" "TP_RST" (at 647.7 55.626 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "RESET" (at 647.7 57.277 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 60.96 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 60.96 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "6dde2ba9-9b53-59b4-ba4b-170388568a66"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_A1") (unit 1)))))
-  (global_label "AUX1"
+    (pin "1" (uuid "78b0a1d7-4546-54e5-8d1d-2fff562779a7"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_RST") (unit 1)))))
+  (global_label "RESET"
     (shape passive)
     (at 640.08 60.96 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "548fd5f9-edd9-53c8-bdb6-597c96856cd0"))
+    (uuid "c26fd11a-7d2d-56dd-a8bf-d83500b974ae"))
   (symbol
     (lib_id "W1:Pad")
     (at 647.7 71.12 0)
@@ -6427,18 +6427,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "067d566c-3c42-59ac-8543-e2f04efe310b")
-    (property "Reference" "TP_A2" (at 647.7 65.786 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "AUX2" (at 647.7 67.437 0) (effects (font (size 1.1 1.1))))
+    (uuid "b5be222d-7dc3-5a3c-b29f-ad25f70bc21b")
+    (property "Reference" "TP_EN" (at 647.7 65.786 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "EN" (at 647.7 67.437 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 71.12 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 71.12 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "d99e779f-a1ac-57a6-adc1-8c00c8cfb88a"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_A2") (unit 1)))))
-  (global_label "AUX2"
+    (pin "1" (uuid "db4afd23-c1e0-591d-b742-a4c386898112"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_EN") (unit 1)))))
+  (global_label "EN"
     (shape passive)
     (at 640.08 71.12 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "59f0f142-2948-5cc0-a66e-7e52b1a634dc"))
+    (uuid "a132cf01-14b2-5f52-b705-83b039936ed9"))
   (symbol
     (lib_id "W1:Pad")
     (at 647.7 81.28 0)
@@ -6447,18 +6447,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "7d1eb496-e06d-5c5a-8a82-a94abc3c529f")
-    (property "Reference" "TP_A3" (at 647.7 75.946 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "AUX3" (at 647.7 77.597 0) (effects (font (size 1.1 1.1))))
+    (uuid "68e17264-6e0b-5752-a8b8-9a9579569100")
+    (property "Reference" "TP_SYS" (at 647.7 75.946 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "SYS" (at 647.7 77.597 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 81.28 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 81.28 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "47eaa4c9-5591-5550-996e-57f04522e368"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_A3") (unit 1)))))
-  (global_label "AUX3"
+    (pin "1" (uuid "c4f170c9-ac6b-5ce7-bfcf-69b63429c6ea"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_SYS") (unit 1)))))
+  (global_label "SYS"
     (shape passive)
     (at 640.08 81.28 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "136c4a24-d40c-53eb-ae19-8f1de8ba776d"))
+    (uuid "a8e650ae-7ad2-54b7-9402-b8bf8df9fa4f"))
   (symbol
     (lib_id "W1:Pad")
     (at 647.7 91.44 0)
@@ -6467,18 +6467,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "ecfbbf2a-b29d-5522-9d17-825893cec5de")
-    (property "Reference" "TP_A4" (at 647.7 86.106 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "AUX4" (at 647.7 87.757 0) (effects (font (size 1.1 1.1))))
+    (uuid "2fa486ce-36ad-59f2-bb2b-fbf73b619989")
+    (property "Reference" "TP_A1" (at 647.7 86.106 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "AUX1" (at 647.7 87.757 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 91.44 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 91.44 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "e53b7d31-08b1-5ef3-b8cf-a30207a43b1b"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_A4") (unit 1)))))
-  (global_label "AUX4"
+    (pin "1" (uuid "6dde2ba9-9b53-59b4-ba4b-170388568a66"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_A1") (unit 1)))))
+  (global_label "AUX1"
     (shape passive)
     (at 640.08 91.44 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "fad3a9f1-73be-5825-83e5-26c7305c1bcb"))
+    (uuid "548fd5f9-edd9-53c8-bdb6-597c96856cd0"))
   (symbol
     (lib_id "W1:Pad")
     (at 647.7 101.6 0)
@@ -6487,18 +6487,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "71a2e5ac-2467-5e05-8046-8d6ea0bc3b5d")
-    (property "Reference" "TP_RST" (at 647.7 96.266 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "RESET" (at 647.7 97.917 0) (effects (font (size 1.1 1.1))))
+    (uuid "5c08cafa-a792-5ba6-863d-87eeede3d8e9")
+    (property "Reference" "TP_BAT" (at 647.7 96.266 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "BAT" (at 647.7 97.917 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 101.6 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 101.6 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "78b0a1d7-4546-54e5-8d1d-2fff562779a7"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_RST") (unit 1)))))
-  (global_label "RESET"
+    (pin "1" (uuid "93031e7a-ea50-5414-a183-ece44c9482b0"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_BAT") (unit 1)))))
+  (global_label "BAT"
     (shape passive)
     (at 640.08 101.6 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "c26fd11a-7d2d-56dd-a8bf-d83500b974ae"))
+    (uuid "55f3daef-64a6-56e7-b577-2d3ca7c42d3b"))
   (symbol
     (lib_id "W1:Pad")
     (at 647.7 111.76 0)
@@ -6507,18 +6507,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "b5be222d-7dc3-5a3c-b29f-ad25f70bc21b")
-    (property "Reference" "TP_EN" (at 647.7 106.426 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "EN" (at 647.7 108.077 0) (effects (font (size 1.1 1.1))))
+    (uuid "067d566c-3c42-59ac-8543-e2f04efe310b")
+    (property "Reference" "TP_A2" (at 647.7 106.426 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "AUX2" (at 647.7 108.077 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 111.76 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 111.76 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "db4afd23-c1e0-591d-b742-a4c386898112"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_EN") (unit 1)))))
-  (global_label "EN"
+    (pin "1" (uuid "d99e779f-a1ac-57a6-adc1-8c00c8cfb88a"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_A2") (unit 1)))))
+  (global_label "AUX2"
     (shape passive)
     (at 640.08 111.76 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "a132cf01-14b2-5f52-b705-83b039936ed9"))
+    (uuid "59f0f142-2948-5cc0-a66e-7e52b1a634dc"))
   (symbol
     (lib_id "W1:Pad")
     (at 647.7 121.92 0)
@@ -6527,18 +6527,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "68e17264-6e0b-5752-a8b8-9a9579569100")
-    (property "Reference" "TP_SYS" (at 647.7 116.586 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "SYS" (at 647.7 118.237 0) (effects (font (size 1.1 1.1))))
+    (uuid "20dd96ed-ca2e-5e42-a6d5-b7c7dabbd3ce")
+    (property "Reference" "TP_USB" (at 647.7 116.586 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "VBUS" (at 647.7 118.237 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 121.92 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 121.92 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "c4f170c9-ac6b-5ce7-bfcf-69b63429c6ea"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_SYS") (unit 1)))))
-  (global_label "SYS"
+    (pin "1" (uuid "5ddd034d-5619-5c94-9e16-9eececf14f6b"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_USB") (unit 1)))))
+  (global_label "VBUS"
     (shape passive)
     (at 640.08 121.92 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "a8e650ae-7ad2-54b7-9402-b8bf8df9fa4f"))
+    (uuid "c0b6151c-eceb-53ee-a347-2aa408ac1582"))
   (symbol
     (lib_id "W1:Pad")
     (at 647.7 132.08 0)
@@ -6547,18 +6547,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "5c08cafa-a792-5ba6-863d-87eeede3d8e9")
-    (property "Reference" "TP_BAT" (at 647.7 126.746 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "BAT" (at 647.7 128.397 0) (effects (font (size 1.1 1.1))))
+    (uuid "7d1eb496-e06d-5c5a-8a82-a94abc3c529f")
+    (property "Reference" "TP_A3" (at 647.7 126.746 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "AUX3" (at 647.7 128.397 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 132.08 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 132.08 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "93031e7a-ea50-5414-a183-ece44c9482b0"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_BAT") (unit 1)))))
-  (global_label "BAT"
+    (pin "1" (uuid "47eaa4c9-5591-5550-996e-57f04522e368"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_A3") (unit 1)))))
+  (global_label "AUX3"
     (shape passive)
     (at 640.08 132.08 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "55f3daef-64a6-56e7-b577-2d3ca7c42d3b"))
+    (uuid "136c4a24-d40c-53eb-ae19-8f1de8ba776d"))
   (symbol
     (lib_id "W1:Pad")
     (at 647.7 142.24 0)
@@ -6567,18 +6567,18 @@
     (in_bom no)
     (on_board yes)
     (dnp no)
-    (uuid "20dd96ed-ca2e-5e42-a6d5-b7c7dabbd3ce")
-    (property "Reference" "TP_USB" (at 647.7 136.906 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "VBUS" (at 647.7 138.557 0) (effects (font (size 1.1 1.1))))
+    (uuid "ecfbbf2a-b29d-5522-9d17-825893cec5de")
+    (property "Reference" "TP_A4" (at 647.7 136.906 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "AUX4" (at 647.7 138.557 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:Pad" (at 647.7 142.24 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 647.7 142.24 0) (effects (font (size 1 1)) (hide yes)))
-    (pin "1" (uuid "5ddd034d-5619-5c94-9e16-9eececf14f6b"))
-    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_USB") (unit 1)))))
-  (global_label "VBUS"
+    (pin "1" (uuid "e53b7d31-08b1-5ef3-b8cf-a30207a43b1b"))
+    (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "TP_A4") (unit 1)))))
+  (global_label "AUX4"
     (shape passive)
     (at 640.08 142.24 180)
     (effects (font (size 1 1)) (justify right))
-    (uuid "c0b6151c-eceb-53ee-a347-2aa408ac1582"))
+    (uuid "fad3a9f1-73be-5825-83e5-26c7305c1bcb"))
   (symbol
     (lib_id "W1:Flag")
     (at 647.7 152.4 0)

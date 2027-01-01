@@ -14,7 +14,7 @@ from circuit import PADS, PARTS, nets
 from sexp import dump, find, one, parse, text
 
 HERE = Path(__file__).resolve().parent
-WIDTH, HEIGHT, THICKNESS, CORNER = 45.7, 34.0, 0.8, 1.5
+WIDTH, HEIGHT, THICKNESS, CORNER = 45.7, 34.0, 0.8, 1.0
 ANTENNA = 4.40  # u-blox BMD-340 fig. 16: no copper below this line, board wide
 ORIGIN = 100.0, 100.0 + HEIGHT
 LAYERS = ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']
@@ -23,7 +23,9 @@ RULES = dict(clearance=.125, track=.15, edge=.40, drill=.25, via=.50, annular=.1
 POWER = {'VBUS', 'SYS', 'BAT'}
 POWER_TRACK = .25
 PAD_Y, LABEL_Y, PAD_SIZE = 29.9, 28.3, 1.5
-PAD_X = {label: 3.4 + 2.8*i for i, label in enumerate(PADS)}
+PAD_X = {label: 1.9 + 2.5*i for i, label in enumerate(PADS)}
+
+WORDS = [('+', 35.2, 17.2, 'B'), ('-', 40.2, 17.2, 'B'), ('github.com/bddap-bot/w1', 14.3, 20.0, 'F')]
 
 
 def uid(key):
@@ -160,6 +162,9 @@ def pad_boxes(where):
                 w, h = h, w
             boxes[where[ref][0]].append((*place(where[ref], x, y), max(w, .5)/2, max(h, .5)/2))
     boxes['B'] += [(PAD_X[name], PAD_Y, PAD_SIZE/2, PAD_SIZE/2) for name in PADS]
+    boxes['B'] += [(x, y, .6, .6) for _, x, y, side in WORDS if side == 'B']
+    for side in boxes:
+        boxes[side] += [(float(r['x1']), float(r['y1']), .1, .1) for r in route_rows() if r['kind'] == 'via']
     return boxes
 
 
@@ -185,8 +190,8 @@ def pin_marks(where):
         side, cx, cy, _ = where[ref]
         px, py = next((x, y) for r, p, x, y, _ in PAD_LIST if r == ref and p == first)
         best = None
-        for i in range(-30, 31):
-            for j in range(-30, 31):
+        for i in range(-45, 46):
+            for j in range(-45, 46):
                 x, y = px+i*.1, py+j*.1
                 if not (.6 < x < WIDTH-.6 and ANTENNA+.3 < y < HEIGHT-.6):
                     continue
@@ -224,7 +229,7 @@ def zones():
                ['name', q(f'{net} {layer[:-3]}')], ['hatch', 'edge', '.5'], ['priority', str(priority)],
                ['connect_pads', ['clearance', '.15']], ['min_thickness', '.2'],
                ['fill', 'yes', ['thermal_gap', '.2'], ['thermal_bridge_width', '.25'],
-                ['island_removal_mode', '1' if layer.startswith('In') else '0']], polygon(area)]
+                ['island_removal_mode', '0']], polygon(area)]
     bar = [(0, 0), (WIDTH, 0), (WIDTH, ANTENNA-.001), (0, ANTENNA-.001)]
     yield ['zone', ['net', q('')], ['layers', *map(q, LAYERS)], ['uuid', uid('zone/antenna')],
            ['name', q('Antenna')], ['hatch', 'edge', '.5'], ['connect_pads', ['clearance', '0']],
@@ -234,26 +239,32 @@ def zones():
            ['fill', ['thermal_gap', '.2'], ['thermal_bridge_width', '.25']], polygon(bar)]
 
 
-def routes():
+def route_rows():
     path = HERE/'routes.csv'
     if not path.exists():
-        return
+        return []
     with path.open() as f:
-        for i, r in enumerate(csv.DictReader(f)):
-            common = [['net', q(r['net'])], ['uuid', uid(f'route/{i}')]]
-            if r['kind'] == 'via':
-                yield ['via', ['at', *xy(float(r['x1']), float(r['y1']))], ['size', num(RULES['via'])],
-                       ['drill', num(RULES['drill'])], ['layers', q('F.Cu'), q('B.Cu')],
-                       ['tenting', ['front', 'yes'], ['back', 'yes']], *common]
-            else:
-                yield ['segment', ['start', *xy(float(r['x1']), float(r['y1']))],
-                       ['end', *xy(float(r['x2']), float(r['y2']))], ['width', r['width']],
-                       ['layer', q(r['kind'])], *common]
+        return list(csv.DictReader(f))
+
+
+def routes():
+    for i, r in enumerate(route_rows()):
+        common = [['net', q(r['net'])], ['uuid', uid(f'route/{i}')]]
+        if r['kind'] == 'via':
+            yield ['via', ['at', *xy(float(r['x1']), float(r['y1']))], ['size', num(RULES['via'])],
+                   ['drill', num(RULES['drill'])], ['layers', q('F.Cu'), q('B.Cu')],
+                   ['tenting', ['front', 'yes'], ['back', 'yes']], *common]
+        else:
+            yield ['segment', ['start', *xy(float(r['x1']), float(r['y1']))],
+                   ['end', *xy(float(r['x2']), float(r['y2']))], ['width', r['width']],
+                   ['layer', q(r['kind'])], *common]
 
 
 def marks(where):
     for name in PADS:
         yield label(name, PAD_X[name], LABEL_Y, 'B', 1.0)
+    for words, x, y, side in WORDS:
+        yield label(words, x, y, side)
 
 
 def board():
@@ -300,7 +311,7 @@ def project():
         min_clearance=r['clearance'], min_track_width=r['track'], min_copper_edge_clearance=r['edge'],
         min_through_hole_diameter=r['drill'], min_via_diameter=r['via'], min_via_annular_width=r['annular'],
         min_hole_clearance=r['hole_copper'], min_hole_to_hole=r['hole_hole'], min_silk_clearance=r['silk'],
-        solder_mask_to_copper_clearance=0.0, min_text_height=1.0, min_text_thickness=.15))),
+        solder_mask_to_copper_clearance=0.0, min_text_height=1.0, min_text_thickness=.15, min_resolved_spokes=1))),
         net_settings=dict(classes=classes, meta=dict(version=5),
                           netclass_patterns=[dict(netclass='Power', pattern=n) for n in sorted(POWER)]),
         meta=dict(filename='W1.kicad_pro', version=3))
