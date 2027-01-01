@@ -1,6 +1,6 @@
 # D2 Direct · Bench assembly
 
-**Fully functional without an enclosure** ([requirement B1](../../REQUIREMENTS.md#building)). The enclosure protects the watch and carries the strap. Use the bare version for dry bench tests only.
+**Without the enclosure.** Check this assembly against [requirement B1](../../REQUIREMENTS.md#building). The enclosure protects the watch and carries the strap. Use the bare version for dry bench tests only.
 
 **Fabrication hold.** The [LCD cable path](display.md#rear-cable-clearance) has a clearance check in the board build. Confirm the complete insertion stroke, actuator travel and final seating on an inert sample. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic and a [routed trial board](electrical/board.md). The layout, stencil, BOM and pack still need qualification.
 
@@ -136,4 +136,4 @@ Use the [Abracon AANI-CH-0029](https://abracon.com/parametric/antennas/AANI-CH-0
 
 Connect across NFC1 and NFC2 following [Nordic's antenna guidance](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/nfc.html). At 7 µH and 13.56 MHz, the first-order total differential capacitance is about 19.7 pF. Two equal shunts would each be 39.4 pF before subtracting the effects of the pins, traces and coil. Measure the mounted impedance before choosing values. Check copper clearance, matching, reader field exposure and BLE range.
 
-Test tag read and wake with several phones, bare and cased, over the corner in both orientations. Include the final battery, active display and wrist, and check the compass for bias. Keep BLE and physical recovery independent of NFC. [Requirement IO4](../../REQUIREMENTS.md#inputs-and-outputs) keeps NFC.
+Test tag read and wake with several phones, bare and cased, over the corner in both orientations. Include the final battery, active display and wrist, and check the compass for bias. Keep BLE and physical recovery independent of NFC. [Requirement IO4](../../REQUIREMENTS.md#inputs-and-outputs) says when NFC may be left out.
