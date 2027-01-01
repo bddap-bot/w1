@@ -84,14 +84,33 @@ fn all_short_nec_commands_round_trip() {
 }
 
 #[test]
-fn port_and_local_bit_number_are_distinct() {
-    use w1_bsp::pins::{LCD_SCLK, LCD_VCOM};
-    assert_eq!(
-        (LCD_SCLK.pad, LCD_SCLK.psel(), LCD_SCLK.mask()),
-        (20, 4, 16)
-    );
-    assert_eq!(
-        (LCD_VCOM.pad, LCD_VCOM.psel(), LCD_VCOM.mask()),
-        (26, 41, 512)
-    );
+fn nec_tolerates_a_receiver_that_stretches_marks() {
+    let code = Command {
+        address: 0x5a,
+        command: 0x31,
+    };
+    let mut pulses = code.encode();
+    for (i, pulse) in pulses.iter_mut().enumerate() {
+        *pulse = if i % 2 == 0 { *pulse + 158 } else { *pulse - 158 };
+    }
+    assert_eq!(Command::decode(&pulses), Some(code));
+}
+
+#[test]
+fn pins_come_from_the_board_map() {
+    use w1_bsp::pins;
+    let map = include_str!("../../../hardware/pins.csv");
+    for (net, pin) in [
+        ("LCD_SCLK", pins::LCD_SCLK),
+        ("KEY1", pins::KEY1),
+        ("USB_N", pins::USB_N),
+        ("RESET", pins::RESET),
+    ] {
+        let row = map.lines().find(|row| row.split(',').nth(2) == Some(net));
+        let mut cells = row.unwrap().split(',');
+        assert_eq!(cells.next().unwrap(), pin.pad.to_string());
+        let name = format!("P{}.{:02}", pin.psel() / 32, pin.psel() % 32);
+        assert_eq!(cells.next().unwrap(), name);
+        assert_eq!(pin.mask(), 1 << (pin.psel() % 32));
+    }
 }

@@ -4,26 +4,30 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-description = "Laboratory nRF52840 adapter for the unbuilt W1 D2"
+description = "nRF52840 adapter, default app and board test for the W1"
 publish = false
+
+[lib]
+doctest = false
 
 [dependencies]
 w1-bsp = { path = "../bsp" }
 
 [features]
 startup = []
-bringup = ["startup"]
+clock = ["startup"]
+selftest = ["startup"]
 
 [[bin]]
-name = "w1-bringup"
-path = "src/bin/bringup.rs"
-required-features = ["bringup"]
+name = "w1-clock"
+path = "src/bin/clock.rs"
+required-features = ["clock"]
 test = false
 doc = false
 
 [[bin]]
-name = "w1-lcd-probe"
-path = "src/bin/lcd_probe.rs"
-required-features = ["startup"]
+name = "w1-selftest"
+path = "src/bin/selftest.rs"
+required-features = ["selftest"]
 test = false
 doc = false

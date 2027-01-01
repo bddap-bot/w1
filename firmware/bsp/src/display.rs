@@ -1,13 +1,28 @@
-//! Sharp LS013B7DH03, external inversion mode, as mounted on D2.
+//! Sharp LS013B7DH03 in external inversion mode, as mounted on W1.
 //!
-//! See [Sharp LD-2023X05](https://www.sharpsde.com/fileadmin/products/Displays/Specs/LS013B7DH03_17Oct23_Spec_LD-2023X05.pdf)
-//! §§6-2, 6-3, 6-6 and 6-8 for timing, transfer format and scan direction.
+//! Timing and transfer format follow Sharp LD-26X06A §§6-2 to 6-6. The COM
+//! clock comes from an oscillator on the board that runs while DISP is high.
+//! SCS reaches the glass through a capacitor, so that no select can hold COM
+//! off for long.
 
 /// Width and height of the active area in pixels.
 pub const SIDE: usize = 128;
-/// Target EXTCOMIN frequency. Keep this running even when the image is static.
-pub const VCOM_HZ: u16 = 64;
 const LINE_BYTES: usize = SIDE / 8;
+
+/// Serial clock. At 1 MHz the nominal half period would be 500 ns, below the
+/// 525 ns that SI must be held.
+pub const SCLK_HZ: u32 = 500_000;
+const SETUP_US: u16 = 10;
+const HOLD_US: u16 = 5;
+const SETTLE_US: u16 = 1000;
+/// Lets the capacitor on SCS discharge after a select of unknown length.
+const RECOVER_US: u16 = 12_000;
+
+/// Lines in one select. They take 7.5 ms, half of the shortest COM period.
+const BATCH: usize = 26;
+/// Largest transfer: mode byte, then address, pixels and padding of each
+/// line, then a last padding byte.
+pub const MAX_WRITE: usize = 2 + BATCH * (LINE_BYTES + 2);
 
 /// Reflective LCD color. White is the cleared state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,28 +33,23 @@ pub enum Color {
     White,
 }
 
-/// Low-level operations on a dedicated panel. EXTMODE is strapped high.
+/// Low-level operations on a dedicated panel.
 ///
-/// Begin with stable power and DISP, EXTCOMIN, SCS, SCLK and SI low. Keep
-/// EXTCOMIN running independently of the app after enable, even if the display
-/// handle is dropped. Physical shutdown needs its own board-level sequence.
+/// Begin with settled power and DISP, SCS, SCLK and SI low.
 pub trait Panel {
-    /// Transport or clock startup error.
+    /// Transport error.
     type Error;
-    /// Begin or finish one transaction. On true, select directly or arm a
-    /// hardware pulse around the following write. False must release SCS
-    /// safely even after a failed selection or write.
-    fn select(&mut self, high: bool) -> Result<(), Self::Error>;
+    /// Drive SCS.
+    fn select(&mut self, high: bool);
+    /// Drive DISP, which also gates the COM oscillator.
+    fn display(&mut self, on: bool);
+    /// Wait for COM to rise. If it has stopped, return after 40 ms or more.
+    fn await_com_rise(&mut self);
     /// Wait at least this long.
     fn delay_us(&mut self, micros: u16);
-    /// Send one 2- or 20-byte command MSB first, mode 0, 500 kHz. When
-    /// pulsing SCS in hardware, include the setup and hold time inside
-    /// the pulse. Wait for the last bit before returning.
-    /// Leave SI and SCLK low when idle, including after a transport error.
+    /// Send up to [`MAX_WRITE`] bytes MSB first in mode 0 at [`SCLK_HZ`] and
+    /// wait for the last bit. Leave SI and SCLK low, also after an error.
     fn write(&mut self, bytes: &[u8]) -> Result<(), Self::Error>;
-    /// Raise DISP and start the independent 50% duty EXTCOMIN clock together.
-    /// On failure leave both low.
-    fn enable(&mut self, vcom_hz: u16) -> Result<(), Self::Error>;
 }
 
 /// A 2 KiB pixel buffer with one dirty bit per native gate line.
@@ -54,42 +64,47 @@ pub struct Display<'a, P: Panel> {
 }
 
 fn transaction<P: Panel>(panel: &mut P, bytes: &[u8]) -> Result<(), P::Error> {
-    let result = panel.select(true).and_then(|()| {
-        panel.delay_us(8);
-        panel.write(bytes)
-    });
-    // A failed assertion might still have moved the pin. Always release
-    // it and retain the first error if cleanup fails too.
-    panel.delay_us(3);
-    let released = panel.select(false);
-    panel.delay_us(8);
-    result.and(released)
+    panel.select(true);
+    panel.delay_us(SETUP_US);
+    let result = panel.write(bytes);
+    panel.delay_us(HOLD_US);
+    panel.select(false);
+    if result.is_err() {
+        panel.delay_us(RECOVER_US);
+    }
+    result
 }
 
-/// Clear memory on a stable supply with SCS idle. Hold DISP and EXTCOMIN
-/// low for startup or handoff. For the final T5 clear of an active display,
-/// keep DISP high and inversion running throughout this call. The caller
-/// must then bring all controls low and wait T6 separately before power loss.
-/// SPI completion cannot prove the glass received the clear.
+/// Clear the pixel memory. It survives a low DISP and a processor reset, so
+/// the loader also calls this before starting an app.
 pub fn clear_memory<P: Panel>(panel: &mut P) -> Result<(), P::Error> {
-    panel.delay_us(30);
-    transaction(panel, &[0x20, 0])?;
-    panel.delay_us(30);
-    Ok(())
+    transaction(panel, &[0x20, 0])
 }
 
 impl<'a, P: Panel> Display<'a, P> {
-    /// Clear the panel, start EXTCOMIN and DISP, and return a white canvas.
+    /// Clear the panel, raise DISP and return a white canvas.
     /// Call once per power-up, after satisfying the [`Panel`] preconditions.
     pub fn start(panel: &'a mut P) -> Result<Self, P::Error> {
         clear_memory(panel)?;
-        panel.enable(VCOM_HZ)?;
-        panel.delay_us(60);
+        panel.delay_us(SETTLE_US);
+        panel.display(true);
+        panel.delay_us(SETTLE_US);
         Ok(Self {
             panel,
             lines: [[0xff; LINE_BYTES]; SIDE],
             dirty: 0,
         })
+    }
+
+    /// Run Sharp's off sequence. Power may be removed on return, and DISP is
+    /// low even after an error.
+    pub fn power_off(self) -> Result<(), P::Error> {
+        self.panel.await_com_rise();
+        let cleared = clear_memory(self.panel);
+        self.panel.delay_us(SETTLE_US);
+        self.panel.display(false);
+        self.panel.delay_us(SETTLE_US);
+        cleared
     }
 
     fn address(x: i16, y: i16) -> Option<(usize, usize, u8)> {
@@ -134,32 +149,41 @@ impl<'a, P: Panel> Display<'a, P> {
         }
     }
 
-    /// Rewrite all 128 native lines, including unchanged pixels. Use for
-    /// periodic static refresh or to recover after a suspected panel upset.
-    /// Keep the independent inversion clock running throughout.
+    /// Rewrite all 128 lines, including unchanged pixels. Sharp asks for this
+    /// at least every two hours on a still image.
     pub fn refresh(&mut self) -> Result<usize, P::Error> {
         self.dirty = u128::MAX;
         self.flush()
     }
 
-    /// Send each dirty line in its own transaction. Returns the number of lines
-    /// sent, including zero when the bus was left idle. After a transfer
-    /// error the next flush repaints the entire image.
+    /// Send the dirty lines and return how many.
+    /// After a transfer error the next flush repaints the entire image.
+    ///
+    /// Each select starts as COM rises, so within one flush COM inverts at most
+    /// once between selects, and never within a select. SCS stays low for at
+    /// least the 7.7 ms that its coupling needs. Table 6-3-2 also asks for a COM
+    /// slower than the selects, which no still image can satisfy.
     pub fn flush(&mut self) -> Result<usize, P::Error> {
-        // Sharp §6-6-5 forbids multiple EXTCOMIN transitions while SCS is high.
-        // One 20-byte line takes 320 us on the wire, vs 7812.5 us per edge.
         let count = self.dirty.count_ones() as usize;
         while self.dirty != 0 {
-            let n = self.dirty.trailing_zeros() as usize;
-            let mut packet = [0; LINE_BYTES + 4];
+            let mut packet = [0; MAX_WRITE];
             packet[0] = 0x80;
-            packet[1] = (n as u8 + 1).reverse_bits();
-            packet[2..2 + LINE_BYTES].copy_from_slice(&self.lines[n]);
-            if let Err(error) = transaction(self.panel, &packet) {
+            let mut end = 1;
+            for slot in packet[1..].chunks_exact_mut(LINE_BYTES + 2) {
+                if self.dirty == 0 {
+                    break;
+                }
+                let n = self.dirty.trailing_zeros() as usize;
+                slot[0] = (n as u8 + 1).reverse_bits();
+                slot[1..=LINE_BYTES].copy_from_slice(&self.lines[n]);
+                self.dirty &= self.dirty - 1;
+                end += slot.len();
+            }
+            self.panel.await_com_rise();
+            if let Err(error) = transaction(self.panel, &packet[..=end]) {
                 self.dirty = u128::MAX;
                 return Err(error);
             }
-            self.dirty &= self.dirty - 1;
         }
         Ok(count)
     }

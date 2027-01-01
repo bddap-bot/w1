@@ -1,7 +1,5 @@
 -c constraints.txt
 cadquery
-lib3mf
-manifold3d
 numpy
 opencv-python-headless
 Pillow

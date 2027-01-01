@@ -1,0 +1,143 @@
+GPIO | 4413_417: linear below 0.4V at 5/0.5mA high/standard drive, 1uA leakage allowance
+W1 | 0..45 C | FAIL negative margin, HW needs hardware, info sensitivity
+Selected margins. All checks and current budgets: python3 hardware/analysis.py
+ID     check                                    result       limit       margin unit   source / assumptions
+E3     pack all on full                        92.389 <=      105      +12.61 mA       ok PKCELL QA.S.0228 Forms 1-2 1C
+E3     U13 EN low                                 0.4 <=      0.4          +0 V        ok CAT4002A/D T1-5
+E2     USB absent (BAT cycles) default         160.88 <=      500      +339.1 mA       ok USB Type-C R2 §4, USB2 §7.2 500 mA source
+E2     VINDPM near CV                          4.6488 >=    4.533     +0.1158 V        ok SLUSF65B pp5-8, T6-1 tracking +25%, 4.75V less 0.5 ohm cable and trace
+E3     battery headroom model                 0.12393 >=  0.11825   +0.005677 V        ok DS9080-07 pp4-6 scaled +25%
+E3     battery V3 load step                    2.7223 >=      2.7    +0.02226 V        ok 10 us, 50 mOhm + 0.72 uC simultaneous edges
+E3     battery step vs early POF               2.7223 >=    2.625    +0.09726 V        ok 4413_417 v1.9 pp84-85,96-97,155 +5%, no blanking assumed
+E3     POFWARN pulse response                       0 >=        1          -1 proof    HW 4413_417 v1.9 pp84-85,96-97,155 scope V3, POFWARN, outputs and rearm after shedding
+E3     IR_EN settling                          114.93 <=    10000       +9885 us       ok Vishay 82748 pp1-2 allow 10ms before use
+E5     U2 startup VINDPM                         3.75 <=   4.6488     +0.8988 V        ok SLUSF65B pp5-8, T6-1 150mV allowance
+E5     open pack recovery                           0 >=        1          -1 proof    HW 19-6171 p2 BAT 0..4.533V, ignore gauge and verify bus release
+E5     inrush at typical limit                 168.32 <=     1000      +831.7 us       ok DS9080-07 pp4-6 1ms protector assumption, confirm foldback
+E5     pack surge at BAT                       3.0317 >=        3    +0.03172 V      info SLUSF65B pp5-8, T6-1 falling, 60us deglitch, DS9080-07 pp4-6 1.1A typ
+E5     BAT surge sensitivity                   2.9646 >=        3    -0.03536 V      info SLUSF65B pp5-8, T6-1 falling, +25% current before additional cell sag
+E5     recovery V3 discharge                   21.187 <=      100      +78.81 ms       ok DS9080-07 pp4-6 SW4 held, 2x 80 ohm
+E2     attach without bias credit               30.36 <=       50      +19.64 uC       ok USB Type-C R2 §4, USB2 §7.2 full tolerance
+B7     C10 local nominal                          0.1 >=      0.1          +0 uF       ok UBX-19033353 T1,6,7,10 bypass screen
+B7     C23 path ESR                           0.05744 <=      0.2     +0.1426 ohm      ok DocID030621 §5, 50mohm MLCC allowance
+B7     bias and ESR envelopes                       0 >=        1          -1 proof    HW DS9080-07 pp4-6 need curves incl parallel ESR >=1mohm
+T1     COM oscillator min                       55.41 >=       54       +1.41 Hz       ok SLVSE13J §§5.1-5.8 / LD-26X06A pp10-15 16384 corners
+T1     COM oscillator max                      64.326 <=       65     +0.6743 Hz       ok SLVSE13J §§5.1-5.8 / LD-26X06A pp10-15 16384 corners
+T1     select rate while drawing max           64.462 <=       65     +0.5383 Hz       ok LD-26X06A pp10-15 T6-3-1 one select per COM rise incl jitter
+T1     available gap                           7878.1 >=     7700      +178.1 us       ok LD-26X06A pp10-15 20us poll, 10us dispatch, 100us overhead
+T1     first full frame                        97.904 <=      100      +2.096 ms       ok LD-26X06A pp10-15 incl initial wait
+T1     full frames                             11.082 >=       10      +1.082 Hz       ok LD-26X06A pp10-15 26 lines/select, 5 selects, continuous
+T1     COM phase tracking                           0 >=        1          -1 proof    HW verify no missed rises, timeout, equality during writes and still mode
+T1     COM hold                                     0 >=        0          +0 us       ok LD-26X06A pp10-15
+T1     active area                             530.84 >=      500      +30.84 mm2      ok LD-26X06A §3
+T1     short dimension                            128 >=      128          +0 px       ok LD-26X06A §3
+T1     clock                                      0.5 <=      1.1        +0.6 MHz      ok LD-26X06A pp10-15
+T1     still refresh                               60 <=     7200       +7140 s        ok LD-26X06A p4
+T1     SCS/DISP DC loss                           0.1 <=      0.1          +0 V        ok SCES381O pp4-6 100uA
+T1     DISP 10-90% edge                        30.347 <=       50      +19.65 ns       ok LD-26X06A pp10-15 RC 368.3 pF
+T1     SCS pulse incl jitter                     7635 <=    10670       +3035 us       ok SCES381O pp4-6 RC + leakage
+E2     CC1 Rd max                              5186.7 <=     6120      +933.3 ohm      ok USB Type-C R2 §4, USB2 §7.2
+E1     R4 vs ISET short                        5013.3 >=      264       +4749 ohm      ok SLUSF65B pp5-8, T6-1
+E1     PCM trip and release limits                  0 >=        1          -1 proof    HW PKCELL QA.S.0228 Forms 1-2 PCM fitted, require over/under-voltage and short specs
+E1     CV high                                 4.1205 <=      4.2     +0.0795 V        ok SLUSF65B pp5-8, T6-1 PKCELL QA.S.0228 Forms 1-2
+E1     fast charge min                         52.056 >=       40      +12.06 mA       ok SLUSF65B pp5-8, T6-1 10% spec region to 1C
+E1     fast charge max                         65.825 <=      105      +39.18 mA       ok SLUSF65B pp5-8, T6-1 10% spec region to 1C
+B7     cutoff plus 0.2C sag                       3.4 <=     3.61       +0.21 V        ok CDMFC LiPo 1S 5% typical proxy
+B7     usable nominal pack                       86.1 >=       84        +2.1 mAh      ok BU-409 T2, CDMFC 1S less 3+5.0 points to 3.3V, need tail <= 7.0%
+E2     verify 4.1V capacity and taper               0 >=        1          -1 proof    HW PKCELL QA.S.0228 Forms 1-2 only specifies 4.2 to 3.0 V
+E2     time to 90% of 4.1V full                  2.58 <=        4       +1.42 h        ok SLUSF65B pp5-8, T6-1 96.65mAh, 5/70/15 points, exponential CV 0.76h
+E6     R30 200R 1%                             49.371 <=     62.5      +13.13 mW       ok UNI-ROYAL 0402 1/16 W
+E6     P0.28 STAT2 contention                       0 >=        1          -1 proof    HW 4413_417 GPIO electrical 1.47mA vs 0.5mA drive test, no damage threshold
+E6     P0.29 STAT1 contention                       0 >=        1          -1 proof    HW 4413_417 GPIO electrical 1.47mA vs 0.5mA drive test, no damage threshold
+E6     P0.31 KEY3 contention                        0 >=        1          -1 proof    HW 4413_417 GPIO electrical 1.47mA vs 0.5mA drive test, no damage threshold
+E6     P0.03 USB_N contention                       0 >=        1          -1 proof    HW 4413_417 GPIO electrical 1.47mA vs 0.5mA drive test, no damage threshold
+E6     P1.10 RGB_B pin rate                      9000 <=     9999        +999 Hz       ok UBX-19033353 T1,6,7,10 UBX T2, 8MHz fast pad design ceiling
+W5     5.25V after cutoff                      430.26 <=   464.29      +34.02 mW       ok 81.9552 mA, 28K/W worn screen
+E6     pack at carrier duty                    79.289 <=      105      +25.71 mA       ok PKCELL QA.S.0228 Forms 1-2 keys driven high and pressed
+W5     5.5V cutoff all held worn               42.731 <=       43     +0.2691 C        ok W1 case 0.4547 W, 28 K/W, need <= 28.59 K/W
+W5     5.5V cutoff all held                    42.213 <=       43     +0.7875 C        ok W1 mesh scaled 454.673mW at 26.86K/W from 452mW
+W5     5.5V charging all held                  41.853 <=       43      +1.147 C        ok W1 mesh scaled 630.151/454.673mW vs 627/452mW, 2.06s lag
+W5     5.5V cutoff driven high, held           42.761 <=       43     +0.2394 C        ok W1 mesh scaled 475.077mW at 26.86K/W from 452mW
+W5     5.5V charging driven high, held         42.383 <=       43     +0.6169 C        ok W1 mesh scaled 650.554/475.077mW vs 627/452mW, 2.06s lag
+W5     driven keys 28K/W sensitivity           43.302 <=       43     -0.3021 C      info W1 worn screen at 475.077mW, needs <= 27.36 K/W
+W5     cutoff on wrist                              0 >=        1          -1 proof    HW W1 mesh with 627mW maintained reaches 45.40C, see E1
+E3     U2 junction combined                    87.457 <=      125      +37.54 C        ok SLUSF65B pp5-8, T6-1
+E6     U2 junction with contention             91.964 <=      125      +33.04 C        ok SLUSF65B pp5-8, T6-1
+E6     U3 power with contention                0.1056 <=  0.25602     +0.1504 W        ok DS9080-07 pp4-6
+E1     R9 SET capacitance                      10.099 <=       50       +39.9 pF       ok SBOS904A pp4-5, T7-1/2 10pF pad
+E1     R10 programming tolerance                    1 <=        1          +0 %        ok SBOS904A pp4-5, T7-1/2 require <=100 ppm/K, <=0.2% drift
+E1     R10 TCR                                    100 <=      100          +0 ppm/K    ok SBOS904A pp4-5, T7-1/2 Uni-Royal WG p3
+E1     SET resistors life drift <=0.2%              0 >=        1          -1 proof    HW SBOS904A pp4-5, T7-1/2 require supplier qualification
+E1     U4 VT startup max                          5.5 <=      5.5          +0 V        ok SBOS904A pp4-5, T7-1/2 peak x1.5
+E1     Q6 at TEMP_OK low                            0 >=        1          -1 proof    HW DS31783 p2 require Id < 18.2uA at 0.4V, Vth tested at 250uA
+E1     Q6 stop delay                           1313.1 <=     2750       +1437 ms       ok SBOS904A pp4-5, T7-1/2 1K/s, VOL=0.4
+E1     trip incl drift min                     6.1292 >=        0      +6.129 C        ok SBOS904A pp4-5, T7-1/2 1K/s, self 0.31K, delay 2.063s
+E1     trip incl drift max                     43.563 <=       45      +1.437 C        ok SBOS904A pp4-5, T7-1/2 1K/s, self 0.31K, delay 2.063s
+E1     cell offset during inhibit                   0 >=        1          -1 proof    HW SBOS904A pp4-5, T7-1/2 U2 11.7mm, spreading 2.43K, hot/cold replug and lag
+E2     sensor charging at 25                   31.621 <=     38.5      +6.879 C        ok SBOS904A pp4-5, T7-1/2 case + U2 spread, else pauses
+T3     average current                         43.992 <=   47.833      +3.841 uA       ok PKCELL QA.S.0228 Forms 1-2 typ curve
+T3     typ usable runtime                      81.549 >=       75      +6.549 days     ok PKCELL QA.S.0228 Forms 1-2 BU-409 T2
+T3     min usable runtime                      71.938 >=       75      -3.062 days   info PKCELL QA.S.0228 Forms 1-2 +25%
+IO11   high bin sink headroom                 0.17943 >=      0.1    +0.07943 V        ok CAT4002A/D T1-5 2x typical dropout
+IO11   high bin white current                  24.795 >=   22.555       +2.24 mA       ok CUW Y3SH.B2 pp3-5,8-10 50% window, 15% soak loss
+IO11   high bin 50% after 10 min               6.8708 >=     6.25     +0.6208 lx       ok CUW Y3SH.B2 pp3-5,8-10 held above cutoff
+IO11   10 min from full usable                 75.952 >=   7.4243      +68.53 mAh      ok PKCELL QA.S.0228 Forms 1-2 white + 1mA, reserve above cutoff
+IO13   Q2 gate                                 2.0431 >=      1.8     +0.2431 V        ok DS31783 p2 / UBX-19033353 T1,6,7,10 25% duty
+E6     IR stuck to Vth                         26.488 <=     1000      +973.5 ms       ok DS31783 p2 1s screen, LED checked even at DC
+IO13   TX range 80%                            4.2238 >=     3.75     +0.4738 m        ok Vishay 84209 pp1-4 / 82491 p2
+IO13   D8 typical power 50%                      8.28 >=   3.5938      +4.686 nW       ok 81010 p2, 83493 T2, U12 at 100uA DC
+IO13   U12 typical 50% vs 3x                       36 >=       30          +6 nA       ok Vishay 82748 pp1-2 100uA background
+IO13   RX qualified at 80%                     1.3387 >=     1.25    +0.08866 m        ok Vishay 82748 pp1-2 no guaranteed detection below 2.5V
+IO12   B visible proxy 85%                    0.95085 >=     1.25     -0.2991 mcd    info DSAO6897 pp1-2 1mcd proxy
+IO12   front contrast                               0 >=        1          -1 proof    HW need ambient and aperture attenuation
+IO3    BLE both ways at 6.25 m                -80.254 >=      -96      +15.75 dBm      ok UBX-19033353 T1,6,7,10 symmetric phone, 24dB budget
+IO8    range at minimum gain               1.7764e+05 >= 1.25e+05  +5.264e+04 lx       ok Vishay 84968 pp2-3 85% film 50ms x0.5 DG1 SENS1, 100klx proxy
+W5     RGB angular diameter                 0.0089443 <=    0.011   +0.002056 rad      ok DSAO6897 pp1-2 IEC 62471 T6.1
+W5     RGB small source RG0/1                  0.2824 <=        1     +0.7176 W/m2     ok IEC 62471 T6.1, model only
+IO11   EN low for full scale reset                  6 >=        5          +1 ms       ok CAT4002A/D T1-5 then steady high, no PWM
+W5     white exempt each                       17.318 <=       40      +22.68 mA       ok CUW Y3SH.B2 pp3-5,8-10 Notes IEC exempt
+W5     finished optical risk group                  0 >=        1          -1 proof    HW IEC 62471, confirm pair and window, no IR/RGB group in sheets
+E6     BZ1 worst reversal                       6.231 <=     12.5      +6.269 Vpk      ok VPPT-BUZJ083-D p2
+E6     BZ1 steady DC                                0 <=        0          +0 V        ok C26 blocks, R39 discharges
+IO10   4 kHz bridge at 10 cm                   60.185 >=   56.938      +3.247 dBA      ok VPPT-BUZJ083-D p2 2.72 Vpk, allow 10 dB case
+T2     crystal load max                        9.6822 <=     12.5      +2.818 pF       ok Epson Q13FC13500003 p1 / UBX T11
+T2     series resistance                           70 <=      100         +30 kohm     ok Epson Q13FC13500003 p1 / UBX T11
+T2     0..45 C BLE                             84.076 <=      500      +415.9 ppm      ok Epson Q13FC13500003 p1 / UBX T11
+T2     trimmed at 25 C                        0.44153 <=        2      +1.558 s/day    ok Epson Q13FC13500003 p1 / UBX T11 100s trim, retain across resets
+IO14   steady gauge 16x average                46.234 <=       50      +3.766 mV       ok 19-6171 p2 100 mohm harness/return
+IO14   R6 STAT low                            0.85028 <=   0.8619    +0.01163 V        ok SLUSF65B pp5-8, T6-1 T6-2 charging H/L only with BAT
+B7     SDA 400 kHz rise                        253.16 <=      300      +46.84 ns       ok 19-6171 p3, UM10204 T10 125.0pF
+B7     SCL sink current                        1.4741 <=        3      +1.526 mA       ok 19-6171 p3, UM10204 T10 124.9pF
+IO9    PDM clock min                             1.28 >=        1       +0.28 MHz      ok DS-000357 T1-7 4413_417 PDM
+IO9    PDM duty max                                52 <=       60          +8 %        ok DS-000357 T1-7
+IO9    sample rate                                 16 >=       16          +0 kHz      ok DS-000357 T1-7
+IO9    U14 CLK in low                             0.4 <=      0.4          +0 V        ok SCES381O pp4-6 VT- min at 2.3V
+IO9    DATA settling                           302.23 <=      375      +72.77 ns       ok DS-000357 T1-7 T6, 10pF pin + 15ns clock buffer, secant driver
+IO9    startup discard                             25 >=       20          +5 ms       ok DS-000357 T1-7 modes of operation
+IO13   OUT high leakage budget                  3.371 >=        1      +2.371 uA       ok Vishay 82748 pp1-2 1uA screen
+IO13   U12 OUT settling                        4.2051 <=   105.26      +101.1 us       ok Vishay 82748 pp1-2 min demodulated 10-cycle burst less 6 cycles, 10pF pin
+E4     R16 powered over rail                  0.29035 <=      0.3   +0.009648 V        ok CJ BAT54X p1 +50mV cold vs UBX-19033353 T1,6,7,10
+B9     R16 SWD level lost to pull             0.28446 <=      0.3    +0.01554 V3       ok UBX-19033353 T1,6,7,10 11k pull
+B9     R16 SWD settling 250kHz                 672.61 <=     2000       +1327 ns       ok CJ BAT54X p1 10p+10p pin+50p cable
+W4     D1 VBUS air                                 15 >=        8          +7 kV       ok SLVSBO7O §§5.3-4,7.4
+W4     D1 VBUS pad separation                  1.7103 <=        2     +0.2897 mm       ok SLVSBO7O §§5.3-4,7.4 as close as possible, 2mm screen
+W4     VBUS after redistribution               6.3241 <=       25      +18.68 V        ok SLUSF65B pp5-8, T6-1 C1 Q/C
+W4     IEC installed residual                       0 >=        1          -1 proof    HW SLUSF65B pp5-8, T6-1 verify U2 IN -0.3..25V incl first ns and negative polarity
+E4     late POF to MCU minimum                 90.927 >=       50      +40.93 us       ok 4413_417 v1.9 pp84-85,96-97,155 -5% trip 2.375V, HFCLK running vs UBX-19033353 T1,6,7,10 incl detection and PPI
+E4     U3 reverse coupled                     0.28035 <=      0.3    +0.01965 V        ok RB521S30 T5,7 min bulks, 9.951mA each, typ +10% vs DS9080-07 pp4-6
+E4     U3 reverse high V3 interpolated        0.30771 <=      0.3   -0.007714 V      info RB521S30 T5,7 mixed capacitor corners, between max points at 25C
+E4     U3 reverse high V3 bulk                0.28821 <=      0.3    +0.01179 V        ok RB521S30 T5,7 11.752mA each, typ +10% vs DS9080-07 pp4-6, SYS 3.263uF needs 0.000uF at V3 56.580uF
+E4     reverse voltage at U3                        0 >=        1          -1 proof    HW RB521S30 T5,7 verify actual bulk ratio, sharing and cold Vf
+E4     EXTCOMIN via VOSC lag                  0.13479 <=     0.15    +0.01521 V        ok RB521S30 T5,7 150mV conduction screen only
+E4     EXTCOMIN vs VDD                        0.13479 <=        0     -0.1348 V      info LD-26X06A pp10-15 T5 open-circuit RC estimate
+E4     LCD input rail tracking                      0 >=        1          -1 proof    HW LD-26X06A pp10-15 T5 high <= VDD, scope all five inputs incl U6 below 1.65V
+E4     LCD SI vs VDD                          0.01685 <=        0    -0.01685 V      info LD-26X06A pp10-15 T5 open-circuit RC estimate
+E4     LCD CLK vs VDD                        0.018145 <=        0    -0.01815 V      info LD-26X06A pp10-15 T5 open-circuit RC estimate
+E4     LCD SCS vs VDD                      5.9328e-06 <=        0  -5.933e-06 V      info LD-26X06A pp10-15 T5 open-circuit RC estimate
+E4     LCD DISP vs VDD                     9.4936e-05 <=        0  -9.494e-05 V      info LD-26X06A pp10-15 T5 open-circuit RC estimate
+E4     D7 maximum drive                        3.1694 <=       10      +6.831 mA       ok CJ BAT54X p1 R54 limits clamp
+E4     IR_RX excess via R41                   0.71211 <=        1     +0.2879 uA       ok CJ BAT54X p1 next test +50mV, U1 clamp at V3+0.3V, 1uA allowance
+E4     retained charge clamp voltages               0 >=        1          -1 proof    HW UBX-19033353 T1,6,7,10 check high-Z pads, latch-up screen alone insufficient
+E4     persistent write integrity                   0 >=        1          -1 proof    HW requires protected boot and atomic credential update test
+21 needs-hardware (HW), excluded from calculated margins
+0 failed of 603 checks

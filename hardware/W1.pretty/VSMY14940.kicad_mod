@@ -1,0 +1,21 @@
+(footprint "VSMY14940"
+  (version 20260206)
+  (generator "w1")
+  (layer "F.Cu")
+  (descr "VSMY14940")
+  (property "Reference" "REF**" (at 0 0 0) (layer "F.Fab") (effects (font (size .5 .5) (thickness .08))))
+  (property "Value" "VSMY14940"
+    (at 0 0 0)
+    (layer "F.Fab")
+    (hide yes)
+    (effects (font (size .5 .5) (thickness .08))))
+  (attr smd)
+  (fp_rect
+    (start -1.500000 -0.550000)
+    (end 1.500000 0.550000)
+    (stroke (width .05) (type default))
+    (fill no)
+    (layer "F.Fab"))
+  (pad "K" smd rect (at -1.350000 0.000000) (size 0.9 1.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "A" smd rect (at 1.350000 0.000000) (size 0.9 1.4) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (fp_rect (start -1.9 -0.8) (end 1.9 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd")))

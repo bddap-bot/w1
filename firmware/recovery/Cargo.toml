@@ -3,7 +3,7 @@ name = "w1-recovery"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "W1 D2 signed update, trial boot and physical recovery core"
+description = "W1 signed update, trial boot and physical recovery core"
 publish = false
 
 [features]

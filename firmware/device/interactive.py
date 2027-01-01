@@ -8,6 +8,7 @@ import numpy as np
 
 from fixture import CLOCK, INPUT, MAILBOX, SECOND, SEED, THIRD, VECTORS, blank, challenge, link_samples
 from handoff import ACTIVATE_KEYS, Board, WIPE_KEYS
+from machine import LFCLKSTAT
 import upload
 
 APPS = {slot: CLOCK / f'{slot}.bin' for slot in ('a', 'b')}
@@ -18,7 +19,6 @@ def enroll(flash, rng, *, keys):
     saved = device.reset(keys=keys)
     assert device.result == 4 and device.draws == 32
     # Reconstruct the pixels from nRF SPI writes. Never read the seed from flash.
-    device.receive_lcd()
     frame = np.array([[0 if device.pixel(x, y) else 255 for x in range(128)]
                       for y in range(128)], dtype=np.uint8)
     text = cv2.QRCodeDetector().detectAndDecode(frame)[0]
@@ -65,7 +65,7 @@ class Connection:
         u.set(MAILBOX + 10*4, now)
         u.set(MAILBOX + 8, 0)
         prior = len(u.pages)
-        u.execute(limit=150_000_000)
+        u.execute()
         pages = u.pages[prior:]
         assert len(pages) <= 1, ('multiple erases in one write', pages)
         result = u.read(MAILBOX + 8)
@@ -140,17 +140,11 @@ async def main():
         cold = Board(confirmed)
         assert cold.reset() == confirmed
         cold.check_handoff(slot, version, False)
-        assert cold.health() == observed  # includes a full minute wake and KEY2
-        cold.edge(0)  # KEY1 refreshes the diagnostic overview
-        assert cold.samples == 2 and cold.pixel(67, 110)
-        cold.edge(0)
-        assert not cold.pixel(67, 110)
-        cold.edge(2)  # KEY3 selects the full white panel
-        cold.edge(2)
-        assert cold.screen == [b'\xff'*16]*128
-        cold.edge(1)
-        cold.edge(1)
-        assert any(c != b'\xff'*16 for c in cold.screen) and not cold.pixel(2, 2)
+        assert cold.health() == observed  # includes a full minute wake
+        cold.tap('KEY2')
+        assert cold.small().isdigit()
+        cold.tap('KEY2').tap('KEY2').tap('KEY1').tap('KEY1')
+        assert cold.charge() == '80%' and cold.high('FLASH')
         assert not cold.words and not cold.pages and not cold.draws
         print(f'{peer.writes} acknowledged writes at {width} bytes, '
               f'confirmed {slot.upper()} v{version}, cold boot and all keys passed')
@@ -235,11 +229,11 @@ async def main():
         bad = Board(bytes(corrupt), rng=SEED)
         blocked = bad.reset(keys=WIPE_KEYS)
         assert bad.result == 0xee and bad.draws == 32 and bad.transfers == 1
-        assert not bad.entered and not bad.wire and bad.pages == [0xe2000]
+        assert not bad.entered and bad.blank_glass() and bad.pages == [0xe2000]
         assert blocked[:0xe2000] == corrupt[:0xe2000] and blocked[0xe3000:] == corrupt[0xe3000:]
         retry = Board(blocked, rng=SEED)
         assert retry.reset() == blocked and retry.result == 0xee and not retry.pages
-        assert retry.draws == 32 and retry.transfers == 1 and not retry.wire
+        assert retry.draws == 32 and retry.transfers == 1 and retry.blank_glass()
         # A damaged exclusion with a zero marker cannot authorize erasure.
         damaged = bytearray(blocked)
         damaged[0xe2004] ^= 1
@@ -262,20 +256,20 @@ async def main():
     assert pending != flash and failed.result == 0xee and failed.draws == 7
     assert not failed.transfers and not failed.vectors
     # Pending authorization survives a wrong LFCLK source, a failed
-    # LCD clear, and a dropout as the inversion clock comes up.
+    # LCD clear, and a dropout as the clock comes up.
     wrong_clock = Board(pending)
-    wrong_clock.set(0x40000418, 0x10000)
+    wrong_clock.set(LFCLKSTAT, 0x10000)
     assert wrong_clock.reset() == pending and wrong_clock.result == 0xea
     assert not wrong_clock.transfers and not wrong_clock.draws and not wrong_clock.vectors
-    assert wrong_clock.rgb_events == [(0, 'red')]*2 and not wrong_clock.rgb()
-    for fault, expected in [('stall', 0xea), ('lose_power_on_tick', 0xee)]:
+    assert wrong_clock.light_log == ['R', '']*2 and not wrong_clock.rgb()
+    for fault, value, expected in [('lcd_fault', 'hang', 0xea), ('lose_power_on_tick', True, 0xee)]:
         blocked = Board(pending, rng=THIRD)
-        setattr(blocked, fault, True)
+        setattr(blocked, fault, value)
         assert blocked.reset() == pending and blocked.result == expected
-        assert blocked.transfers == 1 and not blocked.pages and not blocked.words
+        assert blocked.transfers == (value == 'hang') and not blocked.pages and not blocked.words
     repeated = Board(pending, rng=SECOND)
     assert repeated.reset(5, confirmation=(0x40200, 1)) == pending and repeated.result == 0xee
-    assert repeated.transfers == 1 and not repeated.wire and not repeated.vectors
+    assert repeated.transfers == 1 and repeated.blank_glass() and not repeated.vectors
     # Stop during the first page of a long wipe. Leave intent durable
     # and never show the abandoned credential. Retry from real flash state.
     weak = Board(pending, rng=THIRD[::-1])
@@ -283,7 +277,7 @@ async def main():
     # Stale upload request at reset. The authorized wipe still goes first.
     partial = weak.reset(6)
     assert weak.result == 0xee and weak.pages == [0x40000] and not weak.words
-    assert weak.transfers == 1 and not weak.wire and not weak.vectors
+    assert weak.transfers == 1 and weak.blank_glass() and not weak.vectors
     assert partial != pending and partial[0x41000:] == pending[0x41000:]
     flash, third = enroll(partial, THIRD, keys=())
     assert len({first, second, third}) == 3

@@ -1,4 +1,4 @@
-//! Host utility for D2 application packages. No physical device access.
+//! Host utility for W1 application packages. No physical device access.
 #![forbid(unsafe_code)]
 
 use std::{
@@ -15,7 +15,7 @@ use w1_recovery::{
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const HELP: &str = "W1 D2 image tools
+const HELP: &str = "W1 image tools
   w1 owner
   w1 sign <a|b> <version> <app.bin> <image.w1>
   w1 transfer <nonce-hex> <a|b> <version> <app.bin>

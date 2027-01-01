@@ -1,7 +1,8 @@
-//! A virtual D2 with the actual installer, journal, signature check and display
+//! A virtual W1 with the actual installer, journal, signature check and display
 //! code. It signs a fixed test payload. No user images or keys enter this lab.
 use std::{cell::RefCell, convert::Infallible};
 use w1_bsp::{
+    battery::{Battery, Charger},
     display::{Color, Display, Panel},
     face, qr, sensors, I2c,
 };
@@ -29,14 +30,11 @@ struct Watch {
 struct Screen;
 impl Panel for Screen {
     type Error = Infallible;
-    fn select(&mut self, _: bool) -> Result<(), Self::Error> {
-        Ok(())
-    }
+    fn select(&mut self, _: bool) {}
+    fn display(&mut self, _: bool) {}
+    fn await_com_rise(&mut self) {}
     fn delay_us(&mut self, _: u16) {}
     fn write(&mut self, _: &[u8]) -> Result<(), Self::Error> {
-        Ok(())
-    }
-    fn enable(&mut self, _: u16) -> Result<(), Self::Error> {
         Ok(())
     }
 }
@@ -195,8 +193,10 @@ impl I2c for Bank {
 
     fn write_read(&mut self, addr: u8, tx: &[u8], out: &mut [u8]) -> Result<(), ()> {
         match (addr, tx, out) {
+            (0x36, [0x08], [high, low]) => [*high, *low] = [0x00, 0x12],
+            (0x19, [0x0f], [id]) => *id = 0x44,
+            (0x5c, [0x0f], [id]) => *id = if self.0 == 3 { 0xee } else { 0xb3 },
             (0x1e, [0x4f], [id]) if self.0 != 2 => *id = 0x40,
-            (0x5c, [0x0f], [id]) => *id = if self.0 == 3 { 0xee } else { 0xb1 },
             (0x10, [0x0c], [id, high]) => {
                 *id = 0x28;
                 if self.0 == 4 {
@@ -218,18 +218,15 @@ pub extern "C" fn frame(seconds: u32, scene: u32) -> *const u8 {
         let mut screen = Display::start(&mut panel).unwrap();
         if matches!(w.view, View::App(app) if !app.trial) && (1..=5).contains(&scene) {
             let ids = if scene == 5 {
-                [None; 3] // bus held low before the probe
+                [None; 5] // bus held low before the probe
             } else {
                 sensors::read_ids(&mut Bank(scene))
             };
             face::draw_sensor_ids(&mut screen, ids);
         } else if w.running().is_some() {
-            face::draw(
-                &mut screen,
-                ((seconds / 3600) % 24) as u8,
-                ((seconds / 60) % 60) as u8,
-                (seconds % 60) as u8,
-            );
+            face::draw_minutes(&mut screen, (seconds / 3600 % 24) as u8, (seconds / 60 % 60) as u8);
+            let pack = Battery { millivolts: 3900, percent: 76 };
+            face::draw_charge(&mut screen, Some(pack), Charger::Unplugged);
         } else if matches!(w.view, View::Enrollment) {
             qr::draw(&mut screen, &w.seed);
         } else {

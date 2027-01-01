@@ -1,80 +1,166 @@
-# W1 D2 firmware
+# W1 firmware
 
-Try the [virtual watch](https://bddap-bot.github.io/w1/virtual/) with no hardware. Install v1 and confirm it. Install v2, then choose **Simulate crash**. The watch boots v1 and reserves v3 for the next update. Enter recovery, hold the reset action for five seconds and try the previous owner's key.
+Rust drivers, the default clock, a board test, the signed-update loader and their simulators, for the board in [hardware/](../hardware/). Pin numbers come from [pins.csv](../hardware/pins.csv) at build time.
 
-After confirming an app, choose **Simulated display** to see the clock or try the [sensor ID check](nrf/README.md#sensor-ids). The virtual watch feeds test replies to the same Rust probe and LCD renderer as the bench clock. Compare a missing part, a wrong ID, a partial word and a failed shared bus. No browser sensor permissions are required.
+**No board exists yet.** Everything below has run only in host tests and emulators. Nothing has been measured.
 
-Within the simulation a restart hides the enrollment QR, even before the first successful install. A deliberate factory reset shows a new fixture QR. Reloading the HTML starts an entirely new simulation.
+| Crate | Contents |
+| --- | --- |
+| [bsp](bsp/README.md) | Display, fonts, sensors, gauge, sounds, infrared codes and buttons, free of processor registers |
+| [nrf](nrf/README.md) | nRF52840 drivers, recovery gestures, the clock and the board test |
+| [recovery](recovery/README.md) | Ownership, signed apps in two slots, a first run on trial, rollback and factory reset |
+| [nvm](nvm/README.md) | Flash driver and write protection for the loader |
+| [device](device/src/bin/loader.rs) | The loader, for a board and for the simulators |
+| [ble](ble/README.md) | Upload client and protocol |
+| [cli](cli/README.md) | Image signing on the host |
+| [lab](lab/src/lib.rs) | The [virtual watch](https://bddap-bot.github.io/w1/virtual/), a browser page |
 
-**Unbuilt prototype.** The browser runs Rust compiled to WebAssembly, including the signature and flash policy and the display renderer. Its test host signs a fixed sample payload, simulates controls and draws the watch locally. No connection, real credentials, execution of uploaded files or permanent storage. The Cortex-M4 simulations below execute a signed Rust clock at both slot addresses. All example seeds, signatures and enrollment codes are public fixtures. Do not flash test images.
+## Build and test
 
-## Change the watch face
-
-From the repository root, edit [the reference face](bsp/src/face.rs), then run the following with Rust and Node installed. The repository toolchain pins the host, Thumb and WebAssembly targets.
+Run these from the repository root. [RELEASING.md](../RELEASING.md) covers the tools.
 
 ```sh
-make virtual
+nix-shell --run 'make check'     # host tests
+nix-shell --run 'make simulate'  # Arm images on emulated processors
+nix-shell --run 'make virtual'   # dist/virtual.html, the virtual watch
 ```
 
-Open `dist/W1D/W1D-Virtual-Watch.html` directly and install the sample app. Set `W1_CHROME` to a Chrome or Chromium executable before `make virtual` to run the optional offline browser checks. The preview workflow runs those checks on the actual offline page with fresh browser profiles at 390 and 1180 CSS pixels wide. For just the 128 × 128 bitmap, run the following.
+Set `W1_CHROME` to a Chrome or Chromium executable to have `make virtual` also operate the page in a browser.
+
+## Install on a board
+
+**This procedure has never met hardware.** The images have run in emulators only, and the commands come from the tools' documentation and sources.
+
+`nix-shell --run 'make release-images'` writes these files to `dist/firmware/`.
+
+| File | Contents |
+| --- | --- |
+| `w1-selftest.hex` | The [board test](#board-test) |
+| `w1-clock.hex` | The [clock](#the-clock) without the loader |
+| `w1-loader-install.hex` | The [loader](#recovery-and-ownership), for a blank board or one whose loader no longer starts |
+| `w1-loader-repair.hex` | The loader alone, to rewrite one that still reaches recovery and keep the owner and apps |
+
+The loader cannot receive an app yet, because there is no radio stack. Until then, install the board test first and the clock after it has passed.
+
+You need a [Raspberry Pi Debug Probe](https://www.raspberrypi.com/documentation/microcontrollers/debug-probe.html) and [probe-rs](https://probe.rs/docs/getting-started/installation/).
+
+1. Power the watch first. The probe does not, and its signals must not reach an unpowered processor. USB is enough to install an image, but the board test needs the pack.
+2. Connect the probe's **D** port to J4, the three-pin socket on the back of the board, with the cable from its kit. Plug the probe into the computer. Unplug it from J4 before removing power.
+3. Install one image. This erases the whole processor, with any owner and apps.
 
 ```sh
-cd firmware
-mkdir -p target
-cargo run --locked -p w1-bsp --example watch > target/face.pbm
+probe-rs download --chip nRF52840_xxAA --speed 250 --chip-erase --allow-erase-all \
+  --binary-format hex dist/firmware/w1-selftest.hex
+probe-rs reset --chip nRF52840_xxAA --speed 250
 ```
 
-The [BSP guide](bsp/README.md) covers sub-frame updates, button gestures, infrared and the physical panel interface. All applications draw in upright wrist coordinates. Pins come from the [same map as the schematic](../studies/W1D/electrical/pins.csv).
+The image starts at once. When the board test has passed, run both commands again with `w1-clock.hex`.
 
-## Build the watch firmware
+To rewrite the loader and keep the owner and apps, first enter recovery, because the loader locks the debug port and its own pages while an app runs: hold KEY1, press and release the recovery button, wait two seconds and release KEY1. The display stays blank. Then run the commands below. If the probe finds no processor, the loader is too damaged to open the port. Install `w1-loader-install.hex` as above, which loses the owner and apps.
 
-Run `make arm` from the repository root. The [D2 clock](nrf/README.md) uses the same [startup](nrf/src/startup.s), LCD driver, controls and timekeeping for each build. The image addresses include the space reserved for the signed header.
+```sh
+probe-rs download --chip nRF52840_xxAA --speed 250 --binary-format hex dist/firmware/w1-loader-repair.hex
+probe-rs reset --chip nRF52840_xxAA --speed 250
+```
 
-| Output under `firmware/target/` | Vector table | Purpose |
+To read the board test's [report](#board-test), leave the watch on after the test, since a restart begins a new report, and run
+
+```sh
+probe-rs read --chip nRF52840_xxAA --speed 250 b32 0x20000000 38
+```
+
+[pyOCD](https://pyocd.io/) can install an image and read the report too.
+
+```sh
+pyocd erase --target nrf52840 --frequency 250000 --mass
+pyocd load --target nrf52840 --frequency 250000 --erase chip dist/firmware/w1-selftest.hex
+pyocd commander --target nrf52840 --frequency 250000 --connect attach -c 'read32 0x20000000 152'
+```
+
+The first three files also set the processor's configuration registers: the RST pad resets it, the NFC pads are ordinary pins and firmware may open the debug port. The loader keeps it open until an app starts, so that it can be repaired. Anyone who opens the case can therefore replace the firmware. With the loader, the breakpoint unit is off, since an app could use it to patch the loader.
+
+`make arm` only builds. It also leaves the clock for the two signed slots in `firmware/target/clock/a.bin` and `b.bin`, linked at 0x40200 and 0x90200.
+
+## The clock
+
+The default app shows hours, minutes and charge ([P7](../REQUIREMENTS.md#programming-and-recovery)). A plus sign means charging. `--%` means the gauge did not answer. A cross in the corner means another sensor did not go to sleep.
+
+| Keys | Action |
+| --- | --- |
+| KEY1 twice, outside the set page | Flashlight on or off |
+| KEY2 | Next page: minutes, seconds, set |
+| KEY1, KEY3 on the set page | Hour or minute forward. Hold to repeat. The page closes after 30 seconds |
+
+At [3.3 V](bsp/src/battery.rs) on battery, read twice, the clock clears the display, turns it off and stops the processor until USB power arrives. It loses the time when it restarts.
+
+A program that cannot go on blinks the red light: twice for a dead crystal, three times for the display.
+
+## Board test
+
+The board test runs every function in turn, then all of them at once for about 13 seconds on the pack ([B9](../REQUIREMENTS.md#building)). Connect the pack and have a USB cable, white paper and a phone with a Bluetooth scanner app at hand. Answer its questions with KEY1 for yes and KEY3 for no. A question unanswered for a minute counts as a failure. It ends with a check mark or a cross beside each name. Press the recovery button to run it again.
+
+A failed measurement has the value -1.
+
+| Name | Passes when | Value |
 | --- | --- | --- |
-| `clock/standalone.bin` | 0x00000 | Cold boot with no loader |
-| `clock/a.bin` | 0x40200 | Clock payload for slot A |
-| `clock/b.bin` | 0x90200 | Clock payload for slot B |
-| `renode/loader.bin` | 0x00000 | Simulator-only recovery program used by both CPU models |
+| DISPLAY | You saw black, two checkerboards and white, and COM runs at 50 to 65 Hz | COM period, µs |
+| KEYS | Each key was pressed alone and released | One bit per key |
+| GAUGE | It answers and reads 3.3 to 4.25 V | mV |
+| MOTION | Its self-test moves every axis within the maker's limits | Smallest shift, mg |
+| AIR | The pressure is plausible | Pa |
+| FIELD | The field is above 1 µT and not saturated | Largest axis, nT |
+| LIGHT | A measurement completes | Clear channel, counts |
+| MOT INT | The accelerometer raises and releases its interrupt line | |
+| CRYSTAL | The 32 kHz and 32 MHz crystals agree within 0.1% | µs in 250 ms |
+| AUX | Each spare pad follows its pull and touches no other | Bad pads, one bit each |
+| SOUND | The microphone or you heard the sounder | |
+| MIC | It heard the sounder's 4 kHz | Amplitude, counts |
+| INFRARED | The receiver decodes a code sent off the paper | Retries |
+| FLASH, RGB | You saw the lights | |
+| RADIO | You saw “W1 TEST” in the scanner | 1 if sending worked |
+| USB | The charger status follows the cable | |
+| ALL | On battery, every part kept answering, the microphone kept hearing the sounder and you saw it | Lowest mV |
 
-The raw clock payloads are unsigned. The [host tools](cli/README.md) sign the correct payload for a specific version, slot and upload challenge. For a local rehearsal without a radio, run the following after `make arm`.
+If the supply collapses during the combined test, the next start reports it. ALL then fails and keeps the lowest voltage seen.
 
-```sh
-cd firmware
-target/release/w1 demo target/clock/a.bin target/clock/b.bin
-```
+A debug probe can read the same results from RAM address 0x20000000, as little-endian 32-bit words: `W1T1` in ASCII, the phase (0 single tests, 1 combined test, 2 finished), 18 outcomes in the order above (0 pending, 1 pass, 2 fail) and 18 values.
 
-## Run the actual Thumb binaries
+## Recovery and ownership
 
-From a checkout without spaces in its path, use the [project toolchain](../RELEASING.md).
+The recessed recovery button cuts the processor's power. By design no app can prevent that ([P4](../REQUIREMENTS.md#programming-and-recovery)). Without a key held it only restarts the watch. The loader's gestures have run only in simulation.
 
-```sh
-nix-shell --run 'make check simulate'
-```
+1. Hold KEY1. Press and release the recovery button, wait two seconds, then release KEY1. The loader now ignores the installed app.
+2. On a watch without an owner, hold KEY1 again for over a second and release it. The watch makes a secret and shows it as a QR code.
+3. To erase a watch and its owner, hold KEY1 and KEY3 together for over five seconds and release them. KEY2 cancels.
 
-With the individual tools installed, run `make check` for host tests, `make arm` to cross-compile and `make simulate` for the emulator and QR corpus. Set `W1_RENODE_MODEL` to the absolute path of Renode’s nrf52840.repl if it lives outside the default location.
+The loader starts only with USB power or a pack above the clock's cutoff. Without either it turns the watch off until USB power arrives. It shows nothing while it waits for these keys. Steps 2 and 3 must finish within 15 seconds of step 1. Otherwise the watch stays in recovery with nothing changed.
 
-**First use in the simulated loader.** On a blank watch, hold the middle key while releasing reset. Let go after a moment, then hold the middle key again for about two seconds and release. Finish within 15 seconds. The loader requires one full second after debounce. It only generates and stores the first owner after that second release. A boot without the gesture waits for reset. On an enrolled watch this gesture leaves the owner intact. Only the separate [wipe gesture](recovery/README.md) replaces it. The browser demo starts at the QR step.
+## What is simulated
 
-Both CPU models start the same [loader](device/src/bin/loader.rs) on blank storage. A simulator mailbox outside MCU RAM supplies power status and health reports. Before sampling for an upload, the loader checks for an enrolled watch with an available slot. A retained link request yields to a staged trial, rollback or committed wipe. Each eligible upload derives its challenge from 32 new samples through the RNG peripheral model. The loader reads 20-byte [GATT writes](ble/README.md) from a separate upload buffer in SRAM. The loader uses [the nRF NVMC driver](nvm/README.md) to program and verify flash. Before a verified launch it requests a [panel clear](nrf/README.md#display-memory-at-handoff) with the glass blanked. A failed transfer leaves any staged trial unspent. On success it records a trial if needed, [write-protects the loader, both slots and recovery records](nvm/README.md#application-write-protection), [clears the full 256 KiB of SRAM](device/src/handoff.s) from flash, installs the verified vector table, loads the stack pointer and jumps into the [clock reset handler](nrf/src/startup.s). The clock has no mailbox dependency. Enrollment and the app both send actual LCD commands through the same SPIM2 driver.
+| Test | Runs |
+| --- | --- |
+| [nrf/emulate.py](nrf/emulate.py) | The clock through two hours, its keys, the low-battery cutoff and display, clock and sensor faults |
+| [nrf/selftest.py](nrf/selftest.py) | The board test on a good board and with one fault at a time |
+| [device/handoff.py](device/handoff.py) | The loader, its gestures, power cuts, rollback, and the clock in both slots |
+| [device/interactive.py](device/interactive.py) | Scanning the QR code off the emulated display, then uploads with the real client over a fake link |
+| [device/board.py](device/board.py) | The files to install, as a probe would leave them: first owner, supply checks, wipe and repair |
+| [device/run.py](device/run.py) | 31 boots in Renode, with its models of the processor, GPIO, RTC and watchdog |
+| [bsp/tests/scan.py](bsp/tests/scan.py) | 512 QR images against an independent encoder and scanner |
 
-- [Renode](device/run.py) runs 31 cases. A missed LCD clear blocks both initial activation and an interrupted wipe. The next good boot can complete either flow with fresh entropy and the required authorization. They include incidental power, a short activation attempt, interrupted and corrupt uploads, low power, stale proofs, rejected confirmation reports, rollback, hard recovery, wipe and rejection of the old owner. The [peripheral fixtures](device/fixtures.resc) capture SPI traffic, inject a known time and simulate a missing accelerometer. Renode drives the three GPIOs and clocks RTC1 for the wipe gesture. A mailbox-only wipe request is rejected. The second wipe resumes with recovery held. The test scans three enrollment codes across two wipes, compares the pixels from each signed slot with the host example plus the fault indicator and checks the next RTC wake. For one signed A trial the fixture drops the first SPI completion. Renode's nRF52840 watchdog resets the sleeping CPU without a reset command. The same simulated board boots the previous confirmed B and draws again. Find PNGs and logs in `firmware/target/renode/`.
-- [Unicorn](device/handoff.py) runs the same signed clock with a responsive motion sensor. The test fills RAM with 0xa5 before boot. It carries enrollment pixels through MCU resets, stalls and truncates pre-launch clears, then retries the same staged app. It checks the simulated panel before the first app instruction. At the very first instruction of every launched app, it verifies zeroed SRAM including the former stack, general registers cleared except for the entry address, the new stack pointer, masked interrupts and the correct vector table. It checks failed LCD clears, a missing inversion tick and loss of write power during startup before committing ownership. A later failure while sending QR pixels requires another physical wipe. Rebooting never reveals the credential again. Before requesting confirmation the harness checks the handoff, a partial display refresh, a button event and the scheduled minute wake. Only the confirmed clock sleeps through that interval. Then it opens diagnostics and reads 3600 mV back from the LCD command stream for a simulated ADC sample. It stalls the LCD during a B trial and resets into A. It also abandons a healthy A trial, cuts power after a programmed word while flash write mode is active and checks that B survives. Corrupting the confirmed image forces recovery.
-- [Interactive upload](device/interactive.py) reconstructs the enrollment QR from the simulated LCD serial stream. OpenCV scans it and the normal Python client and Rust signer use that credential. Each read and acknowledged write goes to the running Thumb loader through the simulator mailbox. It tests 20, 71 and 244 byte writes, idle timeout, loss of write power and both a lost acknowledgement and client cancellation after commit. A second wipe stalls partway through RNG sampling. Replaying the previous stream still leaves the wipe pending. After a fresh stream, both earlier credentials fail and the new owner installs a clock.
-- Independent host tests cut power across flash operations, check register programming and exercise a synthetic QR corpus. The [standalone CPU test](nrf/emulate.py) checks the same clock without recovery, including automatic divider shutdown, invalid readings and a manual retry.
+The emulators answer register accesses at once and script every part outside the processor. They cannot show supply dips, signal quality, oscillator accuracy, current, radio range or real flash timing.
 
-The [loader](device/src/bin/loader.rs) acquires a new seed through the [nRF RNG adapter](nrf/src/entropy.rs) on initial enrollment and every wipe attempt. Uploads use a separate draw and abort on a stuck or stalled source or loss of write power. Renode and Unicorn supply **public** sample streams as peripheral responses. Neither simulator generates secret keys. These tests cover control flow, register use and simulated resets. Only the test harness supplies confirmation commands. Hardware timers, supply behavior, boot protection, trusted health reporting, watchdog timing and radio communication still need validation or implementation.
+## What remains for P1 to P7
 
-## Trust boundary
-
-| Layer | Exists now | Needed before deployment |
+| ID | Simulated | Still needed |
 | --- | --- | --- |
-| [Recovery](recovery/README.md) | Ed25519 manifest, streamed body, SHA-256 readback, alternating commit pages, rollback, [trial watchdog](nrf/README.md#trial-watchdog) and wipe intent | Protected loader, secure commissioning and zeroization, physical confirmation and power qualification |
-| [Storage](nvm/README.md) | Bounded nRF52840 NVMC adapter, ACL configuration and register fault tests | Measure on silicon. Schedule flash operations around BLE deadlines and keep inversion running |
-| [I/O](nrf/README.md) | Clock, controls, motion, sound, battery diagnostics and a switched bus for light, compass and pressure | Check rail timing, bus levels, waveforms, pinout, interrupts and reset behavior with real parts |
-| Update transport | [BLE client and GATT receiver](ble/README.md), signed challenge, rate limits and acknowledged framing | Radio stack, device authentication, independent session entropy, power measurements and live transfers |
-| Application | Signed clock runs in either slot | Privilege separation, service ABI, trusted health check and protection against watchdog reloading by an app |
+| P1 | Enrollment by QR, signed uploads through the GATT receiver | A radio stack, an Android uploader, and the time to upload 256 KiB |
+| P2 | Two 320 KiB slots, all RAM cleared for the app | A way for apps to use the radio |
+| P3 | Interrupted, corrupt, hanging and unconfirmed updates roll back | A health check on the watch. Today only the test harness confirms an app |
+| P4 | The gesture works after any app state. Flash that holds the loader and owner is write-protected | Uploads in recovery need the radio. Show on a real part that an app cannot get past the protection with a whole-chip erase, a configuration write or a soft reset |
+| P5 | Confirmed wipe, resumed after power loss, old owners refused | Check real flash erase and key timing |
+| P6 | The secret comes from the processor's random source after a local gesture | Check the random source on real parts |
+| P7 | The clock and its flashlight | Setting the time by phone and keeping it across restarts ([T2](../REQUIREMENTS.md#display-and-time)) |
 
-**Recommended first deployment architecture.** Keep native Rust apps, but run untrusted app code unprivileged. The resident loader owns flash, reset, interrupt vectors, clocks, power gates and the minimum radio and display paths required to recover. Expose bounded services for app operations. Deny untrusted access to DMA programming, flash control, UICR and privileged storage. Validate every app buffer, test hung and malformed apps, and preserve a physical recovery path independent of both the app and battery state. The current emulator deliberately jumps directly to a privileged fixture. It does not enforce these protections.
+Apps run with full privileges. Flash write protection is meant to keep them from changing the loader, and the recovery button from hiding it.
 
-Having the QR authorizes an owner to sign an image. It cannot vouch for that image's behavior. The browser demo uses a fixed, predictable key sequence solely to reproduce transitions. Production requires fresh device entropy, a local-only QR, protected key handling and an independently reviewed enrollment and update protocol.
+An app on trial that turns the processor off also stops its watchdog. The watch then stays dark until USB power or the recovery button restarts it, and only then rolls back.

@@ -1,4 +1,4 @@
-//! D2 recovery core. The hardware adapter must protect loader state, obtain
+//! W1 recovery core. The hardware adapter must protect loader state, obtain
 //! physical inputs and entropy and run the watchdog. See the crate README.
 #![no_std]
 #![forbid(unsafe_code)]

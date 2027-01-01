@@ -2,10 +2,9 @@
 //!
 //! [Timing reference](https://docs.espressif.com/projects/esp-idf/en/stable/esp32p4/api-reference/peripherals/rmt.html#customize-rmt-encoder-for-nec-protocol).
 //! A timer must gate the carrier and return the emitter to idle after the last
-//! mark. The receiver supplies demodulated pulse lengths. No range or optical
-//! safety claim is implied.
+//! mark. The receiver supplies demodulated pulse lengths.
 
-/// Nominal carrier for the D2 IR pair.
+/// Nominal carrier of the emitter and the VSOP38338 receiver.
 pub const CARRIER_HZ: u32 = 38_000;
 
 /// A complete frame of alternating mark and space durations in microseconds.
@@ -34,10 +33,12 @@ impl Command {
         pulses
     }
 
-    /// Decode a complete frame with ±25% timing tolerance. Reject noise,
-    /// repeat-only frames, wrong lengths and invalid complement bytes.
+    /// Decode a complete frame. Reject noise, repeat-only frames, wrong
+    /// lengths and invalid complement bytes. The tolerance covers a remote's
+    /// own error plus the six carrier cycles (158 µs) by which the VSOP38338
+    /// may stretch a mark and shorten the next space.
     pub fn decode(pulses: &[u16]) -> Option<Self> {
-        let close = |actual: u16, target: u16| actual.abs_diff(target) <= target / 4;
+        let close = |actual: u16, target: u16| actual.abs_diff(target) <= target / 4 + 60;
         if pulses.len() != 67 || !close(pulses[0], 9000) || !close(pulses[1], 4500) {
             return None;
         }

@@ -1,119 +1,103 @@
-#[cfg(not(test))]
-use super::mmio::Io;
-#[cfg(test)]
-use super::probe::Io;
-use w1_bsp::{
-    display::{Panel, VCOM_HZ},
-    pins::*,
-};
+//! Pins, clocks and the error type shared by every driver.
+use crate::Io;
+use w1_bsp::{battery::Charger, pins::*};
 
-pub(super) const CLOCK: u32 = 0x4000_0000;
-pub(super) const GPIOTE: u32 = 0x4000_6000;
-const PPI: u32 = 0x4001_f000;
-const SPIM: u32 = 0x4002_3000;
-pub(super) const RTC: u32 = 0x4002_4000;
-const TICK: u32 = RTC + 0x100;
-const END: u32 = SPIM + 0x118;
-mod pulse;
-const ENABLE: u32 = SPIM + 0x500;
-pub(super) const MAX_POLLS: u32 = 64_000;
-pub(super) const MAX_WRITE: usize = 20;
-const K500: u32 = 0x0800_0000;
+pub(crate) const CLOCK: u32 = 0x4000_0000;
+/// Polls that outlast any register or bus handshake of a millisecond. One
+/// takes at least one cycle of the 64 MHz processor.
+pub(crate) const MAX_POLLS: u32 = 64_000;
+pub(crate) const DISCONNECTED: u32 = 1 << 31;
 
-fn port(pin: Pin) -> u32 {
+/// Why a driver gave up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    /// The crystal clock is unavailable or another source owns LFCLK.
+    Clock,
+    /// A timer does not count.
+    Tick,
+    /// A transfer failed. It can be retried.
+    Transfer,
+    /// A transfer did not stop. Its memory stays reserved until reset.
+    Stalled,
+    /// The request exceeds the buffer or the address range.
+    Invalid,
+}
+
+pub(crate) fn port(pin: Pin) -> u32 {
     0x5000_0000 + 0x300 * u32::from(pin.port)
 }
-pub(super) fn config(pin: Pin) -> u32 {
+pub(crate) fn config(pin: Pin) -> u32 {
     port(pin) + 0x700 + 4 * u32::from(pin.index)
 }
-fn set(io: &mut Io, pin: Pin, high: bool) {
+pub(crate) fn set(io: &mut Io, pin: Pin, high: bool) {
     io.write(port(pin) + if high { 0x508 } else { 0x50c }, pin.mask());
 }
-pub(super) fn output(io: &mut Io, pin: Pin, high: bool) {
-    set(io, pin, high);
-    drive_output(io, pin);
+pub(crate) fn is_high(io: &Io, pin: Pin) -> bool {
+    io.read(port(pin) + 0x510) & pin.mask() != 0
 }
 
-fn drive_output(io: &mut Io, pin: Pin) {
-    let drive = match pin {
-        LCD_DISP => 3 << 8,
-        RGB_R | RGB_G | RGB_B => 1 << 8, // H0S1: high drive only when sinking
-        _ => 0,
-    };
-    io.write(config(pin), drive | 3);
-}
+pub(crate) const FLOATING: u32 = 2;
+pub(crate) const INPUT: u32 = 0;
+pub(crate) const PULL_UP: u32 = 3 << 2;
+const OUTPUT: u32 = 3;
+const HIGH_DRIVE: u32 = 3 << 8;
 
-/// Restore D2 pin idle states before checking power or taking a boot path.
-/// GPIO configuration can survive a System OFF wake. This does not clear
-/// retained LCD pixels or provide a controlled power-down sequence.
+/// Pins that idle low. MIC_EN and IR_EN power the microphone and the infrared
+/// receiver, and BUZZ_A and BUZZ_B charge the sounder, so they use high drive.
+const OUTPUTS: [(Pin, u32); 14] = [
+    (LCD_SCS, OUTPUT),
+    (LCD_DISP, OUTPUT),
+    (LCD_SCLK, OUTPUT),
+    (LCD_SI, OUTPUT),
+    (MIC_CLK, OUTPUT),
+    (IR_TX, OUTPUT),
+    (FLASH, OUTPUT),
+    (RGB_R, OUTPUT),
+    (RGB_G, OUTPUT),
+    (RGB_B, OUTPUT),
+    (BUZZ_A, OUTPUT | HIGH_DRIVE),
+    (BUZZ_B, OUTPUT | HIGH_DRIVE),
+    (IR_EN, OUTPUT | HIGH_DRIVE),
+    (MIC_EN, OUTPUT | HIGH_DRIVE),
+];
+const RELEASED: [Pin; 9] = [
+    SDA_MCU, SCL_MCU, MIC_DATA, IR_RX, MOTION_INT, AUX1, AUX2, AUX3, AUX4,
+];
+/// Switches to ground, open-drain charger outputs and the USB detector.
+pub(crate) const PULLED_UP: [Pin; 6] = [KEY1, KEY2, KEY3, USB_N, STAT1, STAT2];
+
+/// Put every pin in its idle state, because GPIO settings outlive a wake
+/// from System OFF, and let the pull-ups charge their lines.
 ///
 /// # Safety
 ///
-/// Call at startup only on D2 with masked interrupts, exclusive GPIO
-/// ownership, reset peripherals, no live DMA, and no competing pin routes.
-/// Run before claiming any peripheral or handing control to another image.
-#[cfg(not(test))]
+/// Call at startup on a W1, before claiming any peripheral.
 pub unsafe fn reset_pins() {
-    restore_pins(&mut Io);
+    restore_pins(&mut Io::default());
 }
 
-pub(super) fn restore_pins(io: &mut Io) {
-    // Clear all retained high drive on each bank together. Preload the
-    // latch before changing direction. Keep clocks low before cutting SENS.
-    let low0 = [LCD_DISP, LCD_SCS, LCD_SCLK, LCD_SI, MIC_CLK, IR_TX, FLASH, BUZZ];
-    let low1 = [LCD_VCOM, SENS_EN, IR_EN, BAT_EN];
-    let clear = |io: &mut Io, pins: &[Pin]| {
-        let bank = port(pins[0]);
-        let mut mask = 0;
-        for &pin in pins {
-            assert_eq!(port(pin), bank);
-            mask |= pin.mask();
-        }
-        io.write(bank + 0x50c, mask);
-        for &pin in pins {
-            drive_output(io, pin);
-        }
-    };
-    clear(io, &low0);
-    // Remove pulls, SENSE and any output drive, including on exposed
-    // auxiliary contacts. Leave RESET, crystal, NFCT and NC alone.
-    for pin in [
-        SENS_SCL, SENS_SDA, MIC_DATA, IR_RX, BAT_SENSE, MOTION_INT, MOTION_SCL,
-        MOTION_SDA, AUX1, AUX2, AUX3, AUX4, AUX5, AUX6,
-    ] {
-        io.write(config(pin), 2);
+pub(crate) fn restore_pins(io: &mut Io) {
+    for (pin, mode) in OUTPUTS {
+        set(io, pin, false);
+        io.write(config(pin), mode);
     }
-    clear(io, &low1);
-    control_defaults(io);
-    // The clock uses direct GPIO DETECT, never the latched aggregate.
-    for bank in [port(LCD_DISP), port(KEY1)] {
-        io.write(bank + 0x524, 0);
+    for pin in RELEASED {
+        io.write(config(pin), FLOATING);
     }
+    for pin in PULLED_UP {
+        io.write(config(pin), PULL_UP);
+    }
+    io.write(config(COM_SENSE), INPUT);
+    io.wait_us(100);
 }
 
-pub(super) fn event(io: &Io, register: u32, polls: u32) -> bool {
+pub(crate) fn event(io: &Io, register: u32, polls: u32) -> bool {
     (0..polls).any(|_| io.read(register) & 1 != 0)
 }
 
-/// Hardware conditions that keep the LCD from operating normally.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Error {
-    /// The 32.768 kHz crystal clock is unavailable or another source owns LFCLK.
-    Clock,
-    /// Unexpected inversion rate or a second request to start the LCD.
-    Mode,
-    /// Invalid inversion route, missing RTC2 tick or unreliable recovery RTC1.
-    /// Reset before retrying.
-    Tick,
-    /// SPIM2 configuration, completion or transfer length check failed.
-    Transfer,
-    /// SPIM2 did not stop or SCS stayed asserted. Reset before reuse.
-    Stalled,
-}
-
-// The trial loader and the standalone LCD must agree on LFCLK ownership.
-// Starting WDT first can force the RC source and prevent LCD initialization.
-pub(super) fn start_lfxo(io: &mut Io) -> Result<(), Error> {
+// Starting the watchdog first would force the RC source, so the loader and
+// the apps all start LFCLK here.
+pub(crate) fn start_lfxo(io: &mut Io) -> Result<(), Error> {
     if io.read(CLOCK + 0x418) & (1 << 16) == 0 {
         if io.read(CLOCK + 0x414) & 1 != 0 {
             return Err(Error::Clock);
@@ -125,426 +109,170 @@ pub(super) fn start_lfxo(io: &mut Io) -> Result<(), Error> {
             return Err(Error::Clock);
         }
     }
-    if io.read(CLOCK + 0x418) & 0x10003 != 0x10001 {
-        return Err(Error::Clock);
+    if on_crystal(io) {
+        Ok(())
+    } else {
+        Err(Error::Clock)
     }
-    Ok(())
 }
 
-// Nordic anomaly 20. Once LFCLK is running, prime the power domain
-// of each RTC before relying on configuration readback. A zero write
-// does not trigger STOP. Do this even when inheriting the trial LFXO.
-pub(super) fn prepare_rtc(io: &mut Io, base: u32) -> Result<(), Error> {
+/// Whether the 32.768 kHz crystal drives LFCLK.
+pub(crate) fn on_crystal(io: &Io) -> bool {
+    io.read(CLOCK + 0x418) & 0x10003 == 0x10001
+}
+
+// Nordic anomaly 20. Once LFCLK runs, wake the power domain of each RTC
+// before relying on its registers. A zero write triggers no STOP.
+pub(crate) fn prepare_rtc(io: &mut Io, base: u32) -> Result<(), Error> {
     start_lfxo(io)?;
     io.write(base + 4, 0);
     Ok(())
 }
 
-#[derive(PartialEq, Eq)]
-enum Phase {
-    Idle,
-    Failed,
-    Running,
-}
-
-/// Dedicated display adapter. Dropping it leaves the inversion clock running.
-pub struct Lcd {
-    pub(super) io: Io,
-    phase: Phase,
-    stalled: bool,
-    pending: bool,
-}
-
-impl Lcd {
-    /// Reserve the display resources and start the low-frequency crystal.
-    ///
-    /// # Safety
-    ///
-    /// Require stable D2 LCD power, reset-state RTC2, GPIOTE 0..=1 and PPI 0.
-    /// SPIM2, TIMER3, PPI 1..=4 and GPIOTE 2 must be in their reset states
-    /// or idle after a successful clear_before_handoff. LCD pins must be
-    /// reset or idle. Reserve all of these exclusively, including from
-    /// interrupts. Own LFCLK startup if stopped.
-    /// No conflicting PPI endpoints, BLE stack, RAM reclamation or second claim.
-    #[cfg(not(test))]
-    pub unsafe fn claim() -> Result<Self, Error> {
-        Self::configure(Io)
+/// Start the 32 MHz crystal, which the radio and exact timing need.
+pub(crate) fn start_hfxo(io: &mut Io) -> Result<(), Error> {
+    let running = |io: &Io| io.read(CLOCK + 0x40c) & 0x10001 == 0x10001;
+    if running(io) {
+        return Ok(());
     }
-
-    /// Request a clear of retained panel pixels before entering an app.
-    /// Successful SPI completion cannot establish the physical pixel state.
-    ///
-    /// # Safety
-    ///
-    /// Only on D2 with stable LCD power, reset-state SPIM2,
-    /// TIMER3, PPI 1..=4, GPIOTE 2 and reset or
-    /// idle LCD pins, exclusive ownership and no conflicting tasks or interrupts.
-    /// On error keep DMA memory reserved and do not launch until reset.
-    #[cfg(not(test))]
-    pub unsafe fn clear_before_handoff() -> Result<(), Error> {
-        Self::transport(Io)?.scrub()
-    }
-
-    pub(super) fn configure(io: Io) -> Result<Self, Error> {
-        let mut panel = Self::transport(io)?;
-        prepare_rtc(&mut panel.io, RTC)?;
-        Ok(panel)
-    }
-
-    pub(super) fn transport(mut io: Io) -> Result<Self, Error> {
-        for pin in [LCD_SCS, LCD_SI, LCD_SCLK, LCD_VCOM, LCD_DISP] {
-            output(&mut io, pin, false);
-        }
-        io.write(SPIM + 0x508, LCD_SCLK.psel());
-        io.write(SPIM + 0x50c, LCD_SI.psel());
-        io.write(SPIM + 0x510, 1 << 31);
-        // Sharp Table 6-3-1 requires 525 ns of SI hold on each bit.
-        io.write(SPIM + 0x524, K500);
-        io.write(SPIM + 0x554, 0);
-        io.write(SPIM + 0x538, 0);
-        Self::check_spi(&io, 0)?;
-        Ok(Self {
-            io,
-            phase: Phase::Idle,
-            stalled: false,
-            pending: false,
-        })
-    }
-
-    fn check_spi(io: &Io, enable: u32) -> Result<(), Error> {
-        if io.read(ENABLE) != enable
-            || io.read(SPIM + 0x200) != 0 // no END -> START shortcut
-            || io.read(SPIM + 0x524) != K500
-            || io.read(SPIM + 0x538) != 0
-            || io.read(SPIM + 0x554) != 0
-            || io.read(SPIM + 0x508) & 0x8000_003f != LCD_SCLK.psel()
-            || io.read(SPIM + 0x50c) & 0x8000_003f != LCD_SI.psel()
-            || io.read(SPIM + 0x510) & (1 << 31) == 0 // MISO must remain disconnected
-        {
-            return Err(Error::Transfer);
-        }
+    io.write(CLOCK + 0x100, 0);
+    io.write(CLOCK, 1);
+    if event(io, CLOCK + 0x100, 640_000) && running(io) {
         Ok(())
-    }
-
-    fn route() -> [(u32, u32); 6] {
-        let toggle = 3 | (LCD_VCOM.psel() << 8) | (3 << 16);
-        let disp = 3 | (LCD_DISP.psel() << 8) | (1 << 16);
-        [
-            (GPIOTE + 0x510, toggle),
-            (GPIOTE + 0x514, disp),
-            (PPI + 0x510, TICK),
-            (PPI + 0x514, GPIOTE),
-            (PPI + 0x910, GPIOTE + 0x034),
-            (RTC + 0x508, 32768 / (2 * u32::from(VCOM_HZ)) - 1),
-        ]
-    }
-
-    fn armed(io: &Io) -> bool {
-        Self::route().iter().all(|&(reg, value)| io.read(reg) == value)
-            && io.read(PPI + 0x500) & 1 != 0
-            && io.read(RTC + 0x344) & 1 != 0
-            && io.read(CLOCK + 0x418) & 0x10003 == 0x10001
-    }
-
-    fn idle_latches(io: &Io) -> bool {
-        [LCD_SCS, LCD_SI, LCD_SCLK, LCD_VCOM, LCD_DISP]
-            .into_iter()
-            .all(|pin| {
-                let output = if pin == LCD_DISP { 0x303 } else { 3 };
-                io.read(config(pin)) == output && io.read(port(pin) + 0x504) & pin.mask() == 0
-            })
-    }
-
-    fn check_idle_path(&self) -> Result<(), Error> {
-        Self::check_spi(&self.io, 0)?;
-        if !Self::idle_latches(&self.io) || !pulse::idle(&self.io) {
-            return Err(Error::Transfer);
-        }
-        if self.phase == Phase::Running && !Self::armed(&self.io) {
-            return Err(Error::Tick);
-        }
-        Ok(())
-    }
-
-    /// Finish a planned shutdown on stable supplies. Consumes the display.
-    /// This checks registers, never the actual glass or power rails. It does
-    /// not remove power. On any error withhold shutdown and require reset.
-    ///
-    /// # Safety
-    ///
-    /// With no transfers in progress, PRIMASK
-    /// set, stable power and the claim contract still in force. Also reserve
-    /// IRQ 36 exclusively. Keep the resources reserved until reset and both
-    /// supplies stable throughout. Never rely on this for sudden power loss.
-    pub unsafe fn prepare_power_off(mut self) -> Result<(), Error> {
-        if self.stalled {
-            return Err(Error::Stalled);
-        }
-        if self.phase != Phase::Running {
-            return Err(Error::Mode);
-        }
-        self.check_idle_path()?;
-        let io = &mut self.io;
-        let before = io.read(super::refresh::COUNTER);
-        // Clear a stale TICK. Allow a genuine tick at the first write.
-        let cleared = (0..2).any(|_| {
-            io.write(TICK, 0);
-            io.read(TICK) == 0
-        });
-        if !cleared || !event(io, TICK, 1_000_000) {
-            return Err(Error::Tick);
-        }
-        // The event alone cannot distinguish a running RTC from a stuck
-        // flag. One increment may have raced the clear, including at wrap.
-        let ticks = super::refresh::elapsed(io.read(super::refresh::COUNTER), before);
-        if !(1..=2).contains(&ticks) {
-            return Err(Error::Tick);
-        }
-
-        // T5 with DISP high and inversion active. clear_memory also
-        // waits past T7 (one SCLK) after SCS falls. Keep the autonomous
-        // route intact on any clear, DMA or disconnect failure.
-        self.scrub()?;
-        let io = &mut self.io;
-        if !Self::armed(io) || !Self::idle_latches(io) {
-            return Err(Error::Tick);
-        }
-        io.write(PPI + 0x508, 1); // CHENCLR, channel 0 only
-        if io.read(PPI + 0x500) & 1 != 0 {
-            return Err(Error::Tick);
-        }
-
-        // Retain GPIOTE ownership while RTC2 stops and a last PPI task
-        // drains. Even a final high EXTCOMIN pulse must last >= 2 us.
-        let stopped = super::refresh::stop(io);
-        io.write(GPIOTE + 0x510, 0); // EXTCOMIN back to its low GPIO latch
-        io.read(GPIOTE + 0x510);
-        io.write(GPIOTE + 0x514, 0); // then DISP
-        let released = io.read(GPIOTE + 0x514) == 0
-            && io.read(GPIOTE + 0x510) == 0
-            && io.read(PPI + 0x500) & 1 == 0
-            && Self::idle_latches(io);
-        // T6 begins only after the last control has been driven low.
-        io.wait_us(35);
-        if !stopped || !released {
-            return Err(Error::Tick);
-        }
-        Ok(())
-    }
-
-    pub(super) fn scrub(&mut self) -> Result<(), Error> {
-        // Settings can change during the tick wait. Check again before T5,
-        // then before disconnecting pins would hide a bad assignment.
-        self.check_idle_path()?;
-        w1_bsp::display::clear_memory(self)?;
-        self.check_idle_path()?;
-        let io = &mut self.io;
-        pulse::retire(io)?;
-        // Disconnect SCK and MOSI to their idle low GPIO latches.
-        // Discard ENDRX, END, ENDTX and STARTED.
-        for offset in [0x548, 0x544, 0x110, 0x118, 0x120, 0x14c] {
-            io.write(SPIM + offset, 0);
-            if io.read(SPIM + offset) != 0 {
-                return Err(Error::Transfer);
-            }
-        }
-        for offset in [0x508, 0x50c] {
-            io.write(SPIM + offset, 1 << 31);
-            if io.read(SPIM + offset) & (1 << 31) == 0 {
-                return Err(Error::Transfer);
-            }
-        }
-        Ok(())
-    }
-
-    fn send(&mut self, chunk: &[u8]) -> Result<(), Error> {
-        if !self.pending || !matches!(chunk.len(), 2 | MAX_WRITE) {
-            return Err(Error::Mode);
-        }
-        self.pending = false;
-        let io = &mut self.io;
-        let address = io.stage(chunk);
-        io.write(SPIM + 0x544, address);
-        io.write(SPIM + 0x548, chunk.len() as u32);
-        io.write(END, 0);
-        Self::check_spi(io, 7)?;
-        if self.phase == Phase::Running && !Self::armed(io) {
-            return Err(Error::Tick);
-        }
-        if io.read(END) != 0
-            || !Self::idle_latches(io)
-            || io.read(SPIM + 0x544) != address
-            || io.read(SPIM + 0x548) != chunk.len() as u32
-        {
-            return Err(Error::Transfer);
-        }
-        let result = pulse::run(io, chunk.len());
-        self.stalled = result == Err(Error::Stalled);
-        result
+    } else {
+        Err(Error::Clock)
     }
 }
 
-impl Panel for Lcd {
-    type Error = Error;
+/// Return to the internal oscillator, which stops in sleep.
+#[cfg_attr(not(feature = "clock"), allow(dead_code))]
+pub(crate) fn stop_hfxo(io: &mut Io) {
+    io.write(CLOCK + 0x004, 1);
+}
 
-    fn select(&mut self, high: bool) -> Result<(), Error> {
-        if high {
-            if self.stalled {
-                return Err(Error::Stalled);
-            }
-            if self.phase == Phase::Failed || self.pending {
-                return Err(Error::Mode);
-            }
-            self.check_idle_path()?;
-            // Defer the pin edge to the hardware sequence. A CPU stall
-            // between this call and write() must leave the panel idle.
-            self.io.write(ENABLE, 7);
-            self.pending = self.io.read(ENABLE) == 7;
-            return if self.pending { Ok(()) } else { Err(Error::Transfer) };
-        }
-
-        self.pending = false;
-        for attempt in 0..2 {
-            pulse::disconnect(&mut self.io);
-            if self.stalled {
-                // Leave a possibly active EasyDMA engine and buffer alone.
-                return Err(Error::Stalled);
-            }
-            self.io.write(ENABLE, 0);
-            if pulse::idle(&self.io) && self.io.read(ENABLE) == 0 {
-                if attempt != 0 {
-                    return Err(Error::Transfer);
-                }
-                return self.check_idle_path();
-            }
-        }
-        self.stalled = true;
-        Err(Error::Stalled)
+/// End the program. Masked interrupts stay masked, and no longer end WFI.
+pub(crate) fn park(io: &mut Io) -> ! {
+    for register in [0xe000_e180, 0xe000_e184] {
+        io.write(register, u32::MAX);
     }
-
-    fn write(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        if self.stalled {
-            return Err(Error::Stalled);
-        }
-        self.send(bytes)
-    }
-
-    fn delay_us(&mut self, micros: u16) {
-        self.io.wait_us(micros);
-    }
-
-    fn enable(&mut self, vcom_hz: u16) -> Result<(), Error> {
-        if self.stalled {
-            return Err(Error::Stalled);
-        }
-        if vcom_hz != VCOM_HZ || self.phase != Phase::Idle {
-            return Err(Error::Mode);
-        }
-        self.phase = Phase::Failed;
-        let io = &mut self.io;
-        if !Self::idle_latches(io) || io.read(ENABLE) != 0 {
-            return Err(Error::Transfer);
-        }
-        // The first tick raises both pins together. Repeated SET keeps DISP high.
-        for (register, value) in Self::route() {
-            io.write(register, value);
-        }
-        io.write(PPI + 0x504, 1);
-        io.write(TICK, 0);
-        io.write(RTC + 0x344, 1);
-        // Don't let a stale TICK or a missing toggle path enable DISP.
-        let armed = Self::armed(io) && io.read(TICK) == 0;
-        if armed {
-            io.write(RTC, 1);
-        }
-        // An event on its own does not confirm that both output paths
-        // survived the wait for the first edge.
-        if !armed || !event(io, TICK, 1_000_000) || !Self::armed(io) || !Self::idle_latches(io) {
-            io.write(PPI + 0x508, 1);
-            io.write(RTC + 0x004, 1);
-            io.write(GPIOTE + 0x514, 0);
-            io.write(GPIOTE + 0x510, 0);
-            return Err(Error::Tick);
-        }
-        self.phase = Phase::Running;
-        Ok(())
+    loop {
+        io.sleep();
     }
 }
 
-/// Physical controls independent of the display, including when its clock fails.
-pub struct Controls(pub(super) Io);
-
-pub(super) fn key_inputs(io: &mut Io) {
-    for key in [KEY1, KEY2, KEY3] {
-        io.write(config(key), 0);
-    }
+/// Wait at least this long, for the sleep argument of the sensor drivers.
+pub fn wait_ms(ms: u16) {
+    Io::default().wait_ms(ms);
 }
 
-pub(super) fn key_levels(io: &Io) -> [bool; 3] {
-    // One snapshot so a transition between reads cannot synthesize a chord.
-    const _: () = assert!(KEY1.port == KEY2.port && KEY2.port == KEY3.port);
-    let high = io.read(port(KEY1) + 0x510);
-    [KEY1, KEY2, KEY3].map(|pin| high & pin.mask() == 0)
+/// Whether USB power is present, without claiming anything.
+pub fn usb_power() -> bool {
+    !is_high(&Io::default(), USB_N)
 }
 
-fn control_defaults(io: &mut Io) {
-    key_inputs(io);
-    for pin in [RGB_R, RGB_G, RGB_B] {
-        output(io, pin, true);
+const GPIOTE: u32 = 0x4000_6000;
+const PPI: u32 = 0x4001_f000;
+/// Each light has its own GPIOTE channel, so that hardware can clear it.
+const LIGHTS: [Pin; 4] = [FLASH, RGB_R, RGB_G, RGB_B];
+
+fn light_task(light: usize, on: bool) -> u32 {
+    GPIOTE + if on { 0x030 } else { 0x060 } + 4 * light as u32
+}
+
+/// Let the power-fail comparator stop the lights, the infrared carrier and the
+/// sounder by itself when V3 falls below 2.5 V, before the processor resets. It
+/// works only while HFCLK runs, so not in an ordinary sleep. The loader must
+/// not call this, because its flash driver needs the comparator off.
+#[cfg_attr(not(any(feature = "clock", feature = "selftest")), allow(dead_code))]
+pub(crate) fn shed_loads_on_power_fail(io: &mut Io) {
+    const STOP_WAVES: [u32; 2] = [0x4001_c004, 0x4002_d004];
+    let tasks = [0, 1, 2, 3].map(|light| light_task(light, false));
+    for (channel, task) in tasks.into_iter().chain(STOP_WAVES).enumerate() {
+        let channel = PPI + 0x510 + 8 * channel as u32;
+        io.write(channel, CLOCK + 0x108); // POFWARN
+        io.write(channel + 4, task);
     }
+    io.write(PPI + 0x504, 0b11_1111);
+    io.write(CLOCK + 0x510, 12 << 1 | 1);
+}
+
+/// Keys, charger status and visible lights.
+pub struct Controls {
+    pub(crate) io: Io,
+    flashlight: bool,
+}
+
+pub(crate) fn key_levels(io: &Io) -> [bool; 3] {
+    let low = [0, 1].map(|bank| !io.read(0x5000_0510 + 0x300 * bank));
+    [KEY1, KEY2, KEY3].map(|pin| low[usize::from(pin.port)] & pin.mask() != 0)
 }
 
 impl Controls {
-    /// Configure the three keys and set all four visible LED channels off.
+    /// Take the keys, the charger pins and the lights, which are off.
     ///
     /// # Safety
     ///
-    /// Call once on D2. Reserve the three key GPIOs, FLASH and RGB pins
-    /// exclusively. These outputs require independent hardware current limits.
-    #[cfg(not(test))]
+    /// Call once, after [`reset_pins`]. Owns GPIOTE channels 0 to 3.
     pub unsafe fn claim() -> Self {
-        Self::configure(Io)
+        Self::configure(Io::default())
     }
 
-    pub(super) fn configure(mut io: Io) -> Self {
-        output(&mut io, FLASH, false);
-        control_defaults(&mut io);
-        Self(io)
+    pub(crate) fn configure(mut io: Io) -> Self {
+        for (channel, pin) in LIGHTS.into_iter().enumerate() {
+            // Task mode, starting low.
+            io.write(GPIOTE + 0x510 + 4 * channel as u32, pin.psel() << 8 | 3);
+        }
+        Self { io, flashlight: false }
     }
 
-    /// Logical pressed states in the order expected by `w1_bsp::buttons::Buttons`.
+    /// Pressed keys in the order expected by `w1_bsp::buttons::Buttons`.
     pub fn pressed(&self) -> [bool; 3] {
-        key_levels(&self.0)
+        key_levels(&self.io)
     }
 
-    /// Set the top-facing white LED.
+    /// State of the charger and of USB power.
+    pub fn charger(&self) -> Charger {
+        Charger::from_pins(
+            is_high(&self.io, USB_N),
+            is_high(&self.io, STAT1),
+            is_high(&self.io, STAT2),
+        )
+    }
+
+    /// Set the white light. Setting it again changes nothing, even if the
+    /// supply has failed meanwhile and switched it off.
     pub fn flashlight(&mut self, on: bool) {
-        set(&mut self.0, FLASH, on);
+        if on == self.flashlight {
+            return;
+        }
+        self.flashlight = on;
+        self.io.write(light_task(0, on), 1);
+        if !on {
+            // The current sink reads a shorter low as a dimming step.
+            self.io.wait_ms(6);
+        }
     }
 
-    /// Indicate a terminal fault once, even without LFCLK or LCD.
-    ///
-    /// Two red pulses mean clock or timer trouble. Three mean LCD mode
-    /// or transport failure. Durations are lower bounds from the CPU loop.
-    /// Use only on a powered board before parking for reset.
+    /// Set the red, green and blue channels.
+    pub fn rgb(&mut self, red: bool, green: bool, blue: bool) {
+        for (light, on) in [(1, red), (2, green), (3, blue)] {
+            self.io.write(light_task(light, on), 1);
+        }
+    }
+
+    /// Blink red for a fault that ends the program: twice for a clock, three
+    /// times for the display. Works without either of them.
     pub fn signal_fault(&mut self, fault: Error) {
         let count = match fault {
             Error::Clock | Error::Tick => 2,
-            Error::Mode | Error::Transfer | Error::Stalled => 3,
+            Error::Transfer | Error::Stalled | Error::Invalid => 3,
         };
         self.rgb(false, false, false);
         for _ in 0..count {
             self.rgb(true, false, false);
-            self.0.wait_us(40_000);
+            self.io.wait_ms(150);
             self.rgb(false, false, false);
-            self.0.wait_us(40_000);
-        }
-    }
-
-    /// Set the individual red, green and blue channels.
-    pub fn rgb(&mut self, red: bool, green: bool, blue: bool) {
-        for (pin, on) in [(RGB_R, red), (RGB_G, green), (RGB_B, blue)] {
-            set(&mut self.0, pin, !on);
+            self.io.wait_ms(150);
         }
     }
 }

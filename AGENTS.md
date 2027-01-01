@@ -2,10 +2,8 @@
 
 [REQUIREMENTS.md](REQUIREMENTS.md) is the only statement of what the watch must do. Cite its IDs and keep requirement text out of other files.
 
-D2 is the active watch. Keep changes in the generators under `studies/W1D/`, the Rust workspace under `firmware/` and the lab and release sources. Use Git history for retired designs. Avoid parallel copies of the same implementation.
+Change the sources, never their output. For the board those are `circuit.py`, `pins.csv`, `placement.csv`, `routes.csv` and the land patterns in [hardware/](hardware/README.md). `make hardware` writes the KiCad files and the upload package, and both are committed so the order can be placed from a commit. Other build output stays out of Git. The firmware reads `hardware/pins.csv`, so a pin has one definition.
 
-Edit `studies/W1D/electrical/pins.csv` for assignments shared by the schematic and BSP. Never commit generated CAD, KiCad exports, binaries or pages. Regeneration overwrites local output.
+Use [test-map.json](test-map.json) from the repository root. Keep simulation and measurement apart in every report, and update [VALIDATION.md](VALIDATION.md) with what either shows.
 
-Use [test-map.json](test-map.json) from the repository root. See [RELEASING.md](RELEASING.md) for tool setup and the preview pipeline. Report simulation and measurements separately.
-
-The hardware is unbuilt. Never order boards, send files to a factory or flash test firmware.
+Nobody has built the watch. Never place an order, upload files to a factory or program hardware.

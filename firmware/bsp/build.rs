@@ -1,14 +1,16 @@
 use std::{collections::BTreeSet, env, fmt::Write, fs, path::PathBuf};
 
 fn main() {
-    const PINOUT: &str = "../../studies/W1D/electrical/pins.csv";
+    const PINOUT: &str = "../../hardware/pins.csv";
     println!("cargo:rerun-if-changed={PINOUT}");
-    let csv = fs::read_to_string(PINOUT).expect("read D2 pin map");
+    let csv = fs::read_to_string(PINOUT).expect("read the W1 pin map");
     let mut lines = csv.lines();
     assert_eq!(lines.next(), Some("pad,pin,net,mode"));
     let mut physical = BTreeSet::new();
     let mut pins = String::new();
+    let mut pads = 0;
     for (i, row) in lines.enumerate() {
+        pads += 1;
         let mut fields = row.split(',');
         let pad = fields.next().unwrap().parse::<u8>().unwrap();
         let pin = fields.next().unwrap();
@@ -31,6 +33,7 @@ fn main() {
         }
         writeln!(pins, "/// {pin}, module pad {pad} ({mode}).\npub const {net}: Pin = Pin {{ pad: {pad}, port: {port}, index: {index} }};").unwrap();
     }
+    assert_eq!(pads, 68, "the BMD-340 has 68 pads");
     let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(dir.join("pins.rs"), pins).unwrap();
 }

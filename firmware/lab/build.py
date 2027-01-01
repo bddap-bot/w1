@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT.parent / 'dist/W1D'
+PAGE = ROOT.parent / 'dist/virtual.html'
 WASM = 'wasm32-unknown-unknown'
 
 
@@ -55,7 +55,6 @@ else:
     notices.append('Rust standard library · Copyright The Rust Project Developers · MIT OR Apache-2.0')
 assert any('ed25519-dalek v' in x for x in notices)
 page = (ROOT / 'lab/index.html').read_text().replace('__NOTICES__', html.escape('\n\n'.join(notices)))
-OUT.mkdir(exist_ok=True, parents=True)
-watch = OUT / 'W1D-Virtual-Watch.html'
-watch.write_text(page.replace('__WASM__', base64.b64encode(binary.read_bytes()).decode()))
-subprocess.run(['node', 'lab/test.mjs', binary, watch], cwd=ROOT, check=True)
+PAGE.parent.mkdir(exist_ok=True)
+PAGE.write_text(page.replace('__WASM__', base64.b64encode(binary.read_bytes()).decode()))
+subprocess.run(['node', 'lab/test.mjs', binary, PAGE], cwd=ROOT, check=True)

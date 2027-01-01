@@ -5,57 +5,65 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 
 import cv2
 import numpy as np
 
-from fixture import INPUT, MAILBOX, OUT, RNG, ROOT, SECOND, SEED, THIRD, VECTORS, blank, inputs, link_samples, update
+from fixture import (INPUT, MAILBOX, OUT, RNG, ROOT, SECOND, SEED, THIRD, VECTORS, blank,
+                     inputs, link_samples, update)
+
+sys.path.insert(0, str(ROOT / 'nrf'))
+from machine import GPIO, KEYS, MASK, PINS, RTC, Glass
+
+RTC1 = 0x40011000
+SPARE = MAILBOX + 0x2100
 
 
-def screen(trace):
-    """Decode actual native line addresses and pixel order independently of Rust."""
-    assert trace[:2] == b'\x20\0' and (len(trace) - 2) % 20 == 0
-    image = np.full((128, 128), 255, np.uint8)
-    for pos in range(2, len(trace), 20):
-        assert trace[pos] == 0x80
-        x = int(f'{trace[pos+1]:08b}'[::-1], 2) - 1
-        assert 0 <= x < 128 and trace[pos+18:pos+20] == b'\0\0'
-        bits = np.unpackbits(np.frombuffer(trace[pos+2:pos+18], dtype=np.uint8))
-        image[:, x] = bits[::-1] * 255
-    return image
+def selects(trace):
+    """Split captured bytes into the selects that carried them."""
+    while trace:
+        size = 2
+        while trace[0] == 0x80 and trace[size-1]:  # a line address is never zero
+            size += 18
+        yield trace[:size]
+        trace = trace[size:]
+
+
+def level(net, high):
+    pin = PINS[net]
+    return f'gpio{pin.bank} OnGPIO {pin.bit} {str(high).lower()}'
+
+
+def record(lines, *registers):
+    """Print registers of native peripherals, which allow only word access."""
+    for i, register in enumerate(registers):
+        lines.append(f'sysbus WriteDoubleWord {SPARE + 4*i:#x} `sysbus ReadDoubleWord {register:#x}`')
+    lines.append(f'sysbus ReadBytes {SPARE:#x} {4*len(registers)}')
 
 
 def physical_entry(lines, gesture):
     # Run the native Renode RTC1 at 1024 Hz and change the actual GPIO
     # levels over virtual time. Slow only CPU instruction throughput during
     # the busy poll so the test does not need hundreds of millions of reads.
-    def observe():
-        if gesture != 'wipe':
-            # The native peripherals take word accesses. Copy their
-            # values to unused fixture RAM for one monitor record.
-            lines.extend(['sysbus WriteDoubleWord 0x60002100 `sysbus ReadDoubleWord 0x50000810`',
-                          'sysbus WriteDoubleWord 0x60002104 `sysbus ReadDoubleWord 0x40011504`',
-                          'sysbus ReadBytes 0x60002100 8'])
+    def step(keys, seconds, observe=gesture != 'wipe'):
+        lines.extend(level(key, key not in keys) for key in KEYS)
+        lines.append(f'emulation RunFor "{seconds}"')
+        if observe:
+            record(lines, *(port + 0x510 for port in GPIO), RTC1 + 0x504)
 
     # On first use the loader scans both empty slots and the user area
-    # before the debounce timer starts. Keep KEY2 pressed through that scan.
-    lines.extend(['cpu PerformanceInMips 100', 'gpio1 OnGPIO 11 false', 'emulation RunFor "0.15"'])
-    observe()
-    lines.extend(['cpu PerformanceInMips 1', 'gpio1 OnGPIO 11 true', 'emulation RunFor "0.10"'])
-    observe()
-    if gesture == 'activate':
-        lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "2.00"'])
-        observe()
-        lines.append('gpio1 OnGPIO 11 true')
-    elif gesture == 'wipe':
-        lines.extend(['gpio1 OnGPIO 10 false', 'emulation RunFor "0.04"',
-                      'gpio1 OnGPIO 12 false', 'emulation RunFor "5.20"',
-                      'gpio1 OnGPIO 10 true', 'gpio1 OnGPIO 12 true'])
+    # before the debounce timer starts. Keep KEY1 pressed through that scan.
+    lines.append('cpu PerformanceInMips 100')
+    step(['KEY1'], 0.75)
+    lines.append('cpu PerformanceInMips 1')
+    step([], 0.10)
+    if gesture == 'wipe':
+        step(['KEY1'], 0.04)
+        step(['KEY1', 'KEY3'], 5.20)
     else:
-        assert gesture == 'cancel'
-        lines.extend(['gpio1 OnGPIO 11 false', 'emulation RunFor "0.08"'])
-        observe()
-        lines.append('gpio1 OnGPIO 11 true')
+        step(['KEY1'], {'activate': 2.00, 'cancel': 0.08}[gesture])
+    lines.extend(level(key, True) for key in KEYS)
     lines.append('cpu PerformanceInMips 100')
 
 
@@ -69,13 +77,12 @@ def main():
         raise SystemExit('Use a checkout without spaces and set W1_RENODE_MODEL to nrf52840.repl')
     repl = OUT / 'model.repl'
     # Retain the platform CPU, NVIC, CLOCK and GPIO. The fixture models
-    # SPIM2, TWIM0, RTC2, TIMER3, RNG, PPI and GPIOTE as registers.
+    # SPIM2, TWIM0, RNG and GPIOTE as registers.
     source = ''.join(line for line in model.read_text().splitlines(True) if 'ApplySVD' not in line)
-    source = re.sub(r'^(?:spi2|twi0|rtc2|timer3|rng|ppi|gpiote):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
+    source = re.sub(r'^(?:spi2|twi0|rng|gpiote):[^\n]+(?:\n[ \t]+[^\n]*)*', '', source, flags=re.M)
     for name, addr in [('fixture', MAILBOX), ('capture', MAILBOX + 0x1000),
                        ('samples', MAILBOX + 0x2000), ('part', 0x10000000), ('uicr', 0x10001000), ('nvmc', 0x4001e000), ('spim2', 0x40023000),
-                       ('twim0', 0x40003000), ('rng', RNG), ('rtc2', 0x40024000),
-                       ('ppi', 0x4001f000), ('gpiote', 0x40006000), ('timer3', 0x4001a000)]:
+                       ('twim0', 0x40003000), ('rng', RNG), ('gpiote', 0x40006000)]:
         source += f'\n{name}: Memory.ArrayMemory @ sysbus {addr:#x}\n    size: 0x1000\n'
     repl.write_text(source)
     rom = OUT / 'empty.bin'
@@ -122,6 +129,7 @@ def main():
                'repeat_owner': SECOND, 'resume_wipe': THIRD}
     scans = {'enrollment', 'trial_a', 'trial_b', 'factory_reset', 'resume_wipe'}
     state = ['sysbus ReadBytes 0x4001e800 28', 'sysbus ReadBytes 0x40023500 4']
+    record(state, RTC + 0x540, RTC + 0x504)
     for index, (name, cmd, app, _, _) in enumerate(cases, 1):
         if cmd is None:
             # Leave the CPU asleep in the failed trial. No reset command,
@@ -136,7 +144,7 @@ def main():
                           interrupt=cmd == 3, corrupt=name == 'corrupt_chunk')
         elif cmd == 5:
             report = VECTORS[app[0]], app[1]
-        lines += ['machine Reset', *(f'gpio1 OnGPIO {i} true' for i in (10, 11, 12))]
+        lines += ['machine Reset', *(level(net, True) for net in (*KEYS, 'USB_N', 'STAT1', 'STAT2'))]
         if data:
             (OUT / f'{name}.bin').write_bytes(data)
             lines += [f'sysbus LoadBinary @{OUT}/{name}.bin {INPUT:#x}']
@@ -157,16 +165,17 @@ def main():
         if name in ('blocked_activation', 'blocked_resume'):
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 3')
         if name == 'resume_wipe':
-            lines.append('gpio1 OnGPIO 11 false')
+            lines.append(level('KEY1', False))
         if name == 'stalled_a':
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
-        lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
+        # COM stands still here, which costs each select 40 ms.
+        lines += ['emulation RunFor "0.90"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
         lines.extend(state)
         if name in scans:
             lines += ['sysbus ReadBytes 0x60001000 4096']
     (OUT / 'run.resc').write_text('\n'.join(lines + ['quit', '']))
     r = subprocess.run([renode, '--plain', '--disable-xwt', '--console', 'run.resc'], cwd=OUT,
-                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=160)
+                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
     (OUT / 'raw.log').write_bytes(r.stdout)
     r.check_returncode()
     clean = re.sub(rb'\[\d\d:\d\d:[\d.]+\] \[\w+\] .*?\n', b'', r.stdout)
@@ -174,7 +183,7 @@ def main():
     records = [bytes(int(x, 16) for x in re.findall(rb'0x([0-9a-fA-F]{2})', block))
                for block in responses]
     observed = {'short_activation', 'blocked_activation', 'enrollment', 'hard_recovery'}
-    if len(records) != 3*len(cases) + len(scans) + 3*len(observed):
+    if len(records) != 4*len(cases) + len(scans) + 3*len(observed):
         print('Renode record count', len(records))
         for message in r.stdout.splitlines():
             if b'Error' in message or b'Exception' in message or b'failed' in message:
@@ -185,17 +194,19 @@ def main():
             print(name, 'loader result', hex(struct.unpack('<6I', records[3])[0]))
             observations = []
             for _ in range(3):
-                level, tick = struct.unpack('<2I', records.pop(0))
-                observations.append(((level >> 10) & 7, tick))
-            print(name, 'GPIO levels and RTC1 ticks', observations)
-            assert [v for v, _ in observations] == [5, 7, 5]
+                *ports, tick = struct.unpack('<3I', records.pop(0))
+                down = [key for key in KEYS
+                        if not ports[PINS[key].bank] & PINS[key].mask]
+                observations.append((down, tick))
+            print(name, 'keys down and RTC1 ticks', observations)
+            assert [down for down, _ in observations] == [['KEY1'], [], ['KEY1']]
             first, released, pressed = [t for _, t in observations]
             assert first >= 32 and released - first >= 32
             if name in ('blocked_activation', 'enrollment'):
                 assert pressed - released > 1024 + 22
             elif name == 'short_activation':
                 assert 22 < pressed - released < 1024
-        code, wake, count, stall, rev, addr = struct.unpack('<6I', records.pop(0))
+        code, _, count, stall, rev, addr = struct.unpack('<6I', records.pop(0))
         print(f'{name:20s} result {code:#x}  version {rev}  vectors {addr:#x}  LCD {count} bytes')
         assert (code, rev) == (expected, version), name
         acl = struct.unpack('<7I', records.pop(0))
@@ -206,23 +217,23 @@ def main():
         enabled, = struct.unpack('<I', records.pop(0))
         stalled = name in ('blocked_activation', 'blocked_resume', 'stalled_a')
         assert enabled == (7 if stalled else 0), (name, enabled)
+        wake, now = struct.unpack('<2I', records.pop(0))
+        # Ticks until the armed wake-up, or None without one.
+        left = (wake - now) & MASK if wake != MASK else None
         if name in ('blocked_activation', 'blocked_resume'):
-            assert stall == 4 and addr == count == wake == 0
+            assert stall == 4 and addr == count == 0 and left is None, name
             continue
         if name == 'stalled_a':
-            assert addr == VECTORS['a'] and stall == 2 and wake == 0 and count == 2
+            assert addr == VECTORS['a'] and stall == 2 and left is None and count == 2, name
             continue
-        now = 128 * (10*3600 + 8*60 + 32)
-        if name == 'watchdog_reset':
-            # Unlike a scripted reset, no GPIO stimulus reasserts the
-            # unpressed keys. A low input schedules the debounce interval.
-            assert stall == 2 and wake in (now + 4, now + 128), name
-        elif expected == 4:
+        assert stall == (2 if name == 'watchdog_reset' else 0), name
+        if expected == 4:
             # Only an enrollment or completed wipe may park on the QR.
-            assert not version and addr == 0 and stall == 0, name
-            assert wake == now + 3600 * 128, (name, wake)
+            assert not version and addr == 0 and 3590*128 < left < 3601*128, (name, left)
+        elif version:
+            assert 50*128 < left <= 60*128, (name, left)
         else:
-            assert wake == (now + 128 if version else 0) and stall == 0, name
+            assert left is None, name
         if expected == 8 or name in ('no_command_wipe', 'rng_timeout'):
             assert addr == count == 0, name
         if name == 'repeat_owner':
@@ -231,21 +242,24 @@ def main():
             assert addr == VECTORS['a' if rev == 1 else 'b']
             assert 0 < count <= 4096
         if name in scans:
-            trace = records.pop(0)[:count]
-            if version:
-                # Loader clear then a separate app clear before the first line.
-                assert trace[:4] == b'\x20\0\x20\0'
-                trace = trace[2:]
-            image = screen(trace)
+            frames = list(selects(records.pop(0)[:count]))
+            # A launch clears for the handoff and again when the clock starts.
+            clears = 2 if version else 1
+            assert [len(f) == 2 for f in frames] == [n < clears for n in range(len(frames))]
+            glass = Glass()
+            for data in frames:
+                glass.receive(data)
+            image = np.array([[0 if glass.pixel(x, y) else 255 for x in range(128)]
+                              for y in range(128)], np.uint8)
             cv2.imwrite(str(OUT / (name + '.png')), image)
             if version:
-                expected_image = cv2.imread(str(OUT / 'reference.pbm'), 0)
-                expected_image[2:7, 2:7] = 0  # missing accelerometer
-                assert np.array_equal(image, expected_image), name
+                # No part answers on the fixture's bus.
+                assert glass.big() == '00:00' and glass.charge() == '--%'
+                assert glass.text(2, 2, 1, 1) == '✗', name
             else:
                 decoded, _, _ = cv2.QRCodeDetector().detectAndDecode(image.repeat(4, 0).repeat(4, 1))
                 assert decoded == 'w1d:' + samples[name].hex(), name
-    print(f'{len(cases)} simulated D2 boot and update checks passed.')
+    print(f'{len(cases)} simulated boot and update checks passed.')
 
 
 if __name__ == '__main__':

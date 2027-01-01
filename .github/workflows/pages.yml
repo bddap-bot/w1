@@ -1,19 +1,19 @@
-name: D2 preview
+name: W1 Pages
 on:
+  pull_request:
   push:
-    branches: [main, validation/d2]
+    branches: [main, relayout]
   workflow_dispatch:
 
 permissions: {}
 concurrency:
-  group: w1-d2-preview-${{ github.ref }}
+  group: w1-pages-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.repository == 'bddap-bot/w1' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/validation/d2')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo apt-get install -y --no-install-recommends binutils-arm-none-eabi nix-bin
+          sudo apt-get install -y --no-install-recommends binutils-arm-none-eabi nix-bin librsvg2-bin
           # Private single-user store on a fresh hosted runner. No daemon or builds.
           [[ ! -e /nix || ( -d /nix && -z "$(ls -A /nix)" ) ]]
           sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" /nix
@@ -44,9 +44,13 @@ jobs:
           nix --option require-sigs true copy --from https://cache.nixos.org "$out"
           "$out/bin/kicad-cli" version
           echo "$out/bin" >> "$GITHUB_PATH"
-      - name: Check and build the preview
+      - name: Check the fabrication package
         run: |
-          make check
+          make hardware
+          git diff --exit-code -- hardware
+          test -z "$(git ls-files --others --exclude-standard -- hardware/)"
+      - name: Build case, virtual watch and offline pages
+        run: |
           python3 -m pip install --only-binary=:all: -r tools/requirements.txt
           url=https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
           curl --fail --silent --show-error --location --proto '=https' --retry 3 "$url" -o "$RUNNER_TEMP/renode.tar.gz"
@@ -55,16 +59,8 @@ jobs:
           tar -xf "$RUNNER_TEMP/renode.tar.gz" -C "$RUNNER_TEMP/renode" --strip-components=1
           PATH="$RUNNER_TEMP/renode:$PATH" make simulate
           make verify
-          python3 -c 'import json, zipfile; z = zipfile.ZipFile("dist/preview/W1D-Electrical.zip"); assert json.loads(z.read("checks.json"))["kicad"] and z.read("W1D-Schematic.pdf").startswith(b"%PDF-")'
-          cmp dist/pages/fit/index.html dist/preview/W1D-Fit-Lab.html
-          cmp dist/pages/virtual/index.html dist/preview/W1D-Virtual-Watch.html
+          python3 tools/browser.py google-chrome
           tar --format=posix --hard-dereference -cf "$RUNNER_TEMP/artifact.tar" -C dist/pages .
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: d2-preview
-          path: dist/preview/
-          if-no-files-found: error
-          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-pages
@@ -72,54 +68,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  release:
-    if: github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    outputs:
-      current: ${{ steps.publish.outputs.current }}
-      manifest: ${{ steps.publish.outputs.manifest }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: d2-preview
-          path: assets
-      - name: Publish this commit once
-        id: publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
-          [[ $head == "$GITHUB_SHA" ]] || exit 0
-          cd assets
-          tag="d2-$GITHUB_SHA"
-          files=(W1D-D2-Fit.zip W1D-Electrical.zip W1D-Enclosure.zip W1D-Fit-Lab.html W1D-Four-Color.3mf W1D-Print.zip W1D-Virtual-Watch.html)
-          sha256sum "${files[@]}" > "$RUNNER_TEMP/expected"
-          cmp SHA256SUMS.txt "$RUNNER_TEMP/expected"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release download "$tag" -p SHA256SUMS.txt -D "$RUNNER_TEMP"
-            for lab in W1D-Fit-Lab.html W1D-Virtual-Watch.html; do
-              gh release download "$tag" -p "$lab" -D "$RUNNER_TEMP"
-              cmp "$lab" "$RUNNER_TEMP/$lab"
-            done
-          else
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
-              --title "W1 D2 · ${GITHUB_SHA:0:10}" \
-              --notes "Engineering preview. Use W1D-Print.zip for a solid four-color wrist model. W1D-Enclosure.zip contains the inert bench fit kit. W1D-Electrical.zip contains a routed engineering layout and draft schematic. Do not fabricate electronics or flash firmware." \
-              "${files[@]}" SHA256SUMS.txt
-            cp SHA256SUMS.txt "$RUNNER_TEMP/SHA256SUMS.txt"
-          fi
-          echo "manifest=$(sha256sum "$RUNNER_TEMP/SHA256SUMS.txt" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo 'current=true' >> "$GITHUB_OUTPUT"
-
   deploy:
-    needs: release
-    if: needs.release.outputs.current == 'true'
+    if: github.repository == 'bddap-bot/w1' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -131,61 +82,3 @@ jobs:
     steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
-
-  verify-public:
-    needs: [release, deploy]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 6
-    permissions: {}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: d2-preview
-          path: built
-      - name: Check public downloads and live labs without credentials
-        env:
-          MANIFEST: ${{ needs.release.outputs.manifest }}
-        run: |
-          set -euo pipefail
-          tag="d2-$GITHUB_SHA"
-          base="https://github.com/bddap-bot/w1/releases/download/$tag"
-          mkdir public
-          cd public
-          fetch() {
-            curl --fail --silent --show-error --location --proto '=https' \
-              --max-time 25 --retry 2 --retry-max-time 50 --retry-all-errors --max-filesize 16777216 "$1" -o "$2"
-          }
-          # The release job checked this build's list against its fixed allowlist.
-          mapfile -t files < <(cut -c67- ../built/SHA256SUMS.txt)
-          for name in SHA256SUMS.txt "${files[@]}"; do
-            [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9.-]+$ ]]
-            fetch "$base/$name" "$name"
-          done
-          sha256sum "${files[@]}" > actual
-          cmp SHA256SUMS.txt actual
-          # A rebuild can have different ZIP timestamps. Never replace old assets.
-          [[ $MANIFEST =~ ^[0-9a-f]{64}$ ]]
-          echo "$MANIFEST  SHA256SUMS.txt" | sha256sum -c -
-          for lab in W1D-Fit-Lab.html W1D-Virtual-Watch.html; do
-            cmp "../built/$lab" "$lab"
-          done
-          unzip -p W1D-Electrical.zip Board.html > Board.html
-          unzip -p ../built/W1D-Electrical.zip Board.html | cmp - Board.html
-          echo "Verified public downloads for $tag"
-
-          site=https://bddap-bot.github.io/w1
-          for attempt in {1..10}; do
-            query="?rev=$GITHUB_SHA&attempt=$attempt"
-            if fetch "$site/$query" index.html &&
-               grep -Fq "$base/W1D-Print.zip" index.html &&
-               grep -Fq "$base/W1D-Enclosure.zip" index.html &&
-               fetch "$site/fit/$query" fit.html && cmp fit.html W1D-Fit-Lab.html &&
-               fetch "$site/virtual/$query" virtual.html && cmp virtual.html W1D-Virtual-Watch.html &&
-               fetch "$site/board/$query" board.html && cmp board.html Board.html; then
-              echo "Verified live index, Fit Lab, Virtual Watch and board inspector for $tag"
-              exit 0
-            fi
-            sleep 12
-          done
-          echo "::error::Live pages differ from $tag"
-          exit 1

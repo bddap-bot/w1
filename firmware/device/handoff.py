@@ -7,11 +7,10 @@ from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC,
                                UC_ARM_REG_PRIMASK, UC_ARM_REG_R0)
 
 from fixture import (CLOCK, INPUT, MAILBOX, RNG, ROOT, SECOND, SEED, TARGET, VECTORS,
-                     blank, inputs, link_samples, unowned_snapshot, update)
+                     blank, inputs, link_samples, update)
 
 sys.path.insert(0, str(ROOT / 'nrf'))
-from emulate import KEYS, Machine, P0, P1, PPI, SPI, RTC, TIMER3
-
+from machine import LFCLKSTAT, MASK, MINUTE, PINS, RESETREAS, RTC, SPI, Watch
 
 READY = 0x4001e400
 CONFIG = 0x4001e504
@@ -24,31 +23,31 @@ ACL = 0x4001e800
 LOCKS = ((ACL, 0), (ACL+4, 0x80000), (ACL+8, 1),
          (ACL+16, 0x80000), (ACL+20, 0x63000), (ACL+24, 1))
 RTC1 = 0x40011000
+FORCEPROTECT = 0x40000550
 
-# Each pair is (exclusive end tick, active-low keys pressed as a bit mask).
-# Initially KEY2 alone, release all, stagger the two outside keys, then
-# release them after 5.2 seconds. The nRF firmware judges the gesture.
-ACTIVATE_KEYS = ((64, 2), (140, 0), (1400, 2))
-WIPE_KEYS = ((64, 2), (140, 0), (190, 1), (5520, 5))
-CANCEL_KEYS = ((64, 2), (140, 0), (200, 2))
+# Each pair is (exclusive end tick, pressed keys as a bit mask, KEY1 first).
+# KEY1 alone held through power-up asks for recovery. Then release it, and
+# either hold it again for a second or hold KEY1 and KEY3 for five.
+ACTIVATE_KEYS = ((64, 1), (140, 0), (1400, 1))
+WIPE_KEYS = ((64, 1), (140, 0), (190, 1), (5520, 5))
+CANCEL_KEYS = ((64, 1), (140, 0), (200, 1))
 
 
 class PowerCut(Exception):
     """The simulated battery disconnected during a flash operation."""
 
 
-class Board(Machine):
+class Board(Watch):
     """Reset CPU, RAM and registers. External LCD pixels can outlive the MCU."""
 
     def __init__(self, flash, *, stall=False, cut_after=None, watchdog_fault=False,
-                 rng=None, pixels=None, stall_clear=False):
-        super().__init__(flash, 0xa5)
+                 rng=None, pixels=None, lcd_fault=None):
+        super().__init__(flash)
         if pixels is not None:
             self.screen = pixels.copy()
-        self.rtc1_ready = False
-        self.pending_clears = []
+        self.lcd_fault = lcd_fault
         self.observed_idle = False
-        self.stall_clear = stall_clear
+        self.stall = stall  # the app's first transfer hangs
         self.stall_qr = False
         self.missing_tick = False
         self.lose_power_on_tick = False
@@ -63,87 +62,46 @@ class Board(Machine):
         self.lose_power_on_draw = None
         self.acl_writes = []
         self.acl_fault = None
-        self.stall = stall
         self.watchdog_fault = watchdog_fault
         self.cut_after = cut_after
         self.ticks = 0
-        self.running = False
+        self.timing = False
+        self.rtc1_ready = False
         self.transfers = 0
         self.pages = []
         self.words = 0
         self.entered = None
-        self.cpu.mem_map(MAILBOX, 4096)
-        self.cpu.mem_map(0x10000000, 4096, UC_PROT_READ)
-        self.entry_hook = self.cpu.hook_add(UC_HOOK_BLOCK, self.enter, begin=0x40000, end=0xdffff)
-        self.cpu.mem_protect(0x40000, 0xc0000, UC_PROT_ALL)
-        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=0x40000, end=0xfffff)
-        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RNG, end=RNG + 0xfff)
-        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=WDT, end=WDT + 0xfff)
-        self.cpu.hook_add(UC_HOOK_MEM_READ, self.ready, begin=READY, end=READY)
-        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.acl_write, begin=ACL, end=ACL + 127)
-        self.cpu.hook_add(UC_HOOK_MEM_READ, self.acl_read, begin=ACL, end=ACL + 127)
-        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=RTC1, end=RTC1 + 0xfff)
-        self.cpu.hook_add(UC_HOOK_MEM_READ, self.sample, begin=RTC1 + 0x504, end=RTC1 + 0x504)
+        u = self.cpu
+        u.mem_map(MAILBOX, 4096)
+        self.entry_hook = u.hook_add(UC_HOOK_BLOCK, self.enter, begin=0x40000, end=0xdffff)
+        u.mem_protect(0x40000, 0xc0000, UC_PROT_ALL)
+        for begin, size in ((0x40000, 0xc0000), (RNG, 4096), (WDT, 4096), (RTC1, 4096), (RTC, 4)):
+            u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=begin, end=begin + size - 1)
+        u.hook_add(UC_HOOK_MEM_READ, self.ready, begin=READY, end=READY)
+        u.hook_add(UC_HOOK_MEM_WRITE, self.acl_write, begin=ACL, end=ACL + 127)
+        u.hook_add(UC_HOOK_MEM_READ, self.acl_read, begin=ACL, end=ACL + 127)
+        u.hook_add(UC_HOOK_MEM_READ, self.sample, begin=RTC1 + 0x504, end=RTC1 + 0x504)
 
-    def retain_pins(self):
+    def lose_power(self):
+        self.set(MAILBOX + 9*4, 0)
+
+    def pins(self):
+        """Whether each signal is driven high, and its configuration."""
+        return {net: (self.high(net), self.read(pin.config))
+                for net, pin in PINS.items() if net not in ('RESET', 'XL1', 'XL2')}
+
+    def retain_pins(self, idle):
         """Simulate GPIO retained across System OFF. Peripherals are reset."""
-        self.pending_clears = [(P0, 0x0ab00150), (P1, 0xe200)]
-        for port, width, output in ((P0, 32, 0xfeffffff), (P1, 16, 0xfefe)):
-            self.set(port + 0x504, output)
-            self.set(port + 0x524, 1)
-            for bit in range(width):
-                self.set(port + 0x700 + bit*4, 0x3000d)
+        for pin in PINS.values():
+            self.set(pin.port + 0x504, self.read(pin.port + 0x504) | pin.mask)
+            self.set(pin.config, 0x3000d)
+
         # The first command read must follow cleanup even if no flash
         # operation or LCD transfer ever occurs.
-        self.cpu.hook_add(UC_HOOK_MEM_READ, self.before_command, begin=MAILBOX, end=MAILBOX)
-
-    def before_command(self, cpu, access, addr, size, value, data):
-        self.check_idle_pins()
-        self.observed_idle = True
-
-    def check_idle_pins(self):
-        assert not self.pending_clears and not self.divider and not self.rgb()
-        for bank, size, low, high, released, keys in (
-            (P0, 32, 0x0ab00150, 0x01000000, 0x1449f8ac, 0),
-            (P1, 16, 0xe200, 0x0101, 0, 0x1c00),
-        ):
-            assert self.read(bank + 0x504) == ((1 << size)-1) ^ low
-            assert self.read(bank + 0x524) == 0
-            for bit in range(size):
-                pin = 1 << bit
-                expected = 0x3000d  # untouched RESET, XL, NFCT and NC
-                if pin & low:
-                    expected = 0x303 if (bank, bit) == (P0, 25) else 3
-                elif pin & high:
-                    expected = 0x103
-                elif pin & released:
-                    expected = 2
-                elif pin & keys:
-                    expected = 0
-                assert self.read(bank + 0x700 + 4*bit) == expected, (bank, bit)
-
-    def gpio(self, cpu, access, addr, size, mask, port):
-        if self.pending_clears:
-            assert addr == port + 0x50c and (port, mask) == self.pending_clears.pop(0)
-            if port == P1:
-                # No clock, pull or drive into a bank as it loses power.
-                for bit in (14, 16, 19, 22, 28):
-                    assert self.read(P0 + 0x700 + 4*bit) == 2
-                assert self.read(P0 + 0x750) == 3
-        super().gpio(cpu, access, addr, size, mask, port)
-        if self.entered is None and not self.edges:
-            assert not self.read(P0 + 0x504) & (1 << 25)
-            if not self.pending_clears:
-                assert not self.read(P1 + 0x504) & (1 << 9)
-
-    def scs(self, high):
-        start = self.selected_at
-        super().scs(high)
-        if not high:
-            if self.wire[start:] == b'\x20\0' and not self.short_spi:
-                # Model the glass accepting a complete clear on SCS falling.
-                # Suppressing DISP or resetting the MCU alone never does this.
-                self.screen[:] = [b'\xff'*16]*128
+        def before_command(*_):
+            assert self.pins() == idle
+            self.observed_idle = True
+        self.cpu.hook_add(UC_HOOK_MEM_READ, before_command, begin=MAILBOX, end=MAILBOX)
 
     def acl_write(self, cpu, access, addr, size, value, data):
         assert size == 4 and not self.entered and not self.read(RUNSTATUS)
@@ -151,7 +109,7 @@ class Board(Machine):
         assert (addr, value) == LOCKS[len(self.acl_writes)]
         self.acl_writes.append((addr, value))
         if self.lose_power_on_lock and len(self.acl_writes) == len(LOCKS):
-            self.set(MAILBOX + 9*4, 0)
+            self.lose_power()
 
     def acl_read(self, cpu, access, addr, size, value, data):
         if addr == self.acl_fault and any(a == addr for a, _ in self.acl_writes):
@@ -165,6 +123,7 @@ class Board(Machine):
         # Stop observing before the clock changes its own registers or RAM.
         cpu.hook_del(self.entry_hook)
         self.check_acl()
+        assert self.read(FORCEPROTECT) == 0
         vectors = self.read(VTOR)
         assert vectors in VECTORS.values()
         assert addr | 1 == self.read(vectors + 4)
@@ -176,30 +135,30 @@ class Board(Machine):
         # stack, .bss, simulated QR pixels, or the signed upload buffer.
         assert cpu.mem_read(0x20000000, 0x40000) == bytes(0x40000)
         # Observe before the very first instruction of the application.
-        assert self.transfers == 1 and self.wire == b'\x20\0'
-        assert self.selected_at is None and self.screen == [b'\xff'*16]*128
-        assert not self.edges and not self.read(PPI + 0x500)
-        assert not self.read(0x40006518) and not self.timer_powered
-        for offset in (0x200, 0x540, 0x544, 0x548, 0x54c, 0x140, 0x144, 0x148, 0x14c):
-            assert not self.read(TIMER3 + offset)
-        for chan in range(1, 5):
-            assert not self.read(PPI + 0x510 + chan*8) and not self.read(PPI + 0x514 + chan*8)
+        assert self.transfers == 1 and self.frames == [b'\x20\0']
+        assert self.selected is None and self.blank_glass()
+        assert not self.high('LCD_DISP') and not self.read(RTC)
         assert all(self.read(SPI + k) == 0 for k in (0x500, 0x544, 0x548, 0x118))
         assert all(self.read(SPI + k) & (1 << 31) for k in (0x508, 0x50c))
-        self.wire.clear()  # Start a fresh record for the clock's own display init.
+        self.frames.clear()
         self.entered = vectors
+        if self.stall:
+            self.lcd_fault = 'hang'
 
     def sample(self, cpu, access, addr, size, value, data):
-        if self.running:
+        if self.timing:
             self.ticks += 2
             self.set(addr, self.ticks)
             self.set_keys()
             if self.ticks == self.lose_power_at:
-                self.set(MAILBOX + 9*4, 0)
+                self.lose_power()
 
     def set_keys(self):
-        pressed = next((mask for end, mask in self.gesture if self.ticks < end), 0)
-        self.set(KEYS, (pressed ^ 7) << 10)
+        self.pressed = next((mask for end, mask in self.gesture if self.ticks < end), 0)
+
+    def count(self, cpu, access, addr, size, value, data):
+        if not self.missing_tick:
+            super().count(cpu, access, addr, size, value, data)
 
     def ready(self, cpu, access, addr, size, value, data):
         if self.words == self.cut_after:
@@ -210,40 +169,47 @@ class Board(Machine):
         if page:
             assert 0x40000 <= page < 0x100000 and page % 4096 == 0
             assert self.read(CONFIG) == 2 and self.read(VTOR) == 0
-            if self.enrolling:
-                assert self.edges and self.transfers == 1 and not self.wire
+            self.check_enrolling()
             cpu.mem_write(page, b'\xff'*4096)
             self.set(ERASEPAGE, 0)
             self.pages.append(page)
             if len(self.pages) == self.lose_power_on_page:
-                self.set(MAILBOX + 9*4, 0)
+                self.lose_power()
+
+    def blank_glass(self):
+        return self.screen == [b'\xff'*16]*128
+
+    def check_enrolling(self):
+        """Commit an owner only behind a blank, working display and clock."""
+        if self.enrolling:
+            assert self.read(RTC) and self.transfers == 1 and self.frames == [b'\x20\0']
+            assert self.high('LCD_DISP') and self.blank_glass()
 
     def write(self, cpu, access, addr, size, value, data):
         assert size == 4
         if addr < 0x100000:
-            if self.enrolling:
-                assert self.edges and self.transfers == 1 and not self.wire
+            self.check_enrolling()
             assert not self.acl_writes
             assert 0x40000 <= addr < 0xe3000 and addr % 4 == 0
             assert self.read(CONFIG) == 1 and self.read(VTOR) == 0
             assert self.read(addr) == 0xffffffff
             self.words += 1
             if self.words == self.lose_power_on_word:
-                self.set(MAILBOX + 9*4, 0)
+                self.lose_power()
         elif RTC1 <= addr < RTC1 + 0x1000:
             if addr == RTC1:
                 assert self.gesture and value == 1
                 assert self.read(RTC1 + 0x508) == 31
-                assert self.read(0x40000418) == 0x10001
-                self.running = True
+                assert self.read(LFCLKSTAT) == 0x10001
+                self.timing = True
             elif addr == RTC1 + 4 and value == 0:
-                assert self.read(0x40000418) == 0x10001 and not self.running
+                assert self.read(LFCLKSTAT) == 0x10001 and not self.timing
                 self.rtc1_ready = True
             elif addr == RTC1 + 0x508:
                 assert self.rtc1_ready
             elif addr == RTC1 + 4:
                 assert value == 1
-                self.running = False
+                self.timing = False
         elif RNG <= addr < RNG + 0x1000:
             assert self.rng is not None and self.read(VTOR) == self.read(CONFIG) == 0
             if addr == RNG:
@@ -255,11 +221,11 @@ class Board(Machine):
                     self.set(RNG + 0x100, 1)
                     self.draws += 1
                     if self.draws == self.lose_power_on_draw:
-                        self.set(MAILBOX + 9*4, 0)
+                        self.lose_power()
         elif WDT <= addr < WDT + 0x1000:
             self.check_acl()
             assert self.read(VTOR) == self.read(CONFIG) == self.read(RUNSTATUS) == 0
-            assert self.read(0x40000418) == 0x10001
+            assert self.read(LFCLKSTAT) == 0x10001
             assert addr in (WDT, WDT + 0x504, WDT + 0x508, WDT + 0x50c)
             if addr == WDT:
                 assert value == 1 and self.words > 0
@@ -267,32 +233,30 @@ class Board(Machine):
                 assert self.read(WDT + 0x508) == self.read(WDT + 0x50c) == 1
                 if not self.watchdog_fault:
                     self.set(RUNSTATUS, 1)
-        elif addr == RTC and self.enrolling:
-            if self.missing_tick:
-                return
+        elif addr == RTC:
             if self.lose_power_on_tick:
-                self.set(MAILBOX + 9*4, 0)
-        elif addr == SPI + 0x10:
-            self.transfers += 1
-            if self.enrolling and self.edges:
-                assert self.words and self.read(CONFIG) == 0
-                if self.stall_qr:
-                    return
-            scrub = self.entered is None and not self.enrolling
-            if scrub and self.pof_at_scrub:
-                self.set(self.pof_at_scrub, 1)
-            if scrub and self.lose_power_on_scrub:
-                self.set(MAILBOX + 9*4, 0)
-            if (scrub and self.stall_clear) or (not scrub and self.stall):
-                return  # neither END nor STOPPED will arrive
-        super().write(cpu, access, addr, size, value, data)
+                self.lose_power()
+        else:
+            if addr == SPI + 0x10:
+                self.transfers += 1
+                if self.enrolling and self.transfers > 1:
+                    assert self.words and self.read(CONFIG) == 0
+                    if self.stall_qr:
+                        self.lcd_fault = 'stuck'
+                if self.entered is None and not self.enrolling:
+                    if self.pof_at_scrub:
+                        self.set(self.pof_at_scrub, 1)
+                    if self.lose_power_on_scrub:
+                        self.lose_power()
+            super().write(cpu, access, addr, size, value, data)
 
     @property
     def enrolling(self):
         return self.draws != 0 and not self.link_rng
 
     def reset(self, cmd=0, data=b'', link_stream=None, confirmation=(0, 0), *,
-              wrong_id=False, reset_pin=None, keys=(), lose_power_at=None, power=True):
+              wrong_id=False, keys=(), lose_power_at=None, power=True, cause=0):
+        """Boot with RESETREAS as given. Zero means the supply was lost."""
         if link_stream is not None:
             assert self.rng is None and cmd in (2, 3, 6)
             self.rng = link_stream
@@ -300,16 +264,16 @@ class Board(Machine):
         self.gesture = keys
         self.lose_power_at = lose_power_at
         self.set_keys()
+        self.set(RESETREAS, cause)
+        self.set(FORCEPROTECT, 0xffffffff)
         for addr, value in inputs(cmd, data, power=power, confirmation=confirmation).items():
             self.set(addr, value)
-        if reset_pin is not None:
-            self.set(0x10001204, reset_pin)
         if wrong_id:
             self.set(0x10000060, 0)
         if data:
             self.cpu.mem_write(INPUT, data)
         try:
-            self.execute(self.read(4), limit=150_000_000)
+            self.boot()
         except (AssertionError, UcError):
             pc = self.cpu.reg_read(UC_ARM_REG_PC)
             print('Failed boot', hex(pc), 'state', self.read(MAILBOX + 8),
@@ -321,8 +285,8 @@ class Board(Machine):
                                 f'--stop-address={pc+48}',
                                 TARGET / 'thumbv7em-none-eabihf/release/loader'], check=False)
             raise
-        assert self.read(CONFIG) == 0 and not self.running
-        if self.rng is not None:
+        assert self.read(CONFIG) == 0 and not self.timing
+        if self.rng is not None and self.read(RNG):
             assert self.read(RNG + 4) == 1
             assert self.read(RNG + 0x100) == self.read(RNG + 0x200) == 0
         self.result = self.read(MAILBOX + 8)
@@ -332,8 +296,7 @@ class Board(Machine):
         return bytes(self.cpu.mem_read(0, 0x100000))
 
     def unowned(self):
-        pins = self.read(0x10001200), self.read(0x10001204)
-        return unowned_snapshot(self.cpu.mem_read(0, 0x100000), pins)
+        return self.cpu.mem_read(0, 0x100000) == blank()
 
     def check_handoff(self, slot, version, trial):
         assert self.result == (2 if trial else 7)
@@ -349,117 +312,88 @@ class Board(Machine):
     def health(self):
         # A trusted harness observes the clock. The application cannot use
         # the transport to confirm itself. This is not hardware isolation.
-        self.check_clock()
-        assert self.delay == 127 and not self.pixel(2, 2) and not self.pixel(4, 111)
-        self.compare()
-        assert self.delay == 128 and self.pixel(4, 111) and 0 < self.dirty < 128
-        self.edge(1)
-        self.edge(1)
-        # Inspect the minute wake target without sleeping past the trial.
-        assert self.delay == 7680 - self.edges and not self.pixel(4, 120)
-        if not self.read(RUNSTATUS):
-            self.compare()
-            assert self.delay == 7680
-        assert self.samples == 0
-        self.adc_code = 1536  # Simulated 3600 mV under load.
-        self.edge(1)
-        zero = [14, 17, 17, 17, 17, 17, 14]
-        assert self.samples == 1 and self.voltage_glyphs() == [
-            [30, 1, 1, 14, 1, 1, 30], [14, 16, 16, 30, 17, 17, 14], zero, zero]
+        self.settle()
+        assert self.big() == '00:00' and self.charge() == '80%' and self.parts.parked()
+        if not self.read(RUNSTATUS):  # a trial ends within four seconds
+            self.sleep()
+            assert self.big() == '00:01' and 0 < self.dirty < 64 and self.delay == MINUTE
         return self.vectors, self.version
 
 
-def check_qr_refresh(u, expected):
+def check_qr_rewrite(u, expected):
     """No new key generation or journal writes while an owner reads the QR."""
-    period = 128 * 60 * 60
-    mask = 0xffffff
+    period = 60*MINUTE
     writes = (u.words, u.pages.copy(), u.draws)
     assert u.read(0xe000e104) == 1 << 4 and u.read(RTC + 0x304) == 1 << 16
-    assert u.read(RTC + 0x540) == period+1
-    u.advance(period-12)
+    due = u.read(RTC + 0x540)
+    assert period <= due < period + 4
+    u.advance(period - 12)
+    u.dirty = 0
     u.execute()  # unrelated wake
-    assert not u.wire and u.read(RTC + 0x540) == period+1
-    for hours in (1, 36, 37):
-        # Jump ahead on the second pass to exercise delayed service and
-        # rearming across the 24-bit wrap with the same retained framebuffer.
+    assert not u.dirty and u.read(RTC + 0x540) == due
+    for hours in (1, 36, 1):
+        # A late second wake also carries the counter past its 24-bit wrap.
         u.screen = [bytes(16)]*128
-        u.advance(hours*period + 1 - u.edges)
-        u.set(RTC + 0x140, 1)
-        u.execute(limit=8_000_000)
-        u.receive_lcd()
+        before = u.now()
+        u.advance(hours*period)
+        u.dirty = 0
+        u.execute()
         assert u.dirty == 128 and u.screen == expected
-        assert u.read(RTC + 0x540) == ((hours+1)*period+1) & mask
-        assert not u.read(RTC + 0x140)
+        assert u.read(RTC + 0x540) == (before + (hours+1)*period) & MASK
         assert writes == (u.words, u.pages, u.draws) and u.read(MAILBOX + 8) == 4
     # A short transfer must signal failure, not retry on every wake.
-    u.short_line = True
+    u.lcd_fault = 'short'
     u.advance(period)
-    u.set(RTC + 0x140, 1)
-    u.pending_wakes(keys=False)
-    u.execute(limit=48_000_000)
-    assert u.read(MAILBOX + 8) == 0xed and not u.rgb()
-    assert u.rgb_events == [(u.edges, 'red')]*3
+    u.execute()
+    assert u.read(MAILBOX + 8) == 0xed and not u.rgb() and u.light_log == ['R', '']*3
     assert writes == (u.words, u.pages, u.draws)
-    assert u.read(SPI + 0x500) == 0 and u.selected_at is None
-    u.check_parked(keys=False)
-    print('Rewrote simulated QR across wake, RTC wrap and short DMA without owner changes.')
-
-
-def check_unowned(flash):
-    """Observe the fixture before first boot. No command can re-blank a watch."""
-    pins = (18, 18)
-    assert Board(flash).unowned()
-    for invalid in [(18,), (18, 17), (0xffffffff, 18), (0x80000012, 18)]:
-        assert not unowned_snapshot(flash, invalid)
-    assert not unowned_snapshot(flash[:-1], pins)
-    assert not unowned_snapshot(flash+b'\xff', pins)
-    # One changed byte in each region, including the end of user storage.
-    for offset in (4, 0x3ffff, 0x40000, 0x90000, 0xe0000, 0xe1000, 0xe2000, 0xe3000, 0xfffff):
-        dirty = bytearray(flash)
-        dirty[offset] ^= 1
-        assert not unowned_snapshot(dirty, pins)
+    assert u.read(SPI + 0x500) == 0 and u.selected is None
+    print('Rewrote the simulated QR across wake, RTC wrap and short DMA without owner changes.')
 
 
 def main():
     flash = blank()
-    check_unowned(flash)
     u = Board(flash)
-    u.retain_pins()
-    prior = u.cpu.mem_read(P0, 0xC00)
-    assert u.reset(wrong_id=True) == flash and u.result == 0xee
-    assert not u.observed_idle and u.cpu.mem_read(P0, 0xC00) == prior
-    for scenario in ('idle', 'watchdog', 'power', 'routing'):
+    assert u.reset() == flash and u.result == 8
+    idle_pins = u.pins()
+    assert not any(high for high, _ in idle_pins.values())
+    wrong = Board(flash)
+    wrong.retain_pins(idle_pins)
+    before = wrong.pins()
+    assert wrong.reset(wrong_id=True) == flash and wrong.result == 0xee
+    assert not wrong.observed_idle and wrong.pins() == before
+    for scenario in ('idle', 'watchdog', 'power'):
         retained = Board(flash)
-        retained.retain_pins()
+        retained.retain_pins(idle_pins)
         if scenario == 'watchdog':
             retained.set(RUNSTATUS, 1)
-        saved = retained.reset(power=scenario != 'power',
-                               reset_pin=17 if scenario == 'routing' else 18)
+        saved = retained.reset(power=scenario != 'power')
         assert saved == flash and retained.result == (8 if scenario == 'idle' else 0xee)
-        assert retained.observed_idle and not retained.transfers
-        retained.check_idle_pins()
-    print('Retained D2 GPIO cleared before boot, power, watchdog and reset-routing exits.')
-    for pin in (0xffffffff, 17, 0x80000012):
-        unprovisioned = Board(flash)
-        assert unprovisioned.reset(reset_pin=pin) == flash
-        assert unprovisioned.result == 0xee and not unprovisioned.pages
-        assert not unprovisioned.unowned()
+        assert retained.observed_idle and not retained.transfers and retained.pins() == idle_pins
+    print('Retained GPIO cleared before boot, power and watchdog exits.')
     # Reboot repeatedly on incidental power. The RNG hook fails on
     # any access when no entropy fixture is installed. A pending host
     # command cannot substitute for local consent.
     for cmd, gesture, expected in [
         (0, (), 8), (0, (), 8), (2, (), 0xee), (6, (), 0xee), (5, (), 0xee),
-        (0, ((16000, 2),), 8), (0, ((1400, 2),), 8), (0, CANCEL_KEYS, 8),
-        (0, WIPE_KEYS, 8), (6, CANCEL_KEYS, 8), (0, ((64, 2), (140, 0), (16000, 2)), 8),
+        (0, ((16000, 1),), 8), (0, ((1400, 1),), 8), (0, CANCEL_KEYS, 8),
+        (0, WIPE_KEYS, 8), (6, CANCEL_KEYS, 8), (0, ((64, 1), (140, 0), (16000, 1)), 8),
+        # Another key at power-up does not enter recovery.
+        (0, ((16000, 2),), 8), (0, ((16000, 5),), 8), (0, ((64, 4), (140, 0), (1400, 1)), 8),
     ]:
         idle = Board(flash)
         assert idle.reset(cmd, keys=gesture) == flash and idle.result == expected
         assert idle.unowned() and not idle.entered and not idle.transfers
         assert not idle.words and not idle.pages and not idle.draws
+    # KEY1 held through any reset that kept the supply means nothing.
+    for cause in (1, 2, 4, 8, 1 << 16):
+        awake = Board(flash)
+        assert awake.reset(keys=ACTIVATE_KEYS, cause=cause) == flash and awake.result == 8
+        assert not awake.ticks
     no_clock = Board(flash)
-    no_clock.set(0x40000418, 0x10000)
+    no_clock.set(LFCLKSTAT, 0x10000)
     assert no_clock.reset(keys=ACTIVATE_KEYS) == flash and no_clock.result == 0xec
-    assert no_clock.rgb_events == [(0, 'red')]*2 and not no_clock.rgb()
+    assert no_clock.light_log == ['R', '']*2 and not no_clock.rgb()
     assert no_clock.unowned() and not no_clock.transfers and not no_clock.draws
     weak = Board(flash)
     assert weak.reset(keys=ACTIVATE_KEYS, lose_power_at=800) == flash
@@ -474,19 +408,21 @@ def main():
         fault.set(RNG + 0x100, 1)  # stale ready flag
         assert fault.reset(keys=ACTIVATE_KEYS) == flash and fault.result == 0xee
         assert not fault.pages and not fault.words and not fault.transfers
-    # Do not claim a watch if the initial clear, the first inversion
-    # tick or the final power check failed. Each retry still needs consent.
-    for fault, expected in [('stall', 0xea), ('short_spi', 0xea),
-                            ('missing_tick', 0xea), ('lose_power_on_tick', 0xee)]:
+    # Do not claim a watch if the clock, the initial clear or a power check
+    # failed. Each retry still needs consent.
+    for name, value, expected, transfers, blinks in [
+        ('lcd_fault', 'hang', 0xea, 1, 3), ('lcd_fault', 'stuck', 0xea, 1, 3),
+        ('lcd_fault', 'short', 0xea, 1, 3), ('missing_tick', True, 0xea, 0, 2),
+        ('lose_power_on_tick', True, 0xee, 0, 0),
+    ]:
         blocked = Board(flash, rng=SECOND)
-        setattr(blocked, fault, True)
-        assert blocked.reset(keys=ACTIVATE_KEYS) == flash and blocked.result == expected, fault
-        assert blocked.unowned() and blocked.transfers == 1
+        setattr(blocked, name, value)
+        assert blocked.reset(keys=ACTIVATE_KEYS) == flash and blocked.result == expected, value
+        assert blocked.unowned() and blocked.transfers == transfers
         assert not blocked.words and not blocked.pages and not blocked.entered
-        count = {'missing_tick': 2, 'lose_power_on_tick': 0}.get(fault, 3)
-        assert blocked.rgb_events == [(0, 'red')]*count and not blocked.rgb()
+        assert blocked.light_log == ['R', '']*blinks and not blocked.rgb()
         assert Board(flash).reset() == flash
-    print('LCD startup faults and power loss at the first tick left the watch unowned.')
+    print('LCD and clock startup faults and power loss at the first tick left the watch unowned.')
 
     # A QR transfer error after commit must never expose the credential
     # on the next boot. Only another physical wipe can replace it.
@@ -495,7 +431,7 @@ def main():
     unseen = dark.reset(keys=ACTIVATE_KEYS)
     assert dark.result == 0xed and dark.transfers == 2 and unseen != flash
     assert not dark.unowned()
-    assert dark.rgb_events == [(1, 'red')]*3 and not dark.rgb()
+    assert dark.light_log == ['R', '']*3 and not dark.rgb()
     locked = Board(unseen)
     assert locked.reset() == unseen and locked.result == 1 and not locked.transfers
     replaced = Board(unseen, rng=SEED)
@@ -507,26 +443,25 @@ def main():
     flash = u.reset(keys=ACTIVATE_KEYS)
     assert u.result == 4 and u.draws == 32 and u.pages == [0xe0000] and u.words > 0
     assert not u.unowned()
-    print('Unowned snapshot rejected unseen enrollment, ordinary enrollment and physical wipe.')
+    print('Unseen enrollment, ordinary enrollment and a physical wipe each left an owner.')
 
     # Carry actual enrollment pixels through MCU resets. The no-app path
     # leaves the panel dark, but the pixel memory still contains the QR.
-    u.receive_lcd()
     pixels = u.screen.copy()
-    assert 0 < u.dirty <= 128 and pixels != [b'\xff'*16]*128
-    check_qr_refresh(u, pixels)
+    assert pixels != [b'\xff'*16]*128
+    check_qr_rewrite(u, pixels)
     dark = Board(flash, pixels=pixels)
     assert dark.reset() == flash and dark.result == 1 and dark.screen == pixels
-    assert not dark.transfers and not dark.edges
+    assert not dark.transfers
 
     # A failed scrub must never enter an app or consume a staged trial.
-    blocked = Board(flash, pixels=dark.screen, stall_clear=True)
+    blocked = Board(flash, pixels=dark.screen, lcd_fault='hang')
     staged = blocked.reset(2, update('a', 9, 10), link_samples(10))
     assert blocked.result == 1 and blocked.entered is None and blocked.transfers == 1
-    assert not blocked.read(RUNSTATUS) and blocked.screen == pixels and not blocked.edges
-    assert blocked.rgb_events == [(0, 'red')]*3 and not blocked.rgb()
+    assert not blocked.read(RUNSTATUS) and blocked.screen == pixels
+    assert blocked.light_log == ['R', '']*3 and not blocked.rgb()
     short = Board(staged, pixels=blocked.screen)
-    short.short_spi = True
+    short.lcd_fault = 'short'
     assert short.reset() == staged and short.result == 1 and short.entered is None
     assert not short.read(RUNSTATUS) and short.transfers == 1 and short.screen == pixels
     weak = Board(staged, pixels=short.screen)
@@ -551,15 +486,15 @@ def main():
     # After the clear the trial needs a crystal-backed watchdog.
     # A running RC oscillator must not authorize app entry.
     no_timer = Board(staged, pixels=short.screen)
-    no_timer.set(0x40000418, 0x10000)
+    no_timer.set(LFCLKSTAT, 0x10000)
     failed = no_timer.reset()
     assert no_timer.result == 0xef and not no_timer.entered and not no_timer.read(RUNSTATUS)
-    assert no_timer.rgb_events == [(0, 'red')]*2 and not no_timer.rgb()
+    assert no_timer.light_log == ['R', '']*2 and not no_timer.rgb()
     fallback = Board(failed)
     fallback.reset()
-    assert fallback.result == 1 and not fallback.entered and not fallback.rgb_events
+    assert fallback.result == 1 and not fallback.entered and not fallback.light_log
     retry = Board(staged, pixels=short.screen)
-    retry.retain_pins()
+    retry.retain_pins(idle_pins)
     retry.reset(6)  # an upload request cannot steal a staged boot
     assert retry.observed_idle and not retry.draws
     retry.check_handoff('a', 9, True)
@@ -584,7 +519,7 @@ def main():
         print(f'Clock {slot.upper()} v{version} at {u.vectors:#x}, '
               f'{len(u.pages)} erases, {u.words} programmed words')
         if stall:
-            assert u.transfers == 2 and not u.edges and not u.read(RTC + 0x540)
+            assert u.transfers == 2 and not u.read(RTC + 0x540)
             return None
         return u.health()
 
@@ -643,16 +578,22 @@ def main():
         ignored = Board(flash)
         assert ignored.reset(cmd) == flash and ignored.result == 0xee
         assert not ignored.pages and not ignored.words and not ignored.vectors
-    for gesture in (ACTIVATE_KEYS, CANCEL_KEYS, ((16000, 2),), ((64, 2), (16000, 5)),
-                    ((64, 2), (140, 0), (5100, 5)), ((64, 2), (140, 0), (16000, 5))):
+    for gesture in (ACTIVATE_KEYS, CANCEL_KEYS, ((16000, 1),), ((64, 1), (16000, 5)),
+                    ((64, 1), (140, 0), (5100, 5)), ((64, 1), (140, 0), (16000, 5)),
+                    ((64, 1), (140, 0), (190, 5), (5520, 7))):
         safe = Board(flash)
         # A stale request to confirm a trial must lose to physical recovery.
         assert safe.reset(5, keys=gesture) == flash and safe.result == 1
         assert safe.ticks and not safe.pages and not safe.words and not safe.vectors
+    # Without the recovery button, or with another key, KEY1 is an app key.
+    for cause, gesture in [(1, WIPE_KEYS), (4, WIPE_KEYS), (0, ((16000, 2),)), (0, ((16000, 5),))]:
+        app = Board(flash)
+        assert app.reset(keys=gesture, cause=cause) == flash and not app.ticks
+        app.check_handoff('a', 11, False)
     weak = Board(flash)
     assert weak.reset(keys=WIPE_KEYS, lose_power_at=4000) == flash
     assert weak.result == 0xee and weak.ticks > 5200 and not weak.pages
-    print('Reset routing, GPIO precedence, partial and stuck holds and power loss passed.')
+    print('Reset causes, GPIO precedence, partial and stuck holds and power loss passed.')
     launch('b', 12, trial=True, stall=True)
     launch('a', 11)  # simulated watchdog reset after B stalled on the display
     b = launch('b', 13, trial=True)

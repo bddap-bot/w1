@@ -154,7 +154,7 @@ pub(crate) fn authenticate(
     Ok(info.payload_len)
 }
 
-/// Verify exactly one D2 package, requiring a version strictly above `version_floor`.
+/// Verify exactly one package, requiring a version strictly above `version_floor`.
 /// A successful result alone does not authorize a jump. Use [crate::boot] for that.
 pub fn verify(
     image: &[u8],

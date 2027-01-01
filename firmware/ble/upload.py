@@ -1,4 +1,4 @@
-"""W1 D2 client for a recovery-mode GATT service. Use only on a test bench."""
+"""Client for a recovery-mode GATT service. Use only on a test bench."""
 import argparse
 import asyncio
 import os
