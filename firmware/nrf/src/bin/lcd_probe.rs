@@ -14,7 +14,7 @@ fn exercise() -> Result<(), Error> {
     let mut screen = Display::start(&mut panel)?;
     screen.pixel(0, 0, Color::Black);
     screen.flush()?;
-    // Leave a pending compare wake for the shutdown code to retire.
+    // Wake once, then exercise shutdown with the compare already masked.
     unsafe { w1_nrf::wait_for_refresh() };
     unsafe { panel.prepare_power_off() }
 }

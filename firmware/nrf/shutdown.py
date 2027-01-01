@@ -103,12 +103,17 @@ class Probe(Machine):
     def observe(self, cpu, access, addr, size, value, data):
         if addr == CHENCLR and value == 30:
             return  # release the four pulse routes, preserve inversion
-        if addr == ICPR1 and CHENCLR not in self.steps:
-            return  # wait_for_refresh rechecks the deadline
+        if addr in (ICER1, ICPR1) and CHENCLR not in self.steps:
+            # wait_for_refresh consumes its own deadline before T5.
+            assert value == 16
+            reg = ISER1 if addr == ICER1 else ISPR1
+            self.set(reg, self.read(reg) & ~value)
+            return
         self.steps[addr] = self.count
         if addr == TIMER3:
             assert self.read(CHEN) & 1 == 1 and self.read(VCOM) and self.read(DISP)
             assert self.ticks_read >= 3
+            assert not self.read(ISER1) and not self.read(RTC + 0x304)
         elif addr == CHENCLR:
             assert value == 1 and self.selected_at is None
             assert self.wire == b'\x20\0' and self.read(SPI + 0x54c) == 2
@@ -161,7 +166,10 @@ class Probe(Machine):
             if addr == SPI + 0x14 and self.fault == 'timeout':
                 self.set(SPI + 0x104, 1)
             if addr in (RTC + 0x308, RTC + 0x348):
-                assert self.read(CHEN) == 0x80
+                if CHENCLR in self.steps:
+                    assert self.read(CHEN) == 0x80
+                else:
+                    assert addr == RTC + 0x308 and self.read(CHEN) == 1
                 assert value == (1 if addr == RTC + 0x348 else 1 << 16)
                 self.set(addr - 4, self.read(addr - 4) & ~value)
             if addr == RTC + 4:

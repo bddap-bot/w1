@@ -395,11 +395,13 @@ def check_qr_refresh(u, expected):
     u.short_line = True
     u.advance(period)
     u.set(RTC + 0x140, 1)
+    u.pending_wakes(keys=False)
     u.execute(limit=48_000_000)
     assert u.read(MAILBOX + 8) == 0xed and not u.rgb()
     assert u.rgb_events == [(u.edges, 'red')]*3
     assert writes == (u.words, u.pages, u.draws)
     assert u.read(SPI + 0x500) == 0 and u.selected_at is None
+    u.check_parked(keys=False)
     print('Rewrote simulated QR across wake, RTC wrap and short DMA without owner changes.')
 
 

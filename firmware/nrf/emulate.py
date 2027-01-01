@@ -305,6 +305,36 @@ class Machine:
         return [[sum(self.pixel(45 + 6*k + x, 117 + y) << (4-x) for x in range(5))
                  for y in range(7)] for k in range(4)]
 
+    def pending_wakes(self, *, keys):
+        """Inject pending bits and model write-one-to-clear registers."""
+        clear = {0xe000e184: 0xe000e104, 0xe000e284: 0xe000e204, RTC + 0x308: RTC + 0x304}
+        self.set(0xe000e204, 16)
+        assert self.read(0xe000e104) == 16 and self.read(RTC + 0x304) == 1 << 16
+        if keys:
+            clear.update({0xe000e180: 0xe000e100, 0xe000e280: 0xe000e200,
+                          GPIOTE + 0x308: GPIOTE + 0x304})
+            self.set(0xe000e200, 64)
+            self.set(GPIOTE + 0x17c, 1)
+            assert self.read(0xe000e100) == 64 and self.read(GPIOTE + 0x304) == 1 << 31
+
+        def clear_bits(cpu, access, addr, size, value, data):
+            target = clear[addr]
+            assert size == 4
+            self.set(target, self.read(target) & ~value)
+
+        for addr in clear:
+            self.cpu.hook_add(UC_HOOK_MEM_WRITE, clear_bits, begin=addr, end=addr+3)
+
+    def check_parked(self, *, keys):
+        for addr in (0xe000e104, 0xe000e204, RTC + 0x304, RTC + 0x140):
+            assert not self.read(addr), hex(addr)
+        if keys:
+            for addr in (0xe000e100, 0xe000e200, GPIOTE + 0x304, GPIOTE + 0x17c,
+                         P1 + 0x728, P1 + 0x72c, P1 + 0x730):
+                assert not self.read(addr), hex(addr)
+        assert not self.timer_powered and not self.read(RTC + 4)
+        self.advance(128)  # RTC TICK and inversion survive the terminal fault.
+
     def compare(self):
         self.advance(self.delay)
         self.set(RTC + 0x140, 1)
@@ -688,11 +718,12 @@ def check_rgb(u, exit_key, short_spi=False):
         u.advance(u.delay)
         u.set(RTC + 0x140, 1)
         u.short_spi = True
+        u.pending_wakes(keys=True)
         u.execute(limit=45_000_000)
         assert u.rgb_events[5:] == [(u.edges, 'red')]*3
         assert len(u.wire) == 20 and u.wire[0] == 0x80 and u.read(SPI + 0x500) == 0
         assert u.selected_at is None
-        u.advance(128)  # inversion route still armed with the CPU asleep
+        u.check_parked(keys=True)
     else:
         u.edge(exit_key)
         assert u.dirty and u.delay == 128 - u.edges % 128

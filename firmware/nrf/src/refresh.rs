@@ -11,6 +11,7 @@ pub(super) const MASK: u32 = 0xff_ffff;
 pub(super) const COUNTER: u32 = RTC + 0x504;
 const COMPARE: u32 = RTC + 0x140;
 const ISER1: u32 = 0xe000_e104;
+const ICER1: u32 = 0xe000_e184;
 const ICPR1: u32 = 0xe000_e284;
 const RTC_IRQ: u32 = 1 << (36 - 32);
 
@@ -20,9 +21,7 @@ pub(super) fn elapsed(now: u32, start: u32) -> u32 {
 
 /// Return true only when the deadline still lies ahead after arming.
 pub(super) fn schedule(io: &mut Io, start: u32, delay: u32) -> bool {
-    io.write(COMPARE, 0);
-    io.read(COMPARE);
-    io.write(ICPR1, RTC_IRQ);
+    clear_compare(io);
     io.write(ISER1, RTC_IRQ);
     io.write(RTC + 0x304, 1 << 16);
     let spent = elapsed(io.read(COUNTER), start);
@@ -35,13 +34,32 @@ pub(super) fn schedule(io: &mut Io, start: u32, delay: u32) -> bool {
     elapsed(io.read(COUNTER), start) < target
 }
 
-/// Stop RTC2 and its compare wake path, retaining the shared LFCLK.
-pub(super) fn stop(io: &mut Io) -> bool {
-    const ICER1: u32 = 0xe000_e184;
-    const ISPR1: u32 = 0xe000_e204;
-    let tick = RTC + 0x100;
+/// Mask only the compare wake. Keep the TICK event and inversion alive.
+fn mask_compare(io: &mut Io) {
     io.write(ICER1, RTC_IRQ);
     io.write(RTC + 0x308, 1 << 16); // INTENCLR.COMPARE0
+    io.read(RTC + 0x304);
+}
+
+fn clear_compare(io: &mut Io) {
+    io.write(COMPARE, 0);
+    io.read(COMPARE);
+    io.write(ICPR1, RTC_IRQ);
+}
+
+pub(super) fn retire_compare(io: &mut Io) {
+    // The bench can fail before LFCLK or RTC2 registers are available.
+    if io.read(ISER1) & RTC_IRQ != 0 {
+        mask_compare(io);
+        clear_compare(io);
+    }
+}
+
+/// Stop RTC2 and its compare wake path, retaining the shared LFCLK.
+pub(super) fn stop(io: &mut Io) -> bool {
+    const ISPR1: u32 = 0xe000_e204;
+    let tick = RTC + 0x100;
+    mask_compare(io);
     io.write(RTC + 0x348, 1); // EVTENCLR.TICK
     io.write(RTC + 4, 1);
     io.read(COUNTER);
@@ -52,9 +70,7 @@ pub(super) fn stop(io: &mut Io) -> bool {
     io.write(RTC + 0x508, 0);
     let stopped = io.read(RTC + 0x508) == 0;
     io.write(tick, 0);
-    io.write(COMPARE, 0);
-    io.read(COMPARE);
-    io.write(ICPR1, RTC_IRQ);
+    clear_compare(io);
     stopped
         && io.read(RTC + 0x304) & (1 << 16) == 0
         && io.read(RTC + 0x344) & 1 == 0
@@ -81,4 +97,6 @@ pub unsafe fn wait_for_refresh() {
     while schedule(&mut io, start, REFRESH_TICKS) {
         io.sleep();
     }
+    // A failed QR redraw can park here permanently without another wait.
+    retire_compare(&mut io);
 }

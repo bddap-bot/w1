@@ -20,7 +20,9 @@ use w1_bsp::{
 const MINUTE: u32 = 60 * HZ;
 const DAY: u32 = 1440 * MINUTE;
 const PORT: u32 = GPIOTE + 0x17c;
+const PORT_IRQ: u32 = 1 << 31;
 const ISER0: u32 = 0xe000_e100;
+const ICER0: u32 = 0xe000_e180;
 const ICPR0: u32 = 0xe000_e280;
 const GPIO_IRQ: u32 = 1 << 6;
 
@@ -42,21 +44,31 @@ pub(super) fn check_motion(bus: &mut MotionBus) -> bool {
         .is_ok()
 }
 
-pub(super) fn wait(controls: &mut Controls, raw: [bool; 3], start: u32, delay: u32) {
-    let io = &mut controls.0;
-    let pins = [KEY1, KEY2, KEY3];
-    for pin in pins {
-        io.write(config(pin), 0);
+fn configure_wake(io: &mut Io, levels: Option<[bool; 3]>) {
+    io.write(GPIOTE + 0x308, PORT_IRQ);
+    io.read(GPIOTE + 0x304);
+    for (index, pin) in [KEY1, KEY2, KEY3].into_iter().enumerate() {
+        let sense = match levels {
+            Some(keys) if keys[index] => 2, // active low, wake on release
+            Some(_) => 3,                   // wake on press
+            None => 0,
+        };
+        io.write(config(pin), sense << 16);
     }
     io.write(PORT, 0);
     io.read(PORT);
     io.write(ICPR0, GPIO_IRQ);
+}
+
+pub(super) fn wait(controls: &mut Controls, raw: [bool; 3], start: u32, delay: u32) {
+    let io = &mut controls.0;
+    // Nordic GPIOTE "Port event". Mask before changing SENSE. DETECT
+    // may set PORT as soon as the new level is configured.
+    configure_wake(io, Some(raw));
     io.write(ISER0, GPIO_IRQ);
-    io.write(GPIOTE + 0x304, 1 << 31);
-    for (pin, pressed) in pins.into_iter().zip(raw) {
-        io.write(config(pin), (if pressed { 2 } else { 3 }) << 16);
-    }
-    // A pending interrupt can wake WFI even with PRIMASK set.
+    io.write(GPIOTE + 0x304, PORT_IRQ);
+    // Resample every key in case we cleared a real transition. A later
+    // pending interrupt can wake WFI even with PRIMASK set.
     if schedule(io, start, delay) && controls.pressed() == raw {
         controls.0.sleep();
     }
@@ -308,8 +320,17 @@ fn pattern<P: Panel>(lcd: &mut Display<P>, black: impl Fn(i16, i16) -> bool) {
     }
 }
 
+// A failed redraw can arrive with both wake sources still pending. Keep
+// inversion and WDT, but do not let either IRQ wake the terminal WFI.
+pub(super) fn retire_wakes(io: &mut Io) {
+    io.write(ICER0, GPIO_IRQ);
+    configure_wake(io, None);
+    super::refresh::retire_compare(io);
+}
+
 #[cfg(not(test))]
 fn stop_on_fault(controls: &mut Controls, fault: super::Error) -> ! {
+    retire_wakes(&mut controls.0);
     controls.signal_fault(fault);
     loop {
         controls.0.sleep();

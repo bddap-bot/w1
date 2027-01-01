@@ -35,6 +35,7 @@ pub(super) struct Io {
     rtc1_step: u32,
     vcom: bool,
     sleeps: usize,
+    race_on_sense: Option<(u32, u32)>,
     crystal_missing: bool,
     watchdog_fault: bool,
     rng_bytes: Vec<u8>,
@@ -112,6 +113,30 @@ impl Io {
                 assert_eq!(value, 1);
                 if self.rng_bad_register != Some(0x4000_d304) {
                     self.registers.insert(0x4000_d304, 0);
+                }
+            }
+            0x4000_6308 | 0x4002_4308 => {
+                let remaining = self.read(addr - 4) & !value;
+                self.registers.insert(addr - 4, remaining);
+            }
+            0xe000_e180 | 0xe000_e184 | 0xe000_e280 | 0xe000_e284 => {
+                let remaining = self.read(addr - 0x80) & !value;
+                self.registers.insert(addr - 0x80, remaining);
+            }
+            0x5000_0a28 | 0x5000_0a2c | 0x5000_0a30 => {
+                assert_eq!(self.read(0x4000_6304) & (1 << 31), 0);
+                if let Some((target, levels)) = self.race_on_sense {
+                    if target == addr && value != 0 {
+                        self.registers.insert(P1 + 0x510, levels);
+                        self.registers.insert(0x4000_617c, 1);
+                        self.race_on_sense = None;
+                    }
+                }
+            }
+            0x4000_6304 => {
+                assert_eq!(self.read(0x4000_617c), 0);
+                for pin in 10..=12 {
+                    assert!(matches!(self.read(P1 + 0x700 + 4 * pin) >> 16, 2 | 3));
                 }
             }
             0x4000_d200 | 0x4000_d504 if Some(addr) == self.rng_bad_register => {
@@ -881,6 +906,56 @@ fn key_wake_and_rtc_deadlines_survive_wrap_and_late_work() {
     keys.0.write(P1 + 0x510, 0);
     bench::wait(&mut keys, state, 4, 128);
     assert_eq!(keys.0.sleeps, 1);
+}
+
+#[test]
+fn key_races_while_rearming_do_not_sleep_over_a_held_change() {
+    for before in 0..8 {
+        for after in 0..8 {
+            for pin in 10..=12 {
+                let mut keys = Controls::configure(Io::default());
+                keys.0.write(P1 + 0x510, before << 10);
+                let sample = keys.pressed();
+                bench::wait(&mut keys, sample, 0, 128);
+                assert_eq!(keys.0.sleeps, 1);
+                keys.0.race_on_sense = Some((P1 + 0x700 + 4 * pin, after << 10));
+                bench::wait(&mut keys, sample, 0, 128);
+                assert_eq!(keys.0.sleeps, if before == after { 2 } else { 1 });
+                assert!(keys.0.race_on_sense.is_none());
+                assert_eq!(keys.0.read(0x4000_617c), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn retire_both_pending_wakes_without_stopping_inversion() {
+    let mut keys = Controls::configure(Io::default());
+    bench::retire_wakes(&mut keys.0);
+    assert_eq!(keys.0.read(0x4002_4308), 0); // no RTC access before startup
+    bench::wait(&mut keys, [true; 3], 0, 10);
+    let io = &mut keys.0;
+    io.write(0x4000_617c, 1);
+    io.write(0x4002_4140, 1);
+    io.write(0x4002_4344, 1);
+    io.write(0x4001_f504, 1);
+    for (base, mask) in [(0xe000_e100, 0x40), (0xe000_e104, 0x10)] {
+        io.write(base, mask | 2);
+        io.write(base + 0x100, mask | 2);
+    }
+    bench::retire_wakes(io);
+    for addr in [0xe000_e100, 0xe000_e104, 0xe000_e200, 0xe000_e204] {
+        assert_eq!(io.read(addr), 2);
+    }
+    for addr in [
+        0x4000_617c, 0x4000_6304, 0x4002_4140, 0x4002_4304,
+        0x5000_0a28, 0x5000_0a2c, 0x5000_0a30,
+    ] {
+        assert_eq!(io.read(addr), 0);
+    }
+    assert_eq!(io.read(0x4002_4344), 1);
+    assert_eq!(io.read(0x4001_f500), 1);
+    assert_eq!(io.read(0x4002_4004), 0);
 }
 
 #[test]
