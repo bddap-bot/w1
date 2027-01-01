@@ -409,7 +409,7 @@ Run `python3 studies/W1D/electrical/usb_capture.py --self-test` to exercise both
 - The 45 mA input test assumes +20% on programmed current, −0.5% on R18 (40.20 mA combined) and 4 mA other PMIC draw rounded up in total. [Section 9.17](https://e-peas.com/documents/AEM13920/DS-AEM13920.pdf#page=66) shows variation. Measure limits across operating conditions before relying on these allowances.
 - At constant 33.33 mA, replacing 150 mAh would take 4.50 hours. Recovery, taper and use while charging add time. The reduced charge ceiling and early cutoff also change usable capacity.
 - At 5 V in and 3 V on STO, the linear path would dissipate about 67 mW at full current. The datasheet's 50 °C/W package figure suggests roughly 3.3 °C junction rise if all that loss were in the IC. Measure the cell, enclosure and skin-contact surface in the assembled watch, including bright sun. Package thermal resistance alone cannot establish safe touch temperatures.
-- The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, 40 mA at 3 V draws about 36 mA from STO. The pack would discharge at roughly 2.7 mA even with full charging current. At the D2 allowance of 98 mA, STO supplies about 88 mA and the pack contributes about 55 mA while plugged in. The supply must support simultaneous loads without application scheduling. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
+- The load takes part of the available charge current. At 3.7 V and an assumed 90% conversion efficiency, 40 mA at 3 V draws about 36 mA from STO. The pack would discharge at roughly 2.7 mA even with full charging current. At the D2 allowance of 98 mA, STO supplies about 88 mA and the pack contributes about 55 mA while plugged in. [Requirement E3](../../REQUIREMENTS.md#power) applies. Test recovery with a depleted pack and a runaway app. A physical recovery request must be able to hold the app off while charging.
 
 ## Panel attachment
 
@@ -657,7 +657,7 @@ These are sensitivity calculations. Temperature, DC bias, ageing and production 
 
 The first [schematic](electrical/README.md) uses resistors as conservative current limits. Allow for lower brightness and shorter IR range. The following table sets stress budgets and design targets. It does not predict the resistor-driven optical output.
 
-Use independent hardware current limits on the 3 V rail. Both emitters default off at reset. Size the circuit for an app holding both on continuously, with the receiver powered and all other functions active. PWM may dim the flashlight. Electrical stability must never depend on a duty cycle or timeout.
+Use independent hardware current limits on the 3 V rail. Both emitters default off at reset. Size the circuit for an app holding both on continuously, with the receiver powered and all other functions active. PWM may dim the flashlight. [Requirement E6](../../REQUIREMENTS.md#power) applies.
 
 | Load | Allowance | Design check |
 | --- | ---: | --- |
@@ -703,6 +703,6 @@ The sensor bank is 5.40 µF plus the 0.22 µF compass reference. Add 20% and rou
 
 ### Tests still required
 
-1. [Simultaneous operation #4](https://github.com/bddap-bot/w1/issues/4). Run the CPU, BLE, RGB, mic and sounder together. Repeat with MCU DC/DC disabled and both emitters and the receiver active. Exercise the load steps in the table with aged and cold packs, near cutoff, during source changes and through charge taper. Scope STO, the 3 V rail at the LCD and MCU, sensor power, resets and radio behavior. Require every device to stay within specifications without app-managed staggering.
+1. [Simultaneous operation #4](https://github.com/bddap-bot/w1/issues/4). Run the CPU, BLE, RGB, mic and sounder together. Repeat with MCU DC/DC disabled and both emitters and the receiver active. Exercise the load steps in the table with aged and cold packs, near cutoff, during source changes and through charge taper. Scope STO, the 3 V rail at the LCD and MCU, sensor power, resets and radio behavior. Pass or fail against [requirement E3](../../REQUIREMENTS.md#power).
 2. [Backfeeding #7](https://github.com/bddap-bot/w1/issues/7). Use switched-domain pull-ups and hardware isolation with powered-off protection for signals that can energize an unpowered sensor or microphone. Exercise every driven level during reset, sleep and power removal. Check SWD, battery sensing, VBUS unplug, dark panel and pack disconnect for reverse current. Firmware pin discipline alone cannot guarantee isolation for arbitrary apps.
 3. Verify startup from an empty or protection-tripped pack, failed or disconnected NTC, unplug during radio and flash activity, charge cutoff under sustained use and safe behavior with a missing pack. Test thermal limits off-wrist before wear trials. Record actual charge curves, dark current and recovered solar energy before quoting runtime.

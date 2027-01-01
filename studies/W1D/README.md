@@ -1,12 +1,12 @@
 # W1D · Rechargeable watch study
 
-**D2 Direct** is the current design. The [assembly study](assembly.md) puts the solar strip, light sensor, RGB LED and microphone inlet on the display face. The flashlight and infrared pair face the 12 o’clock edge. The rear carries a soldered NFC coil. All functions should remain available with the enclosure removed.
+**D2 Direct** is the current design. The [assembly study](assembly.md) puts the solar strip, light sensor, RGB LED and microphone inlet on the display face. The flashlight and infrared pair face the 12 o’clock edge. The rear carries a soldered NFC coil. [Requirements](../../REQUIREMENTS.md) B1 and E3 cover operation without the enclosure and with simultaneous loads.
 
-**Unbuilt.** The feature set is provisionally frozen. D2 has a [draft schematic and shared pin map](electrical/README.md), [emulated loader and Rust BSP](../../firmware/) and nominal fit and power calculations. The [trial PCB](electrical/board.md) places 153/153 schematic references and routes 460/460 terminals. The BOM covers 139 items in 77 groups. The remaining 14 references are test pads. Fabrication, assembly, firmware and cell qualification remain open. Read the [independent review](review.md) before reusing any part of it.
+**Unbuilt.** D2 has a [draft schematic and shared pin map](electrical/README.md), [emulated loader and Rust BSP](../../firmware/) and nominal fit and power calculations. The [trial PCB](electrical/board.md) places 153/153 schematic references and routes 460/460 terminals. The BOM covers 139 items in 77 groups. The remaining 14 references are test pads. Fabrication, assembly, firmware and cell qualification remain open. Read the [independent review](review.md) before reusing any part of it.
 
 ## Front layout
 
-Keep the body close to the combined size of the display module and solar panel. Allow room for usable controls, a side vent and reliable assembly.
+[Requirement W1](../../REQUIREMENTS.md#wearing) sets the size ceiling. D2 measures as follows.
 
 | Part | Nominal dimensions |
 | --- | --- |
@@ -33,9 +33,9 @@ The panel clears the slot by 0.58 mm and leaves 3.4 mm to both the top and right
 
 Use [USB-C as the primary input](power.md), BLE for uploads and a single 23 × 8 mm [solar strip](https://waf-e.dubudisk.com/anysolar.dubuplus.com/techsupport%40anysolar.biz/O18Ae07/DubuDisk/www/Gen3/KXOB25-05X3F%20DATA%20SHEET%20202007.pdf) as a supplement. The 26.02 × 19.75 × 3.8 mm allowance comes from a [two-wire 150 mAh example](https://www.adafruit.com/product/1317). We still need an approved protected four-wire pack with an electrically isolated, bonded thermistor and a [factory-crimped lead](assembly.md#j3-and-the-pack-lead). Include the wiring, protection, cell expansion, charging profile, current limits and temperature limits in qualification. No pack is approved for this study.
 
-Supported peripherals must operate simultaneously without app-managed staggering throughout the supported battery range. [rail.py](rail.py) bounds charge deficits and source sag. It is an analytical screen with assumed response times. The [simultaneous load model](power.md#simultaneous-operation) allocates 98 mA to the 3 V rail. Enabling both switched supplies together raises this to 106 mA at 1 V/ms or 115 mA at 2.3 V/ms. With oversized banks the corresponding steps are 110 and 126 mA. Verify the ramp, voltage limits, pack response and cold starts in hardware. External power must permit recovery of a depleted device without relying on the installed application.
+D2 screens [requirement E3](../../REQUIREMENTS.md#power) with [rail.py](rail.py) bounds charge deficits and source sag. It is an analytical screen with assumed response times. The [simultaneous load model](power.md#simultaneous-operation) allocates 98 mA to the 3 V rail. Enabling both switched supplies together raises this to 106 mA at 1 V/ms or 115 mA at 2.3 V/ms. With oversized banks the corresponding steps are 110 and 126 mA. Verify the ramp, voltage limits, pack response and cold starts in hardware.
 
-Reserve a guarded hardware reset on the left and three finger controls on the right. Double-press the upper right button (Key 1) within 400 ms to toggle the white LED in the default watch app. Keep reset independent of that gesture. Reset must reach protected recovery even if an app hangs. Require physical confirmation to wipe, revoke old credentials, generate a fresh secret and show its QR. Preserve a verified image during update. Try the update policy in the [virtual watch](https://bddap-bot.github.io/w1/virtual/). Physical controls, secret handling and fault recovery still need hardware validation.
+D2 puts a guarded reset on the left and three finger keys on the right. Its default watch app toggles the white LED when Key 1 at the upper right is double-pressed within 400 ms. Reset is independent of that gesture. [Requirements P3 to P5](../../REQUIREMENTS.md#programming-and-recovery) cover update, recovery and factory reset. Try the update policy in the [virtual watch](https://bddap-bot.github.io/w1/virtual/). Physical controls, secret handling and fault recovery still need hardware validation.
 
 ## Reproduce and print
 

@@ -1,6 +1,6 @@
 # D2 Direct · Bench assembly
 
-**Fully functional without an enclosure.** With the display and protected pack attached, the watch must boot, display a QR code, update over BLE, recover from bad firmware, charge from either input and expose all supported I/O. The enclosure protects the watch and carries the strap. No electrical connection may depend on pressure from it. Use the bare version for dry bench tests only.
+**Fully functional without an enclosure** ([requirement B1](../../REQUIREMENTS.md#building)). The enclosure protects the watch and carries the strap. Use the bare version for dry bench tests only.
 
 **Fabrication hold.** The [LCD cable path](display.md#rear-cable-clearance) has a clearance check in the board build. Confirm the complete insertion stroke, actuator travel and final seating on an inert sample. The D2 solids represent space claims. The [electrical study](electrical/README.md) includes a draft schematic and a [routed trial board](electrical/board.md). The layout, stencil, BOM and pack still need qualification.
 
@@ -128,7 +128,7 @@ The IR checks target the manufacturer's half-sensitivity and half-intensity angl
 
 These are geometric checks of nominal parts. Confirm the actual die positions, polarity, the OSRAM stepped stencil and both Vishay footprints before fabrication. Test divergence, light output, IR sensitivity, reflections, self-interference and range bare, cased and worn. Keep all pads and routing outside [Raytac’s 3.8 mm strip](https://akizukidenshi.com/goodsaffix/MDBT50Q-1MV2.pdf#page=13). Check all layers and measure BLE performance in the final assembly.
 
-Verify separate hardware current limits and default-off controls for both emitters. Include both drivers, receiver bypass, switching, and GPIO allocation in the schematic and placement review. See [simultaneous load estimates](power.md#d2-flashlight-and-infrared). Flag light readings that overlap local illumination. Test whether an opaque divider is needed between windows. Optical interference must never require applications to stagger loads for electrical stability.
+Verify separate hardware current limits and default-off controls for both emitters. Include both drivers, receiver bypass, switching, and GPIO allocation in the schematic and placement review. See [simultaneous load estimates](power.md#d2-flashlight-and-infrared). Flag light readings that overlap local illumination. Test whether an opaque divider is needed between windows. Check both emitters against [requirement E3](../../REQUIREMENTS.md#power).
 
 ## NFC experiment
 
@@ -136,4 +136,4 @@ Use the [Abracon AANI-CH-0029](https://abracon.com/parametric/antennas/AANI-CH-0
 
 Connect across NFC1 and NFC2 following [Nordic's antenna guidance](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/nfc.html). At 7 µH and 13.56 MHz, the first-order total differential capacitance is about 19.7 pF. Two equal shunts would each be 39.4 pF before subtracting the effects of the pins, traces and coil. Measure the mounted impedance before choosing values. Check copper clearance, matching, reader field exposure and BLE range.
 
-Test tag read and wake with several phones, bare and cased, over the corner in both orientations. Include the final battery, active display and wrist, and check the compass for bias. Keep BLE and physical recovery independent of NFC. If useful taps prove unreliable, leave the chip and tuning parts unpopulated and omit NFC.
+Test tag read and wake with several phones, bare and cased, over the corner in both orientations. Include the final battery, active display and wrist, and check the compass for bias. Keep BLE and physical recovery independent of NFC. [Requirement IO4](../../REQUIREMENTS.md#inputs-and-outputs) keeps NFC.
