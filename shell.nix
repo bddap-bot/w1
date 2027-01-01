@@ -9,6 +9,7 @@ in
 pkgs.mkShell {
   packages = [
     kicad
+    pkgs.librsvg
     pkgs.gcc
     pkgs.renode
     pkgs.gcc-arm-embedded

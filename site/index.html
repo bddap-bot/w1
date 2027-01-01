@@ -1,169 +1,93 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101719">
-    <meta name="description" content="Inspect the open-source W1 D2 watch in 3D and print a four-color wrist model.">
-    <title>W1 · Fit Lab and wrist model</title>
-    <style>
-      * { box-sizing: border-box }
-      body {
-        --lime: #c4ee90;
-        --soft: #afc2c2;
-        --rule: #344144;
-        margin: auto;
-        width: min(92%, 1250px);
-        background: #101719;
-        color: #eef5f3;
-        font: 16px/1.5 system-ui, sans-serif;
-      }
-      a { color: inherit; text-decoration: none }
-      a:focus-visible { outline: 3px solid var(--lime); outline-offset: 4px }
-      a:hover, a:focus-visible { color: var(--lime) }
-      header, nav, figcaption, footer { display: flex; align-items: center }
-      header, figcaption { justify-content: space-between }
-      header { border-bottom: 1px solid var(--rule); padding: 20px 0 }
-      header strong { color: var(--lime); font: bold italic 30px/1 Arial, sans-serif; letter-spacing: -2px }
-      nav { gap: clamp(16px, 3vw, 36px); font-size: 14px; font-weight: 550 }
-      nav a { padding: 6px 0 }
-      main {
-        padding-block: clamp(40px, 5vw, 80px);
-        display: grid;
-        grid-template-columns: 2fr 3fr;
-        grid-template-areas: "intro photo" "labs photo";
-        gap: 30px 5%;
-        align-items: center;
-      }
-      .intro { grid-area: intro }
-      small, figcaption {
-        font: 12px/1.4 ui-monospace, monospace;
-        color: var(--soft);
-        letter-spacing: .1em;
-        text-transform: uppercase;
-      }
-      small { color: var(--lime) }
-      h1 {
-        margin: 14px 0 18px;
-        font-size: clamp(36px, 4.3vw, 60px);
-        font-weight: 550;
-        letter-spacing: -.055em;
-        line-height: 1.05;
-        text-wrap: balance;
-      }
-      p { color: var(--soft); margin: 0; text-wrap: pretty }
-      .labs { grid-area: labs; display: grid; gap: 12px }
-      .labs > a {
-        display: grid;
-        grid-template-columns: auto 1fr auto;
-        gap: 2px 18px;
-        align-items: center;
-        background: #172325;
-        border: 1px solid var(--rule);
-        border-radius: 14px;
-        padding: 18px;
-      }
-      .labs > a:hover, .labs > a:focus-visible { border-color: var(--lime); background: #1b2c2c }
-      svg { width: 34px; color: var(--lime); grid-row: 1 / 3; fill: none; stroke: currentColor; stroke-width: 1.5 }
-      .labs strong { font-size: 20px; letter-spacing: -.03em; font-weight: 600 }
-      .labs span { grid-column: 2; color: var(--soft); font-size: 14px }
-      .labs b { grid-column: 3; grid-row: 1 / 3; font: 24px/1 sans-serif; color: var(--lime) }
-      figure { grid-area: photo; margin: 0 }
-      img { display: block; width: 100%; height: auto; filter: drop-shadow(0 16px 26px #0005) }
-      figure { padding: 6%; background: radial-gradient(ellipse at top,#344446,#192225); border-radius: 18px }
-      .sources { display:flex; flex-wrap:wrap; gap:16px; color:var(--soft); font-size:14px; padding-top:8px }
-      .sources a { text-decoration:underline; text-underline-offset:4px }
-      figcaption { margin-top: 14px; gap: 10px }
-      footer { gap: 12px; border-top: 1px solid var(--rule); padding: 24px 0; font-size: 14px }
-      footer strong { color: #ffd096; font-weight: 550 }
-      @media (max-width: 900px) {
-        body { width: min(90%, 680px) }
-        main {
-          grid-template-areas: "intro" "photo" "labs";
-          grid-template-columns: 1fr;
-          gap: 24px;
-          padding-block: 30px;
-        }
-        h1 { font-size: clamp(34px, 8.5vw, 48px); margin: 8px 0 12px }
-        footer { display: block }
-      }
-      @media (max-width: 500px) {
-        header { padding: 12px 0 }
-        .labs > a { gap: 2px 12px; padding: 13px }
-        .labs span, nav { font-size: 13px }
-        svg { width: 26px }
-        figcaption { font-size: 10px; margin-top: 8px; letter-spacing: .05em }
-      }
-    </style>
-  </head>
-  <body>
-    <header>
-      <strong>W1</strong>
-      <nav aria-label="Project">
-        <a href="https://github.com/bddap-bot/w1">GitHub</a>
-        <a href="https://github.com/bddap-bot/w1/releases/tag/d2-__REV__">Downloads</a>
-      </nav>
-    </header>
-    <main>
-      <div class="intro">
-        <small>Open hardware · D2 Direct</small>
-        <h1>A watch you can program.</h1>
-        <p>An always-visible display, Bluetooth updates and a solar strip alongside USB-C charging. Inspect the design or try the size on your wrist.</p>
-      </div>
-      <figure>
-        <img src="face.png" width="1260" height="900" alt="D2 print face with a dark case, pale LCD, green board and gold solar grid.">
-        <figcaption><span>Print face · 1:1 model</span><span>49.3 × 34.2 × 13.2 mm</span></figcaption>
-      </figure>
-      <div class="labs">
-        <a href="virtual/">
-          <svg viewBox="0 0 36 36" aria-hidden="true">
-            <rect x="6" y="7" width="24" height="22" rx="5"/>
-            <path d="m12 7 1-5h10l1 5M12 29l1 5h10l1-5M18 12v6l5 3"/>
-          </svg>
-          <strong>Virtual watch</strong>
-          <span>Install an app, interrupt an update and try recovery.</span>
-          <b aria-hidden="true">→</b>
-        </a>
-        <a href="fit/">
-          <svg viewBox="0 0 36 36" aria-hidden="true">
-            <path d="M2 11 18 3l16 8-16 8zM2 18l16 8 16-8M2 25l16 8 16-8"/>
-          </svg>
-          <strong>Fit Lab</strong>
-          <span>Orbit the D2 assembly. Click or tap for part details.</span>
-          <b aria-hidden="true">→</b>
-        </a>
-        <a href="board/">
-          <svg viewBox="0 0 36 36" aria-hidden="true">
-            <rect x="3" y="4" width="30" height="28" rx="4"/>
-            <path d="M3 13h7l5 5h6m-3-14v5l4 4h11m-17 19v-5l6-5h11"/>
-            <circle cx="23.5" cy="18" r="2.5"/><circle cx="10" cy="25" r="2"/>
-          </svg>
-          <strong>Board explorer</strong>
-          <span>Trace power rails or check the display cable clearance at J1.</span>
-          <b aria-hidden="true">→</b>
-        </a>
-        <a href="https://github.com/bddap-bot/w1/releases/download/d2-__REV__/W1D-Print.zip">
-          <svg viewBox="0 0 36 36" aria-hidden="true">
-            <path d="M18 3v19m-7-7 7 7 7-7M4 22v8h28v-8"/>
-          </svg>
-          <strong>Four-color wrist model</strong>
-          <span>3MF, aligned STLs and printing instructions · ZIP</span>
-          <b aria-hidden="true">↓</b>
-        </a>
-        <a href="https://github.com/bddap-bot/w1/releases/download/d2-__REV__/W1D-Enclosure.zip">
-          <svg viewBox="0 0 36 36" aria-hidden="true">
-            <path d="M3 8l15-6 15 6-15 6zM3 19l15 6 15-6M3 24v4l15 6 15-6v-4M18 25v9"/>
-          </svg>
-          <strong>Enclosure fit kit</strong>
-          <span>Print the split case and test it with inert parts · ZIP</span>
-          <b aria-hidden="true">↓</b>
-        </a>
-        <div class="sources"><a href="https://github.com/bddap-bot/w1/tree/__REV__/firmware">Firmware</a><a href="https://github.com/bddap-bot/w1/tree/__REV__/studies/W1D/electrical">Electronics</a></div>
-      </div>
-    </main>
-    <footer>
-      <strong>Fabrication on hold</strong>
-      <p>The hardware is unbuilt. The <a href="board/#assembly/J1">display cable path</a> still needs a physical fit check. Do not order boards or flash the test firmware.</p>
-    </footer>
-  </body>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>W1 · A programmable wristwatch</title>
+<meta name="description" content="Explore a reflective display, an open watch case and a Rust virtual watch. Inspect the fit and download the print files.">
+<style>
+:root{--ink:#192f38;--sea:#007266;--page:#edf2f0;--line:#bdcac5;--paper:white}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--ink);margin:0;font:17px/1.55 system-ui,sans-serif}
+main,header,footer{max-width:1216px;margin:auto;padding:0 5%}
+header,nav,footer,.actions{display:flex;align-items:center;justify-content:space-between;gap:1.3rem;flex-wrap:wrap}
+header{padding-block:25px}
+.logo{font-size:26px;font-weight:850;letter-spacing:-.06em}
+a{color:var(--sea);text-underline-offset:.24em;font-weight:600}
+nav a{color:inherit;text-decoration:none;font-size:15px}
+a:hover{text-decoration:underline}
+section{border-top:1px solid var(--line);padding:50px 0}
+.hero,.detail{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:4%}
+.eyebrow,dt{font:600 13px/1.5 ui-monospace,monospace;letter-spacing:.11em;text-transform:uppercase;color:var(--sea)}
+.eyebrow:before{display:inline-block;background:#daa02e;content:'';width:10px;height:10px;border-radius:50%;margin-right:.6em}
+h1,h2,h3{line-height:1.02;letter-spacing:-.05em;text-wrap:balance;margin:14px 0}
+h1{font-size:clamp(44px,5.7vw,78px);font-weight:760}
+h2{font-size:clamp(32px,4.5vw,54px)}
+p{max-width:44em}
+.actions{justify-content:flex-start;gap:12px;margin-top:24px}
+.actions a{display:inline-block;border:1px solid var(--ink);color:var(--ink);padding:11px 17px;text-decoration:none;border-radius:7px}
+.actions a:first-child{background:var(--ink);color:white}
+.actions a:hover{background:var(--sea);color:white}
+.hero>a,.detail>a{min-width:0}
+img{display:block;width:100%;height:auto}
+dl{display:grid;grid-template-columns:repeat(3,1fr);margin:0;border-top:1px solid var(--line);padding:30px 0;gap:24px}
+dd{margin:4px 0;font-size:clamp(18px,2.1vw,28px);letter-spacing:-.03em;font-weight:600}
+.detail{grid-template-columns:1fr 1fr;gap:7%}
+.links{list-style:none;padding:0;margin:24px 0}
+.links li{border-top:1px solid var(--line);padding:13px 0}
+.links a{display:flex;justify-content:space-between;gap:18px}
+small,footer{font-size:14px}
+footer{border-top:1px solid var(--line);padding-block:24px}
+@media(max-width:780px){.hero,.detail{display:flex;flex-direction:column;align-items:stretch;gap:18px}section{padding:30px 0}nav{gap:10px}header nav{justify-content:flex-start}header nav a{font-size:13px}.actions a{padding:10px 12px;font-size:15px}dl div:first-child{grid-column:1/-1}.hero img{max-width:470px;margin:auto}dl{grid-template-columns:1fr 1fr}dt{font-size:11px}.detail img{max-width:470px}header{gap:10px}}
+</style>
+<header><span class="logo">W1</span><nav><a href="#build">Build</a><a href="case/viewer.html">3D viewer</a><a href="virtual.html">Virtual watch</a><a href="https://github.com/bddap-bot/w1/tree/__REV__">Source ↗</a></nav></header>
+<main>
+<section class="hero">
+<div>
+<div class="eyebrow">PCB ready to order · Watch&nbsp;unbuilt</div>
+<h1>A watch you can program.</h1>
+<p>W1 pairs an always-visible reflective LCD with three buttons and a USB-C port. Try the Rust software in your browser or take the watch apart in 3D.</p>
+<div class="actions"><a href="virtual.html">Try the watch</a><a href="case/viewer.html">Inspect the fit</a></div>
+</div>
+<a href="case/perspective.png"><img src="case/perspective.png" alt="Three-quarter rendering of W1 with an example face, three buttons and the lower strap rail"></a>
+</section>
+<dl>
+<div><dt>Nominal case · mm</dt><dd>__DIMENSIONS__</dd></div>
+<div><dt>Display · pixels</dt><dd>128 × 128</dd></div>
+<div><dt>Band · mm</dt><dd>20 NATO</dd></div>
+</dl>
+<section class="detail" id="build">
+<a href="case/exploded.png"><img src="case/exploded.png" alt="Exploded view of lens, LCD, board, frame, pack and back"></a>
+<div>
+<div class="eyebrow">Inside W1</div>
+<h2>One printed frame</h2>
+<p>From the lens down, the layers separate in the drawing to show how they fit. The display cable lies flat. The pack sits on soft pads. Two thin covers close the frame, leaving room for a full-size USB-C plug when the charging seal is removed.</p>
+<ul class="links">
+<li><a href="https://github.com/bddap-bot/w1/blob/__REV__/case/README.md">Assembly and shopping guide <span>↗</span></a></li>
+<li><a href="case/reverse.png">Three-quarter rear view <small>PNG ↓</small></a></li>
+<li><a href="case/wiring.png">Battery and wiring <small>PNG ↓</small></a></li>
+<li><a href="case.zip" download>Complete case kit <small>ZIP ↓</small></a></li>
+<li><a href="case/frame.3mf" download>Print the frame <small>3MF ↓</small></a></li>
+<li><a href="case/pattern.svg">Cut the covers <small>1∶1 SVG</small></a></li>
+<li><a href="case/watch.step" download>Closed assembly <small>STEP ↓</small></a></li>
+</ul>
+</div>
+</section>
+<section class="detail">
+<div>
+<div class="eyebrow">Board assembly</div>
+<h2>Find a component</h2>
+<p>Open either KiCad plot at full size to read the part references. The rear view looks directly at the back. The thin outer lines show the breakaway slots.</p>
+<div class="actions"><a href="board/rear.png">Open battery side</a><a href="board/front.png">Open display side</a></div>
+</div>
+<img src="board/rear.png" alt="Rear assembly drawing with switch, socket and component references">
+</section>
+<section>
+<div class="eyebrow">Fit report</div>
+<h2>Follow the seals</h2>
+<p>The sections cut through the same model as the viewer. Pink marks flexible membranes, orange shows adhesive and foam. Each bar spans 2 mm.</p>
+<p>The design has yet to be built. Key feel, water resistance, discharge immunity, light output and sound still need bench tests.</p>
+<div class="actions"><a href="case/sections.png">Open all sections</a><a href="case/checks.txt">Read the numbers</a></div>
+</section>
+</main>
+<footer><span>W1 · Open hardware and firmware</span><nav><a href="https://github.com/bddap-bot/w1/tree/__REV__/hardware">Hardware ↗</a><a href="https://github.com/bddap-bot/w1/blob/__REV__/REQUIREMENTS.md">Requirements ↗</a><a href="SHA256SUMS.txt">Checksums</a></nav></footer>
 </html>

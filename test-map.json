@@ -1,12 +1,11 @@
 {
-  "about": "First matching rule. Run from the repo root in nix-shell. KiCad checks require the generated scene.",
+  "about": "First matching rule. Run from the repo root in nix-shell. The case reads the current board files.",
   "rules": [
     {"paths": ["case/**"], "tests": ["nix-shell --run 'npm --prefix tools ci --ignore-scripts --no-audit --no-fund && python3 case/build.py'"], "why": "Check fit against live placement, print meshes, viewer and sections"},
     {"paths": ["firmware/**", "rust-toolchain.toml"], "tests": ["nix-shell --run 'make check simulate virtual'"], "why": "The host tests, device emulation and browser clock all build from the Rust workspace"},
-    {"paths": ["hardware/placement.csv", "hardware/board.py", "hardware/W1.pretty/**", "hardware/circuit.py"], "tests": ["python3 hardware/circuit.py", "nix-shell --run 'python3 case/watch.py'"], "why": "Mechanical interfaces follow board placements and outlines"},
-    {"paths": ["hardware/**"], "tests": ["python3 hardware/circuit.py"], "why": "Every net must reach two pins and every part needs one order code"},
-    {"paths": ["studies/W1D/**", "tools/**", "site/**"], "tests": ["nix-shell --run 'make verify'"], "why": "It regenerates the CAD, schematic, board and preview, then runs the KiCad checks and stages the site"},
+    {"paths": ["hardware/**"], "tests": ["nix-shell --run 'make hardware && git diff --exit-code -- hardware'", "nix-shell --run 'python3 case/watch.py'"], "why": "Rebuild and compare the fabrication package, then check mechanical fit"},
+    {"paths": ["tools/**", "site/**"], "tests": ["nix-shell --run 'make verify'"], "why": "Check case fit, print files, virtual watch and offline site"},
     {"paths": ["**/*.md", ".gitignore", ".gitattributes", "test-map.json"], "tests": [], "why": "Documentation and local settings"},
-    {"paths": ["**"], "tests": ["nix-shell --run 'make check simulate verify'"], "why": "The toolchain, Makefile and workflows reach every check"}
+    {"paths": ["**"], "tests": ["nix-shell --run 'make hardware && git diff --exit-code -- hardware'", "nix-shell --run 'make check simulate verify'"], "why": "The toolchain, Makefile and workflows reach every check"}
   ]
 }

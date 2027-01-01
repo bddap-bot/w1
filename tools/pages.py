@@ -1,88 +1,195 @@
-"""Stage the published D2 labs and wrist model preview."""
-from hashlib import sha256
+"""Stage just the files built and checked for the W1 site."""
+import hashlib
+from html.parser import HTMLParser
 from pathlib import Path
 import re
-from shutil import copyfile
+import shutil
 import subprocess
-from xml.etree import ElementTree as ET
-from zipfile import ZipFile
+import zipfile
 
-from PIL import Image, ImageDraw
-
-from preview import check_capture_files, electrical_inputs
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DIST = ROOT / 'dist'
-PREVIEW = DIST / 'preview'
-SITE = DIST / 'pages'
+DIST = ROOT/'dist'
+PAGES = DIST/'pages'
+CASE = PAGES/'case'
+RENDERS = ['perspective.png', 'reverse.png', 'exploded.png']
+FILES = RENDERS + ('watch.step charging.step frame.stl frame.3mf checks.txt pattern.svg viewer.html '
+         'front.png back.png north.png side.png sections.png wiring.png').split()
 
 
-def watch_face(path):
-    """View the actual first-layer polygons through the bed, face upright."""
-    with ZipFile(path) as archive:
-        model = ET.fromstring(archive.read('3D/3dmodel.model'))
-    colors = [m.get('displaycolor')[:7] for m in model.findall('.//{*}base')]
-    image = Image.new('RGBA', (2520, 1800))
-    # The case can grow asymmetrically around the electrical datum.
-    points = [(float(v.get('x')),float(v.get('y'))) for v in model.findall('.//{*}vertex')]
-    xs, ys = zip(*points)
-    cx, cy = (min(xs)+max(xs))/2, (min(ys)+max(ys))/2
-    scale = .94 * min(image.width/(max(xs)-min(xs)), image.height/(max(ys)-min(ys)))
-    pen = ImageDraw.Draw(image)
-    for obj in model.findall('.//{*}object'):
-        mesh = obj.find('{*}mesh')
-        if mesh is None:
-            continue
-        verts = [(1260 + round(scale * (float(v.get('x'))-cx)),
-                  900 + round(scale * (float(v.get('y'))-cy)),
-                  float(v.get('z'))) for v in mesh.find('{*}vertices')]
-        for tri in mesh.find('{*}triangles'):
-            points = [verts[int(tri.get(k))] for k in ('v1', 'v2', 'v3')]
-            if all(abs(p[2]) < 1e-5 for p in points):
-                pen.polygon([p[:2] for p in points], fill=colors[int(obj.get('pindex'))])
-    bounds = image.getbbox()
-    if not bounds or min(bounds) == 0 or bounds[2] >= image.width or bounds[3] >= image.height:
-        raise ValueError('Check print preview bounds')
-    image.resize((1260, 900), Image.Resampling.LANCZOS).save(SITE / 'face.png')
+class Links(HTMLParser):
+    def __init__(self, directory):
+        super().__init__()
+        self.directory = directory
+        self.links = set()
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key not in ('href', 'src'):
+                continue
+            if tag == 'a' and key == 'href':
+                self.links.add(value)
+                if value.startswith(('https://', '#')):
+                    continue
+            path = self.directory/value
+            assert path.resolve().is_relative_to(PAGES) and path.is_file() and path.stat().st_size, value
 
 
-def check_electrical(archive):
-    """In make verify the checked design is regenerated *after* packaging."""
-    check_capture_files(archive)
-    generated = DIST / 'W1D/electrical'
-    for name in electrical_inputs():
-        if archive.read(name) != (generated/name).read_bytes():
-            raise ValueError(f'Electrical archive differs from generated design at {name}')
+def package(rev):
+    CASE.mkdir()
+    for name in FILES:
+        path = CASE/name
+        shutil.copyfile(DIST/'case'/name, path)
+        assert path.stat().st_size > 100
+        if path.suffix == '.png':
+            with Image.open(path) as image:
+                if name in RENDERS:
+                    assert image.width >= 1600
+                image.verify()
+    readme = (ROOT/'case/README.md').read_text().replace('https://bddap-bot.github.io/w1/case/', '')
+    readme = readme.replace('../RELEASING.md', f'https://github.com/bddap-bot/w1/blob/{rev}/RELEASING.md')
+    readme = readme.replace('(thermal.py)', f'(https://github.com/bddap-bot/w1/blob/{rev}/case/thermal.py)')
+    for link in re.findall(r'\]\(([^)]+)\)', readme):
+        if not link.startswith('https://'):
+            assert link in FILES, link
+    (CASE/'README.md').write_text(readme)
+    archive = PAGES/'case.zip'
+    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
+        for path in sorted(CASE.iterdir()):
+            z.write(path, path.name)
+    with zipfile.ZipFile(archive) as z:
+        assert set(z.namelist()) == set(FILES+['README.md'])
+        for name in z.namelist():
+            assert z.read(name) == (CASE/name).read_bytes()
+    print('Case kit validated including', len(FILES), 'generated files')
 
 
-def stage():
-    expected = (PREVIEW / 'SHA256SUMS.txt').read_text().splitlines()
-    for name in ['W1D-Fit-Lab.html', 'W1D-Four-Color.3mf', 'W1D-Virtual-Watch.html', 'W1D-Electrical.zip']:
-        digest = sha256((PREVIEW / name).read_bytes()).hexdigest()
-        if f'{digest}  {name}' not in expected:
-            raise ValueError(f'Checksum missing or incorrect for {name}')
+def board_plots():
+    """KiCad assembly plots viewed from each side. Crop out the carrier."""
+    import io
+    import xml.etree.ElementTree as ET
+    import tempfile
+
+    import sys
+    sys.path.insert(0, str(ROOT/'hardware'))
+    import board
+
+    refs = board.placement()
+    # Centre the finished board and keep the slots visible on every edge.
+    ppm = 60
+    size = round(board.FRAME * ppm)
+    margin = board.SLOT + .5
+    left, top = [round((-offset-margin)*ppm) for offset in (board.FRAME_X, board.FRAME_Y)]
+    crop = left, top, size-left, size-top
+    out = PAGES/'board'
+    out.mkdir()
+    for name, side in [('front', 'F'), ('rear', 'B')]:
+        with tempfile.TemporaryDirectory() as folder:
+            svg = Path(folder)/'board.svg'
+            subprocess.run(['kicad-cli', 'pcb', 'export', 'svg', '--mode-single',
+                            '--page-size-mode', '2', '--exclude-drawing-sheet',
+                            '--drill-shape-opt', '0', '-l', side+'.Fab,Edge.Cuts',
+                            *(['--mirror'] if side == 'B' else []), '-o', svg,
+                            ROOT/'hardware/W1.kicad_pcb'], check=True)
+            tree = ET.parse(svg)
+        # The Fab labels on 0402 bodies are taller than their outlines.
+        # Scale each KiCad stroke group about its own centre for this plot.
+        labels = ET.Element('{http://www.w3.org/2000/svg}g', fill='none')
+        boxes = {}
+        groups = [(parent, child) for parent in tree.iter()
+                  for child in parent.findall('{*}g[@class="stroked-text"]')]
+        for parent, group in groups:
+            parent.remove(group)
+            ref = group.findtext('{*}desc')
+            mounted, u, v, _ = refs[ref]
+            assert mounted == side and ref not in boxes, ref
+            points = [tuple(map(float, pair)) for path in group.iterfind('{*}path')
+                      for pair in re.findall(r'[ML]([\d.]+) ([\d.]+)', path.attrib['d'])]
+            x, y = [(max(v)+min(v))/2 for v in zip(*points)]
+            expected = u if name == 'front' else board.WIDTH-u
+            assert abs(x+board.FRAME_X-expected) < .1, (name, ref, x)
+            assert abs(y+board.FRAME_Y-(board.HEIGHT-v)) < .1, (name, ref, y)
+            scale = .52 if ref.startswith(('R', 'C', 'D')) else .75
+            group.set('transform', f'translate({x} {y}) scale({scale}) translate({-x} {-y})')
+            group.set('stroke', '#152a35')
+            group.set('stroke-width', '.09')
+            # Lay labels over polarity marks and body lines, on white.
+            pad = .68 if board.PARTS[ref].item.footprint == 'SOD-523' else .18
+            w, h = [scale*(max(v)-min(v)+pad) for v in zip(*points)]
+            boxes[ref] = x-w/2, y-h/2, x+w/2, y+h/2
+            ET.SubElement(labels, '{http://www.w3.org/2000/svg}rect', fill='white',
+                          x=str(x-w/2), y=str(y-h/2), width=str(w), height=str(h))
+            labels.append(group)
+        missing = {r for r, p in refs.items() if p[0] == side} - boxes.keys()
+        assert not missing, (name, missing)
+        for group in tree.iterfind('.//{*}g[@style]'):
+            group.set('style', re.sub(r'stroke:#[0-9A-Fa-f]{6}', 'stroke:#58a39c', group.get('style')))
+        tree.getroot().append(labels)
+        png = subprocess.check_output(['rsvg-convert', '-w', str(size), '-b', 'white'],
+                                      input=ET.tostring(tree.getroot()))
+        with Image.open(io.BytesIO(png)) as image:
+            assert image.size == (size, size)
+            plot = image.crop(crop)
+            gray = plot.convert('L')
+            labels_seen = []
+            for ref, box in boxes.items():
+                region = tuple(round(p*ppm)-d for p, d in zip(box, (left, top)*2))
+                x0, y0, x1, y1 = region
+                assert 0 < x0 < x1 < gray.width and 0 < y0 < y1 < gray.height, (name, ref)
+                for a, b, c, d in labels_seen:
+                    assert x0 >= c or x1 <= a or y0 >= d or y1 <= b, (name, ref)
+                labels_seen.append(region)
+                assert sum(gray.crop(region).histogram()[:80]) > 40, (name, ref)
+            # The outer slots run along all four edges.
+            w, h = gray.size
+            for strip in [(0, 0, ppm, h), (w-ppm, 0, w, h), (0, 0, w, ppm), (0, h-ppm, w, h)]:
+                assert sum(gray.crop(strip).histogram()[:200]) > 500, (name, strip)
+            plot.save(out/(name+'.png'))
+        print(name, len(boxes), 'component references')
+
+
+def main():
+    if PAGES.exists():
+        shutil.rmtree(PAGES)
+    PAGES.mkdir()
     rev = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    if not re.fullmatch('[0-9a-f]{40}', rev):
-        raise ValueError('Expected a Git commit')
-    SITE.mkdir(exist_ok=True)
-    index = (ROOT / 'site/index.html').read_text().replace('__REV__', rev)
-    (SITE / 'index.html').write_text(index)
-    for url, lab in [('fit', 'W1D-Fit-Lab.html'), ('virtual', 'W1D-Virtual-Watch.html')]:
-        (SITE / url).mkdir(exist_ok=True)
-        copyfile(PREVIEW / lab, SITE / url / 'index.html')
-    with ZipFile(PREVIEW / 'W1D-Electrical.zip') as archive:
-        check_electrical(archive)
-        (SITE / 'board').mkdir(exist_ok=True)
-        (SITE / 'board/index.html').write_bytes(archive.read('Board.html'))
-    watch_face(PREVIEW / 'W1D-Four-Color.3mf')
-
-    for old, new in [('watch', '../virtual/'), ('power', f'https://github.com/bddap-bot/w1/blob/{rev}/studies/W1D/power.md')]:
-        path = SITE / old
-        path.mkdir(exist_ok=True)
-        (path/'index.html').write_text(
-            f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={new}">'
-            f'<title>W1</title><a href="{new}">Open the current W1 design</a>')
+    assert re.fullmatch('[a-f0-9]{40}', rev)
+    package(rev)
+    board_plots()
+    virtual = DIST/'virtual.html'
+    assert virtual.stat().st_size > 10000 and '__WASM__' not in virtual.read_text()
+    shutil.copyfile(virtual, PAGES/virtual.name)
+    assert (PAGES/virtual.name).read_bytes() == virtual.read_bytes()
+    # Public link in the firmware guide.
+    (PAGES/'virtual').mkdir()
+    (PAGES/'virtual/index.html').write_text(
+        '<meta http-equiv="refresh" content="0;url=../virtual.html"><a href="../virtual.html">Virtual watch</a>')
+    for page in [CASE/'viewer.html', PAGES/virtual.name]:
+        Links(page.parent).feed(page.read_text())
+        scripts = re.findall('<script>(.*?)</script>', page.read_text(), re.S)
+        assert scripts, page
+        for script in scripts:
+            subprocess.run(['node', '--check', '-'], input=script, text=True, check=True)
+    report = (CASE/'checks.txt').read_text()
+    dims = re.search(r'W1 closed nominal \[([^\]]+)\]', report).group(1).split()
+    assert len(dims) == 3
+    template = (ROOT/'site/index.html').read_text()
+    html = template.replace('__DIMENSIONS__', ' × '.join(f'{float(d):.1f}' for d in dims))
+    html = html.replace('__REV__', rev)
+    (PAGES/'index.html').write_text(html)
+    with (PAGES/'SHA256SUMS.txt').open('w') as f:
+        for path in sorted(PAGES.rglob('*')):
+            if path.is_file() and path.name != 'SHA256SUMS.txt':
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                print(digest, path.relative_to(PAGES), sep='  ', file=f)
+    index = Links(PAGES)
+    index.feed(html)
+    assert {'virtual.html', 'case/viewer.html', 'case.zip', 'case/checks.txt',
+            'board/front.png', 'board/rear.png'} <= index.links
+    assert {'case/perspective.png', 'case/reverse.png', 'case/exploded.png'} <= index.links
+    print('Verified site links, offline scripts and images')
 
 
 if __name__ == '__main__':
-    stage()
+    main()
