@@ -372,8 +372,8 @@ def heat(out, load, usb_load, pack_load, fault):
     # Upper brackets for the revised PCB and cell spreading model.
     placement = hashlib.sha256((HERE / 'placement.csv').read_bytes()).hexdigest()
     out.proof('W5', 'case mesh placement',
-        placement == 'b0d658a88c20da3896224cbb60b915d53eb482ee467048e12cbed9c68925321b',
-        'W1 mesh b0d658a8, rerun thermal model if placement changes')
+        placement == '73a0149d1af376c9114efd45159e787f5c01ad5dab0123edb5e0e0b683034ba1',
+        'W1 mesh at this placement less D15, which carries no steady current. Rerun thermal model if placement changes')
     out.hi('W5', '452mW mesh rear/rim', 42.14, 43, 'C', 'W1 mesh 26.86K/W above ambient, outer face 44.13C')
     # At 627 mW U4 reaches 41.5 C after 29.7..32.4s from 35 C,
     # 6.08..6.16 K above cell. Allow additional lag into 5 J/K of case

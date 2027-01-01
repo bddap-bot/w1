@@ -11,7 +11,8 @@ In mm. `python3 hardware/check.py` enforces the W1 column, and [checks.txt](hard
 | [Board](https://jlcpcb.com/capabilities/pcb-capabilities) | 4 layers, 0.8 thick ±0.10 | Green, ENIG, 1 oz outside, 0.5 oz inside. Signal / GND / 3 V / signal |
 | [Track and clearance](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.09 and 0.09 | 0.15 and 0.125 |
 | [Pads of different nets](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.15 | 0.15 |
-| [Vias](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.15 hole, 0.25 land. Under 0.30 costs extra | 0.30 hole, 0.50 land, tented |
+| [Tracks of one net](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.25 apart | Filled wherever two run closer, except where the ground pour fills them |
+| [Vias](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.15 hole, 0.25 land. The smallest sizes cost extra | 0.30 hole, 0.50 land, tented |
 | [Via to via, hole to hole](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.20. 0.45 to a component hole |
 | [Hole to copper of another net](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.20 |
 | [Copper to the edge](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.40 |

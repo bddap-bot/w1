@@ -180,7 +180,7 @@ fn light_task(light: usize, on: bool) -> u32 {
 }
 
 /// Let the power-fail comparator stop the lights, the infrared carrier and the
-/// sounder by itself when V3 falls below 2.8 V, before the processor resets. It
+/// sounder by itself when V3 falls below 2.5 V, before the processor resets. It
 /// works only while HFCLK runs, so not in an ordinary sleep. The loader must
 /// not call this, because its flash driver needs the comparator off.
 #[cfg_attr(not(any(feature = "clock", feature = "selftest")), allow(dead_code))]
@@ -193,7 +193,7 @@ pub(crate) fn shed_loads_on_power_fail(io: &mut Io) {
         io.write(channel + 4, task);
     }
     io.write(PPI + 0x504, 0b11_1111);
-    io.write(CLOCK + 0x510, 15 << 1 | 1);
+    io.write(CLOCK + 0x510, 12 << 1 | 1);
 }
 
 /// Keys, charger status and visible lights.

@@ -810,7 +810,7 @@ fn a_failing_supply_switches_every_load_off_in_hardware() {
     infrared.carrier(true).unwrap();
     controls.io = infrared.io;
     let io = &mut controls.io;
-    assert_eq!(io.get(0x4000_0510), 0x1f, "comparator on at 2.8 V");
+    assert_eq!(io.get(0x4000_0510), 0x19, "comparator on at 2.5 V");
     // Act out each enabled channel as the comparator fires.
     let enabled = io.get(0x4001_f504);
     for channel in (0..20).filter(|n| enabled & 1 << n != 0) {

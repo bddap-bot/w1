@@ -388,7 +388,7 @@ class Machine(Glass):
 
     def fail_power(self):
         """V3 falls below the comparator's threshold."""
-        assert self.read(CLOCK + 0x510) == 0x1f
+        assert self.read(CLOCK + 0x510) == 0x19
         assert self.read(CLOCK + 0x40c) == 0x10001, 'the comparator sleeps without HFCLK'
         for channel in range(20):
             if self.read(PPI + 0x504) & 1 << channel:

@@ -20,9 +20,10 @@ RULES = dict(clearance=.125, track=.15, edge=.40, drill=.30, via=.50, annular=.1
              hole_copper=.20, hole_hole=.20, part_hole=.45, via_pad=.10, silk=.15)
 POWER = {'VBUS', 'SYS', 'BAT'}
 POWER_TRACK = .25
+POUR_MIN = .20
 POURS = {'F.Cu': 'GND', 'In1.Cu': 'GND', 'In2.Cu': 'V3', 'B.Cu': 'GND'}
 PAD_Y, LABEL_Y, PAD_SIZE = 29.9, 28.3, 1.5
-CATHODE_BAR, MARK_REACH = .60, 3.0
+CATHODE_BAR, MARK_REACH, MARK_GAP = .60, 3.0, .30
 BODY = ('fp_line', 'fp_rect', 'fp_poly')
 PAD_X = {label: 1.9 + 2.5*i for i, label in enumerate(PADS)}
 
@@ -248,6 +249,7 @@ def pin_marks(where):
     bodies = extents(where)
     steps = [i*.05 for i in range(-60, 61)]
     offsets = sorted(((x, y) for x in steps for y in steps if hypot(x, y) < MARK_REACH), key=lambda o: hypot(*o))
+    drawn = {'F': [], 'B': []}
     for ref, part in PARTS.items():
         first = marked(part)
         if not first:
@@ -259,13 +261,16 @@ def pin_marks(where):
         holes = [via for via in vias if apart(via, own) < 2*MARK_REACH]
         px, py = (own[0]+own[2])/2, (own[1]+own[3])/2
 
+        def bounds(x, y, tilt, size):
+            a, b = (size/2+(CATHODE_BAR/2 if tilt == way else 0) for way in 'xy')
+            return x-a, y-b, x+a, y+b
+
         def fits(x, y, tilt, size, lead):
-            half, long = (size/2, CATHODE_BAR/2) if tilt else (size/2, 0)
-            a, b = half+(long if tilt == 'x' else 0), half+(long if tilt == 'y' else 0)
-            box = x-a, y-b, x+a, y+b
+            box = bounds(x, y, tilt, size)
             mine = apart(box, own)
             return (min(box[0], box[1], WIDTH-box[2], HEIGHT-box[3]) > .5 and mine > RULES['silk']-1e-6
                     and not any(apart(box, body) == 0 for body in solid)
+                    and all(apart(box, other) > MARK_GAP for other in drawn[side])
                     and all(apart(box, via) > RULES['drill']/2 for via in holes)
                     and all(apart(box, land) > max(RULES['silk'], mine+lead) for land in others))
 
@@ -274,6 +279,8 @@ def pin_marks(where):
         found = next(((px+x, py+y, side, ref, tilt, size) for shapes in tries for x, y in offsets
                       for tilt, size, lead in shapes if fits(px+x, py+y, tilt, size, lead)), None)
         assert found, f'no room to mark the first pin of {ref}'
+        x, y, *_, tilt, size = found
+        drawn[side].append(bounds(x, y, tilt, size))
         yield mark(*found)
 
 
@@ -385,7 +392,7 @@ def zones():
     for layer, net in POURS.items():
         yield ['zone', ['net', q(net)], ['layer', q(layer)], ['uuid', uid('zone/'+layer)],
                ['name', q(f'{net} {layer[:-3]}')], ['hatch', 'edge', '.5'], ['priority', '0'],
-               ['connect_pads', ['clearance', '.15']], ['min_thickness', '.2'],
+               ['connect_pads', ['clearance', '.15']], ['min_thickness', num(POUR_MIN)],
                ['fill', 'yes', ['thermal_gap', '.2'], ['thermal_bridge_width', '.25'],
                 ['island_removal_mode', '0']], polygon(area)]
     bar = [(0, 0), (WIDTH, 0), (WIDTH, ANTENNA-.001), (0, ANTENNA-.001)]

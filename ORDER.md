@@ -2,7 +2,7 @@
 
 One order at [cart.jlcpcb.com/quote](https://cart.jlcpcb.com/quote), from three files in [hardware/fab](hardware/fab). Nothing needs editing first. Sign in before starting, so the uploads stay with the order.
 
-On the day, run `python3 hardware/stock.py`. It must end in `all 48 order codes in stock for 15 boards`.
+On the day, run `python3 hardware/stock.py`. It must end in `all 49 order codes in stock for 15 boards`.
 
 ## 1. Board
 
@@ -31,10 +31,10 @@ Switch on **PCB Assembly**.
 | PCBA type, side | **Standard**, **both sides** |
 | Quantity | **2**, the minimum, or 5, cheaper per board. See the prices below |
 | Edge rails and fiducials | Added by customer |
-| Confirm parts placement | **Yes**, and do not confirm automatically |
+| Confirm parts placement | **Yes**, and do not confirm automatically. The build then waits for your reply |
 | Bake components, depanel, conformal coating, function test | No |
 
-Press Next, then upload **[W1-BOM.csv](hardware/fab/W1-BOM.csv)** and **[W1-CPL.csv](hardware/fab/W1-CPL.csv)**. Every one of the 48 rows must match its C number and be selected. Stop if a row shows a shortage or a substitute.
+Press Next, then upload **[W1-BOM.csv](hardware/fab/W1-BOM.csv)** and **[W1-CPL.csv](hardware/fab/W1-CPL.csv)**. Every one of the 49 rows must match its C number and be selected. Stop if a row shows a shortage or a substitute.
 
 ## 3. Check the preview
 
@@ -44,27 +44,25 @@ Compare both faces with **[W1-assembly.pdf](hardware/fab/W1-assembly.pdf)**, whe
 | --- | --- |
 | U1 | The radio's antenna end flush with the board edge nearest J4, pad 1 at its dot |
 | U2 to U14, MK1, Q2 to Q7, D1 to D3, D12 | Pin 1 at its dot |
-| D4 to D7, D13, D14 | The cathode band at the white bar |
+| D4 to D7, D13 to D15 | The cathode band at the white bar |
 | D8 to D11 | The lens facing out over the board edge, the cathode at the white bar |
 | J1, J2, J3, J4 | USB and debug mouths facing out over their edges, the battery socket's mouth facing the light edge, the display latch on its pads |
 | MK1 | Its hole over the board's hole |
 | SW1 to SW4 | The plungers over the edge |
 
-If a part is turned or shifted, turn or move it in the preview, or paste this in the remark box: *Top is the display side. Pin 1 goes at the silkscreen dot and a diode's cathode at the silkscreen bar, as drawn in W1-assembly.pdf.* The house sends its own placement picture before building. Check it the same way and confirm it within three days.
+If a part is turned or shifted, turn or move it in the preview, or paste this in the remark box: *Top is the display side. Pin 1 goes at the silkscreen dot and a diode's cathode at the silkscreen bar, as drawn in W1-assembly.pdf.* The house sends its own placement picture before building. Check it the same way and reply, because nothing is built until you do.
 
 ## 4. Ship and pay
 
 Choose **UPS Express Saver (DDP)**, the cheapest carrier offered for this value. Duty is paid at checkout.
 
-| USD, read on 1 January 2027 | 2 assembled | 5 assembled |
+| US$, 1 January 2027 | 2 assembled | 5 assembled |
 | --- | ---: | ---: |
-| Five bare boards | 25.20 | 25.20 |
-| Parts | 91.50 | 205.36 |
-| Assembly | 179.44 | 191.27 |
-| Freight | 25.54 | 25.54 |
-| US duty, 37.5% | 111.05 | 158.19 |
-| **Delivered** | **432.74** | **605.57** |
-| **Each assembled board** | **216.37** | **121.11** |
+| Boards, parts and assembly | 298 | 424 |
+| Freight | 26 | 26 |
+| US duty, 37.5% | 112 | 159 |
+| **Delivered** | **435** | **609** |
+| **Each assembled board** | **218** | **122** |
 
 [price.csv](hardware/fab/price.csv) has every line and its source. The bare board and freight come from the house's calculator, assembly from its [fee table](https://jlcpcb.com/help/article/pcb-assembly-price), parts from its live prices and duty from its [US rate table](https://jlcpcb.com/help/article/us-tariff-policy-faq). The calculator prices assembly only after an upload, so its total replaces this one. First orders are offered coupons of $15 to $20.
 

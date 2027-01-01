@@ -12,6 +12,7 @@ pass  via land to pad: 0.100, needs 0.100 (34.8, 26.1) Q5.2
 pass  via hole to component hole: 0.654, needs 0.450 (1.2, 23.0) tab27.x
 pass  component hole to tracks: 0.374, needs 0.200 
 pass  narrowest track: 0.150, needs 0.150 
+pass  slits in one net between its own tracks: 0
 pass  0402 to 0402 spacing: 0.220, needs 0.150 C30 R13
 pass  0402 to 0603 spacing: 0.245, needs 0.180 R12 C4
 pass  0402 to QFN spacing: 1.015, needs 1.000 C9 U5
@@ -26,7 +27,7 @@ pass  QFN to SOT spacing: 1.000, needs 1.000 U7 U5
 pass  QFN to other spacing: 1.025, needs 1.000 Y1 U5
 pass  SOT to SOT spacing: 0.400, needs 0.400 U13 Q6
 pass  SOT to other spacing: 0.300, needs 0.200 D14 U3
-pass  other to other spacing: 0.400, needs 0.200 D6 J4
+pass  other to other spacing: 0.247, needs 0.200 D15 J1
 pass  BOM and placement references differ: 0
 pass  references listed twice: 0
 pass  BOM rows without a maker, part number or order code: 0

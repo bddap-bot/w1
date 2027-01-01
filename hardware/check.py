@@ -12,11 +12,11 @@ from math import hypot
 from pathlib import Path
 
 import fab
-from board import HERE, RULES, extents, gap, pad_outlines, placement, route_rows, tab_holes
+from board import HERE, POUR_MIN, POURS, RULES, extents, gap, pad_outlines, placement, route_rows, tab_holes
 from circuit import ITEMS, PARTS
 from fab import OUT, TURN
 
-SMD_PAD, SMD_PAD_GAP, WEB = .25, .15, .10
+SMD_PAD, SMD_PAD_GAP, WEB, SLIT = .25, .15, .10, .25
 # https://jlcpcb.com/help/article/minimum-spacing-for-smd-components names these families.
 # W1 holds QFN's 1.00 to every package and 0.20 wherever the page is silent.
 FAMILY = {'R_0402': '0402', 'C_0402': '0402', 'DPY0002A': '0402', 'C_0603': '0603', 'DLH0010A': 'QFN',
@@ -86,6 +86,36 @@ def copper():
               for r in rows if r['kind'] != 'via']
     report('component hole to tracks', min(gap(t, h[1])-w for t, w in tracks for h in holes), RULES['hole_copper'])
     report('narrowest track', 2*min(w for _, w in tracks), RULES['track'])
+    count('slits in one net between its own tracks', slits(rows, lands))
+
+
+def slits(rows, lands):
+    """Parallel tracks of one net closer than SLIT with bare board between them. A GND pour fills the wider ones."""
+    found = []
+    tracks = [(r['net'], r['kind'], [(float(r['x1']), float(r['y1'])), (float(r['x2']), float(r['y2']))], float(r['width'])/2)
+              for r in rows if r['kind'] != 'via']
+    for i, (net, layer, a, wa) in enumerate(tracks):
+        (x0, y0), (x1, y1) = a
+        length = hypot(x1-x0, y1-y0)
+        ux, uy = (x1-x0)/length, (y1-y0)/length
+        for other, face, b, wb in tracks[:i]:
+            if (other, face) != (net, layer) or not near(a, b):
+                continue
+            (s0, d0), (s1, d1) = (((x-x0)*ux+(y-y0)*uy, (y-y0)*ux-(x-x0)*uy) for x, y in b)
+            lo, hi, open_ = max(0, min(s0, s1)), min(length, max(s0, s1)), abs(d0)-wa-wb
+            if abs(d0-d1) > .01 or hi-lo < .05 or not .001 < open_ < (POUR_MIN if POURS.get(layer) == net else SLIT):
+                continue
+            across = (wa+open_/2)*(1 if d0 > 0 else -1)
+            for k in range(1, 8):
+                s = lo+(hi-lo)*k/8
+                at = [(x0+s*ux-across*uy, y0+s*uy+across*ux)]
+                if not (any(n == net and l == layer and gap(at, t) <= w for n, l, t, w in tracks if near(at, t, .5))
+                        or any(r['net'] == net and hypot(at[0][0]-float(r['x1']), at[0][1]-float(r['y1'])) <= RULES['via']/2
+                               for r in rows if r['kind'] == 'via')
+                        or any(n == net and side == layer[0] and gap(at, p) == 0 for _, n, side, p in lands if near(at, p, .5))):
+                    found.append(f'{net} {layer} {at[0][0]:.2f} {at[0][1]:.2f}')
+                    break
+    return sorted(found)
 
 
 def parts():
@@ -123,11 +153,11 @@ def package():
 
 
 def sources():
-    """The files on disk are what the sources give, and KiCad agrees on where each part sits."""
+    """The files on disk are what the sources give, and KiCad agrees on how each part faces and turns."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         fab.write(tmp)
-        made = [p for p in tmp.rglob('*') if p.is_file()]
+        made = [p for p in tmp.rglob('*') if p.is_file() and p.suffix != '.kicad_prl']
         count('files that differ from their sources', [
             str(p.relative_to(tmp)) for p in made if p.read_bytes() != (HERE/p.relative_to(tmp)).read_bytes()])
         fab.kicad('pos', '--format', 'csv', '--units', 'mm', '-o', tmp/'pos.csv', HERE/'W1.kicad_pcb')

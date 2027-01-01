@@ -117,6 +117,7 @@ ITEMS = {
     '200R': res('200R 1%', '0402WGF2000TCE', 'C25087'),
     '1k': res('1k 1%', '0402WGF1001TCE', 'C11702'),
     '2k15': res('2.15k 1%', '0402WGF2151TCE', 'C25878'),
+    '4k3': res('4.3k 1%', '0402WGF4301TCE', 'C25899'),
     '5k1': res('5.1k 1%', '0402WGF5101TCE', 'C25905'),
     '10k': res('10k 1%', '0402WGF1002TCE', 'C25744'),
     '16k2': res('16.2k 1%', '0402WGF1622TCE', 'C27176'),
@@ -187,6 +188,7 @@ add('C7', '10u', 'V3 GND')
 add('C8', '10u', 'V3 GND')
 add('D4', 'schottky', 'SYS V3')
 add('D14', 'schottky', 'SYS V3')
+add('D15', 'schottky', 'SYS V3')
 add('U5', 'gauge', 'GND BAT BAT GND - GND SCL SDA GND')
 add('C9', '100n', 'BAT GND')
 
@@ -196,8 +198,8 @@ add('Y1', 'crystal', 'XL2 XL1')
 add('C11', '12p', 'XL2 GND')
 add('C12', '12p', 'XL1 GND')
 add('J4', 'swd', 'SWCLK_J GND SWDIO_J GND')
-add('R16', '5k1', 'SWCLK_J SWDCLK')
-add('R17', '5k1', 'SWDIO_J SWDIO')
+add('R16', '4k3', 'SWCLK_J SWDCLK')
+add('R17', '4k3', 'SWDIO_J SWDIO')
 add('D5', 'small_schottky', 'V3 SWDCLK')
 add('D6', 'small_schottky', 'V3 SWDIO')
 

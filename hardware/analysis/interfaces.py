@@ -7,7 +7,7 @@ from circuit import MODULE, PARTS, nets
 from . import (
     ALS, BQ, BUF, CAT, FET, GAUGE, GPIO, PINS, drive, HIGH, IR, MCU, R_HIGH, MIC, RGB, RX, SYS_MAX, VBUS_MAX, WHITE, cap,
     nominal, path, pf, r, value, vias)
-from .power import KEYS, IR_DROP, IR_MA, MIC_DROP, MIC_MA, RON, led, ma
+from .power import KEYS, IR_DROP, IR_MA, MIC_DROP, MIC_MA, PULL_K, RON, led, ma
 
 BAT54 = 'CJ BAT54X p1'
 XTAL = 'Epson Q13FC13500003 p1 / UBX T11'
@@ -100,15 +100,17 @@ def signals(out, low):
         (10 - 6) * 1e6 / 38000, 'us', RX + ' min demodulated 10-cycle burst less 6 cycles, 10pF pin')
     for i in (16, 17):
         for state, rail in [('powered', low), ('off', 0)]:
-            # Worst possible injection (ideal short to rail), then
-            # bound forward drop at the next higher sheet test current.
+            # Worst possible injection (ideal short to rail). Its drop is
+            # read between the sheet's maxima on a log current scale.
             inj = ma(3.3 - rail, i)
-            vf = (0.24 if inj <= 0.1 else 0.32 if inj <= 1 else 0.40) + 0.05
+            vf = 0.24 + 0.08 * max(0, math.log10(inj / 0.1)) + 0.05
             out.hi('E4', f'R{i} {state} probe current', inj, 200, 'mA', BAT54 + ' DC')
             if rail:
                 out.hi('E4', f'R{i} powered over rail', min(3.3 - rail, vf), 0.3, 'V', BAT54 + ' +50mV cold vs ' + MCU)
             else:
                 out.info('E4', f'R{i} off over rail', vf, '<=', 0.3, 'V', BAT54 + ' prohibit unpowered probe')
+        # The processor's own pull fights the probe: up on SWDIO, down on SWCLK. Both are screened at 30%.
+        out.hi('B9', f'R{i} SWD level lost to pull', r(i, 1) / (r(i, 1) + 1000 * PULL_K), 0.3, 'V3', MCU + ' 11k pull')
         out.hi('B9', f'R{i} SWD settling 250kHz', math.log(9) * r(i, 1) * (10 + 10 + 50) * 0.001, 2000, 'ns',
             BAT54 + ' 10p+10p pin+50p cable')
     out.info('E4', 'off SWD possible backfeed', sum(ma(3.3, i) for i in (16, 17)), '<=', 0, 'mA',
