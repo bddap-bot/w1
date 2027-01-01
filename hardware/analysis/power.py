@@ -1,7 +1,9 @@
 """Supply envelopes, current paths, charge control and heat."""
 
+import hashlib
 import math
 
+from board import HERE
 from circuit import PARTS
 from . import (
     ACC, BIAS, SAMSUNG, AH, ALS, BAR, BQ, BUF, CAT, COMP, CUTOFF, FET, FULL, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO,
@@ -340,18 +342,22 @@ def heat(out, load, usb_load, pack_load, transient, held):
     # W1 finite-volume case study. 0.75..2 mm meshes, h=4+5.37,
     # 35 C wrist coupled via webbing at 20 W/m2/K, 3 mm gap beside.
     # Upper brackets for the revised PCB and cell spreading model.
-    out.hi('W5', 'after cutoff mesh power', 5.25 * total, 445, 'mW', 'W1 mesh worst rear/rim 41.97C at 445mW')
-    out.hi('W5', '445mW mesh rear/rim', 41.97, 43, 'C', 'W1 mesh 26.9K/W above ambient, U4 >47C')
-    # At 620 mW U4 reaches 41.5 C after 30.8..33.4s from 35 C,
-    # 6.1 K above cell. Allow additional lag into 5 J/K of case
+    placement = hashlib.sha256((HERE / 'placement.csv').read_bytes()).hexdigest()
+    out.proof('W5', 'case mesh placement',
+        placement == 'daf0cf09a9106a8073b206cc77c55866e154de3631914dcc4c6c6654dc8c96de',
+        'W1 mesh daf0cf09, rerun thermal model if placement changes')
+    out.hi('W5', 'after cutoff mesh power', 5.25 * total, 445, 'mW', 'W1 mesh worst rear/rim 42.02C at 445mW')
+    out.hi('W5', '445mW mesh rear/rim', 42.02, 43, 'C', 'W1 mesh 27.01K/W above ambient, outer face 43.98C')
+    # At 620 mW U4 reaches 41.5 C after 30.1..32.8s from 35 C,
+    # 6.07..6.15 K above cell. Allow additional lag into 5 J/K of case
     # and pack (5 g, 1 J/g/K), on top of the 600 s mesh peak.
     delay = 0.75 + off_delay_ms() / 1000
-    out.info('W5', 'conditional cutoff peak', 41.50 + 0.620 * max(0, delay - 1) / 5, '<=', 43, 'C',
-        f'W1 worn at 620mW, cell 35.4C at trip, total lag {delay:.2f}s, zero gate leakage')
+    out.info('W5', 'conditional cutoff peak', 41.54 + 0.620 * max(0, delay - 1) / 5, '<=', 43, 'C',
+        f'W1 worn at 620mW, cell 35.35..35.43C at trip, total lag {delay:.2f}s, zero gate leakage')
     out.hi('W5', '5.25V charging vs mesh', 5.25 * total + 1000 * charge_loss(5.25), 620, 'mW',
-        'W1 simulation at 620mW only, first trip 30.8..33.4s, 1s lag')
+        'W1 simulation at 620mW only, first trip 30.1..32.8s, 1s lag')
     out.hi('W5', '5.5V charging vs mesh', combined * 1000, 620, 'mW', 'W1 worn, require finite cutoff')
-    out.proof('W5', 'cutoff assured on wrist', False, 'W1 mesh with 620mW maintained reaches 45.19C, see E1')
+    out.proof('W5', 'cutoff assured on wrist', False, 'W1 mesh with 620mW maintained reaches 45.28C, see E1')
     # Additional local rise from JEDEC theta JA. Check both charge foldback
     # and survival at 45 C. Reaching foldback invalidates charge timing.
     u2 = charge + (VBUS_MAX - 3.6) * usb_load / 1000
@@ -452,8 +458,8 @@ def thermostat(out, rise, charger_w):
     bias = self_heat + spread * charger_w
     out.info('E1', 'cold cell ignoring leakage', cold - 1.5 - 2 - 0.75 - discharge / 1000 - bias, '>=', 0, 'C',
         TMP + ' 1C/s ramp')
-    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 6.10 - self_heat - 0.75 - discharge / 1000, '>=', 0,
-        'C', 'sensitivity only, 6.10K from hot model')
+    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 6.15 - self_heat - 0.75 - discharge / 1000, '>=', 0,
+        'C', 'sensitivity only, 6.15K from hot model')
     out.lo('E1', 'cold bound with leakage', cold - 1.5 - 2 - lag - bias, 0, 'C',
         f'{TMP} self {self_heat:.2f} C, U2 {gap:.1f} mm, allow lag')
     out.hi('E1', 'hot bound with leakage', hot + 1.5 + 2 + lag, 45, 'C', TMP + ' 2 C + 0.75 s at 1 C/s')
