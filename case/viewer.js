@@ -46,6 +46,7 @@ const objects = JSON.parse($('#solids').textContent).map(({name, color, points, 
 })
 
 function render() {renderer.render(scene, camera)}
+renderer.domElement.addEventListener('webglcontextrestored', render)
 function layers() {
   const charging = $('#charge').checked
   for (const m of objects) {
