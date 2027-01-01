@@ -195,9 +195,13 @@ def supply(out, load):
     # nor the pack protection delay is credited against that drop.
     surge = 1100 * 1.25
     pulse = HIGH * bulk('V3', 1)
-    out.hi('E5', 'inrush at typical limit', pulse * 1000 / (1100 - load), 1000, 'us',
+
+    def ramp_ms(available):
+        return pulse / (available - load) if available > load else math.inf
+
+    out.hi('E5', 'inrush at typical limit', ramp_ms(1100) * 1000, 1000, 'us',
         LDO + ' 1ms protector assumption, confirm foldback')
-    out.hi('E5', 'U1 rise current limited', pulse / (min(610, ILIM, 500) - 12.5 - load), 60, 'ms', MCU)
+    out.hi('E5', 'U1 rise current limited', ramp_ms(min(610, ILIM, 500) - 12.5), 60, 'ms', MCU)
     out.info('E5', 'lowest restart voltage', 3.15 + surge * (path('BAT') + 0.10) / 1000, '<=', CUTOFF, 'V',
         BQ + ' before additional cell sag')
     out.lo('E5', 'pack surge at BAT', CUTOFF - surge * (path('BAT') + 0.10) / 1000, 3.15, 'V',

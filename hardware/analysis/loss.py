@@ -49,9 +49,12 @@ def collapse(out, current):
 
     idle = ma(HIGH, 14) + 0.1
     worst = idle + tails(HIGH - 0.3)
+    # Allow the V3 reservoir to carry all the SYS loads through
+    # D4/D14 from the outset until the interrupt clears the enables.
+    current += idle + tails(HIGH)
     guard = bulk('V3') * (2.8 - 2.7) * 1000 / current
     out.info('E4', 'POF 2.8 to panel min', guard, '>=', 50, 'us', MCU + ' controlled stop must precede POF')
-    out.lo('E4', 'POF 2.8 to MCU minimum', bulk('V3') * (2.8 - 1.7) * 1000 / current, 50, 'us',
+    out.lo('E4', 'POF 2.8 to MCU minimum', bulk('V3') * (2.8 - 1.75) * 1000 / current, 50, 'us',
         MCU + ' drop LED enables within 50us')
     out.info('E4', 'POF earliest reverse vs IRQ', bulk('SYS') * 0.3 * 1000 / worst, '>=', 50, 'us',
         LDO + ' SYS already near V3')
@@ -164,7 +167,7 @@ def collapse(out, current):
     out.hi('E4', 'U7 stored C19 into inputs', HIGH, 7, 'V', COMP)
     out.hi('E4', 'D13 reverse when IR off', HIGH, 21, 'V', BAT54)
     out.hi('E4', 'D7 reverse', HIGH, 21, 'V', BAT54)
-    hold = bulk('V3') * (V3 - 1.7) * 1000 / current
+    hold = bulk('V3') * (V3 - 1.75) * 1000 / current
     out.info('E4', 'hold to MCU minimum', hold, '>=', 100, 'us', MCU + ' 100us design write window')
     out.info('E4', 'hold to LCD minimum', bulk('V3') * (V3 - 2.7) * 1000 / current, '>=', CLEAR + 30, 'us',
         LCD + ' abrupt loss, controlled off earlier')
