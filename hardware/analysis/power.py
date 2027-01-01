@@ -347,9 +347,9 @@ def heat(out, load, usb_load, pack_load, transient, held):
     # and pack (5 g, 1 J/g/K), on top of the 600 s mesh peak.
     delay = 0.75 + off_delay_ms() / 1000
     out.info('W5', 'conditional cutoff peak', 41.50 + 0.620 * max(0, delay - 1) / 5, '<=', 43, 'C',
-        f'W1 worn <=620mW, cell 35.4C at trip, plus {delay:.2f}s, zero gate leakage')
+        f'W1 worn at 620mW, cell 35.4C at trip, total lag {delay:.2f}s, zero gate leakage')
     out.hi('W5', '5.25V charging vs mesh', 5.25 * total + 1000 * charge_loss(5.25), 620, 'mW',
-        'W1 worn first trip <=33.4s, 1s lag')
+        'W1 simulation at 620mW only, first trip 30.8..33.4s, 1s lag')
     out.hi('W5', '5.5V charging vs mesh', combined * 1000, 620, 'mW', 'W1 worn, require finite cutoff')
     out.proof('W5', 'cutoff assured on wrist', False, 'W1 mesh with 620mW maintained reaches 45.19C, see E1')
     # Additional local rise from JEDEC theta JA. Check both charge foldback

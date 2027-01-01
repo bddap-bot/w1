@@ -6,7 +6,7 @@ from . import (
     ACC, AH, ALS, BAR, BQ, BUF, CAT, COMP, FET, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
     PIEZO, RGB, RX, SPARE, SYS_MAX, V3, WHITE, cap, length, r)
 from .display import FRAME, SENSE
-from .power import CPU, PZT_NF, RON, SWITCH_MIC, TONE, led, white_ma
+from .power import CPU, IR_DROP, IR_MA, PZT_NF, RON, SWITCH_MIC, TONE, led, white_ma
 
 WINDOW = 0.5  # specified stress case, no lens
 FILM, POLYESTER = 0.80, 0.85  # case acceptance targets D8..11 and D12/U11
@@ -129,9 +129,13 @@ def light(out, floor, low, usable):
     for trans in (WINDOW, FILM):
         typ = 72 * trans
         minimum = math.sqrt(40 * trans * 0.7 * 0.8 / 10)
-        out.row('IO13', f'RX min derated range {trans:.0%}', minimum, '>=', SPARE, 'm',
-            RX + ' / 81010, 83493 if IR_VS >=2.5V', diagnostic=trans != FILM)
-        out.lo('IO13', f'38 kHz RX range {trans:.0%}', math.sqrt(typ / 10), SPARE, 'm',
+        out.info('IO13', f'RX min derated range {trans:.0%}', minimum, '>=', SPARE, 'm',
+            RX + ' / 81010, 83493 if IR_VS >=2.5V')
+        if trans == FILM:
+            vs = low - IR_DROP - IR_MA * r(40, 1) / 1000
+            out.lo('IO13', 'RX qualified at 80%', minimum if vs >= 2.5 else 0, SPARE, 'm',
+                RX + ' no guaranteed detection below 2.5V')
+        out.info('IO13', f'38 kHz RX range {trans:.0%}', math.sqrt(typ / 10), '>=', SPARE, 'm',
             RX + ' / 81010 p2 if IR_VS >=2.5V')
         out.lo('IO13', f'D8 typical power {trans:.0%}', typ * 0.23, 10 * 0.23 * SPARE**2, 'nW',
             '81010 p2, 83493 T2, U12 at 100uA DC')
