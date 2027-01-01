@@ -57,7 +57,7 @@ pub(crate) struct Io {
     /// Microseconds waited.
     waited: Cell<u64>,
     memory: Vec<u8>,
-    waves: [[u16; 2]; 2],
+    waves: [Vec<[u16; 2]>; 2],
     frames: Vec<Vec<u8>>,
     writes: Vec<(u8, Vec<u8>)>,
     reply: Vec<u8>,
@@ -270,7 +270,15 @@ impl Io {
                 let base = addr & !0xfff;
                 if addr == base + 0x008 {
                     assert_eq!(self.get(base + 0x500), 1);
-                    assert_eq!((self.get(base + 0x510), self.get(base + 0x524)), (1, 2));
+                    let slot = usize::from(base == CARRIER);
+                    let steps = self.waves[slot].len() as u32;
+                    assert_eq!((self.get(base + 0x510), self.get(base + 0x514)), (1, 0xffff));
+                    for (register, value) in
+                        [(0, 0x2000_2000 + 32 * slot as u32), (4, 2 * steps), (8, 0), (12, 0)]
+                    {
+                        assert_eq!(self.get(base + 0x520 + register), value);
+                        assert_eq!(self.get(base + 0x540 + register), value, "both sequences");
+                    }
                     assert_eq!(self.get(base + 0x200), 0, "nothing stops the wave");
                 }
                 if addr == base + 0x004 {
@@ -326,6 +334,16 @@ impl Io {
         self.put(TWIM + 0x104, 1);
     }
 
+    /// Levels of both outputs of a wave at each tick of one pattern.
+    fn levels(&self, base: u32) -> Vec<[bool; 2]> {
+        let top = self.get(base + 0x508) as u16;
+        let level = |step: u16, tick| (tick < step & 0x7fff) == (step >> 15 == 1);
+        self.waves[usize::from(base == CARRIER)]
+            .iter()
+            .flat_map(|step| (0..top).map(move |tick| step.map(|output| level(output, tick))))
+            .collect()
+    }
+
     pub fn wait_us(&mut self, us: u16) {
         self.waited.set(self.waited.get() + u64::from(us));
     }
@@ -354,9 +372,9 @@ impl Io {
         out.copy_from_slice(&self.reply);
     }
 
-    pub fn stage_wave(&mut self, slot: usize, words: [u16; 2]) -> u32 {
-        self.waves[slot] = words;
-        0x2000_2000 + 4 * slot as u32
+    pub fn stage_wave(&mut self, slot: usize, steps: &[[u16; 2]]) -> u32 {
+        self.waves[slot] = steps.to_vec();
+        0x2000_2000 + 32 * slot as u32
     }
 
     pub fn stage_radio(&mut self, packet: &[u8; PACKET]) -> u32 {
@@ -551,10 +569,12 @@ fn the_sounder_legs_oppose_each_other_and_rest_low() {
     let mut sounder = Sounder::configure(Io::default());
     assert_eq!(sounder.io.get(SOUNDER + 0x560), BUZZ_A.psel());
     assert_eq!(sounder.io.get(SOUNDER + 0x568), BUZZ_B.psel());
-    assert_eq!(16_000_000 / sounder.io.get(SOUNDER + 0x508), w1_bsp::sound::HZ);
     sounder.tone(true).unwrap();
-    // High until the middle of the period, and high from it.
-    assert_eq!(sounder.io.waves[0], [0x8000 | 2000, 2000]);
+    let half = 16_000_000 / w1_bsp::sound::HZ as usize / 2;
+    let levels = sounder.io.levels(SOUNDER);
+    assert_eq!(levels.len(), 2 * half);
+    assert!(levels[..half].iter().all(|&legs| legs == [true, false]));
+    assert!(levels[half..].iter().all(|&legs| legs == [false, true]));
     assert_eq!(sounder.io.get(SOUNDER + 0x500), 1);
     sounder.tone(false).unwrap();
     assert_eq!(sounder.io.get(SOUNDER + 0x500), 0);
@@ -577,7 +597,8 @@ fn an_infrared_code_returns_through_the_receiver() {
     ir.receiver(true);
     assert!(ir.io.drives_high(IR_EN) && ir.io.waited.get() >= 10_000);
     assert_eq!(ir.echo(CODE), Ok(Some(CODE)));
-    assert_eq!(ir.io.waves[1], [0x8000 | 105, 421 - 105], "on for a quarter of a period");
+    let levels = ir.io.levels(CARRIER);
+    assert_eq!(levels.iter().filter(|level| level[0]).count(), 421 / 4);
     assert_eq!(ir.io.get(CARRIER + 0x500), 0);
     ir.io.reflect = false;
     assert_eq!(ir.echo(CODE), Ok(None));
@@ -783,6 +804,11 @@ fn a_failing_supply_switches_every_load_off_in_hardware() {
     crate::adapter::shed_loads_on_power_fail(&mut controls.io);
     controls.flashlight(true);
     controls.rgb(true, true, true);
+    let mut sounder = Sounder::configure(core::mem::take(&mut controls.io));
+    sounder.tone(true).unwrap();
+    let mut infrared = Infrared::configure(sounder.io);
+    infrared.carrier(true).unwrap();
+    controls.io = infrared.io;
     let io = &mut controls.io;
     assert_eq!(io.get(0x4000_0510), 0x1f, "comparator on at 2.8 V");
     // Act out each enabled channel as the comparator fires.
@@ -793,7 +819,13 @@ fn a_failing_supply_switches_every_load_off_in_hardware() {
         io.write(task, 1);
     }
     assert!([FLASH, RGB_R, RGB_G, RGB_B].iter().all(|&pin| !io.drives_high(pin)));
-    assert_eq!((io.get(CARRIER + 0x004), io.get(SOUNDER + 0x004)), (1, 1));
+    // A stopped wave ends with its current PWM period. Its pins then take
+    // their GPIO latches.
+    for (base, pins) in [(SOUNDER, vec![BUZZ_A, BUZZ_B]), (CARRIER, vec![IR_TX])] {
+        assert_eq!(io.get(base + 0x004), 1);
+        assert!(io.get(base + 0x508) <= 50 * 16, "within 50 µs");
+        assert!(pins.iter().all(|&pin| !io.drives_high(pin)), "low");
+    }
     controls.flashlight(true);
     assert!(!controls.io.drives_high(FLASH), "no retry until it is switched off and on");
 }

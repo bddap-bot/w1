@@ -2,13 +2,13 @@
 //!
 //! DMA memory is static so that a transfer that never stops cannot write to
 //! an expired stack frame.
-use crate::{mic::SAMPLES, radio::PACKET, twim::CAPACITY};
+use crate::{mic::SAMPLES, radio::PACKET, sound::STEPS, twim::CAPACITY};
 use core::{arch::asm, ptr};
 use w1_bsp::display::MAX_WRITE;
 
 static mut LCD: [u8; MAX_WRITE] = [0; MAX_WRITE];
 static mut BUS: [u8; 2 * CAPACITY] = [0; 2 * CAPACITY];
-static mut WAVES: [u32; 2] = [0; 2];
+static mut WAVES: [[[u16; 2]; STEPS]; 2] = [[[0; 2]; STEPS]; 2];
 static mut RADIO: [u8; PACKET] = [0; PACKET];
 static mut AUDIO: [[i16; SAMPLES]; 2] = [[0; SAMPLES]; 2];
 
@@ -79,11 +79,12 @@ impl Io {
         unsafe { ptr::copy_nonoverlapping(rx, out.as_mut_ptr(), out.len()) };
     }
 
-    pub fn stage_wave(&mut self, slot: usize, words: [u16; 2]) -> u32 {
-        assert!(slot < 2);
-        let dst = ptr::addr_of_mut!(WAVES).cast::<u32>().wrapping_add(slot);
-        let word = u32::from(words[0]) | u32::from(words[1]) << 16;
-        unsafe { stage(dst.cast(), &word.to_le_bytes()) }
+    pub fn stage_wave(&mut self, slot: usize, steps: &[[u16; 2]]) -> u32 {
+        assert!(slot < 2 && steps.len() <= STEPS);
+        let dst = ptr::addr_of_mut!(WAVES).cast::<[[u16; 2]; STEPS]>().wrapping_add(slot);
+        unsafe { ptr::copy_nonoverlapping(steps.as_ptr(), dst.cast(), steps.len()) };
+        fence();
+        dst as u32
     }
 
     pub fn stage_radio(&mut self, packet: &[u8; PACKET]) -> u32 {

@@ -2,7 +2,7 @@
 //! receiver, timed by TIMER1.
 use crate::{
     adapter::{config, is_high, set, FLOATING, INPUT},
-    pwm::Wave,
+    pwm::{high, Wave, CLOCK_HZ},
     stopwatch::Stopwatch,
     Error, Io,
 };
@@ -11,8 +11,9 @@ use w1_bsp::{
     pins::{IR_EN, IR_RX, IR_TX},
 };
 
-/// Share of each carrier period for which the emitter is on, in percent.
-const DUTY: u32 = 25;
+const PERIOD: u16 = (CLOCK_HZ / CARRIER_HZ) as u16;
+/// On for a quarter of each period.
+const CARRIER: [[u16; 2]; 1] = [[high(PERIOD / 4), high(0)]];
 /// Time the receiver needs after its supply comes up.
 const SETTLE_MS: u16 = 10;
 /// A gap longer than any inside a frame, in microseconds.
@@ -68,7 +69,7 @@ impl Infrared {
     }
 
     pub(crate) fn configure(mut io: Io) -> Self {
-        let carrier = Wave::new(&mut io, 0x4001_c000, 1, CARRIER_HZ, DUTY, [Some(IR_TX), None]);
+        let carrier = Wave::new(&mut io, 0x4001_c000, 1, PERIOD, &CARRIER, [Some(IR_TX), None]);
         let watch = Stopwatch::new(&mut io, 0x4000_9000);
         Self { io, carrier, watch }
     }

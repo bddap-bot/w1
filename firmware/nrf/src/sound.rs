@@ -1,11 +1,22 @@
 //! The sounder between BUZZ_A and BUZZ_B, driven in opposition by PWM3.
-use crate::{pwm::Wave, Error, Io};
+use crate::{
+    pwm::{high, Wave, CLOCK_HZ},
+    Error, Io,
+};
 use w1_bsp::{
     pins::{BUZZ_A, BUZZ_B},
     sound::{self, Output, Step, HZ},
 };
 
-/// The piezo sounder.
+/// One cycle of the tone in steps of 31.25 µs. One step per cycle would take
+/// 250 µs to fall silent when the supply fails.
+pub(crate) const STEPS: usize = 8;
+const TOP: u16 = (CLOCK_HZ / HZ / STEPS as u32) as u16;
+const A: [u16; 2] = [high(TOP), high(0)];
+const B: [u16; 2] = [high(0), high(TOP)];
+const CYCLE: [[u16; 2]; STEPS] = [A, A, A, A, B, B, B, B];
+
+/// The piezo sounder. A tone ends by itself after 32 s.
 pub struct Sounder {
     pub(crate) io: Io,
     wave: Wave,
@@ -22,7 +33,7 @@ impl Sounder {
     }
 
     pub(crate) fn configure(mut io: Io) -> Self {
-        let wave = Wave::new(&mut io, 0x4002_d000, 0, HZ, 50, [Some(BUZZ_A), Some(BUZZ_B)]);
+        let wave = Wave::new(&mut io, 0x4002_d000, 0, TOP, &CYCLE, [Some(BUZZ_A), Some(BUZZ_B)]);
         Self { io, wave }
     }
 

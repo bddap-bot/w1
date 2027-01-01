@@ -7,6 +7,7 @@ are skipped and cost no virtual time.
 import csv
 from pathlib import Path
 import re
+import struct
 
 from unicorn import (UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS,
                      UC_MODE_THUMB, UC_PROT_EXEC, UC_PROT_READ, Uc)
@@ -404,11 +405,18 @@ class Machine(Glass):
                 assert self.read(base + reg) == expected
                 assert not net or not self.high(net), 'pins must rest low'
             top = self.read(base + 0x508)
-            words = self.cpu.mem_read(self.read(base + 0x520), 4)
-            first, second = (int.from_bytes(words[i:i+2], 'little') for i in (0, 2))
-            high = top//4 if base == PWM0 else top//2
-            assert first == 0x8000 | high and second == top - high
-            assert 16_000_000 // top == (38004 if base == PWM0 else 4000)
+            assert top <= 50*16, 'a power failure ends the wave within 50 us'
+            assert self.read(base + 0x514) == 0xffff and self.read(base + 0x200) == 0
+            count = self.read(base + 0x524)
+            for reg in (0x520, 0x524, 0x528, 0x52c):
+                assert self.read(base + reg) == self.read(base + reg + 0x20)
+            words = struct.unpack(f'<{count}H', self.cpu.mem_read(self.read(base + 0x520), 2*count))
+            assert all(word >> 15 for word in words), 'high first'
+            steps = [word & 0x7fff for word in words]
+            if base == PWM0:
+                assert (top, steps) == (421, [105, 0])
+            else:
+                assert (top, steps) == (500, [500, 0]*4 + [0, 500]*4)
         elif offset == 4:
             self.set(base + 8, 0)
             self.set(base + 0x104, 1)
