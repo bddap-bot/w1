@@ -133,13 +133,15 @@ def collapse(out, current):
     # the VOSC lag for a high DISP from equality at dropout. Use
     # T7 log-linear diode current, min effective bulks, no forward
     # support, 50us interrupt latency after V3 reaches 2.8V.
-    tau = r(25, 1) * (cap(18, 1) + pf('VOSC') * 1e-6)
+    # Keep the full V3 load until U6 reaches 1.65V. DISP
+    # sources R25 through 37.5 ohm (SCES381O, 0.6V/16mA).
+    tau = (37.5 + r(25, 1)) * (cap(18, 1) + pf('VOSC') * 1e-6)
     dt = 0.05  # us
     decay = math.exp(-dt / tau)
     sys = rail = HIGH
     lag = peak = elapsed = 0
     for _ in range(int(2000 / dt)):
-        if elapsed >= 50:
+        if rail <= 1.65:
             break
         if rail <= 2.8:
             elapsed += dt
@@ -152,7 +154,8 @@ def collapse(out, current):
                 diode = a[0] * (b[0] / a[0]) ** ((diff - a[1]) / (b[1] - a[1]))
                 break
         reverse = diode * count if diff > 0 else 0
-        sys -= dt * (idle + tails(sys) - reverse) / (1000 * cs)
+        sys_load = idle + (tails(sys) if elapsed < 50 else 0)
+        sys -= dt * (sys_load - reverse) / (1000 * cs)
         slope = (v3_load + reverse) / (1000 * cv)
         rail -= dt * slope
         lag = lag * decay + slope * tau * (1 - decay)
@@ -162,7 +165,7 @@ def collapse(out, current):
     out.hi('E4', 'EXTCOMIN via VOSC lag', peak, 0.15, 'V', RB + ' 150mV conduction screen only')
     out.info('E4', 'EXTCOMIN R25 discharge', 1e6 * peak / r(25, -1), '<=', 1000, 'uA', COMP + ' 1mA screen')
     out.info('E4', 'EXTCOMIN vs VDD', peak, '<=', 0, 'V', LCD + ' T5 open-circuit RC estimate')
-    out.need('E4', 'LCD input rail tracking', LCD + ' T5 high <= VDD, scope all five inputs during collapse')
+    out.need('E4', 'LCD input rail tracking', LCD + ' T5 high <= VDD, scope all five inputs incl U6 below 1.65V')
     # Propagate fastest modeled collapse through R*C lag. No guarantee
     # of rail tracking at the panel (zero positive tolerance).
     for label, net, res, extra, limit, src in [
