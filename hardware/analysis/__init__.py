@@ -1,28 +1,19 @@
 """Common units: V, mA, ohms, uF, mm, ns. Positive margin is spare."""
 
-import csv
 import math
 import re
 from collections import defaultdict
-from pathlib import Path
-
-from board import placement
-from circuit import PARTS
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
-def rows(name):
-    with (ROOT / name).open() as f:
-        yield from csv.DictReader(f)
-
+from board import placement, route_rows
+from circuit import PARTS, nets
 
 pos = {ref: xy[1:3] for ref, xy in placement().items()}
 length = defaultdict(float)
 copper = defaultdict(float)
 nominal = defaultdict(float)
 vias = defaultdict(int)
-for segment in rows('routes.csv'):
+for segment in route_rows():
     net = segment['net']
     if segment['kind'] == 'via':
         vias[net] += 1
@@ -62,18 +53,30 @@ def r(i, corner=0):
     return float(nominal[:-1]) * {'R': 1, 'k': 1000, 'M': 1e6}[nominal[-1]] * (1 + corner * tol)
 
 
+SAMSUNG = 'CL10A106MA8NRNC'
+# Samsung SEM CL10A106MA8NRN DC Bias characteristics, 25 C,
+# 1 kHz 1 Vrms, retained fractions, typical. Nonuniform voltage steps.
+BIAS = [(0, 1), (0.5, 0.9929), (1, 0.9635), (2, 0.8446), (3.15, 0.6804), (4, 0.5736), (5, 0.4715), (6.3, 0.3729)]
+
+
 def cap(i, corner=0):
-    number, _, dielectric = value(f'C{i}').split()
+    number, _, dielectric, *tolerance = value(f'C{i}').split()
     c = float(number[:-2]) * {'pF': 1e-6, 'nF': 0.001, 'uF': 1}[number[-2:]]
     # J C0G: 5%, 30 ppm/K. K X5R/X7R: 10%, 15% (EIA-198).
     # Screening allowances where vendor curves have no lower bound:
     # 5 decades after reflow at 2%/decade; retain 45% under bias for
     # high density parts, 80% for 100/220 nF. Verify actual lots.
     if dielectric == 'C0G':
-        tol = 0.01 if PARTS[f'C{i}'].item.mpn.startswith('CC0603F') else 0.05
+        tol = float(tolerance[0][:-1]) / 100 if tolerance else 0.05
         return c * (1 + corner * (tol + 30e-6 * 25))
     bias = 0.45 if c >= 1 else 0.8
-    return c * {-1: 0.90 * 0.85 * 0.90 * bias, 0: 1, 1: 1.1 * 1.15}[corner]
+    if PARTS[f'C{i}'].item.mpn == SAMSUNG:
+        # 5.5V worst 43%, 4.77V 49%, 3.3V 66%. Allow 10%
+        # relative loss beyond the typical DC-bias curves below.
+        bias = 0.90 * (0.42 if i == 1 else 0.65 if 'V3' in caps[i] else 0.48)
+    # Samsung CL10A106M, M = +/-20% (CL series ordering code).
+    tol = 0.20 if PARTS[f'C{i}'].item.mpn.startswith('CL10A106M') else 0.10
+    return c * {-1: (1 - tol) * 0.85 * 0.90 * bias, 0: 1, 1: (1 + tol) * 1.15}[corner]
 
 
 caps = {int(ref[1:]): set(p.nets.values()) for ref, p in PARTS.items() if ref.startswith('C')}
@@ -99,12 +102,14 @@ class Report:
         margin = (result - limit) * (1 if relation == '>=' else -1)
         if abs(margin) < 1e-10:
             margin = 0
-        self.count += 1
-        if margin < 0 and not diagnostic:
+        if not diagnostic:
+            self.count += 1
+        bad = margin < 0 or not math.isfinite(margin)
+        if bad and not diagnostic:
             self.failed.append(name)
         print(
             f'{req:6} {name:35} {result:10.5g} {relation}{limit:9.5g} {margin:+11.4g} {unit:6} '
-            f'{"info" if diagnostic else "FAIL" if margin < 0 else " ok "} {src}'
+            f'{"info" if diagnostic else "FAIL" if bad else " ok "} {src}'
         )
 
     def info(self, req, name, result, relation, limit, unit, src):
@@ -182,13 +187,61 @@ def inventory(out):
     for prefix, group, part in [
         ('D', (1, 2, 3), 'TPD1E05U06'),
         ('D', (5, 6, 7), 'BAT54X'),
-        ('Q', range(1, 8), 'DMG1012T'),
+        ('Q', range(2, 8), 'DMG1012T'),
     ]:
         devices.update({prefix + str(i): part for i in group})
-    if 'U13' in PARTS:
-        devices['U13'] = 'CAT4002A'
-        devices.pop('Q1')
-    changed = [ref for ref, expected in devices.items() if value(ref) != expected]
+    devices.update(U14='SN74LVC2G17', D13='BAT54X', D14='RB521S30')
+    devices['U13'] = 'CAT4002A'
+    changed = [ref for ref, expected in devices.items() if ref not in PARTS or value(ref) != expected]
+    missing = sorted(set(nets()) - set(length))
+    out.proof('B7', 'routed net coverage', not missing, 'routes.csv ' + ','.join(missing))
+    out.proof(
+        'B7',
+        'finite placements and traces',
+        all(math.isfinite(v) for xy in pos.values() for v in xy)
+        and all(math.isfinite(v) and v > 0 for v in copper.values()),
+        'placement.csv / routes.csv',
+    )
+    model = {
+        'R3': 'ILIM',
+        'R4': 'ISET',
+        'R9': 'SETA',
+        'R10': 'SETB',
+        'R11': 'TEMP_OK',
+        'R14': 'EN',
+        'R21': 'SCS_AC',
+        'R22': 'LCD_DISP',
+        'R25': 'VOSC',
+        'R26': 'OSC_P',
+        'R27': 'OSC_P',
+        'R28': 'LCD_COM',
+        'R29': 'OSC_N',
+        'R30': 'SDA',
+        'R31': 'SCL',
+        'R32': 'SDA',
+        'R33': 'SCL',
+        'U14': 'MIC_CK',
+        'R35': 'MIC_D',
+        'MK1': 'MIC_EN',
+        'R54': 'SCS_R',
+        'R43': 'IR_GATE',
+        'C32': 'IR_GATE',
+        'R56': 'CHG_OK',
+        'R47': 'WHITE_SET',
+        'R40': 'IR_VS',
+        'R41': 'IR_RX',
+        'R49': 'IRLED_A',
+        'C16': 'SCS_AC',
+        'C17': 'DISP',
+        'C18': 'VOSC',
+        'C19': 'OSC_N',
+        'C26': 'BZ_A',
+        'C27': 'IR_VS',
+    }
+    if 'COM_SENSE' in nets():
+        model['R53'] = 'COM_SENSE'
+    wrong = [ref for ref, net in model.items() if ref not in PARTS or net not in PARTS[ref].nets.values()]
+    out.proof('B7', 'modeled signal paths', not wrong, 'circuit.py ' + ','.join(wrong))
     out.proof('B7', 'device limits applicable', not changed, 'circuit.py ' + ','.join(changed))
     out.proof(
         'B7',
