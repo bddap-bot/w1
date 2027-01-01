@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>W1 · Assembly</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#16323c;font:15px/1.45 system-ui;background:#edf2f0;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
+header,footer,nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header,footer{padding:16px 4vw;justify-content:space-between}
+strong{font-size:21px;letter-spacing:-.04em}button,label{font:inherit;cursor:pointer}button{border:1px solid #a4bab8;background:transparent;padding:6px 13px;border-radius:22px;color:inherit}button:hover,button[aria-pressed=true]{background:#183942;color:white}label{display:flex;align-items:center;gap:6px;margin-right:12px}input{accent-color:#16736e}input[type=range]{width:120px}
+main{position:relative;min-height:0}canvas{display:block}output{position:absolute;left:4vw;top:8px;pointer-events:none;background:#ffffffb0;padding:4px 12px;border-radius:6px}small{color:#46625e}
+</style>
+<header><strong>W1 &nbsp; / &nbsp; Assembly</strong><nav aria-label="Camera"><button>Orbit</button><button>Face</button><button>Rear</button><button>Keys</button><button>Ports</button></nav></header>
+<main><output>Preparing model…</output></main>
+<footer><nav aria-label="Layers"><label><input type="checkbox" id="open">Remove covers</label><label><input type="checkbox" id="charge">USB cable</label><label>Explode<input type="range" min="0" max="100" value="0" id="spread"></label><label>Cut<input type="range" min="0" max="100" value="100" id="cut"></label></nav><small>Coral film · Orange bonds and pads · Drag to rotate · Scroll or pinch to zoom · Tap a part to identify</small></footer>
+<script type="application/json" id="solids">/*DATA*/</script>
+<script>/*BUNDLE*/</script>
+</html>
