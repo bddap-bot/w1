@@ -1,6 +1,6 @@
 //! The display on SPIM2, with SCS and DISP as plain outputs.
 use crate::{
-    adapter::{event, set, DISCONNECTED, MAX_POLLS},
+    adapter::{event, is_high, set, DISCONNECTED, MAX_POLLS},
     Error, Io,
 };
 use w1_bsp::{
@@ -18,8 +18,12 @@ const SENT: u32 = SPIM + 0x54c;
 /// SPIM2 knows 125 kHz steps in powers of two.
 const FREQUENCY: u32 = 0x0200_0000 * (SCLK_HZ / 125_000);
 const _: () = assert!(SCLK_HZ == 500_000);
-/// Lets V3 and the coupling on SCS settle while SCS is held low.
-const SETTLE_MS: u16 = 5;
+/// Lets V3 settle, and keeps the clear of an app a select period away from
+/// that of the loader.
+const SETTLE_MS: u16 = 16;
+const COM_POLL_US: u16 = 20;
+/// More than two of the longest COM periods, 18.5 ms.
+const COM_TIMEOUT_US: u16 = 40_000;
 
 /// The display transport. Draw through `w1_bsp::display::Display`.
 pub struct Lcd {
@@ -84,6 +88,18 @@ impl Panel for Lcd {
         set(&mut self.io, LCD_DISP, on);
     }
 
+    fn await_com_rise(&mut self) {
+        let mut before = true;
+        for _ in 0..COM_TIMEOUT_US / COM_POLL_US {
+            let now = is_high(&self.io, COM_SENSE);
+            if now && !before {
+                return;
+            }
+            before = now;
+            self.io.wait_us(COM_POLL_US);
+        }
+    }
+
     fn delay_us(&mut self, micros: u16) {
         self.io.wait_us(micros);
     }
@@ -103,7 +119,7 @@ impl Panel for Lcd {
         io.write(STOPPED, 0);
         io.write(ENABLE, 7);
         io.write(START, 1);
-        let done = event(io, END, MAX_POLLS);
+        let done = event(io, END, 10 * MAX_POLLS);
         if !done {
             io.write(STOP, 1);
             if !event(io, STOPPED, MAX_POLLS) {

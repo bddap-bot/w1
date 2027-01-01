@@ -3,7 +3,7 @@
 //! Each result appears on the display and in a [`Report`] at the start of
 //! RAM, which a debug probe can read while the test runs.
 use crate::{
-    adapter::{config, is_high, set, start_hfxo, FLOATING, INPUT, PULL_UP},
+    adapter::{config, is_high, set, shed_loads_on_power_fail, start_hfxo, FLOATING, INPUT, PULL_UP},
     stopwatch::Stopwatch,
     ticker::{elapsed, HZ},
     Beacon, Controls, Error, Infrared, Io, Lcd, Microphone, SensorBus, Sounder, Ticker,
@@ -109,6 +109,11 @@ fn crystals_agree(micros: u32) -> bool {
     micros.abs_diff(250_000) <= 250
 }
 
+/// The panel's limit is 65 Hz, and ten frames a second need 50 Hz.
+fn com_fits(micros: u32) -> bool {
+    (1_000_000 / 65..=20_000).contains(&micros)
+}
+
 struct Bench<'a> {
     report: &'a mut Report,
     lcd: Display<'a, Lcd>,
@@ -200,8 +205,29 @@ impl Bench<'_> {
             crate::wait_ms(1000);
         }
         let seen = self.ask(&["BLACK,", "2 X GRAY,", "WHITE", "SHOWN?"], |_, _| {})?;
-        self.record(Test::Display, seen, 0);
+        let period = self.com_period();
+        let good = seen && period.is_some_and(com_fits);
+        self.record(Test::Display, good, period.map_or(-1, |micros| micros as i32));
         Ok(())
+    }
+
+    /// Microseconds between two rises of COM, without which the glass decays.
+    fn com_period(&mut self) -> Option<u32> {
+        let io = &mut self.controls.io;
+        start_hfxo(io).ok()?;
+        let watch = Stopwatch::new(io, 0x4000_a000);
+        watch.start(io);
+        let (mut before, mut first, mut period) = (true, None, None);
+        while period.is_none() && watch.micros(io) < 60_000 {
+            let high = is_high(io, COM_SENSE);
+            if high && !before {
+                let now = watch.micros(io);
+                period = first.replace(now).map(|first| now - first);
+            }
+            before = high;
+        }
+        watch.stop(io);
+        period
     }
 
     fn keys(&mut self) -> Result<(), Error> {
@@ -264,24 +290,24 @@ impl Bench<'_> {
             self.record(test, value.is_some(), value.unwrap_or(-1));
         }
         // Unread data holds the interrupt pin high. Reading releases it.
-        self.controls.0.write(config(MOTION_INT), INPUT);
+        self.controls.io.write(config(MOTION_INT), INPUT);
         let wired = (|| {
             motion::run(&mut self.bus, motion::Rate::Hz12)?;
             motion::announce_data(&mut self.bus)?;
             crate::wait_ms(200);
-            let raised = is_high(&self.controls.0, MOTION_INT);
+            let raised = is_high(&self.controls.io, MOTION_INT);
             motion::sample(&mut self.bus)?;
-            let released = !is_high(&self.controls.0, MOTION_INT);
+            let released = !is_high(&self.controls.io, MOTION_INT);
             motion::stop(&mut self.bus)?;
             Ok::<_, sensors::Error<Error>>(raised && released)
         })();
         self.record(Test::MotionInterrupt, wired == Ok(true), 0);
-        self.controls.0.write(config(MOTION_INT), FLOATING);
+        self.controls.io.write(config(MOTION_INT), FLOATING);
         Ok(())
     }
 
     fn crystal(&mut self) {
-        let io = &mut self.controls.0;
+        let io = &mut self.controls.io;
         let timed = start_hfxo(io).is_ok();
         let watch = Stopwatch::new(io, 0x4000_a000);
         let first = self.ticker.now();
@@ -298,7 +324,7 @@ impl Bench<'_> {
     /// Pull each spare pin both ways, then look for a short to the others.
     fn aux(&mut self) {
         const PINS: [Pin; 4] = [AUX1, AUX2, AUX3, AUX4];
-        let io = &mut self.controls.0;
+        let io = &mut self.controls.io;
         let mut bad = 0;
         for (i, pin) in PINS.into_iter().enumerate() {
             for (pull, level) in [(PULL_UP, true), (PULL_DOWN, false)] {
@@ -505,6 +531,7 @@ pub unsafe fn run_selftest() -> ! {
     let least = report.values[Test::All as usize];
     *report = Report { magic: MAGIC, phase: 0, outcomes: [0; COUNT], values: [0; COUNT] };
     crate::power::efficient(&mut io);
+    shed_loads_on_power_fail(&mut io);
     let fault = (|| {
         let ticker = Ticker::configure(Io::default())?;
         let mut panel = Lcd::configure(Io::default());
@@ -512,7 +539,7 @@ pub unsafe fn run_selftest() -> ! {
         let mut bench = Bench {
             report,
             lcd,
-            controls: Controls(Io::default()),
+            controls: Controls::configure(Io::default()),
             ticker,
             bus: SensorBus::configure(Io::default()),
             sounder: Sounder::configure(Io::default()),
@@ -528,7 +555,7 @@ pub unsafe fn run_selftest() -> ! {
         result.and(bench.quiet())
     })();
     if let Err(fault) = fault {
-        Controls(Io::default()).signal_fault(fault);
+        Controls::configure(Io::default()).signal_fault(fault);
     }
     crate::adapter::park(&mut io)
 }
@@ -561,6 +588,13 @@ mod tests {
     fn crystals_may_differ_by_a_thousandth() {
         for (micros, good) in [(249_749, false), (249_750, true), (250_250, true), (250_251, false)] {
             assert_eq!(crystals_agree(micros), good);
+        }
+    }
+
+    #[test]
+    fn com_stays_within_the_limits_of_the_panel() {
+        for (micros, good) in [(15_383, false), (15_384, true), (20_000, true), (20_001, false)] {
+            assert_eq!(com_fits(micros), good);
         }
     }
 

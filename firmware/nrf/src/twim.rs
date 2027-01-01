@@ -12,10 +12,9 @@ const TWIM: u32 = 0x4000_3000;
 const STOPPED: u32 = TWIM + 0x104;
 const ERROR: u32 = TWIM + 0x124;
 const ENABLE: u32 = TWIM + 0x500;
-/// Nordic anomaly 219: the 400 kHz setting makes SCL low too short. This one
-/// gives 390 kHz.
-const FREQUENCY: u32 = 0x0620_0000;
-const OPEN_DRAIN: u32 = 6 << 8;
+const KHZ_100: u32 = 0x0198_0000;
+/// Open drain with a strong low.
+const OPEN_DRAIN: u32 = 7 << 8;
 /// Longest write, and longest read.
 pub(crate) const CAPACITY: usize = 16;
 
@@ -46,7 +45,7 @@ impl SensorBus {
         }
         io.write(TWIM + 0x508, SCL_MCU.psel());
         io.write(TWIM + 0x50c, SDA_MCU.psel());
-        io.write(TWIM + 0x524, FREQUENCY);
+        io.write(TWIM + 0x524, KHZ_100);
         Self { io, stalled: false }
     }
 }
@@ -109,8 +108,8 @@ impl I2c for SensorBus {
         ] {
             io.write(TWIM + register, value);
         }
-        // The longest transfer takes under a millisecond.
-        let signaled = (0..2 * MAX_POLLS).any(|_| io.read(STOPPED) | io.read(ERROR) != 0);
+        // The longest transfer takes 3.1 ms.
+        let signaled = (0..4 * MAX_POLLS).any(|_| io.read(STOPPED) | io.read(ERROR) != 0);
         let done = signaled && io.read(STOPPED) != 0;
         if !done {
             io.write(TWIM + 0x014, 1);

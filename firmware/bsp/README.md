@@ -5,7 +5,7 @@ Board support for the W1 without processor registers. Drivers take small traits 
 | Module | Part | Notes |
 | --- | --- | --- |
 | [pins](src/pins.rs) | | Generated from [pins.csv](../../hardware/pins.csv) |
-| [display](src/display.rs) | LS013B7DH03 | 500 kHz, one line per select, 56 ms per full frame. Apps draw in upright coordinates |
+| [display](src/display.rs) | LS013B7DH03 | 500 kHz, up to 26 lines per select and one select per COM period, so five periods per full frame. Apps draw in upright coordinates |
 | [face](src/face.rs), [font](src/font.rs), [qr](src/qr.rs) | | Clock pages, text, and the enrollment code |
 | [battery](src/battery.rs) | MAX17048, BQ25185 | Voltage, charge, charger state and the cutoff |
 | [motion](src/motion.rs) | LIS2DW12 | Sampling, wake on movement, self-test |

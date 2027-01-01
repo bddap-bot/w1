@@ -22,7 +22,7 @@ impl Sounder {
     }
 
     pub(crate) fn configure(mut io: Io) -> Self {
-        let wave = Wave::new(&mut io, 0x4002_d000, 0, HZ, [Some(BUZZ_A), Some(BUZZ_B)]);
+        let wave = Wave::new(&mut io, 0x4002_d000, 0, HZ, 50, [Some(BUZZ_A), Some(BUZZ_B)]);
         Self { io, wave }
     }
 

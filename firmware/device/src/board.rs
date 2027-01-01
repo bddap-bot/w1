@@ -1,6 +1,6 @@
 //! The board itself. It has no link yet, so it serves no requests.
-use w1_bsp::battery::{self, Charger, CUTOFF_MV};
-use w1_nrf::{off_until_usb, wait_ms, Controls, SensorBus};
+use w1_bsp::battery::{self, CUTOFF_MV};
+use w1_nrf::{off_until_usb, usb_power, wait_ms, SensorBus};
 use w1_recovery::{Error, Flash};
 
 /// Progress has no reader here.
@@ -15,11 +15,11 @@ pub fn permitted() -> bool {
 /// above the cutoff. Without either for two seconds, turn off until USB power
 /// arrives. Every flash operation already survives a power cut.
 pub fn write_power() -> bool {
-    // SAFETY: the loader sets the pins first, and uses the keys, the lights
-    // and the sensor bus nowhere else while this runs.
-    let (controls, mut bus) = unsafe { (Controls::claim(), SensorBus::claim()) };
+    // SAFETY: the loader sets the pins first and uses the sensor bus nowhere
+    // else.
+    let mut bus = unsafe { SensorBus::claim() };
     for _ in 0..8 {
-        if controls.charger() != Charger::Unplugged
+        if usb_power()
             || battery::read(&mut bus).is_ok_and(|pack| pack.millivolts >= CUTOFF_MV)
         {
             return true;

@@ -27,6 +27,7 @@ const CARRIER: u32 = 0x4001_c000;
 const TIMER: u32 = 0x4000_9000;
 const RADIO: u32 = 0x4000_1000;
 const LFCLK: u32 = 0x4000_0418;
+const GPIOTE: u32 = 0x4000_6000;
 
 /// What is wrong with the chip or the board.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,6 +76,15 @@ pub(crate) struct Io {
     /// Receiver output follows the carrier.
     reflect: bool,
     sleeps: usize,
+    /// Transfers take their time, in reads of one processor cycle.
+    slow: bool,
+    busy: Cell<u32>,
+    /// Outputs of the GPIOTE channels.
+    lit: [bool; 4],
+    /// Microseconds waited when DISP rose.
+    displayed: u64,
+    /// Microseconds waited when the last select began.
+    selected: Option<u64>,
     adverts: Vec<u32>,
 }
 
@@ -92,12 +102,23 @@ impl Io {
     }
 
     fn drives_high(&self, pin: Pin) -> bool {
+        if let Some(channel) = self.light(pin) {
+            return self.lit[channel];
+        }
         self.get(port(pin) + 0x504) & pin.mask() != 0
+    }
+
+    /// The GPIOTE channel that owns a pin in task mode.
+    fn light(&self, pin: Pin) -> Option<usize> {
+        (0..4).find(|&n| self.get(GPIOTE + 0x510 + 4 * n as u32) == pin.psel() << 8 | 3)
     }
 
     fn input(&self, pin: Pin) -> bool {
         if pin == IR_RX && self.reflect {
             return self.get(CARRIER + 0x500) == 0;
+        }
+        if pin == COM_SENSE {
+            return self.com();
         }
         if pin == SDA_MCU {
             return self.sda_held == 0;
@@ -117,15 +138,27 @@ impl Io {
         self.put(0x9000_0000 + pin.psel(), 1);
     }
 
+    /// COM oscillates while DISP is high.
+    fn com(&self) -> bool {
+        const HALF_US: u64 = 8_200;
+        self.fault != Fault::Dead
+            && self.drives_high(LCD_DISP)
+            && (self.waited.get() - self.displayed) / HALF_US % 2 == 0
+    }
+
     pub fn read(&self, addr: u32) -> u32 {
         for bank in 0..2u8 {
             if addr == 0x5000_0510 + 0x300 * u32::from(bank) {
-                let pins = [KEY1, KEY2, KEY3, USB_N, STAT1, STAT2, IR_RX, SDA_MCU];
+                let pins = [KEY1, KEY2, KEY3, USB_N, STAT1, STAT2, IR_RX, SDA_MCU, COM_SENSE];
                 return pins
                     .into_iter()
                     .filter(|pin| pin.port == bank && self.input(*pin))
                     .fold(0, |bits, pin| bits | pin.mask());
             }
+        }
+        if [SPI + 0x118, TWIM + 0x104].contains(&addr) && self.busy.get() > 0 {
+            self.busy.set(self.busy.get() - 1);
+            return 0;
         }
         match addr {
             _ if addr == RTC1 + 0x504 => {
@@ -163,6 +196,9 @@ impl Io {
                 let before = self.get(bank);
                 let high = addr & 0xf == 8;
                 self.put(bank, if high { before | value } else { before & !value });
+                if high && addr == port(LCD_DISP) + 0x508 && value & LCD_DISP.mask() != 0 {
+                    self.displayed = self.waited.get();
+                }
                 if high && addr == port(SCL_MCU) + 0x508 && value == SCL_MCU.mask() {
                     self.sda_held = self.sda_held.saturating_sub(1);
                 }
@@ -198,6 +234,19 @@ impl Io {
                 assert_eq!(self.get(SPI + 0x50c), LCD_SI.psel());
                 assert_eq!(self.get(SPI + 0x524), 0x0800_0000, "500 kHz");
                 assert_eq!(self.get(SPI + 0x554), 0, "mode 0, MSB first");
+                let now = self.waited.get();
+                if self.drives_high(LCD_DISP) && self.fault != Fault::Dead {
+                    let since_rise = (now - self.displayed) % 16_400;
+                    assert!(since_rise < 100 && now - self.displayed > 100, "{since_rise}");
+                }
+                if let Some(last) = self.selected.replace(now) {
+                    assert!(now - last >= 15_385 || self.frames.len() == 1, "{}", now - last);
+                }
+                let end = now + 16 * self.memory.len() as u64;
+                let periods = |at: u64| (at - self.displayed) / 16_400;
+                assert!(!self.drives_high(LCD_DISP) || periods(now) == periods(end), "COM rose");
+                self.waited.set(end);
+                self.busy.set(if self.slow { 16 * 64 * self.memory.len() as u32 } else { 0 });
                 assert_eq!(self.get(SPI + 0x548) as usize, self.memory.len());
                 let sent = self.memory.len() as u32 - u32::from(self.fault == Fault::Short);
                 self.put(SPI + 0x54c, sent);
@@ -207,6 +256,12 @@ impl Io {
                 }
             }
             _ if addr == TWIM + 0x008 => self.transfer(),
+            _ if (GPIOTE + 0x030..GPIOTE + 0x040).contains(&addr) => {
+                self.lit[(addr as usize & 0xf) / 4] = true;
+            }
+            _ if (GPIOTE + 0x060..GPIOTE + 0x070).contains(&addr) => {
+                self.lit[(addr as usize & 0xf) / 4] = false;
+            }
             _ if [SPI + 0x014, TWIM + 0x014, PDM + 0x004].contains(&addr) => {
                 let stopped = addr & !0xfff | 0x104;
                 self.put(stopped, stops.into());
@@ -227,6 +282,10 @@ impl Io {
                 self.put(TIMER + 0x540, now + 3);
             }
             _ if addr == TIMER + 0x00c => self.put(TIMER + 0x540, 0),
+            _ if addr == PDM + 0x500 => {
+                assert!(self.drives_high(MIC_EN), "no clock into an unpowered part");
+                assert!(value == 0 || self.waited.get() >= 1000);
+            }
             _ if addr == PDM => {
                 assert_eq!(self.get(PDM + 0x544), MIC_DATA.psel());
                 self.put(PDM + 0x100, ends.into());
@@ -234,6 +293,7 @@ impl Io {
             }
             _ if addr == PDM + 0x108 && self.get(PDM) == 1 && ends => self.put(addr, 1),
             _ if addr == RADIO => {
+                assert_eq!(self.get(RADIO + 0x50c), 0, "0 dBm");
                 let channel = self.get(RADIO + 0x554);
                 assert_eq!(self.get(RADIO + 0x504), 0x2000_3000);
                 self.adverts.push(channel);
@@ -244,10 +304,13 @@ impl Io {
     }
 
     fn transfer(&mut self) {
+        // Each byte has nine clocks, as do two addresses.
+        let bytes = self.memory.len() as u32 + self.get(TWIM + 0x538) + 2;
+        self.busy.set(if self.slow { 90 * 64 * bytes } else { 0 });
         assert_eq!(self.get(TWIM + 0x500), 6);
         assert_eq!(self.get(TWIM + 0x508), SCL_MCU.psel());
         assert_eq!(self.get(TWIM + 0x50c), SDA_MCU.psel());
-        assert_eq!(self.get(TWIM + 0x524), 0x0620_0000);
+        assert_eq!(self.get(TWIM + 0x524), 0x0198_0000, "100 kHz");
         assert_eq!(self.get(TWIM + 0x548) as usize, self.memory.len());
         let wanted = self.get(TWIM + 0x538);
         assert_eq!(self.get(TWIM + 0x200), if wanted == 0 { 0x200 } else { 0x1080 });
@@ -317,10 +380,10 @@ fn every_pin_starts_idle() {
         io.put(bank, u32::MAX);
     }
     restore_pins(&mut io);
-    let high_drive = [BUZZ_A, BUZZ_B, IR_EN];
+    let high_drive = [BUZZ_A, BUZZ_B, IR_EN, MIC_EN];
     for pin in [
         LCD_SCS, LCD_DISP, LCD_SCLK, LCD_SI, MIC_CLK, IR_TX, FLASH, RGB_R, RGB_G, RGB_B, BUZZ_A,
-        BUZZ_B, IR_EN,
+        BUZZ_B, IR_EN, MIC_EN,
     ] {
         assert!(!io.drives_high(pin));
         let expected = if high_drive.contains(&pin) { 0x303 } else { 3 };
@@ -332,13 +395,14 @@ fn every_pin_starts_idle() {
     for pin in [KEY1, KEY2, KEY3, USB_N, STAT1, STAT2] {
         assert_eq!(io.get(config(pin)), 0xc, "input with pull-up");
     }
+    assert_eq!(io.get(config(COM_SENSE)), 0, "input without a pull");
     for pin in [RESET, XL1, XL2] {
         assert!(!io.registers.contains_key(&config(pin)));
     }
 }
 
 #[test]
-fn every_line_reaches_the_glass_in_its_own_select() {
+fn lines_reach_the_glass_in_batches_as_com_rises() {
     let mut port = Lcd::configure(Io::default());
     let mut screen = Display::start(&mut port).unwrap();
     screen.pixel(0, 0, Color::Black);
@@ -349,7 +413,7 @@ fn every_line_reaches_the_glass_in_its_own_select() {
     assert_eq!(io.get(SPI + 0x500), 0);
     assert_eq!(io.frames[0], [0x20, 0]);
     assert_eq!(io.frames[1].len(), 20);
-    assert_eq!(io.frames[2..].len(), SIDE);
+    assert_eq!(io.frames[2..].iter().map(Vec::len).collect::<Vec<_>>(), [470, 470, 470, 470, 434]);
 }
 
 #[test]
@@ -363,9 +427,11 @@ fn display_faults_release_the_glass_and_repaint() {
         let mut port = Lcd::configure(Io::default());
         Display::start(&mut port).unwrap();
         port.io.fault = fault;
+        port.await_com_rise();
         port.select(true);
         assert_eq!(port.write(&[0x20, 0]), Err(error));
         port.io.fault = Fault::None;
+        port.await_com_rise();
         let stuck = error == Error::Stalled;
         assert_eq!(port.write(&[0x20, 0]), if stuck { Err(error) } else { Ok(()) });
     }
@@ -383,7 +449,7 @@ fn the_loader_hands_over_a_blank_idle_display() {
     for register in [0x500, 0x544, 0x548] {
         assert_eq!(io.get(SPI + register), 0);
     }
-    assert!(io.waited.get() >= 5000);
+    assert!(io.waited.get() >= 16_000);
 }
 
 #[test]
@@ -420,21 +486,26 @@ fn a_wake_up_survives_the_wrap_and_refuses_the_past() {
 fn keys_lights_and_charger_use_their_own_levels() {
     for mask in 0..8 {
         let keys: &'static [(u32, u32)] = vec![(0, mask)].leak();
-        let controls = Controls(Io { keys, ..Io::default() });
+        let controls = Controls::configure(Io { keys, ..Io::default() });
         assert_eq!(controls.pressed(), [0, 1, 2].map(|k| mask & 1 << k != 0));
     }
-    let mut controls = Controls(Io::default());
+    let mut controls = Controls::configure(Io::default());
     controls.rgb(true, false, true);
     controls.flashlight(true);
-    let on = [RGB_R, RGB_G, RGB_B, FLASH].map(|pin| controls.0.drives_high(pin));
+    let on = [RGB_R, RGB_G, RGB_B, FLASH].map(|pin| controls.io.drives_high(pin));
     assert_eq!(on, [true, false, true, true]);
     assert_eq!(controls.charger(), Charger::Unplugged);
-    controls.0.ground(USB_N);
+    assert!(!crate::usb_power());
+    controls.io.ground(USB_N);
     assert_eq!(controls.charger(), Charger::Idle);
-    controls.0.ground(STAT2);
+    controls.io.ground(STAT2);
     assert_eq!(controls.charger(), Charger::Charging);
+    let before = controls.io.waited.get();
+    controls.flashlight(true);
+    controls.flashlight(false);
+    assert!(!controls.io.drives_high(FLASH) && controls.io.waited.get() - before >= 6000);
     controls.signal_fault(Error::Clock);
-    assert!(!controls.0.drives_high(RGB_R) && !controls.0.drives_high(RGB_B));
+    assert!(!controls.io.drives_high(RGB_R) && !controls.io.drives_high(RGB_B));
 }
 
 #[test]
@@ -444,7 +515,7 @@ fn a_reset_during_a_read_leaves_a_usable_bus() {
         assert_eq!(bus.io.sda_held, 0);
         for pin in [SDA_MCU, SCL_MCU] {
             assert!(bus.io.drives_high(pin));
-            assert_eq!(bus.io.get(config(pin)), 6 << 8, "open drain, no pull");
+            assert_eq!(bus.io.get(config(pin)), 7 << 8, "open drain, strong low, no pull");
         }
     }
 }
@@ -504,8 +575,9 @@ fn an_infrared_code_returns_through_the_receiver() {
     assert_eq!(ir.io.get(CARRIER + 0x560), IR_TX.psel());
     assert_eq!(16_000_000 / ir.io.get(CARRIER + 0x508), 38_004);
     ir.receiver(true);
-    assert!(ir.io.drives_high(IR_EN) && ir.io.waited.get() >= 2000);
+    assert!(ir.io.drives_high(IR_EN) && ir.io.waited.get() >= 10_000);
     assert_eq!(ir.echo(CODE), Ok(Some(CODE)));
+    assert_eq!(ir.io.waves[1], [0x8000 | 105, 421 - 105], "on for a quarter of a period");
     assert_eq!(ir.io.get(CARRIER + 0x500), 0);
     ir.io.reflect = false;
     assert_eq!(ir.echo(CODE), Ok(None));
@@ -523,8 +595,10 @@ fn a_recording_needs_both_blocks_and_a_stop() {
     let mut mic = Microphone::configure(Io { audio: audio.clone(), ..Io::default() });
     assert_eq!(mic.io.get(PDM + 0x540), MIC_CLK.psel());
     assert_eq!(mic.io.get(PDM + 0x508), 3, "mono, sampled on the rising edge");
+    assert!(!mic.io.drives_high(MIC_EN));
     mic.start().unwrap();
     assert_eq!(mic.finish().unwrap().as_slice(), audio);
+    assert!(!mic.io.drives_high(MIC_EN));
     assert_eq!(mic.io.get(PDM + 0x500), 0);
     mic.io.fault = Fault::Hang;
     assert_eq!(mic.start(), Err(Error::Transfer));
@@ -692,4 +766,44 @@ fn a_gesture_needs_an_exact_clock() {
         assert_eq!(crate::RecoveryKeys::measure(&mut io, Gesture::Wipe), Err(Error::Tick));
         assert_eq!(io.get(RTC1 + 4), 1);
     }
+}
+
+#[test]
+fn a_stopped_com_delays_the_image_but_does_not_lose_it() {
+    let mut port = Lcd::configure(Io::faulty(Fault::Dead));
+    let mut screen = Display::start(&mut port).unwrap();
+    assert_eq!(screen.refresh(), Ok(SIDE));
+    assert!((200_000..300_000).contains(&port.io.waited.get()));
+    assert_eq!(port.io.frames.len(), 6);
+}
+
+#[test]
+fn a_failing_supply_switches_every_load_off_in_hardware() {
+    let mut controls = Controls::configure(Io::default());
+    crate::adapter::shed_loads_on_power_fail(&mut controls.io);
+    controls.flashlight(true);
+    controls.rgb(true, true, true);
+    let io = &mut controls.io;
+    assert_eq!(io.get(0x4000_0510), 0x1f, "comparator on at 2.8 V");
+    // Act out each enabled channel as the comparator fires.
+    let enabled = io.get(0x4001_f504);
+    for channel in (0..20).filter(|n| enabled & 1 << n != 0) {
+        assert_eq!(io.get(0x4001_f510 + 8 * channel), 0x4000_0108);
+        let task = io.get(0x4001_f514 + 8 * channel);
+        io.write(task, 1);
+    }
+    assert!([FLASH, RGB_R, RGB_G, RGB_B].iter().all(|&pin| !io.drives_high(pin)));
+    assert_eq!((io.get(CARRIER + 0x004), io.get(SOUNDER + 0x004)), (1, 1));
+    controls.flashlight(true);
+    assert!(!controls.io.drives_high(FLASH), "no retry until it is switched off and on");
+}
+
+#[test]
+fn the_longest_transfers_end_before_their_timeouts() {
+    let mut port = Lcd::configure(Io { slow: true, ..Io::default() });
+    let mut screen = Display::start(&mut port).unwrap();
+    assert_eq!(screen.refresh(), Ok(SIDE));
+    let mut bus = SensorBus::configure(Io { slow: true, ..Io::default() });
+    let longest = [0; crate::twim::CAPACITY];
+    assert_eq!(bus.write_read(0x19, &longest, &mut longest.clone()), Ok(()));
 }

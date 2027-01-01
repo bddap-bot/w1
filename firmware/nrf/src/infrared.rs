@@ -11,8 +11,10 @@ use w1_bsp::{
     pins::{IR_EN, IR_RX, IR_TX},
 };
 
+/// Share of each carrier period for which the emitter is on, in percent.
+const DUTY: u32 = 25;
 /// Time the receiver needs after its supply comes up.
-const SETTLE_MS: u16 = 2;
+const SETTLE_MS: u16 = 10;
 /// A gap longer than any inside a frame, in microseconds.
 const IDLE: u32 = 12_000;
 
@@ -66,7 +68,7 @@ impl Infrared {
     }
 
     pub(crate) fn configure(mut io: Io) -> Self {
-        let carrier = Wave::new(&mut io, 0x4001_c000, 1, CARRIER_HZ, [Some(IR_TX), None]);
+        let carrier = Wave::new(&mut io, 0x4001_c000, 1, CARRIER_HZ, DUTY, [Some(IR_TX), None]);
         let watch = Stopwatch::new(&mut io, 0x4000_9000);
         Self { io, carrier, watch }
     }

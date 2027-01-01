@@ -7,17 +7,50 @@ use w1_bsp::{
     face, font,
 };
 
-/// Checks the limits of LD-26X06A table 6-3 and of the coupled select line.
-#[derive(Debug, Default)]
+/// COM periods that the oscillator may have, in microseconds.
+const PERIODS: [usize; 3] = [15_400, 16_400, 18_500];
+
+/// Checks the limits of LD-26X06A table 6-3, and that COM never rises within
+/// a select.
+#[derive(Debug)]
 struct Probe {
+    period: usize,
+    enabled_at: usize,
     selected: bool,
     enabled: bool,
     transactions: Vec<Vec<u8>>,
     micros: usize,
     last_edge: usize,
-    released: usize,
+    selects: Vec<usize>,
     last_data: usize,
     fail_on: Option<usize>,
+    /// When SCS last fell on an unfinished select.
+    cut: Option<usize>,
+}
+
+impl Default for Probe {
+    fn default() -> Self {
+        Self {
+            period: PERIODS[1],
+            enabled_at: 0,
+            selected: false,
+            enabled: false,
+            transactions: Vec::new(),
+            micros: 0,
+            last_edge: 0,
+            selects: Vec::new(),
+            last_data: 0,
+            fail_on: None,
+            cut: None,
+        }
+    }
+}
+
+impl Probe {
+    /// Rises of COM since DISP went high.
+    fn rises(&self) -> usize {
+        (self.micros - self.enabled_at) / self.period
+    }
 }
 
 impl Panel for Probe {
@@ -26,12 +59,18 @@ impl Panel for Probe {
     fn select(&mut self, high: bool) {
         assert_ne!(self.selected, high);
         if high {
-            assert!(self.transactions.is_empty() || self.micros - self.released >= 100);
+            if let Some(last) = self.selects.last().filter(|_| self.enabled) {
+                // The clear before DISP rose is the exception, a short select.
+                let early = self.micros - last < 1_000_000 / 65;
+                assert!(!early || self.selects.len() == 1, "more than 65 selects a second");
+            }
+            assert!(self.cut.take().is_none_or(|cut| self.micros - cut >= 12_000));
+            self.selects.push(self.micros);
             self.transactions.push(Vec::new());
         } else {
             assert!(self.micros - self.last_data >= 2);
-            assert!(self.micros - self.last_edge < 500);
-            self.released = self.micros;
+            let start = self.selects.last().unwrap() - self.enabled_at;
+            assert!(!self.enabled || self.rises() == start / self.period, "COM rose");
         }
         self.last_edge = self.micros;
         self.selected = high;
@@ -40,9 +79,16 @@ impl Panel for Probe {
     fn display(&mut self, on: bool) {
         assert!(!self.selected && self.enabled != on);
         assert_eq!(self.transactions.last().unwrap(), &[0x20, 0]);
-        assert!(self.micros - self.last_edge >= 30);
+        assert!(self.micros - self.last_edge >= 1000);
         self.enabled = on;
+        self.enabled_at = self.micros;
         self.last_edge = self.micros;
+    }
+
+    fn await_com_rise(&mut self) {
+        if self.enabled {
+            self.micros = self.enabled_at + (self.rises() + 1) * self.period + 20;
+        }
     }
 
     fn delay_us(&mut self, micros: u16) {
@@ -55,6 +101,7 @@ impl Panel for Probe {
         self.micros += bytes.len() * 16;
         self.last_data = self.micros;
         if self.fail_on == Some(self.transactions.len()) {
+            self.cut = Some(self.micros);
             return Err("cable");
         }
         self.transactions.last_mut().unwrap().extend(bytes);
@@ -62,13 +109,19 @@ impl Panel for Probe {
     }
 }
 
-/// Gate line and pixel bytes of each image transfer.
+/// Gate line and pixel bytes of each line in some image transfers.
 fn lines(transactions: &[Vec<u8>]) -> Vec<(usize, Vec<u8>)> {
-    let line = |bytes: &Vec<u8>| {
-        assert_eq!((bytes.len(), bytes[0], &bytes[18..]), (20, 0x80, &[0, 0][..]));
-        (bytes[1].reverse_bits() as usize, bytes[2..18].to_vec())
-    };
-    transactions.iter().map(line).collect()
+    let mut lines = Vec::new();
+    for bytes in transactions {
+        let (first, rest) = bytes.split_first().unwrap();
+        let slots = rest.chunks_exact(18);
+        assert_eq!((*first, slots.remainder()), (0x80, &[0][..]));
+        for slot in slots {
+            assert_eq!(slot[17], 0);
+            lines.push((slot[0].reverse_bits() as usize, slot[1..17].to_vec()));
+        }
+    }
+    lines
 }
 
 #[test]
@@ -97,24 +150,36 @@ fn corners_and_nonconsecutive_columns_match_the_wire_format() {
     d.pixel(127, 1, White);
     assert_eq!(d.flush(), Ok(1));
     let line = |address, first, last| {
-        let mut line = vec![0x80, address, first];
+        let mut line = vec![address, first];
         line.extend([0xff; 14]);
-        line.extend([last, 0, 0]);
+        line.extend([last, 0]);
         line
     };
-    let expected = [line(0x80, 0x7f, 0xfe), line(1, 0xff, 0xfd), line(1, 0xff, 0xff)];
+    let select = |lines: &[Vec<u8>]| [&[0x80], lines.concat().as_slice(), &[0]].concat();
+    let expected = [
+        select(&[line(0x80, 0x7f, 0xfe), line(1, 0xff, 0xfd)]),
+        select(&[line(1, 0xff, 0xff)]),
+    ];
     assert_eq!(bus.transactions[1..], expected);
 }
 
 #[test]
 fn a_full_frame_maps_every_pixel_ten_times_a_second() {
+    for period in PERIODS {
+        let mut bus = Probe { period, ..Probe::default() };
+        let mut d = Display::start(&mut bus).unwrap();
+        for _ in 0..11 {
+            assert_eq!(d.refresh(), Ok(SIDE));
+        }
+        assert_eq!(bus.selects.len(), 1 + 11 * 5);
+        let frames = bus.selects[1 + 10 * 5] - bus.selects[1];
+        assert!(frames <= 1_000_000, "{frames} µs for ten frames");
+    }
     let mut bus = Probe::default();
     let mut d = Display::start(&mut bus).unwrap();
     let black = |x: i16, y: i16| (x + y * 5) % 13 < 3;
     face::pattern(&mut d, black);
     assert_eq!(d.flush(), Ok(SIDE));
-    let frame = bus.micros;
-    assert!(frame * 10 < 600_000, "{frame} µs leave time to draw");
     let sent = &bus.transactions[1..];
     for (n, (line, data)) in lines(sent).into_iter().enumerate() {
         assert_eq!(line, n + 1);
@@ -153,13 +218,13 @@ fn power_off_clears_first_and_lowers_disp_even_after_an_error() {
         }
         assert_eq!(d.power_off(), Ok(()));
         assert_eq!(bus.transactions[2], [0x20, 0]);
-        assert!(!bus.enabled && bus.micros - bus.last_edge >= 30);
+        assert!(!bus.enabled && bus.micros - bus.last_edge >= 1000);
     }
 }
 
 #[test]
 fn an_interrupted_transfer_releases_select_and_repaints() {
-    for fault in [2, 3, SIDE + 1] {
+    for fault in [2, 3, 6] {
         let mut bus = Probe {
             fail_on: Some(fault),
             ..Probe::default()
@@ -170,7 +235,7 @@ fn an_interrupted_transfer_releases_select_and_repaints() {
         assert_eq!(d.flush(), Ok(SIDE));
         assert_eq!(d.flush(), Ok(0));
         assert_eq!(d.get(3, 19), Some(Black));
-        assert_eq!(bus.transactions.len(), fault + SIDE);
+        assert_eq!(bus.transactions.len(), fault + 5);
         let sent = lines(&bus.transactions[fault..]);
         assert_eq!(sent.len(), SIDE);
         assert!(sent.iter().all(|line| line.1 == [0; 16]));

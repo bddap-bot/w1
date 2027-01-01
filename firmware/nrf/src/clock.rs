@@ -1,6 +1,9 @@
 //! The default app: time, charge and a flashlight on a double press.
 use crate::{
-    adapter::{config, is_high, park, restore_pins, PULLED_UP, PULL_UP},
+    adapter::{
+        config, is_high, park, restore_pins, shed_loads_on_power_fail, start_hfxo, stop_hfxo,
+        PULLED_UP, PULL_UP,
+    },
     power,
     ticker::{elapsed, HZ, REWRITE},
     Controls, Error, Io, Lcd, SensorBus, Ticker,
@@ -227,21 +230,22 @@ fn inputs(controls: &Controls, ticker: &Ticker) -> Inputs {
 
 /// Sleep unless something has changed since `seen`.
 fn wait(controls: &mut Controls, ticker: &mut Ticker, seen: &Inputs, delay: u32) {
-    watch_pins(&mut controls.0);
+    watch_pins(&mut controls.io);
     // A change just before the line above raises no event. Look again. A
     // later one is pending and ends WFI, even with interrupts masked.
     if ticker.arm(seen.counter, delay)
         && controls.pressed() == seen.keys
         && controls.charger() == seen.charger
     {
-        controls.0.sleep();
+        controls.io.sleep();
     }
 }
 
 /// Run the clock until the pack is flat. Returns only to report a fault.
 fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
-    restore_pins(&mut controls.0);
-    power::efficient(&mut controls.0);
+    restore_pins(&mut controls.io);
+    power::efficient(&mut controls.io);
+    shed_loads_on_power_fail(&mut controls.io);
     let mut ticker = Ticker::configure(Io::default())?;
     let mut bus = SensorBus::configure(Io::default());
     let mut panel = Lcd::configure(Io::default());
@@ -251,13 +255,26 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
         fault: sensors::park(&mut bus).is_err(),
         ..Watch::default()
     };
+    let mut lit = false;
     loop {
         let seen = inputs(controls, &ticker);
         let next = watch.step(&mut lcd, seen, || battery::read(&mut bus).ok())?;
         if !ticker.on_crystal() {
             return Err(Error::Clock);
         }
-        controls.flashlight(watch.light);
+        if watch.light != lit {
+            lit = watch.light;
+            // The power-fail comparator sleeps with HFCLK. Keep it awake for
+            // as long as the light loads the supply. Without the crystal the
+            // light is still worth having.
+            if lit {
+                let _ = start_hfxo(&mut controls.io);
+            }
+            controls.flashlight(lit);
+            if !lit {
+                stop_hfxo(&mut controls.io);
+            }
+        }
         match next {
             Next::Sleep(delay) => wait(controls, &mut ticker, &seen, delay),
             Next::PowerOff => {
@@ -277,12 +294,13 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
 /// Only the reset handler's `main` may call this, with every peripheral in
 /// its reset state except a running crystal and trial watchdog.
 pub unsafe fn run_clock() -> ! {
-    let mut controls = Controls(Io::default());
+    let mut controls = Controls::configure(Io::default());
     let Err(fault) = run(&mut controls);
     controls.flashlight(false);
+    stop_hfxo(&mut controls.io);
     controls.signal_fault(fault);
     // A trial watchdog, if any, now returns to the last good app.
-    park(&mut controls.0)
+    park(&mut controls.io)
 }
 
 #[cfg(test)]
@@ -296,6 +314,7 @@ mod tests {
         type Error = ();
         fn select(&mut self, _: bool) {}
         fn display(&mut self, _: bool) {}
+        fn await_com_rise(&mut self) {}
         fn delay_us(&mut self, _: u16) {}
         fn write(&mut self, _: &[u8]) -> Result<(), ()> {
             Ok(())
@@ -467,9 +486,10 @@ mod tests {
             type Error = ();
             fn select(&mut self, _: bool) {}
             fn display(&mut self, _: bool) {}
+            fn await_com_rise(&mut self) {}
             fn delay_us(&mut self, _: u16) {}
             fn write(&mut self, bytes: &[u8]) -> Result<(), ()> {
-                self.0.set(self.0.get() + usize::from(bytes[0] == 0x80));
+                self.0.set(self.0.get() + (bytes.len() - 2) / 18);
                 Ok(())
             }
         }

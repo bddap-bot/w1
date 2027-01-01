@@ -2,8 +2,8 @@
 //!
 //! Timing and transfer format follow Sharp LD-26X06A §§6-2 to 6-6. The COM
 //! clock comes from an oscillator on the board that runs while DISP is high.
-//! SCS reaches the glass through a capacitor that ends a select after about
-//! 5 ms, so each select carries one line and a pause lets the coupling recover.
+//! SCS reaches the glass through a capacitor, so that no select can hold COM
+//! off for long.
 
 /// Width and height of the active area in pixels.
 pub const SIDE: usize = 128;
@@ -12,14 +12,17 @@ const LINE_BYTES: usize = SIDE / 8;
 /// Serial clock. At 1 MHz the nominal half period would be 500 ns, below the
 /// 525 ns that SI must be held.
 pub const SCLK_HZ: u32 = 500_000;
-/// Time SCS stays low between selects.
-pub const GAP_US: u16 = 100;
 const SETUP_US: u16 = 10;
 const HOLD_US: u16 = 5;
-const SETTLE_US: u16 = 60;
+const SETTLE_US: u16 = 1000;
+/// Lets the capacitor on SCS discharge after a select of unknown length.
+const RECOVER_US: u16 = 12_000;
 
-/// Largest transfer: mode byte, address, pixels of one line, two padding bytes.
-pub const MAX_WRITE: usize = LINE_BYTES + 4;
+/// Lines in one select. They take 7.5 ms, half of the shortest COM period.
+const BATCH: usize = 26;
+/// Largest transfer: mode byte, then address, pixels and padding of each
+/// line, then a last padding byte.
+pub const MAX_WRITE: usize = 2 + BATCH * (LINE_BYTES + 2);
 
 /// Reflective LCD color. White is the cleared state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +43,8 @@ pub trait Panel {
     fn select(&mut self, high: bool);
     /// Drive DISP, which also gates the COM oscillator.
     fn display(&mut self, on: bool);
+    /// Wait for COM to rise. If it has stopped, return after 40 ms or more.
+    fn await_com_rise(&mut self);
     /// Wait at least this long.
     fn delay_us(&mut self, micros: u16);
     /// Send up to [`MAX_WRITE`] bytes MSB first in mode 0 at [`SCLK_HZ`] and
@@ -64,7 +69,9 @@ fn transaction<P: Panel>(panel: &mut P, bytes: &[u8]) -> Result<(), P::Error> {
     let result = panel.write(bytes);
     panel.delay_us(HOLD_US);
     panel.select(false);
-    panel.delay_us(GAP_US);
+    if result.is_err() {
+        panel.delay_us(RECOVER_US);
+    }
     result
 }
 
@@ -92,6 +99,7 @@ impl<'a, P: Panel> Display<'a, P> {
     /// Run Sharp's off sequence. Power may be removed on return, and DISP is
     /// low even after an error.
     pub fn power_off(self) -> Result<(), P::Error> {
+        self.panel.await_com_rise();
         let cleared = clear_memory(self.panel);
         self.panel.delay_us(SETTLE_US);
         self.panel.display(false);
@@ -148,18 +156,29 @@ impl<'a, P: Panel> Display<'a, P> {
         self.flush()
     }
 
-    /// Send each dirty line in its own select and return how many.
+    /// Send the dirty lines and return how many.
     /// After a transfer error the next flush repaints the entire image.
+    ///
+    /// Each select starts as COM rises. No rise can then fall within it, and
+    /// the glass is selected no more often than COM runs, as Sharp asks.
     pub fn flush(&mut self) -> Result<usize, P::Error> {
         let count = self.dirty.count_ones() as usize;
         while self.dirty != 0 {
-            let n = self.dirty.trailing_zeros() as usize;
             let mut packet = [0; MAX_WRITE];
             packet[0] = 0x80;
-            packet[1] = (n as u8 + 1).reverse_bits();
-            packet[2..2 + LINE_BYTES].copy_from_slice(&self.lines[n]);
-            self.dirty &= self.dirty - 1;
-            if let Err(error) = transaction(self.panel, &packet) {
+            let mut end = 1;
+            for slot in packet[1..].chunks_exact_mut(LINE_BYTES + 2) {
+                if self.dirty == 0 {
+                    break;
+                }
+                let n = self.dirty.trailing_zeros() as usize;
+                slot[0] = (n as u8 + 1).reverse_bits();
+                slot[1..=LINE_BYTES].copy_from_slice(&self.lines[n]);
+                self.dirty &= self.dirty - 1;
+                end += slot.len();
+            }
+            self.panel.await_com_rise();
+            if let Err(error) = transaction(self.panel, &packet[..=end]) {
                 self.dirty = u128::MAX;
                 return Err(error);
             }

@@ -16,7 +16,7 @@ from unicorn.arm_const import (UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0,
 FIRMWARE = Path(__file__).resolve().parents[1]
 CLOCK, RADIO, TWIM, GPIOTE = 0x40000000, 0x40001000, 0x40003000, 0x40006000
 TIMER1, TIMER2, PWM0, PDM = 0x40009000, 0x4000a000, 0x4001c000, 0x4001d000
-SPI, RTC, PWM3 = 0x40023000, 0x40024000, 0x4002d000
+PPI, SPI, RTC, PWM3 = 0x4001f000, 0x40023000, 0x40024000, 0x4002d000
 RESETREAS, SYSTEMOFF, LFCLKSTAT = 0x40000400, 0x40000500, 0x40000418
 GPIO = (0x50000000, 0x50000300)
 MASK = 0xffffff
@@ -37,6 +37,7 @@ with open(FIRMWARE.parent / 'hardware/pins.csv') as f:
     PINS = {row['net']: Pin(row['pin']) for row in csv.DictReader(f)
             if re.fullmatch(r'P\d\.\d+', row['pin']) and row['net'] not in ('-', 'GND')}
 KEYS = ('KEY1', 'KEY2', 'KEY3')
+LIGHTS = ('FLASH', 'RGB_R', 'RGB_G', 'RGB_B')
 AUX = ('AUX1', 'AUX2', 'AUX3', 'AUX4')
 WAKES = (*KEYS, 'USB_N', 'STAT1', 'STAT2')
 
@@ -145,12 +146,13 @@ class Glass:
         if data == b'\x20\0':
             self.screen = [b'\xff'*16]*128
             return
-        # One line a select. The coupling on SCS cuts off a long one.
-        assert len(data) == 20 and data[0] == 0x80 and data[18:] == b'\0\0', data
-        x = int(f'{data[1]:08b}'[::-1], 2) - 1
-        assert 0 <= x < 128
-        self.screen = self.screen[:x] + [data[2:18]] + self.screen[x+1:]
-        self.dirty += 1
+        # At most 26 lines, which end before COM rises again.
+        assert len(data) % 18 == 2 and len(data) <= 470 and data[0] == 0x80 and data[-1] == 0, data
+        for at in range(1, len(data) - 1, 18):
+            x = int(f'{data[at]:08b}'[::-1], 2) - 1
+            assert 0 <= x < 128 and data[at+17] == 0
+            self.screen = self.screen[:x] + [data[at+1:at+17]] + self.screen[x+1:]
+            self.dirty += 1
 
     def pixel(self, x, y):
         return not (self.screen[x][15 - y//8] & (1 << (y % 8)))
@@ -185,6 +187,9 @@ class Machine(Glass):
         self.parts = Parts()
         self.selected = None
         self.lcd_fault = None  # 'short', 'hang' or 'stuck'
+        self.com = 0  # reads of its level since DISP rose
+        self.com_runs = True
+        self.lit = set()
         self.pressed = 0
         self.usb = False
         self.stat = (True, True)
@@ -212,7 +217,7 @@ class Machine(Glass):
         u.mem_write(0x20000000, bytes([poison])*0x40000)
         self.set(0x100000a4, 0x12345678)
         self.set(0x100000a8, 0x9abc)
-        for base in (CLOCK, RADIO, TWIM, TIMER1, TIMER2, PWM0, PDM, SPI, PWM3):
+        for base in (CLOCK, RADIO, TWIM, GPIOTE, TIMER1, TIMER2, PWM0, PDM, SPI, PWM3):
             u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=base, end=base + 0xfff)
         for bank, port in enumerate(GPIO):
             u.hook_add(UC_HOOK_MEM_WRITE, self.gpio, bank, begin=port + 0x508, end=port + 0x50f)
@@ -236,6 +241,10 @@ class Machine(Glass):
 
     def high(self, net):
         pin = PINS[net]
+        if net in LIGHTS:
+            channel = LIGHTS.index(net)
+            if self.read(GPIOTE + 0x510 + 4*channel):  # GPIOTE owns the pin
+                return net in self.lit
         return bool(self.read(pin.port + 0x504) & pin.mask) and self.read(pin.config) & 1 == 1
 
     def level(self, net):
@@ -249,6 +258,8 @@ class Machine(Glass):
             return not self.usb
         if net in ('STAT1', 'STAT2'):
             return self.stat[net == 'STAT2']
+        if net == 'COM_SENSE':
+            return self.high('LCD_DISP') and self.com // 8 % 2 == 0
         if net == 'MOTION_INT':
             return self.parts.interrupt()
         if net == 'IR_RX':
@@ -261,6 +272,8 @@ class Machine(Glass):
         return True
 
     def sense(self, cpu, access, addr, size, value, bank):
+        if bank == PINS['COM_SENSE'].bank and self.com_runs and self.high('LCD_DISP'):
+            self.com += 1
         levels = sum(pin.mask for net, pin in PINS.items()
                      if pin.bank == bank and self.level(net))
         self.set(GPIO[bank] + 0x510, levels)
@@ -272,10 +285,13 @@ class Machine(Glass):
         assert size == 4
         out = GPIO[bank] + 0x504
         before = self.read(out)
+        displayed = self.high('LCD_DISP')
         lit = self.rgb()
         self.set(out, before | mask if addr & 15 == 8 else before & ~mask)
         if self.rgb() != lit:
             self.light_log.append(self.rgb())
+        if self.high('LCD_DISP') and not displayed:
+            self.com = 0
         if bank == PINS['LCD_SCS'].bank and mask & PINS['LCD_SCS'].mask:
             self.select(self.high('LCD_SCS'))
 
@@ -284,6 +300,8 @@ class Machine(Glass):
     def select(self, high):
         if high:
             assert self.selected is None, 'display selected twice'
+            if self.com_runs and self.high('LCD_DISP'):
+                assert self.com % 16 == 0 and self.com, 'selected as COM rises'
             self.selected = bytearray()
         elif self.selected is not None:
             data, self.selected = bytes(self.selected), None
@@ -316,6 +334,8 @@ class Machine(Glass):
         base, offset = addr & ~0xfff, addr & 0xfff
         if base == CLOCK:
             self.system(offset, value)
+        elif base == GPIOTE:
+            self.light(offset, value)
         elif base in (TIMER1, TIMER2):
             if offset == 0x0c:
                 self.epoch = self.time
@@ -336,12 +356,15 @@ class Machine(Glass):
             self.adverts.append((self.read(RADIO + 0x554), self.read(RADIO + 0x508),
                                  packet[:2 + packet[1]]))
             assert self.read(CLOCK + 0x40c) == 0x10001, 'the radio needs the crystal'
+            assert self.read(RADIO + 0x50c) == 0 and self.read(CLOCK + 0x578) == 1, 'to spare the supply'
             self.set(RADIO + 0x110, 1)
 
     def system(self, offset, value):
         if offset == 0 and self.hfxo:
             self.set(CLOCK + 0x100, 1)
             self.set(CLOCK + 0x40c, 0x10001)
+        elif offset == 4:
+            self.set(CLOCK + 0x40c, 0)
         elif offset == 8:
             assert self.read(CLOCK + 0x518) == 1, 'the crystal, not the RC source'
             self.set(CLOCK + 0x104, 1)
@@ -350,6 +373,28 @@ class Machine(Glass):
             assert value == 1
             self.off = True
             self.cpu.emu_stop()
+
+    def light(self, offset, value):
+        for task, change in ((0x30, self.lit.add), (0x60, self.lit.discard)):
+            if task <= offset < task + 16:
+                change(LIGHTS[(offset - task)//4])
+                if self.rgb() != (self.light_log or [''])[-1]:
+                    self.light_log.append(self.rgb())
+        if offset & ~0xf == 0x510:
+            net = LIGHTS[(offset & 0xf)//4]
+            assert value == PINS[net].psel << 8 | 3
+            self.lit.discard(net)
+
+    def fail_power(self):
+        """V3 falls below the comparator's threshold."""
+        assert self.read(CLOCK + 0x510) == 0x1f
+        assert self.read(CLOCK + 0x40c) == 0x10001, 'the comparator sleeps without HFCLK'
+        for channel in range(20):
+            if self.read(PPI + 0x504) & 1 << channel:
+                assert self.read(PPI + 0x510 + 8*channel) == CLOCK + 0x108
+                task = self.read(PPI + 0x514 + 8*channel)
+                self.set(task, 1)
+                self.write(None, None, task, 4, 1, None)
 
     def wave(self, base, offset, value):
         if offset == 8:
@@ -361,7 +406,8 @@ class Machine(Glass):
             top = self.read(base + 0x508)
             words = self.cpu.mem_read(self.read(base + 0x520), 4)
             first, second = (int.from_bytes(words[i:i+2], 'little') for i in (0, 2))
-            assert first == 0x8000 | top//2 and second == top//2
+            high = top//4 if base == PWM0 else top//2
+            assert first == 0x8000 | high and second == top - high
             assert 16_000_000 // top == (38004 if base == PWM0 else 4000)
         elif offset == 4:
             self.set(base + 8, 0)
@@ -369,6 +415,7 @@ class Machine(Glass):
 
     def listen(self, offset, value):
         if offset == 0:
+            assert self.high('MIC_EN'), 'the microphone needs its supply'
             self.set(PDM + 0x100, 1)
             self.set(PDM + 0x108, 1)
         elif offset == 4:
@@ -411,10 +458,10 @@ class Machine(Glass):
             self.set(TWIM + 0x104, 1)
         if offset != 8:
             return
-        assert self.read(TWIM + 0x500) == 6 and self.read(TWIM + 0x524) == 0x06200000
+        assert self.read(TWIM + 0x500) == 6 and self.read(TWIM + 0x524) == 0x01980000
         assert self.read(TWIM + 0x508) == PINS['SCL_MCU'].psel
         assert self.read(TWIM + 0x50c) == PINS['SDA_MCU'].psel
-        assert all(self.read(PINS[net].config) == 6 << 8 for net in ('SCL_MCU', 'SDA_MCU'))
+        assert all(self.read(PINS[net].config) == 7 << 8 for net in ('SCL_MCU', 'SDA_MCU'))
         address, size = self.read(TWIM + 0x588), self.read(TWIM + 0x548)
         wanted = self.read(TWIM + 0x538)
         tx = bytes(self.cpu.mem_read(self.read(TWIM + 0x544), size))
@@ -468,7 +515,7 @@ class Watch(Machine):
             config = self.read(PINS[net].config)
             assert config == 0xc | (3 if self.level(net) else 2) << 16, net
         assert self.selected is None and not self.read(SPI + 0x500) and self.high('LCD_DISP')
-        assert not self.rgb() and not self.high('IR_EN')
+        assert not self.rgb() and not self.high('IR_EN') and not self.high('MIC_EN')
         self.delay = (self.read(RTC + 0x540) - self.now()) & MASK
         assert 1 <= self.delay <= MINUTE, self.delay
         return self

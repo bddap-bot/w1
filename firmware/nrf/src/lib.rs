@@ -49,7 +49,7 @@ pub(crate) use mmio::Io;
 #[cfg(test)]
 pub(crate) use probe::Io;
 
-pub use adapter::{reset_pins, wait_ms, Controls, Error};
+pub use adapter::{reset_pins, usb_power, wait_ms, Controls, Error};
 #[cfg(feature = "clock")]
 pub use clock::run_clock;
 pub use entropy::{RandomBlock, RngError};

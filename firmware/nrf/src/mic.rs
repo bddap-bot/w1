@@ -1,15 +1,18 @@
 //! The microphone on PDM, recorded at 16 kHz.
 use crate::{
-    adapter::{event, MAX_POLLS},
+    adapter::{event, set, MAX_POLLS},
     Error, Io,
 };
-use w1_bsp::pins::{MIC_CLK, MIC_DATA};
+use w1_bsp::pins::{MIC_CLK, MIC_DATA, MIC_EN};
 
 const PDM: u32 = 0x4001_d000;
 const STARTED: u32 = PDM + 0x100;
 const STOPPED: u32 = PDM + 0x104;
 const END: u32 = PDM + 0x108;
 const PTR: u32 = PDM + 0x560;
+
+/// Time for the supply of the microphone and its clock buffer to rise.
+const SUPPLY_MS: u16 = 1;
 
 /// Samples in a recording, 64 ms.
 pub const SAMPLES: usize = 1024;
@@ -21,7 +24,7 @@ pub struct Microphone {
 }
 
 impl Microphone {
-    /// Take the microphone, asleep for want of a clock.
+    /// Take the microphone, without power.
     ///
     /// # Safety
     ///
@@ -59,6 +62,9 @@ impl Microphone {
         for register in [STARTED, STOPPED, END] {
             io.write(register, 0);
         }
+        // A clock before the supply would feed the parts through their inputs.
+        set(io, MIC_EN, true);
+        io.wait_ms(SUPPLY_MS);
         io.write(PTR, warm_up);
         io.write(PDM + 0x500, 1);
         io.write(PDM, 1);
@@ -96,7 +102,9 @@ impl Microphone {
             self.stalled = true;
             return Err(Error::Stalled);
         }
+        // The pins return to their low GPIO latches.
         self.io.write(PDM + 0x500, 0);
+        set(&mut self.io, MIC_EN, false);
         Ok(())
     }
 }

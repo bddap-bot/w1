@@ -42,9 +42,9 @@ pub(crate) const PULL_UP: u32 = 3 << 2;
 const OUTPUT: u32 = 3;
 const HIGH_DRIVE: u32 = 3 << 8;
 
-/// Pins that idle low. IR_EN powers the infrared receiver and BUZZ_A and
-/// BUZZ_B charge the sounder, so those three use high drive.
-const OUTPUTS: [(Pin, u32); 13] = [
+/// Pins that idle low. MIC_EN and IR_EN power the microphone and the infrared
+/// receiver, and BUZZ_A and BUZZ_B charge the sounder, so they use high drive.
+const OUTPUTS: [(Pin, u32); 14] = [
     (LCD_SCS, OUTPUT),
     (LCD_DISP, OUTPUT),
     (LCD_SCLK, OUTPUT),
@@ -58,6 +58,7 @@ const OUTPUTS: [(Pin, u32); 13] = [
     (BUZZ_A, OUTPUT | HIGH_DRIVE),
     (BUZZ_B, OUTPUT | HIGH_DRIVE),
     (IR_EN, OUTPUT | HIGH_DRIVE),
+    (MIC_EN, OUTPUT | HIGH_DRIVE),
 ];
 const RELEASED: [Pin; 9] = [
     SDA_MCU, SCL_MCU, MIC_DATA, IR_RX, MOTION_INT, AUX1, AUX2, AUX3, AUX4,
@@ -86,6 +87,7 @@ pub(crate) fn restore_pins(io: &mut Io) {
     for pin in PULLED_UP {
         io.write(config(pin), PULL_UP);
     }
+    io.write(config(COM_SENSE), INPUT);
     io.wait_us(100);
 }
 
@@ -142,6 +144,12 @@ pub(crate) fn start_hfxo(io: &mut Io) -> Result<(), Error> {
     }
 }
 
+/// Return to the internal oscillator, which stops in sleep.
+#[cfg_attr(not(feature = "clock"), allow(dead_code))]
+pub(crate) fn stop_hfxo(io: &mut Io) {
+    io.write(CLOCK + 0x004, 1);
+}
+
 /// End the program. Masked interrupts stay masked, and no longer end WFI.
 pub(crate) fn park(io: &mut Io) -> ! {
     for register in [0xe000_e180, 0xe000_e184] {
@@ -157,8 +165,42 @@ pub fn wait_ms(ms: u16) {
     Io::default().wait_ms(ms);
 }
 
+/// Whether USB power is present, without claiming anything.
+pub fn usb_power() -> bool {
+    !is_high(&Io::default(), USB_N)
+}
+
+const GPIOTE: u32 = 0x4000_6000;
+const PPI: u32 = 0x4001_f000;
+/// Each light has its own GPIOTE channel, so that hardware can clear it.
+const LIGHTS: [Pin; 4] = [FLASH, RGB_R, RGB_G, RGB_B];
+
+fn light_task(light: usize, on: bool) -> u32 {
+    GPIOTE + if on { 0x030 } else { 0x060 } + 4 * light as u32
+}
+
+/// Let the power-fail comparator stop the lights, the infrared carrier and the
+/// sounder by itself when V3 falls below 2.8 V, before the processor resets. It
+/// works only while HFCLK runs, so not in an ordinary sleep. The loader must
+/// not call this, because its flash driver needs the comparator off.
+#[cfg_attr(not(any(feature = "clock", feature = "selftest")), allow(dead_code))]
+pub(crate) fn shed_loads_on_power_fail(io: &mut Io) {
+    const STOP_WAVES: [u32; 2] = [0x4001_c004, 0x4002_d004];
+    let tasks = [0, 1, 2, 3].map(|light| light_task(light, false));
+    for (channel, task) in tasks.into_iter().chain(STOP_WAVES).enumerate() {
+        let channel = PPI + 0x510 + 8 * channel as u32;
+        io.write(channel, CLOCK + 0x108); // POFWARN
+        io.write(channel + 4, task);
+    }
+    io.write(PPI + 0x504, 0b11_1111);
+    io.write(CLOCK + 0x510, 15 << 1 | 1);
+}
+
 /// Keys, charger status and visible lights.
-pub struct Controls(pub(crate) Io);
+pub struct Controls {
+    pub(crate) io: Io,
+    flashlight: bool,
+}
 
 pub(crate) fn key_levels(io: &Io) -> [bool; 3] {
     let low = [0, 1].map(|bank| !io.read(0x5000_0510 + 0x300 * bank));
@@ -166,38 +208,55 @@ pub(crate) fn key_levels(io: &Io) -> [bool; 3] {
 }
 
 impl Controls {
-    /// Take the keys, the charger pins and the lights.
+    /// Take the keys, the charger pins and the lights, which are off.
     ///
     /// # Safety
     ///
-    /// Call once, after [`reset_pins`].
+    /// Call once, after [`reset_pins`]. Owns GPIOTE channels 0 to 3.
     pub unsafe fn claim() -> Self {
-        Self(Io::default())
+        Self::configure(Io::default())
+    }
+
+    pub(crate) fn configure(mut io: Io) -> Self {
+        for (channel, pin) in LIGHTS.into_iter().enumerate() {
+            // Task mode, starting low.
+            io.write(GPIOTE + 0x510 + 4 * channel as u32, pin.psel() << 8 | 3);
+        }
+        Self { io, flashlight: false }
     }
 
     /// Pressed keys in the order expected by `w1_bsp::buttons::Buttons`.
     pub fn pressed(&self) -> [bool; 3] {
-        key_levels(&self.0)
+        key_levels(&self.io)
     }
 
     /// State of the charger and of USB power.
     pub fn charger(&self) -> Charger {
         Charger::from_pins(
-            is_high(&self.0, USB_N),
-            is_high(&self.0, STAT1),
-            is_high(&self.0, STAT2),
+            is_high(&self.io, USB_N),
+            is_high(&self.io, STAT1),
+            is_high(&self.io, STAT2),
         )
     }
 
-    /// Set the white light.
+    /// Set the white light. Setting it again changes nothing, even if the
+    /// supply has failed meanwhile and switched it off.
     pub fn flashlight(&mut self, on: bool) {
-        set(&mut self.0, FLASH, on);
+        if on == self.flashlight {
+            return;
+        }
+        self.flashlight = on;
+        self.io.write(light_task(0, on), 1);
+        if !on {
+            // The current sink reads a shorter low as a dimming step.
+            self.io.wait_ms(6);
+        }
     }
 
     /// Set the red, green and blue channels.
     pub fn rgb(&mut self, red: bool, green: bool, blue: bool) {
-        for (pin, on) in [(RGB_R, red), (RGB_G, green), (RGB_B, blue)] {
-            set(&mut self.0, pin, on);
+        for (light, on) in [(1, red), (2, green), (3, blue)] {
+            self.io.write(light_task(light, on), 1);
         }
     }
 
@@ -211,9 +270,9 @@ impl Controls {
         self.rgb(false, false, false);
         for _ in 0..count {
             self.rgb(true, false, false);
-            self.0.wait_ms(150);
+            self.io.wait_ms(150);
             self.rgb(false, false, false);
-            self.0.wait_ms(150);
+            self.io.wait_ms(150);
         }
     }
 }

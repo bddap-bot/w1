@@ -23,7 +23,9 @@ SPARE = MAILBOX + 0x2100
 def selects(trace):
     """Split captured bytes into the selects that carried them."""
     while trace:
-        size = 20 if trace[0] == 0x80 else 2
+        size = 2
+        while trace[0] == 0x80 and trace[size-1]:  # a line address is never zero
+            size += 18
         yield trace[:size]
         trace = trace[size:]
 
@@ -166,7 +168,8 @@ def main():
             lines.append(level('KEY1', False))
         if name == 'stalled_a':
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
-        lines += ['emulation RunFor "0.60"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
+        # COM stands still here, which costs each select 40 ms.
+        lines += ['emulation RunFor "0.90"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
         lines.extend(state)
         if name in scans:
             lines += ['sysbus ReadBytes 0x60001000 4096']

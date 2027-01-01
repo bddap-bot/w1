@@ -103,7 +103,7 @@ A failed measurement has the value -1.
 
 | Name | Passes when | Value |
 | --- | --- | --- |
-| DISPLAY | You saw black, two checkerboards and white | |
+| DISPLAY | You saw black, two checkerboards and white, and COM runs at 50 to 65 Hz | COM period, µs |
 | KEYS | Each key was pressed alone and released | One bit per key |
 | GAUGE | It answers and reads 3.2 to 4.25 V | mV |
 | MOTION | Its self-test moves every axis within the maker's limits | Smallest shift, mg |

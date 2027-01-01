@@ -30,7 +30,7 @@ fn packet(address: [u32; 2]) -> [u8; PACKET] {
 }
 
 impl Beacon {
-    /// Start the crystal and prepare the advertisement at +8 dBm.
+    /// Start the crystal and prepare the advertisement at 0 dBm.
     ///
     /// # Safety
     ///
@@ -47,7 +47,7 @@ impl Beacon {
             (0xffc, 1),                        // POWER
             (0x200, 0b11),                     // READY starts, END disables.
             (0x510, 3),                        // 1 Mbit/s Bluetooth LE
-            (0x50c, 8),                        // dBm
+            (0x50c, 0),                        // dBm
             (0x514, 1 << 8 | 8),               // one header byte, 8-bit length
             (0x518, 37 | 3 << 16 | 1 << 25),   // whitened, 4-byte address
             (0x51c, 0x89be_d600),              // the advertising address

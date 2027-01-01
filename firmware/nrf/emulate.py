@@ -41,7 +41,7 @@ def check_keys():
     u.sleep()
     assert u.high('FLASH'), 'the light stays on'
     u.tap('KEY1').tap('KEY1')
-    assert not u.high('FLASH')
+    assert not u.high('FLASH') and not u.read(CLOCK + 0x40c), 'the crystal rests with it'
     u.tap('KEY2')
     before = int(u.small())
     for n in range(1, 4):
@@ -98,6 +98,12 @@ def check_power():
     assert u.frames[count:] == [b'\x20\0'], 'pixels cleared before DISP fell'
     for net in WAKES:
         assert u.read(PINS[net].config) == 0xc | (3 << 16 if net == 'USB_N' else 0), net
+    u = start()
+    u.tap('KEY1').tap('KEY1')
+    u.fail_power()
+    assert not u.high('FLASH')
+    u.sleep()
+    assert not u.high('FLASH') and u.big() == '00:01', 'a sagging supply ends the light only'
     u = start(parts=missing(0x36))
     assert u.charge() == '--%' and not u.off
 
@@ -113,17 +119,22 @@ def check_faults():
     assert mark(start()) == ''
     for address in (0x19, 0x5c, 0x1e, 0x10):
         assert mark(start(parts=missing(address))) == '✗'
+    u = Watch(IMAGE.read_bytes())
+    u.com_runs = False
+    assert u.settle(entry=u.read(4)).big() == '00:00', 'a stopped COM only slows the image'
     for fault in ('short', 'hang', 'stuck'):
         u = Watch(IMAGE.read_bytes())
         u.lcd_fault = fault
         u.boot()
         assert u.light_log == ['R', '']*3 and not u.high('LCD_DISP')
-        u = start()
+        u = start().tap('KEY1').tap('KEY1')
+        assert u.high('FLASH')
         u.lcd_fault = fault
         u.light_log.clear()
         u.advance(u.delay)
         u.execute()
         assert u.light_log == ['R', '']*3
+        assert not u.high('FLASH') and not u.read(CLOCK + 0x40c)
         masks = {0xe000e180, 0xe000e184}
         assert all(u.read(mask) == 0xffffffff for mask in masks)
     for register, state in ((LFCLKSTAT, 0x10000), (0x40000414, 1)):

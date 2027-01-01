@@ -27,6 +27,7 @@ class Operator(Machine):
         self.pages = []
         self.polls = 0
         self.forgets_cable = False
+        self.com_period = 16_400
         self.together = []
 
     def receive(self, data):
@@ -38,6 +39,8 @@ class Operator(Machine):
 
     def sense(self, cpu, access, addr, size, value, bank):
         self.polls += 1
+        if not self.high('IR_EN'):
+            self.time += self.com_period // 8  # in half microseconds
         if self.polls == 4:
             self.pressed = 0
         elif self.polls in (12, 400):
@@ -108,7 +111,9 @@ def run(name):
 
 
 def good(u, values):
+    u.fail_power()  # asserts that the cutoff is armed
     assert values['GAUGE'] == values['ALL'] == 4000 and abs(values['CRYSTAL'] - 250_000) < 10
+    assert abs(values['DISPLAY'] - 16_400) < 100
     assert values['AIR'] == 101_300 and values['FIELD'] == 45_000 and values['MOTION'] in range(597, 601)
     assert values['MIC'] >= 690 and values['KEYS'] == 7
     # Every load was on at the same time while the radio sent.
@@ -151,7 +156,8 @@ CASES = {
     'lights and image wrong': ((), ('DISPLAY', 'FLASH', 'RGB', 'ALL'),
                                {'BLACK,': 4, '2 WHITE': 4, 'RED, GREEN': 4, 'SQUARES': 4}, nothing),
     'combined test on USB': ((), ('ALL',), {}, lambda u: setattr(u, 'forgets_cable', True)),
-    'dead radio crystal': ((), ('RADIO', 'CRYSTAL', 'ALL'), {}, lambda u: setattr(u, 'hfxo', False)),
+    'fast COM': ((), ('DISPLAY',), {}, lambda u: setattr(u, 'com_period', 15_200)),
+    'dead radio crystal': ((), ('DISPLAY', 'RADIO', 'CRYSTAL', 'ALL'), {}, lambda u: setattr(u, 'hfxo', False)),
     'dead key': ((), ('KEYS',), {'W1 TEST PRESS KEY2': 0}, nothing),
     'no charger': ((), ('USB',), {'CHARGER': 0}, nothing),
     'no answer': ((), ('RADIO',), {'PHONE SCAN': 0}, nothing),

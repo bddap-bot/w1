@@ -1,4 +1,4 @@
-//! A continuous square wave from one PWM peripheral.
+//! A continuous rectangular wave from one PWM peripheral.
 use crate::{
     adapter::{event, DISCONNECTED, MAX_POLLS},
     Error, Io,
@@ -13,14 +13,23 @@ pub(crate) struct Wave {
     /// Index of the sequence word in static memory.
     slot: usize,
     top: u16,
+    /// Ticks of each period for which an output is high.
+    high: u16,
     running: bool,
     stalled: bool,
 }
 
 impl Wave {
-    /// The first output is high for half of each period and the second one,
-    /// if any, for the other half.
-    pub(crate) fn new(io: &mut Io, base: u32, slot: usize, hz: u32, outputs: [Option<Pin>; 2]) -> Self {
+    /// The first output is high for `percent` of each period from its start
+    /// and the second one, if any, for as long up to its end.
+    pub(crate) fn new(
+        io: &mut Io,
+        base: u32,
+        slot: usize,
+        hz: u32,
+        percent: u32,
+        outputs: [Option<Pin>; 2],
+    ) -> Self {
         let [first, second] = outputs.map(|pin| pin.map_or(DISCONNECTED, Pin::psel));
         let top = (16_000_000 / hz) as u16;
         for (register, value) in [
@@ -38,7 +47,7 @@ impl Wave {
         ] {
             io.write(base + register, value);
         }
-        Self { base, slot, top, running: false, stalled: false }
+        Self { base, slot, top, high: (16_000_000 / hz * percent / 100) as u16, running: false, stalled: false }
     }
 
     /// Start or stop. The wave repeats until stopped, and the pins then
@@ -52,8 +61,7 @@ impl Wave {
             return Ok(());
         }
         if on {
-            let half = self.top / 2;
-            let words = io.stage_wave(self.slot, [half | HIGH_FIRST, half]);
+            let words = io.stage_wave(self.slot, [self.high | HIGH_FIRST, self.top - self.high]);
             io.write(self.base + 0x520, words);
             io.write(self.base + 0x524, 2);
             io.write(stopped, 0);
