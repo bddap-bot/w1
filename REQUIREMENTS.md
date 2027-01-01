@@ -14,8 +14,6 @@ This file is the only statement of what the watch must be and do. Other document
 
 **Conditions.** Requirements hold from 0 to 45 °C ambient unless stated otherwise. The **usable battery range** runs from full charge to a low-battery cutoff that the design chooses. It contains at least 80% of the pack's rated capacity at 25 °C and its maker's standard discharge rate. In the cold the watch may reach cutoff sooner. Charging may slow or pause near the pack's temperature limits.
 
-**Open** marks a default that is in force and may still change. See [Open items](#open-items).
-
 ## Wearing
 
 - **W1 Size.** Cased, with controls and without a band, the watch fits a box with no side over 50 mm, at most 13.5 mm thick and at most 23 cm³ in volume. *I*
@@ -65,7 +63,7 @@ Apps can use every function below. IO1 to IO14 work with the watch cased and wor
 ## Power
 
 - **E1 Battery.** A rechargeable lithium pack with its own protection against overcharge, overdischarge and short circuit. The watch charges it only within its maker's voltage, current and temperature limits. *A, D, I*
-- **E2 Charging.** Any compliant USB-C charger or port charges it, with a C-to-C or A-to-C cable. Empty to 90% takes at most 4 hours at 25 °C. *A, D, M*
+- **E2 Charging.** Any compliant USB-C charger or port charges it, with a C-to-C or A-to-C cable. Empty to 90% takes at most 4 hours at 25 °C. USB-C is the only charging input, so the watch has no solar panel. *A, D, M*
 - **E3 Everything at once.** Apps never stagger loads to keep the watch stable. Any combination of functions can start, run and stop in any order, with the processor busy and the radio at the highest power the firmware allows, on battery anywhere in the usable range or on USB. Nothing resets, misdisplays or loses data, and every part stays within its recommended operating conditions. External loads on IO15 are excluded. *A, M*
 - **E4 Losing and gaining power.** Plugging and unplugging USB, disconnecting the pack and draining it flat keep every part within its absolute maximum ratings and cannot corrupt the bootloader or the owner's credentials. When the watch shuts itself down it follows the display maker's power-off sequence. *A, M*
 - **E5 Flat battery.** On USB power a fully drained watch starts and reaches recovery, even if the pack's protection has tripped. *A, M*
@@ -76,7 +74,7 @@ Apps can use every function below. IO1 to IO14 work with the watch cased and wor
 - **B1 Works without a case.** With only the display and pack attached, the board starts, charges, can be programmed and recovered, and runs every function at once. No electrical connection relies on the case, a band or a jig. Limits stated for the cased watch are judged cased. *I, M*
 - **B2 Upload and pay.** One mainstream online service fabricates and assembles the board from the release files within its standard published capabilities. The files are its fabrication, BOM and placement formats, with a manufacturer part number for every placed part. Nothing is consigned. *I*
 - **B3 Parts on hand.** On the day of ordering, the service can supply every part it places for three times an order of five boards. Everything else is in stock at ordinary online stores. No part is discontinued unless a drop-in replacement is named. The quoted time, including sourcing parts, is at most 15 working days before shipping. *I*
-- **B4 Final assembly (open).** The board arrives assembled. Its owner plugs in the display and pack and closes the case in at most 30 minutes with ordinary hand tools and the release instructions, without soldering. *I, M*
+- **B4 Final assembly.** The board arrives assembled. Its owner plugs in the display and pack and closes the case in at most 30 minutes with ordinary hand tools and the release instructions, without soldering. *I, M*
 - **B5 Printed case.** The case prints on a home FDM printer with a 0.4 mm nozzle in PLA or PETG. Anything else it needs comes from an ordinary online store. At ±0.2 mm print error it still closes, nothing rigid presses on the pack, and only soft material touches the display glass except where its maker allows support. *A, I, M*
 - **B6 Cost.** Five complete watches cost at most US$200 each, before shipping and tax. *I*
 - **B7 Margins.** Supply, logic-level, timing, charging and heat calculations pass at datasheet limits across the temperature range. Where a maker publishes no limit, use the typical value with a stated allowance. Battery life, sound, light and radio range may use typical values with 25% to spare. Capacitors see at most 80% of rated voltage and still have the capacitance the circuit needs after bias, tolerance and ageing. *A*
@@ -89,7 +87,6 @@ The following are properties of D2 that a new layout may change, as long as the 
 
 - The processor, radio module and antenna position
 - The display model, its connector, its mounting and the cable path through the board
-- Solar power and its harvester (open)
 - Pack capacity, shape, connector and thermistor wiring
 - The charger, converter, supervisor, load switches, rail voltages and USB input protection. Surviving a faulty charger that puts more than 5.5 V on the port is not required
 - Board size, outline, thickness, layer count and one- or two-sided assembly. W1 limits only the cased watch, in any proportions
@@ -103,10 +100,3 @@ The following are properties of D2 that a new layout may change, as long as the 
 - The case construction, fasteners, window and colors, and the earlier rule that tied body size to the display plus solar panel
 - The assembly service. [MANUFACTURING.md](MANUFACTURING.md) records the current choice and its rules, which B2 and B8 are checked against. Its stackup and sidedness are suggestions
 - The generators, Fit Lab, virtual watch and printed model
-
-## Open items
-
-Each default is in force until it is decided otherwise.
-
-1. **Solar.** Default: leave it out. It takes face area and adds a second charging path, and it is not needed to meet T3.
-2. **Final assembly (B4).** Default: the owner attaches the display and pack and closes the case. Having the assembly service do it would add time, cost and lithium shipping limits.

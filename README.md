@@ -8,7 +8,7 @@ A programmable nRF52840 watch with an always-visible monochrome display.
 
 The [manufacturing guide](MANUFACTURING.md) sets layout rules for JLCPCB Standard and covers lead times, cost, sourcing, upload files and initial programming.
 
-**[Requirements](REQUIREMENTS.md)** state what the watch must be and do. D2 does not meet them yet: its [rail validation](studies/W1D/power.md) and [assembly checks](studies/W1D/assembly.md) remain open. D2's layout is not binding on the next one.
+**[Requirements](REQUIREMENTS.md)** state what the watch must be and do. D2 does not meet them yet: its [rail validation](studies/W1D/power.md) and [assembly checks](studies/W1D/assembly.md) remain open. D2's layout is not binding on the next one, which drops the solar panel ([E2](REQUIREMENTS.md#power)).
 
 **Engineering prototype.** D2 has a [draft KiCad schematic](studies/W1D/electrical/README.md), [Rust BSP](firmware/bsp/) and [recovery loader](firmware/recovery/). The hardware is unbuilt. The [six-layer PCB](studies/W1D/electrical/board.md) routes all 460 connected terminals, including a latching USB charge switch, switched pack measurement and piezo sounder. Pack qualification, charge faults, layout review and physical tests remain open. The [signed update tests](firmware/device/) now boot the [watch clock](firmware/nrf/) from either flash slot on an emulated Cortex-M4. Live BLE, on-device enrollment, protected recovery and hardware validation remain open. Do not flash the test firmware or order boards from these files.
 
