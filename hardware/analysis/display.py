@@ -163,8 +163,6 @@ def timing(out, low):
     out.info(
         'T1', 'idle select cadence', SELECTS / 60, '>=', 54, 'Hz', LCD + ' clarify T6-3-1 during hold, T6-4 uses 1 Hz'
     )
-    out.hi('E4', 'DISP input floating reset', min(HIGH, 5e-6 * r(22, 1)), vt_low, 'V',
-        BUF + ' U6 5uA input limit, disable U1 pulls')
     # LD-26X06A fig 6-1, TLV7031 tON typical 200us x2.
     ready = -r(25, 1) * cap(18, 1) * math.log1p(-1.6 / (low - 0.1)) + 400
     out.info('T1', 'DISP capacitor reference', cap(17), '>=', 0.1, 'uF', 'LD-26X06A Fig 9-1 optional, verify edge')

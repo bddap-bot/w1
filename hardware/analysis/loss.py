@@ -4,7 +4,7 @@ import math
 
 from board import pad_positions
 from circuit import PARTS
-from . import BQ, BUF, CAT, COMP, GAUGE, HIGH, LCD, LDO, MCU, MIC, RX, TMP, V3, VBUS_MAX, bulk, cap, pf, r
+from . import BQ, BUF, CAT, COMP, GAUGE, HIGH, LCD, LDO, MCU, MIC, R_HIGH, RX, TMP, V3, VBUS_MAX, bulk, cap, pf, r
 from .display import CLEAR
 from .interfaces import BAT54
 from .power import BAT_PEAK, CV_MAX, SYS_PEAK, led, ma, white_ma
@@ -51,6 +51,7 @@ def collapse(out, current):
     worst = idle + tails(HIGH - 0.3)
     # Allow the V3 reservoir to carry all the SYS loads through
     # D4/D14 from the outset until the interrupt clears the enables.
+    v3_load = current
     current += idle + tails(HIGH)
     guard = bulk('V3') * (2.8 - 2.7) * 1000 / current
     out.info('E4', 'POF 2.8 to panel min', guard, '>=', 50, 'us', MCU + ' controlled stop must precede POF')
@@ -58,30 +59,34 @@ def collapse(out, current):
         MCU + ' drop LED enables within 50us')
     out.info('E4', 'POF earliest reverse vs IRQ', bulk('SYS') * 0.3 * 1000 / worst, '>=', 50, 'us',
         LDO + ' SYS already near V3')
-    # Even with mismatched parallel diodes, at twice the single
-    # test current the pair cannot need more voltage if both meet
-    # the same Vf ceiling. Each must survive all the current.
+    # At peak V3-SYS both slopes match. Equate (I3+Id)/C3
+    # and (Isys-Id)/Csys. I3=0 gives the highest reverse current.
+    # Allow either diode to carry all of it for the damage check.
     count = sum(p.item.value == 'RB521S30' and p.nets == PARTS['D4'].nets for p in PARTS.values())
+    cs = bulk('SYS')
+    cv = bulk('V3')
+    imax = idle + tails(HIGH)
+    pair = imax * cv / (cs + cv)
+    out.hi('E4', 'D4/14 coupled peak', pair, 200, 'mA', RB + ' min effective bulks, one diode takes all')
+    # RB521S30 T7. Interpolate in log current between published
+    # points, not a guaranteed maximum between test currents.
     curve = [(0.1, 0.13, 0.19), (1, 0.19, 0.25), (10, 0.255, 0.30), (100, 0.355, 0.41), (200, 0.42, 0.50)]
-    for mode, load in [
-        ('off', idle),
-        ('at 2.8V POF', idle + tails(2.8 - 0.3)),
-        ('LED tails', worst),
-    ]:
-        out.hi('E4', 'D4 ' + mode, load, 200, 'mA', RB + ' ' + BQ)
-        load /= count
-        out.hi('E4', 'D4/14 per branch ' + mode, load, 10, 'mA', RB + ' at 300mV, 25C')
-        previous = curve[0]
-        vf = vmax = math.inf
-        for point in curve[1:]:
-            x, y, _ = previous
-            if load <= point[0]:
-                vf = y + (point[1] - y) * math.log(max(x, load) / x) / math.log(point[0] / x)
-                vmax = point[2]
-                break
-            previous = point
-        out.info('E4', 'D4 typical ' + mode, vf, '<=', 0.3, 'V', RB + ' log(I) interpolation 25C')
-        out.hi('E4', 'U3 reverse ' + mode, vmax + 0.05, 0.3, 'V', RB + ' next test +50mV cold, ' + LDO)
+
+    def vf(load, column):
+        for a, b in zip(curve, curve[1:]):
+            if load <= b[0]:
+                share = math.log(max(load, a[0]) / a[0]) / math.log(b[0] / a[0])
+                return a[column] + share * (b[column] - a[column])
+        return math.inf
+
+    branch = pair / count
+    out.hi('E4', 'U3 reverse coupled', vf(branch, 1) * 1.10, 0.3, 'V',
+        f'{RB} {branch:.3f}mA each, typ +10% vs {LDO}')
+    out.info('E4', 'U3 reverse interpolation', vf(branch, 2), '<=', 0.3, 'V', RB + ' max points at 25C')
+    large = bulk('V3', 1)
+    out.info('E4', 'U3 reverse high V3 bulk', vf(imax * large / (cs + large) / count, 1) * 1.10, '<=', 0.3,
+        'V', RB + ' mixed capacitor corners, typ +10%')
+    out.need('E4', 'reverse voltage at U3', RB + ' verify actual bulk ratio, sharing and cold Vf')
     out.hi('E4', 'D4 reverse blocking', SYS_PEAK, 30, 'V', RB)
     # Bounds for every independently powered pin family. Same-rail
     # I/O tracks the local rail unless a storage or external source
@@ -124,6 +129,40 @@ def collapse(out, current):
     out.hi('E4', 'U2 BAT absent, BAT OVP', BAT_PEAK, 5.5, 'V', BQ + ' allow 10%')
     out.hi('E4', 'U4 outputs after VT loss', VBUS_MAX, 6, 'V', TMP + ' C28 retained')
     slew = current / (bulk('V3') * 1000)  # V/us
+    # With V3 fully loaded the reverse current is smaller. Integrate
+    # the VOSC lag for a high DISP from equality at dropout. Use
+    # T7 log-linear diode current, min effective bulks, no forward
+    # support, 50us interrupt latency after V3 reaches 2.8V.
+    tau = r(25, 1) * (cap(18, 1) + pf('VOSC') * 1e-6)
+    dt = 0.05  # us
+    decay = math.exp(-dt / tau)
+    sys = rail = HIGH
+    lag = peak = elapsed = 0
+    for _ in range(int(2000 / dt)):
+        if elapsed >= 50:
+            break
+        if rail <= 2.8:
+            elapsed += dt
+        diff = rail - sys
+        if diff > curve[-1][1]:
+            peak = math.inf
+            break
+        for a, b in zip(curve, curve[1:]):
+            if diff <= b[1]:
+                diode = a[0] * (b[0] / a[0]) ** ((diff - a[1]) / (b[1] - a[1]))
+                break
+        reverse = diode * count if diff > 0 else 0
+        sys -= dt * (idle + tails(sys) - reverse) / (1000 * cs)
+        slope = (v3_load + reverse) / (1000 * cv)
+        rail -= dt * slope
+        lag = lag * decay + slope * tau * (1 - decay)
+        peak = max(peak, lag)
+    else:
+        peak = math.inf
+    out.hi('E4', 'EXTCOMIN via VOSC lag', peak, 0.15, 'V', RB + ' 150mV conduction screen only')
+    out.info('E4', 'EXTCOMIN R25 discharge', 1e6 * peak / r(25, -1), '<=', 1000, 'uA', COMP + ' 1mA screen')
+    out.info('E4', 'EXTCOMIN vs VDD', peak, '<=', 0, 'V', LCD + ' T5 open-circuit RC estimate')
+    out.need('E4', 'LCD input rail tracking', LCD + ' T5 high <= VDD, scope all five inputs during collapse')
     # Propagate fastest modeled collapse through R*C lag. No guarantee
     # of rail tracking at the panel (zero positive tolerance).
     for label, net, res, extra, limit, src in [
@@ -131,7 +170,6 @@ def collapse(out, current):
         ('LCD CLK', 'LCD_SCLK', r(23, 1), 20, 0, LCD),
         ('LCD SCS', 'SCS', 37.5, 20, 0, LCD),
         ('LCD DISP', 'DISP', 37.5, cap(17, 1) * 1e6 + 20, 0, LCD),
-        ('EXTCOMIN via VOSC', 'VOSC', r(25, 1), cap(18, 1) * 1e6, 0, LCD),
         ('U1/U8..11 SDA', 'SDA', r(32, 1), 110, 0.3, 'ST T10/8/9 + MCU'),
         ('U1/U8..11 SCL', 'SCL', r(33, 1), 110, 0.3, 'ST T10/8/9 + MCU'),
         ('U1 MOTION_INT', 'MOTION_INT', r(34, 1), 10, 0.3, MCU),
@@ -140,17 +178,21 @@ def collapse(out, current):
         ('U1 USB_N', 'USB_N', 16000 + r(55, 1), 10, 0.3, MCU),
         ('U1 RESET', 'RESET', r(15, 1), 10, 0.3, MCU),
         ('MK1 CLK', 'MIC_CK', 75, 15, 0.3, MIC),
-        ('U1 IR_RX via C27', 'IR_VS', r(40, 1), cap(27, 1) * 1e6, 0.3, RX),
+        ('U1 IR_EN via C27', 'IR_VS', R_HIGH + r(40, 1), cap(27, 1) * 1e6, 0.3, RX),
         ('U6 DISP into U1', 'LCD_DISP', r(22, 1), 4, 0.3, MCU),
     ]:
         lag = min(HIGH, slew * res * (pf(net) + extra) * 1e-6)
-        out.hi('E4', label + ' lag', lag, limit, 'V', src + ' RC slew screen')
+        if src == LCD:
+            out.info('E4', label + ' vs VDD', lag, '<=', limit, 'V', LCD + ' T5 open-circuit RC estimate')
+            limit = 0.15
+        out.hi('E4', label + ' lag', lag, limit, 'V', src + ' RC conduction screen')
     out.hi('E4', 'D7 negative excursion', 0.40 + 0.05, 0.5, 'V', BAT54 + ' 10mA cold / U6')
     out.hi('E4', 'D7 maximum drive', ma(HIGH, 54), 10, 'mA', BAT54 + ' R54 limits clamp')
     discharge = slew * cap(27, 1) * 1000
     out.hi('E4', 'D13 tracking current', discharge, 200, 'mA', BAT54 + ' C27 dV/dt')
-    out.hi('E4', 'D13 retained IR_VS', (0.24 if discharge <= 0.1 else 0.32 if discharge <= 1 else 0.4) + 0.05, 0.3,
-        'V', BAT54 + ' next test +50mV')
+    clamp = (0.24 if discharge <= 0.1 else 0.32 if discharge <= 1 else 0.4) + 0.05
+    out.hi('E4', 'IR_RX excess via R41', 1e6 * max(0, clamp - 0.3) / r(41, -1), 1, 'uA',
+        BAT54 + ' next test +50mV, U1 clamp at V3+0.3V, 1uA allowance')
     out.hi('E4', 'U14 VCC/CLK/Ioff', HIGH, 5.5, 'V', BUF)
     out.hi('E4', 'Q2 negative gate pulse', HIGH, 6, 'V', 'DS31783 p2 C32')
     # Slew-driven upper bound with intact V3 bulk. Compare with

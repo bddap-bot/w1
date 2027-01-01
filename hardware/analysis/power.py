@@ -202,10 +202,13 @@ def supply(out, load):
     out.hi('E5', 'inrush at typical limit', ramp_ms(1100) * 1000, 1000, 'us',
         LDO + ' 1ms protector assumption, confirm foldback')
     out.hi('E5', 'U1 rise current limited', ramp_ms(min(610, ILIM, 500) - 12.5), 60, 'ms', MCU)
-    out.info('E5', 'lowest restart voltage', 3.15 + surge * (path('BAT') + 0.10) / 1000, '<=', CUTOFF, 'V',
-        BQ + ' before additional cell sag')
-    out.lo('E5', 'pack surge at BAT', CUTOFF - surge * (path('BAT') + 0.10) / 1000, 3.15, 'V',
-        BQ + ' BUVLO +150mV, ' + LDO + ' 1.1A +25%')
+    # Battery FET already on at LDO start. Rising hysteresis does
+    # not apply. Battery-only restart at cutoff is separate from USB E5.
+    loop = path('BAT') + 0.10
+    out.info('E5', 'pack surge at BAT', CUTOFF - 1.1 * loop, '>=', 3, 'V',
+        BQ + ' falling, 60us deglitch, ' + LDO + ' 1.1A typ')
+    out.info('E5', 'BAT surge sensitivity', CUTOFF - surge * loop / 1000, '>=', 3, 'V',
+        BQ + ' falling, +25% current before additional cell sag')
     out.lo('E5', 'pack surge at SYS', CUTOFF - surge * BAT_R / 1000, 1.2, 'V', LDO + ' min Vin')
     out.lo('E5', 'USB flat surge at SYS', min(3.6, VBUS_MIN - 0.5 * USB_R), 1.6, 'V',
         BQ + ' current-limited source, verify ramp')
@@ -340,18 +343,18 @@ def heat(out, load, usb_load, pack_load, fault):
     out.proof('W5', 'case mesh placement',
         placement == 'daf0cf09a9106a8073b206cc77c55866e154de3631914dcc4c6c6654dc8c96de',
         'W1 mesh daf0cf09, rerun thermal model if placement changes')
-    out.hi('W5', 'after cutoff mesh power', 5.25 * total, 445, 'mW', 'W1 mesh worst rear/rim 42.02C at 445mW')
-    out.hi('W5', '445mW mesh rear/rim', 42.02, 43, 'C', 'W1 mesh 27.01K/W above ambient, outer face 43.98C')
-    # At 620 mW U4 reaches 41.5 C after 30.1..32.8s from 35 C,
-    # 6.07..6.15 K above cell. Allow additional lag into 5 J/K of case
+    out.hi('W5', 'after cutoff mesh power', stuck * 1000, 452, 'mW', 'W1 mesh worst rear/rim 42.14C at 452mW')
+    out.hi('W5', '452mW mesh rear/rim', 42.14, 43, 'C', 'W1 mesh 26.86K/W above ambient, outer face 44.13C')
+    # At 627 mW U4 reaches 41.5 C after 29.7..32.4s from 35 C,
+    # 6.08..6.16 K above cell. Allow additional lag into 5 J/K of case
     # and pack (5 g, 1 J/g/K), on top of the 600 s mesh peak.
     delay = 0.75 + off_delay_ms() / 1000
-    out.info('W5', 'conditional cutoff peak', 41.54 + 0.620 * max(0, delay - 1) / 5, '<=', 43, 'C',
-        f'W1 worn at 620mW, cell 35.35..35.43C at trip, total lag {delay:.2f}s, zero gate leakage')
-    out.hi('W5', '5.25V charging vs mesh', 5.25 * total + 1000 * charge_loss(5.25), 620, 'mW',
-        'W1 simulation at 620mW only, first trip 30.1..32.8s, 1s lag')
-    out.hi('W5', '5.5V charging vs mesh', combined * 1000, 620, 'mW', 'W1 worn, require finite cutoff')
-    out.need('W5', 'cutoff on wrist', 'W1 mesh with 620mW maintained reaches 45.28C, see E1')
+    out.hi('W5', 'conditional cutoff peak', 41.65 + 0.627 * max(0, delay - 1) / 5, 43, 'C',
+        f'W1 worn at 627mW, cell 35.34..35.42C at trip, total lag {delay:.2f}s, zero gate leakage')
+    out.hi('W5', '5.25V charging vs mesh', 5.25 * total + 1000 * charge_loss(5.25), 627, 'mW',
+        'W1 simulation at 627mW only, first trip 29.7..32.4s, 1s lag')
+    out.hi('W5', '5.5V charging vs mesh', combined * 1000, 627, 'mW', 'W1 worn, require finite cutoff')
+    out.need('W5', 'cutoff on wrist', 'W1 mesh with 627mW maintained reaches 45.40C, see E1')
     # Additional local rise from JEDEC theta JA. Check both charge foldback
     # and survival at 45 C. Reaching foldback invalidates charge timing.
     u2 = charge + (VBUS_MAX - 3.6) * usb_load / 1000
@@ -428,14 +431,14 @@ def thermostat(out, rise, charger_w):
     self_heat = 230 * (VBUS_MAX * 135e-6 * 1.5 + 0.4 * VBUS_MAX / r(11, -1))
     gap = dist('U2', 'U4')
     spread = max(0, math.log(20 / gap)) / (2 * math.pi * 380 * 35e-6)
-    # Worn simulation: 6.5 K rise in >=30.1s. Screen faster
+    # Worn simulation: 6.5 K rise in >=29.7s. Screen faster
     # external changes at 1 K/s. Report the cell gradient separately.
     lag = 0.75 + discharge / 1000
     out.hi('E1', 'Q6 stop delay', discharge, (45 - hot - 1.5 - 0.75) * 1000, 'ms', TMP + ' 1K/s, VOL=0.4')
     out.bounds('E1', 'trip incl drift', cold - 1.5 - lag - self_heat, hot + 1.5 + lag, 0, 45, 'C',
         f'{TMP} 1K/s, self {self_heat:.2f}K, delay {lag:.3f}s')
-    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 6.15 - self_heat - lag, '>=', 0, 'C',
-        'sensitivity only, 6.15K from hot model')
+    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 6.16 - self_heat - lag, '>=', 0, 'C',
+        'sensitivity only, 6.16K from hot model')
     out.need('E1', 'cell offset during inhibit',
         f'{TMP} U2 {gap:.1f}mm, spreading {spread * charger_w:.2f}K, hot/cold replug and lag')
     out.hi('E2', 'sensor charging at 25', 25 + rise + self_heat + spread * (VBUS_MAX - 2.9) * CC_MAX / 1000,
@@ -460,13 +463,16 @@ def charging(out):
     out.info('E2', 'termination vs capacity test', TERM_MAX, '<=', 0.01 * AH, 'mA', PACK + ' earlier is safe')
     # PKCELL only specifies a 4.2..3.0 V cycle. BU-409 T2 estimates
     # saturated 80/90/100% at 4.0/4.1/4.2 V. Keep 3 points for early
-    # termination and prorate the 10-point 3.0..3.4 V tail allowance.
-    tail = 0.10 * (CUTOFF - 3) / 0.4
+    # termination. Reserve the entire 0..5% interval (3.27..3.61 V)
+    # on the CDMFC LiPo 1S chart. Allow 100 mV sag at 0.2C.
+    # cdmfc.org/archives/jun20/html/lipo_voltage.html
+    tail = 0.05
+    out.hi('B7', 'cutoff plus 0.2C sag', CUTOFF + 0.10, 3.61, 'V', 'CDMFC LiPo 1S 5% typical proxy')
     saturated = min(1, 1 - (FULL - VSET))
     typical = saturated - 0.03 - tail
     usable = min(1, 1 - (FULL - CV_MIN)) - 0.03 - tail
     out.lo('B7', 'usable nominal pack', AH * typical, 0.8 * AH, 'mAh',
-        f'BU-409 T2 less 3+{100*tail:.1f} points to {CUTOFF}V, need tail <= {100*(saturated-.83):.1f}%')
+        f'BU-409 T2, CDMFC 1S less 3+{100*tail:.1f} points to {CUTOFF}V, need tail <= {100*(saturated-.83):.1f}%')
     out.info('B7', 'usable minimum pack', MIN_AH * usable, '>=', 0.8 * AH, 'mAh', PACK + ' low CV')
     out.need('E2', 'verify 4.1V capacity and taper', PACK + ' only specifies 4.2 to 3.0 V')
     # Conditional time budget at 25 C, no DPM or thermal pauses.
