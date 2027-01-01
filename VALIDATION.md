@@ -24,7 +24,7 @@ IO4 is left out, as it allows.
 | W1 | Pass | 49.5 × 42 × 10.5 mm and 21.7 cm³. At the worst print error 50 × 42.4 × 10.82 mm and 22.94 cm³, in the case checks | |
 | W2 | Pass | Any 20 mm pass-through strap up to 1.05 mm thick, [case guide](case/README.md) | |
 | W3 | Hardware | Every opening has a film, filter or plug | 20 s under a tap, and after sweat and key wear |
-| W4 | Hardware | USB contacts have clamps rated 8 kV contact beside the socket. Every other opening is sealed, and the keys' grounded covers face it | |
+| W4 | Hardware | USB contacts have clamps rated 8 kV contact beside the socket. Every other opening is sealed, and the keys' grounded covers face it | The voltage left at the charger when a finger sparks to the closed watch |
 | W5 | Hardware | The model gives 42.11 °C on the strap side and rim with keys released, 42.21 °C with all held and 42.76 °C if the processor also drives them high. The glass faces away from the wrist | Measure surface temperatures under load and during charge cutoff. Check the lights behind their window |
 
 ## Display and time
@@ -50,7 +50,7 @@ IO4 is left out, as it allows.
 | IO9 | Hardware | PDM microphone, 16 kHz, its own hole, tube and film | Recorded speech at 30 cm |
 | IO10 | Hardware | 60 dB(A) at 10 cm with a 10 dB allowance for the case | Sound level, cased |
 | IO11 | Hardware | 6.9 lux at 50 cm after ten minutes, with the dimmest LEDs and half the light lost | Lux at 50 cm for ten minutes |
-| IO12 | Pass | RGB light behind clear film on the face | |
+| IO12 | Hardware | RGB light behind clear film on the face | Blue and green seen in daylight |
 | IO13 | Hardware | Sends 4.2 m through 80% film. Receives from 2.4 m typically, 1.3 m with the weakest parts | Both distances with an ordinary remote and receiver |
 | IO14 | Pass | MAX17048 within 50 mV once the load is light. U2 reports charging | |
 | IO15 | Pass | Six spare pins, V3 and ground on labelled pads | |
@@ -73,7 +73,7 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 
 | ID | Status | Shown | Left for a built watch |
 | --- | --- | --- | --- |
-| E1 | Hardware | 105 mAh pack with its own protection. Charged to at most 4.12 V and 66 mA against 4.2 V and 105 mA, only from 10 to 40 °C, with no firmware involved | Charge cut off when warmed and cooled |
+| E1 | Hardware | 105 mAh pack with its own protection. Charged to at most 4.12 V and 66 mA against 4.2 V and 105 mA, only between trips set at 10 and 40 °C, with no firmware involved | Charge cut off when warmed and cooled, and after quick replugs |
 | E2 | Hardware | 5.1 kΩ on both CC pins. 90% in 2.6 h | Time to charge, both cables |
 | E3 | Hardware | All loads at once take 92 mA of the pack's 105, and every supply stays in range down to the cutoff, in the margins | The board test's combined run on a low pack |
 | E4 | Hardware | Plugging, unplugging and flat packs, in the margins. The clock clears the panel before it stops. The [tightest](#tightest-margins) case is pulling the pack with every light on | Pulling USB and the pack while running, with both rails on a scope |
@@ -90,9 +90,9 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | B4 | Hardware | Two plugs and a case, 28 minutes by the [case guide](case/README.md) | One timed build |
 | B5 | Hardware | Case checks at ±0.2 mm | A print that closes |
 | B6 | Pass | About $122 each for five, before shipping and tax: board 85, display 12, pack 6, case and strap 19 | |
-| B7 | Pass | The margins. Typical values carry the allowance stated on their line | |
+| B7 | Hardware | The margins. Typical values carry the allowance stated on their line | The [tightest](#tightest-margins), which depend on parts' worst cases adding up |
 | B8 | Hardware | Electrical and design rules give 0 errors and 0 warnings. Two independent checks compared each part with its data sheet, and its position and angle with the published rotation tables | The service's own preview, which needs the upload. [ORDER.md](ORDER.md#3-check-the-preview) says what to compare |
-| B9 | Hardware | A US$12 probe on a socket, one command, no soldering. Rails and reset have labelled pads. The [board test](firmware/README.md#board-test) covers every function | Ten minutes, timed |
+| B9 | Hardware | A US$12 probe on a socket, two commands, no soldering. Rails and reset have labelled pads. The [board test](firmware/README.md#board-test) covers every function | Ten minutes, timed |
 
 ## Tightest margins
 
@@ -105,6 +105,8 @@ Measure these first on a built watch.
 | The 3 V supply when every load starts at once (E3) | 2.72 V on a pack at cutoff. The power-fail cutoff acts at 2.63 V or lower | Panel 2.70 V |
 | Capacity between full charge and cutoff (usable range) | 86 mAh, from typical curves of this cell type | 84 mAh |
 | Strap side with USB at 5.5 V and every load on (W5) | 42.76 °C extrapolated at 26.86 K/W with all keys held against high outputs. At 28 K/W the estimate rises to 43.30 °C | 43 °C |
+| A low from the debug probe against the processor's strongest pull (B9) | 0.284 of the 3 V supply, before the probe's own loss | 0.3 |
+| A low on the sensor bus at the light sensor (IO8) | 0.37 V, scaling the processor's rated drive to this load | 0.40 V |
 | Battery voltage reading with every load on (IO14) | 46 mV | 50 mV |
 | Receiving infrared with the weakest parts (IO13) | 1.34 m | 1.25 m, the 1 m required plus 25% |
 

@@ -2,7 +2,7 @@
 
 ![Rear of the board with each part's reference](https://bddap-bot.github.io/w1/board/rear.png)
 
-130 parts on a 45.7 × 34 × 0.8 mm, four-layer board. [ORDER.md](../ORDER.md) orders it, [VALIDATION.md](../VALIDATION.md) lists what has been shown and how.
+130 parts on a 45.7 × 34 × 0.8 mm, four-layer board. [ORDER.md](../ORDER.md) orders it, [VALIDATION.md](../VALIDATION.md) lists what has been shown and how. KiCad's netlist export warns about annotation because the pads are named TP_GND and not TP1.
 
 | File | What it is |
 | --- | --- |
@@ -16,7 +16,7 @@
 
 ## How it works
 
-- **Power.** USB-C feeds U2, which runs the watch and charges the pack at 59 mA to 4.1 V, 0.1 V below the pack's limit. That costs about a tenth of the capacity and keeps every tolerance inside the limit. U3 makes 3 V. D4, D14 and D15 carry the supply's charge back when power vanishes. That keeps U3's output within 0.29 V of its input, against a limit of 0.30 V.
+- **Power.** USB-C feeds U2, which runs the watch and charges the pack at 59 mA to 4.1 V, 0.1 V below the pack's limit. That costs about a tenth of the capacity and keeps every tolerance inside the limit. U3 makes 3 V. D4, D14 and D15 carry the supply's charge back when power vanishes. U3 allows its output 0.30 V above its input. Typical diodes hold it to 0.29 V, and the worst might reach 0.31 V for a fraction of a millisecond when the pack is pulled under full load.
 - **Charge temperature.** U4 measures the board and releases Q6 only between 10 °C and 40 °C. No firmware takes part. R56 and C28 keep charging off from a cold start until U4's first reading, and hold its last one for about a second.
 - **Recovery.** SW4 holds U3's enable low and removes power from the processor, whatever its firmware did.
 - **Display.** U7 alternates the panel's common voltage at 60 Hz whenever DISP is high, without the processor. Chip select is AC coupled, so a stuck pin cannot hold the panel selected.

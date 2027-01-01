@@ -123,7 +123,7 @@ def draw():
     y = 27
     sheet.note('Bare pads and supply flags', x, 24, 1.8)
     for name, net in PADS.items():
-        y = sheet.add('TP_'+name, net, 'Pad', [('1', name, 'passive')], [net], x, y, 4, [('Footprint', 'W1:Pad'), ('Datasheet', '')], placed=False)
+        y = sheet.add('TP_'+name, net, 'Pad', [('1', 'PAD', 'passive')], [net], x, y, 4, [('Footprint', 'W1:Pad'), ('Datasheet', '')], placed=False)
     for net in FLAGS:
         y = sheet.add('#FLG_'+net, net, 'Flag', [('1', 'pwr', 'power_out')], [net], x, y, 4, [('Footprint', ''), ('Datasheet', '')], placed=False)
     assert x < 640, x

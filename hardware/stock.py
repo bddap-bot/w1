@@ -101,8 +101,11 @@ def main():
         for name, *costs, source in priced:
             w.writerow([name, *[f'{c:.2f}' for c in costs], source])
             print(f'{name:52}', *[f'{c:9.2f}' for c in costs])
-    print('SHORT: '+', '.join(short) if short else f'all {len(rows)} order codes in stock for {BOARDS} boards')
-    sys.exit(bool(short or wrong))
+    if short:
+        print('SHORT:', *short)
+    if short or wrong:
+        sys.exit(1)
+    print(f'all {len(rows)} order codes in stock for {BOARDS} boards')
 
 
 if __name__ == '__main__':
