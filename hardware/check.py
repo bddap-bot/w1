@@ -12,7 +12,7 @@ from math import hypot
 from pathlib import Path
 
 import fab
-from board import HERE, POUR_MIN, POURS, RULES, extents, gap, pad_outlines, placement, route_rows, tab_holes
+from board import HERE, RULES, extents, gap, pad_outlines, placement, route_rows, tab_holes
 from circuit import ITEMS, PARTS
 from fab import OUT, TURN
 
@@ -90,7 +90,7 @@ def copper():
 
 
 def slits(rows, lands):
-    """Parallel tracks of one net closer than SLIT with bare board between them. A GND pour fills the wider ones."""
+    """Parallel tracks of one net closer than SLIT with bare board between them."""
     found = []
     tracks = [(r['net'], r['kind'], [(float(r['x1']), float(r['y1'])), (float(r['x2']), float(r['y2']))], float(r['width'])/2)
               for r in rows if r['kind'] != 'via']
@@ -103,11 +103,11 @@ def slits(rows, lands):
                 continue
             (s0, d0), (s1, d1) = (((x-x0)*ux+(y-y0)*uy, (y-y0)*ux-(x-x0)*uy) for x, y in b)
             lo, hi, open_ = max(0, min(s0, s1)), min(length, max(s0, s1)), abs(d0)-wa-wb
-            if abs(d0-d1) > .01 or hi-lo < .05 or not .001 < open_ < (POUR_MIN if POURS.get(layer) == net else SLIT):
+            if abs(d0-d1) > .01 or hi-lo < .02 or not .001 < open_ < SLIT:
                 continue
-            across = (wa+open_/2)*(1 if d0 > 0 else -1)
-            for k in range(1, 8):
-                s = lo+(hi-lo)*k/8
+            for k in range(21):
+                s = lo+(hi-lo)*(1+k//3)/8
+                across = (wa+open_*(1+k % 3)/4)*(1 if d0 > 0 else -1)
                 at = [(x0+s*ux-across*uy, y0+s*uy+across*ux)]
                 if not (any(n == net and l == layer and gap(at, t) <= w for n, l, t, w in tracks if near(at, t, .5))
                         or any(r['net'] == net and hypot(at[0][0]-float(r['x1']), at[0][1]-float(r['y1'])) <= RULES['via']/2

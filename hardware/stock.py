@@ -16,11 +16,12 @@ from circuit import ITEMS, PARTS
 from fab import OUT
 
 URL = 'https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentList/v2'
-BOARDS, ORDERS = 15, (2, 5)
+BOARDS = 15
 FEES = 'https://jlcpcb.com/help/article/pcb-assembly-price'
 QUOTE = 'https://cart.jlcpcb.com/quote'
-# Read from the quote page on 1 January 2027: five 72 x 72 boards with ORDER.md's options, sent to the US.
-BARE, FREIGHT = 25.20, 25.54
+# Assembled: boards made, their price and the freight. Read from the quote page on 1 January 2027
+# for 72 x 72 boards with ORDER.md's options, sent to the US.
+ORDERS = {2: (5, 25.20, 25.54), 5: (5, 25.20, 25.54), 10: (10, 31.80, 25.54), 20: (20, 56.80, 25.54), 50: (50, 79.60, 30.43)}
 DUTY = .375  # https://jlcpcb.com/help/article/us-tariff-policy-faq, PCB and SMT from 31 December 2026
 HIDDEN_JOINTS = {'BMD-340', 'DLH0010A', 'TDFN-8_2x2', 'LGA-12_2x2', 'HLGA-10_2x2', 'VEML3328', 'LGA-5_3.5x2.65_Mic',
                  'VSOP38338', 'DPY0002A'}
@@ -47,25 +48,25 @@ def cost(part, count):
 
 
 def xray(count):
-    return count*next(each for most, each in [(10, 1.64), (50, .82), (200, .49), (500, .33)] if count <= most)
+    return count*next(each for most, each in [(10, 1.64), (50, .82), (200, .49), (500, .33), (1000, .25)] if count <= most)
 
 
 def price(parts):
     """Cost lines in USD for each order size."""
     joints = sum(bool(side) and not name.startswith('TP') for name, _, side, _, _ in pad_outlines())
     hidden = sum(p.item.footprint in HIDDEN_JOINTS for p in PARTS.values())
-    lines = [('Five bare boards', lambda n: BARE, QUOTE), ('Parts', parts.get, 'stock.csv'),
+    lines = [('Bare boards, at least five', lambda n: ORDERS[n][1], QUOTE), ('Parts', parts.get, 'stock.csv'),
              ('Setup, two faces', lambda n: 51.12, FEES), ('Stencils, two faces', lambda n: 16.42, FEES),
              (f'Loading {len(ITEMS)} part reels', lambda n: 1.53*len(ITEMS), FEES),
              (f'Placing {joints} joints a board, at least $0.48', lambda n: n*max(.48, .0016*joints), FEES),
              (f'X-ray of {hidden} parts a board', lambda n: xray(n*hidden), FEES),
-             ('Two fixtures, packing and placement confirmation', lambda n: 16.42+.50+.45, FEES)]
+             ('Fixtures, packing and placement confirmation', lambda n: 8.21*(2 if n < 30 else 3)+.50+.45, FEES)]
     rows = [(name, *[cost(n) for n in ORDERS], source) for name, cost, source in lines]
     goods = [sum(column) for column in zip(*[r[1:-1] for r in rows])]
     rows.append(('Before freight and duty', *goods, ''))
-    rows.append(('Freight, UPS Express Saver', *[FREIGHT]*len(ORDERS), QUOTE))
+    rows.append(('Freight, UPS Express Saver', *[freight for _, _, freight in ORDERS.values()], QUOTE))
     rows.append((f'US duty, {DUTY:.1%} of the goods', *[DUTY*g for g in goods], 'https://jlcpcb.com/help/article/us-tariff-policy-faq'))
-    total = [g*(1+DUTY)+FREIGHT for g in goods]
+    total = [g*(1+DUTY)+freight for g, (_, _, freight) in zip(goods, ORDERS.values())]
     rows.append(('Delivered', *total, ''))
     rows.append(('Delivered, per assembled board', *[t/n for t, n in zip(total, ORDERS)], ''))
     return rows

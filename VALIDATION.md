@@ -5,7 +5,6 @@ Nobody has built this watch. Each requirement in [REQUIREMENTS.md](REQUIREMENTS.
 - **Pass.** Every check it names has been made and passes.
 - **Hardware.** Every check that can be made without a watch passes. What only a built watch can show is in the last column.
 - **Firmware.** The board supports it and the parts that exist pass in simulation. The last column says what is still to be written. [Ready to order](REQUIREMENTS.md#how-to-use-it) allows that after ordering.
-- **Fail.** A calculated margin is negative. The power-fail threshold and U3 reverse voltage calculations fail E3, E4 and B7.
 
 IO4 is left out, as it allows.
 
@@ -47,7 +46,7 @@ IO4 is left out, as it allows.
 | IO5 | Pass | LIS2DW12 with its interrupt on a wake-capable pin | |
 | IO6 | Hardware | LIS2MDL, distances from steel, magnets and currents in the margins | Heading after calibration, band fitted |
 | IO7 | Pass | LPS22HH under a filtered hole | |
-| IO8 | Pass | LTR-329 under clear film | |
+| IO8 | Pass | VEML3328 under clear film | |
 | IO9 | Hardware | PDM microphone, 16 kHz, its own hole, tube and film | Recorded speech at 30 cm |
 | IO10 | Hardware | 60 dB(A) at 10 cm with a 10 dB allowance for the case | Sound level, cased |
 | IO11 | Hardware | 6.9 lux at 50 cm after ten minutes, with the dimmest LEDs and half the light lost | Lux at 50 cm for ten minutes |

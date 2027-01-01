@@ -48,9 +48,9 @@ Compare both faces with **[W1-assembly.pdf](hardware/fab/W1-assembly.pdf)**, whe
 | D8 to D11 | The lens facing out over the board edge, the cathode at the white bar |
 | J1, J2, J3, J4 | USB and debug mouths facing out over their edges, the battery socket's mouth facing the light edge, the display latch on its pads |
 | MK1 | Its hole over the board's hole |
-| SW1 to SW4 | The plungers over the edge |
+| SW1 to SW4 | The plungers out over the edge. They have no dot, and would also solder the wrong way round |
 
-If a part is turned or shifted, turn or move it in the preview, or paste this in the remark box: *Top is the display side. Pin 1 goes at the silkscreen dot and a diode's cathode at the silkscreen bar, as drawn in W1-assembly.pdf.* The house sends its own placement picture before building. Check it the same way and reply, because nothing is built until you do.
+Turn or move a part that differs in the preview. Either way, paste this in the remark box: *Top is the display side. Pin 1 goes at the silkscreen dot and a diode's cathode at the silkscreen bar, as drawn in W1-assembly.pdf. SW1 to SW4: plungers point out over the board edge. D8 to D11: lenses face out over the edge. J1 and J4: openings face out over the edge. J2: opening faces D8 to D11.* The house sends its own placement picture before building. Check it the same way and reply, because nothing is built until you do.
 
 ## 4. Ship and pay
 
