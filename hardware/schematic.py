@@ -132,16 +132,16 @@ def draw():
             ['sheet_instances', ['path', q('/'), ['page', q('1')]]]], sheet
 
 
-def write():
+def write(out=HERE):
     tree, sheet = draw()
-    (HERE/'W1.kicad_sch').write_text(dump(tree)+'\n')
+    (out/'W1.kicad_sch').write_text(dump(tree)+'\n')
     library = []
     for symbol in sheet.library.values():
         symbol = list(symbol)
         symbol[1] = symbol[1].replace('W1:', '')
         library.append(symbol)
-    (HERE/'W1.kicad_sym').write_text(dump(['kicad_symbol_lib', ['version', '20241209'], ['generator', q('w1')], *library])+'\n')
-    (HERE/'sym-lib-table').write_text('(sym_lib_table (version 7)\n  (lib (name "W1")(type "KiCad")(uri "${KIPRJMOD}/W1.kicad_sym")(options "")(descr "W1 symbols")))\n')
+    (out/'W1.kicad_sym').write_text(dump(['kicad_symbol_lib', ['version', '20241209'], ['generator', q('w1')], *library])+'\n')
+    (out/'sym-lib-table').write_text('(sym_lib_table (version 7)\n  (lib (name "W1")(type "KiCad")(uri "${KIPRJMOD}/W1.kicad_sym")(options "")(descr "W1 symbols")))\n')
 
 
 if __name__ == '__main__':

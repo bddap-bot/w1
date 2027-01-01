@@ -7,22 +7,23 @@ axis and then turned counterclockwise as seen from the front.
 import csv
 import json
 from math import cos, hypot, pi, radians, sin
-from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-from circuit import PADS, PARTS, nets
+from circuit import HERE, PADS, PARTS, nets
 from sexp import dump, find, one, parse, text
 
-HERE = Path(__file__).resolve().parent
 WIDTH, HEIGHT, THICKNESS, CORNER = 45.7, 34.0, 0.8, 1.0
 ANTENNA = 4.70  # u-blox BMD-340 fig. 16 clears 4.40 board wide; 0.3 more for module and placement tolerance
 ORIGIN = 100.0, 100.0 + HEIGHT
 LAYERS = ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']
 RULES = dict(clearance=.125, track=.15, edge=.40, drill=.30, via=.50, annular=.10,
-             hole_copper=.20, hole_hole=.20, silk=.20)
+             hole_copper=.20, hole_hole=.20, part_hole=.45, via_pad=.10, silk=.15)
 POWER = {'VBUS', 'SYS', 'BAT'}
 POWER_TRACK = .25
+POURS = {'F.Cu': 'GND', 'In1.Cu': 'GND', 'In2.Cu': 'V3', 'B.Cu': 'GND'}
 PAD_Y, LABEL_Y, PAD_SIZE = 29.9, 28.3, 1.5
+CATHODE_BAR, MARK_REACH = .60, 3.0
+BODY = ('fp_line', 'fp_rect', 'fp_poly')
 PAD_X = {label: 1.9 + 2.5*i for i, label in enumerate(PADS)}
 
 WORDS = [('+', 35.05, 17.2, 'B'), ('-', 40.05, 17.2, 'B'), ('github.com/bddap-bot/w1', 14.3, 20.0, 'F')]
@@ -53,12 +54,43 @@ def xy(x, y):
 
 def placement():
     with (HERE/'placement.csv').open() as f:
-        return {r['ref']: (r['side'], float(r['x']), float(r['y']), int(r['rotation'])) for r in csv.DictReader(f)}
+        rows = list(csv.DictReader(f))
+    assert sorted(r['ref'] for r in rows) == sorted(PARTS), 'placement.csv must place every part once'
+    return {r['ref']: (r['side'], float(r['x']), float(r['y']), int(r['rotation'])) for r in rows}
 
 
 def turn(x, y, angle):
     a = radians(angle)
     return x*cos(a)-y*sin(a), x*sin(a)+y*cos(a)
+
+
+def gap(a, b):
+    """Distance between two outlines, 0 if they touch. Two points are a line, one is a point."""
+    def inside(p, q):
+        odd = False
+        for (x1, y1), (x2, y2) in zip(q, q[-1:]+q[:-1]):
+            if (y1 > p[1]) != (y2 > p[1]) and p[0] < (x2-x1)*(p[1]-y1)/(y2-y1)+x1:
+                odd = not odd
+        return odd
+
+    def point(p, q):
+        best = 1e9
+        for (x1, y1), (x2, y2) in zip(q, q[-1:]+q[:-1]):
+            dx, dy = x2-x1, y2-y1
+            d = dx*dx+dy*dy
+            t = max(0, min(1, ((p[0]-x1)*dx+(p[1]-y1)*dy)/d)) if d else 0
+            best = min(best, hypot(p[0]-x1-t*dx, p[1]-y1-t*dy))
+        return best
+
+    def turns(p, q, r):
+        return (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])
+
+    def cross(p, q, r, s):
+        return turns(p, q, r)*turns(p, q, s) < 0 and turns(r, s, p)*turns(r, s, q) < 0
+    if inside(a[0], b) or inside(b[0], a) or any(
+            cross(p, q, r, s) for p, q in zip(a, a[-1:]+a[:-1]) for r, s in zip(b, b[-1:]+b[:-1])):
+        return 0
+    return min(min(point(p, b) for p in a), min(point(p, a) for p in b))
 
 
 def place(where, x, y):
@@ -70,16 +102,6 @@ def place(where, x, y):
 
 def library(name):
     return parse((HERE/'W1.pretty'/f'{name}.kicad_mod').read_text())
-
-
-def pad_positions():
-    """Yield ref, pad number, x, y, side for every numbered copper pad."""
-    where = placement()
-    for ref, part in PARTS.items():
-        for pad in find(library(part.item.footprint), 'pad'):
-            if text(pad[1]):
-                x, y = [float(v) for v in one(pad, 'at')[1:3]]
-                yield ref, text(pad[1]), *place(where[ref], x, y), where[ref][0]
 
 
 def pad_outlines():
@@ -181,69 +203,78 @@ def label(words, x, y, side, size=1.2, angle=0):
             ['uuid', uid(f'text/{words}/{x}/{y}')], effects]
 
 
-def dot(x, y, side, key):
-    return ['gr_circle', ['center', *xy(x, y)], ['end', *xy(x+.1, y)], ['stroke', ['width', '.2'], ['type', 'solid']],
-            ['fill', 'yes'], ['layer', q(side+'.SilkS')], ['uuid', uid('dot/'+key)]]
+def mark(x, y, side, key, tilt, size):
+    """A dot for pin 1, or a bar along the cathode."""
+    reach = CATHODE_BAR/2 if tilt else 0
+    dx, dy = (reach, 0) if tilt == 'x' else (0, reach)
+    return ['gr_line', ['start', *xy(x-dx, y-dy)], ['end', *xy(x+dx, y+dy)],
+            ['stroke', ['width', str(size)], ['type', 'solid']], ['layer', q(side+'.SilkS')],
+            ['uuid', uid('mark/'+key)]]
 
 
-def pad_boxes(where):
-    boxes = {'F': [], 'B': []}
+def extents(where):
+    """Each part's side and corners: its lands and its body, whichever reaches further."""
+    points = {ref: [] for ref in PARTS}
+    for name, _, side, _, outline in pad_outlines():
+        if side and name.split('.')[0] in PARTS:
+            points[name.split('.')[0]] += outline
     for ref, part in PARTS.items():
-        for pad in find(library(part.item.footprint), 'pad'):
-            x, y = [float(v) for v in one(pad, 'at')[1:3]]
-            own = float((one(pad, 'at')+[0])[3]) if len(one(pad, 'at')) > 3 else 0
-            w, h = [float(v) for v in one(pad, 'size')[1:]]
-            shapes = one(pad, 'primitives')
-            if shapes:
-                reach = [abs(float(v)) for s in shapes[1:] for p in (one(s, 'pts') or [s, *find(s, 'center')])[1:]
-                         if isinstance(p, list) and p[0] in ('xy', 'center') for v in p[1:3]]
-                w = h = 2*max(reach)+.3*(one(shapes, 'gr_circle') is not None)*5
-            if round(own+where[ref][3]) % 180 == 90:
-                w, h = h, w
-            boxes[where[ref][0]].append((*place(where[ref], x, y), max(w, .5)/2, max(h, .5)/2))
-    boxes['B'] += [(PAD_X[name], PAD_Y, PAD_SIZE/2, PAD_SIZE/2) for name in PADS]
-    boxes['B'] += [(x, y, .6, .6) for _, x, y, side in WORDS if side == 'B']
-    for side in boxes:
-        boxes[side] += [(float(r['x1']), float(r['y1']), .1, .1) for r in route_rows() if r['kind'] == 'via']
-    return boxes
+        for node in library(part.item.footprint)[2:]:
+            if isinstance(node, list) and node[0] in BODY and text(one(node, 'layer')[1]) == 'F.Fab':
+                drawn = [one(node, end)[1:3] for end in ('start', 'end') if one(node, end)]
+                drawn += [p[1:3] for p in (one(node, 'pts') or [0])[1:]]
+                points[ref] += [place(where[ref], float(x), float(y)) for x, y in drawn]
+    return {ref: (where[ref][0], *map(min, zip(*p)), *map(max, zip(*p))) for ref, p in points.items()}
+
+
+def marked(part):
+    """The pin to mark, or None where the lands fit only one way round or either way is right."""
+    cathode = [number for number, name in part.pins.items() if name == 'K']
+    if cathode:
+        return cathode[0]
+    return '1' if '1' in part.pins and 'MP' not in part.pins and not set(part.pins.values()) <= {'1', '2'} else None
 
 
 def pin_marks(where):
-    """Put a dot beside pin 1 or the cathode, outside every pad and body."""
-    boxes = pad_boxes(where)
-    bodies = {}
+    """The assembler follows these over the placement file, so each sits nearer its own pin than any other."""
+    def apart(a, b):
+        return hypot(max(0, a[0]-b[2], b[0]-a[2]), max(0, a[1]-b[3], b[1]-a[3]))
+
+    lands = {'F': {}, 'B': {}}
+    for name, _, side, _, outline in pad_outlines():
+        if side:
+            lands[side].setdefault(name, (*map(min, zip(*outline)), *map(max, zip(*outline))))
+    vias = [(float(r['x1']), float(r['y1']))*2 for r in route_rows() if r['kind'] == 'via']
+    bodies = extents(where)
+    steps = [i*.05 for i in range(-60, 61)]
+    offsets = sorted(((x, y) for x in steps for y in steps if hypot(x, y) < MARK_REACH), key=lambda o: hypot(*o))
     for ref, part in PARTS.items():
-        xs, ys = [], []
-        for node in library(part.item.footprint)[2:]:
-            if isinstance(node, list) and node[0] in ('fp_line', 'fp_rect') and text(one(node, 'layer')[1]) == 'F.Fab':
-                for end in ('start', 'end'):
-                    x, y = place(where[ref], *[float(v) for v in one(node, end)[1:3]])
-                    xs.append(x)
-                    ys.append(y)
-        if xs:
-            bodies[ref] = where[ref][0], min(xs), min(ys), max(xs), max(ys)
-    for ref, part in PARTS.items():
-        pins = part.pins
-        first = 'K' if 'K' in pins else '1'
-        if len(pins) < 2 or part.item.footprint[:5] in ('R_040', 'C_040', 'C_060', 'Cryst', 'PKMCS', 'EVQP7') or first not in pins:
+        first = marked(part)
+        if not first:
             continue
-        side, cx, cy, _ = where[ref]
-        px, py = next((x, y) for r, p, x, y, _ in PAD_LIST if r == ref and p == first)
-        best = None
-        for i in range(-45, 46):
-            for j in range(-45, 46):
-                x, y = px+i*.1, py+j*.1
-                if not (.6 < x < WIDTH-.6 and ANTENNA+.3 < y < HEIGHT-.6):
-                    continue
-                if any(abs(x-bx) < w+.42 and abs(y-by) < h+.42 for bx, by, w, h in boxes[side]):
-                    continue
-                if any(s == side and x0-.25 < x < x1+.25 and y0-.25 < y < y1+.25 for s, x0, y0, x1, y1 in bodies.values()):
-                    continue
-                cost = hypot(x-px, y-py)-.15*hypot(x-cx, y-cy)
-                if best is None or cost < best[0]:
-                    best = cost, x, y
-        assert best, ref
-        yield dot(best[1], best[2], side, ref)
+        side = where[ref][0]
+        own = lands[side][f'{ref}.{first}']
+        others = [box for name, box in lands[side].items() if name != f'{ref}.{first}' and apart(box, own) < 2*MARK_REACH]
+        solid = [box[1:] for box in bodies.values() if box[0] == side and apart(box[1:], own) < 2*MARK_REACH]
+        holes = [via for via in vias if apart(via, own) < 2*MARK_REACH]
+        px, py = (own[0]+own[2])/2, (own[1]+own[3])/2
+
+        def fits(x, y, tilt, size, lead):
+            half, long = (size/2, CATHODE_BAR/2) if tilt else (size/2, 0)
+            a, b = half+(long if tilt == 'x' else 0), half+(long if tilt == 'y' else 0)
+            box = x-a, y-b, x+a, y+b
+            mine = apart(box, own)
+            return (min(box[0], box[1], WIDTH-box[2], HEIGHT-box[3]) > .5 and mine > RULES['silk']-1e-6
+                    and not any(apart(box, body) == 0 for body in solid)
+                    and all(apart(box, via) > RULES['drill']/2 for via in holes)
+                    and all(apart(box, land) > max(RULES['silk'], mine+lead) for land in others))
+
+        # Shape, width and how much nearer its own pin it is, best first.
+        tries = [[('x', .2, .2), ('y', .2, .2)]] if part.pins[first] == 'K' else [[('', .4, .25)], [('', .25, .10)], [('', .2, .04)]]
+        found = next(((px+x, py+y, side, ref, tilt, size) for shapes in tries for x, y in offsets
+                      for tilt, size, lead in shapes if fits(px+x, py+y, tilt, size, lead)), None)
+        assert found, f'no room to mark the first pin of {ref}'
+        yield mark(*found)
 
 
 def perimeter():
@@ -351,9 +382,9 @@ def polygon(points):
 def zones():
     e = RULES['edge']
     area = [(e, ANTENNA), (WIDTH-e, ANTENNA), (WIDTH-e, HEIGHT-e), (e, HEIGHT-e)]
-    for layer, net, priority in [('F.Cu', 'GND', 0), ('In1.Cu', 'GND', 0), ('In2.Cu', 'V3', 0), ('B.Cu', 'GND', 0)]:
+    for layer, net in POURS.items():
         yield ['zone', ['net', q(net)], ['layer', q(layer)], ['uuid', uid('zone/'+layer)],
-               ['name', q(f'{net} {layer[:-3]}')], ['hatch', 'edge', '.5'], ['priority', str(priority)],
+               ['name', q(f'{net} {layer[:-3]}')], ['hatch', 'edge', '.5'], ['priority', '0'],
                ['connect_pads', ['clearance', '.15']], ['min_thickness', '.2'],
                ['fill', 'yes', ['thermal_gap', '.2'], ['thermal_bridge_width', '.25'],
                 ['island_removal_mode', '0']], polygon(area)]
@@ -367,10 +398,7 @@ def zones():
 
 
 def route_rows():
-    path = HERE/'routes.csv'
-    if not path.exists():
-        return []
-    with path.open() as f:
+    with (HERE/'routes.csv').open() as f:
         return list(csv.DictReader(f))
 
 
@@ -396,7 +424,6 @@ def marks(where):
 
 def board():
     where = placement()
-    assert set(where) == set(PARTS), set(where) ^ set(PARTS)
     setup = ['setup',
              ['stackup', *[['layer', q(n), ['type', q(t)], *rest] for n, t, rest in [
                  ('F.SilkS', 'Top Silk Screen', []), ('F.Paste', 'Top Solder Paste', []),
@@ -445,13 +472,10 @@ def project():
         meta=dict(filename='W1.kicad_pro', version=3))
 
 
-PAD_LIST = list(pad_positions())
-
-
-def write():
-    (HERE/'W1.kicad_pcb').write_text(dump(board())+'\n')
-    (HERE/'W1.kicad_pro').write_text(json.dumps(project(), indent=2)+'\n')
-    (HERE/'fp-lib-table').write_text('(fp_lib_table (version 7)\n  (lib (name "W1")(type "KiCad")(uri "${KIPRJMOD}/W1.pretty")(options "")(descr "W1 land patterns")))\n')
+def write(out=HERE):
+    (out/'W1.kicad_pcb').write_text(dump(board())+'\n')
+    (out/'W1.kicad_pro').write_text(json.dumps(project(), indent=2)+'\n')
+    (out/'fp-lib-table').write_text('(fp_lib_table (version 7)\n  (lib (name "W1")(type "KiCad")(uri "${KIPRJMOD}/W1.pretty")(options "")(descr "W1 land patterns")))\n')
 
 
 if __name__ == '__main__':

@@ -136,11 +136,6 @@ def add(ref, item, nets):
     PARTS[ref] = Part(item, dict(zip(item.pins, nets, strict=True)))
 
 
-def group(names):
-    for name in names.split():
-        yield name
-
-
 add('U1', 'module', ' '.join(p['net'] for p in MODULE))
 
 # USB-C power input. The data lines are not used.

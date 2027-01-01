@@ -11,15 +11,18 @@ import zipfile
 from math import hypot
 from pathlib import Path
 
-from board import HERE, RULES, library, pad_outlines, place, placement, route_rows, tab_holes
+import fab
+from board import HERE, RULES, extents, gap, pad_outlines, placement, route_rows, tab_holes
 from circuit import ITEMS, PARTS
-from fab import OUT
-from sexp import one, text
+from fab import OUT, TURN
 
-SMD_PAD, SMD_PAD_GAP, WEB, PAD_HOLES, VIA_OFF_PAD = .25, .15, .10, .45, .10
-# JLCPCB minimum spacing: 0402-0402 .15, 0402-0603 .18, 0402-SOT .20, any-QFN 1.00. Families it does not list use .20.
-CHIP = {'R_0402': '0402', 'C_0402': '0402', 'DPY0002A': '0402', 'C_0603': '0603'}
-NO_LEAD = {'DLH0010A', 'TDFN-8_2x2', 'LGA-12_2x2', 'HLGA-10_2x2', 'BMD-340', 'LGA-5_3.5x2.65_Mic'}
+SMD_PAD, SMD_PAD_GAP, WEB = .25, .15, .10
+# https://jlcpcb.com/help/article/minimum-spacing-for-smd-components names these families.
+# W1 holds QFN's 1.00 to every package and 0.20 wherever the page is silent.
+FAMILY = {'R_0402': '0402', 'C_0402': '0402', 'DPY0002A': '0402', 'C_0603': '0603', 'DLH0010A': 'QFN',
+          'TDFN-8_2x2': 'QFN', 'VSOP38338': 'QFN', 'TSOT-23-5': 'SOT', 'SOT-523': 'SOT', 'SOT-563': 'SOT',
+          'SC-70-5': 'SOT', 'SC-70-6': 'SOT'}
+SPACING = {('0402', '0402'): .15, ('0402', '0603'): .18, ('0603', '0603'): .18, ('SOT', 'SOT'): .40}
 failures = []
 
 
@@ -34,28 +37,6 @@ def count(name, found):
     if found:
         failures.append(name)
     print(f'{"FAIL" if found else "pass"}  {name}: {len(found)}', *found[:8])
-
-
-def gap(a, b):
-    """Distance between two polygons, 0 if they touch."""
-    def inside(p, q):
-        odd = False
-        for (x1, y1), (x2, y2) in zip(q, q[-1:]+q[:-1]):
-            if (y1 > p[1]) != (y2 > p[1]) and p[0] < (x2-x1)*(p[1]-y1)/(y2-y1)+x1:
-                odd = not odd
-        return odd
-
-    def point(p, q):
-        best = 1e9
-        for (x1, y1), (x2, y2) in zip(q, q[-1:]+q[:-1]):
-            dx, dy = x2-x1, y2-y1
-            d = dx*dx+dy*dy
-            t = max(0, min(1, ((p[0]-x1)*dx+(p[1]-y1)*dy)/d)) if d else 0
-            best = min(best, hypot(p[0]-x1-t*dx, p[1]-y1-t*dy))
-        return best
-    if inside(a[0], b) or inside(b[0], a):
-        return 0
-    return min(min(point(p, b) for p in a), min(point(p, a) for p in b))
 
 
 def near(a, b, reach=1.2):
@@ -98,9 +79,9 @@ def copper():
     worst = min((hypot(a[0]-b[0], a[1]-b[1])-RULES['drill'], a, b) for i, a in enumerate(vias) for b in vias[:i])
     report('via hole to via hole', worst[0], RULES['hole_hole'], f'{worst[1]} {worst[2]}')
     worst = min((gap([(x, y)], p[3])-RULES['via']/2, (x, y), p[0]) for x, y, _ in vias for p in lands if near([(x, y)], p[3]))
-    report('via land to pad', worst[0], VIA_OFF_PAD, f'{worst[1]} {worst[2]}')
+    report('via land to pad', worst[0], RULES['via_pad'], f'{worst[1]} {worst[2]}')
     worst = min((gap([(x, y)], h[1])-RULES['drill']/2, (x, y), h[0]) for x, y, _ in vias for h in holes)
-    report('via hole to component hole', worst[0], PAD_HOLES, f'{worst[1]} {worst[2]}')
+    report('via hole to component hole', worst[0], RULES['part_hole'], f'{worst[1]} {worst[2]}')
     tracks = [([(float(r['x1']), float(r['y1'])), (float(r['x2']), float(r['y2']))], float(r['width'])/2)
               for r in rows if r['kind'] != 'via']
     report('component hole to tracks', min(gap(t, h[1])-w for t, w in tracks for h in holes), RULES['hole_copper'])
@@ -108,39 +89,16 @@ def copper():
 
 
 def parts():
-    where, extent = placement(), {}
-    for ref, part in PARTS.items():
-        points = []
-        for node in library(part.item.footprint)[2:]:
-            if not isinstance(node, list):
-                continue
-            if node[0] == 'pad':
-                x, y = [float(v) for v in one(node, 'at')[1:3]]
-                w, h = [float(v) for v in one(node, 'size')[1:]]
-                points += [(x-w/2, y-h/2), (x+w/2, y+h/2)]
-            elif node[0] in ('fp_line', 'fp_rect') and text(one(node, 'layer')[1]) == 'F.Fab':
-                points += [tuple(float(v) for v in one(node, end)[1:3]) for end in ('start', 'end')]
-        at = [place(where[ref], *p) for p in points]
-        x0, y0, x1, y1 = min(p[0] for p in at), min(p[1] for p in at), max(p[0] for p in at), max(p[1] for p in at)
-        extent[ref] = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-    worst = {}
+    where, worst = placement(), {}
+    extent = {ref: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)] for ref, (_, x0, y0, x1, y1) in extents(where).items()}
     for i, a in enumerate(PARTS):
         for b in list(PARTS)[:i]:
-            if where[a][0] != where[b][0]:
-                continue
-            fa, fb = PARTS[a].item.footprint, PARTS[b].item.footprint
-            kinds = sorted([CHIP.get(fa, 'other'), CHIP.get(fb, 'other')])
-            if {fa, fb} & NO_LEAD and ({fa, fb} <= NO_LEAD or kinds[0] != 'other'):
-                rule, limit = 'no-lead part to chip or no-lead part', 1.0
-            elif kinds == ['0402', '0402']:
-                rule, limit = '0402 to 0402', .15
-            elif kinds[1] != 'other':
-                rule, limit = '0402 or 0603 to 0603', .18
-            else:
-                rule, limit = 'other parts', .20
-            worst[rule] = min(worst.get(rule, (1e9,)), (gap(extent[a], extent[b]), limit, a, b))
-    for rule, (d, limit, a, b) in sorted(worst.items()):
-        report('spacing, '+rule, d, limit, f'{a} {b}')
+            if where[a][0] == where[b][0]:
+                kinds = sorted(FAMILY.get(PARTS[ref].item.footprint, 'other') for ref in (a, b))
+                limit = 1.0 if 'QFN' in kinds else SPACING.get(tuple(kinds), .20)
+                worst[*kinds] = min(worst.get((*kinds,), (1e9,)), (gap(extent[a], extent[b]), limit, a, b))
+    for kinds, (d, limit, a, b) in sorted(worst.items()):
+        report(f'{kinds[0]} to {kinds[1]} spacing', d, limit, f'{a} {b}')
 
 
 def package():
@@ -164,8 +122,28 @@ def package():
         count('bare holes other than tabs, tooling and the microphone port', [] if bare == want else [bare, want])
 
 
+def sources():
+    """The files on disk are what the sources give, and KiCad agrees on where each part sits."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        fab.write(tmp)
+        made = [p for p in tmp.rglob('*') if p.is_file()]
+        count('files that differ from their sources', [
+            str(p.relative_to(tmp)) for p in made if p.read_bytes() != (HERE/p.relative_to(tmp)).read_bytes()])
+        fab.kicad('pos', '--format', 'csv', '--units', 'mm', '-o', tmp/'pos.csv', HERE/'W1.kicad_pcb')
+        with (tmp/'pos.csv').open() as f:
+            seen = {r['Ref']: r for r in csv.DictReader(f)}
+    with (OUT/'W1-CPL.csv').open() as f:
+        cpl = {r['Designator']: r for r in csv.DictReader(f)}
+    count('parts KiCad turns or faces differently', [
+        ref for ref in sorted(set(cpl) | set(seen)) if ref not in cpl or ref not in seen
+        or cpl[ref]['Layer'].lower() != seen[ref]['Side'].lower()
+        or (float(cpl[ref]['Rotation'])-TURN.get(PARTS[ref].item.footprint, 0)
+            - (float(seen[ref]['Rot']) if seen[ref]['Side'] == 'top' else 180-float(seen[ref]['Rot']))) % 360])
+
+
 def main():
-    for step in (kicad, copper, parts, package):
+    for step in (sources, kicad, copper, parts, package):
         step()
     print('FAILED: '+', '.join(failures) if failures else 'all checks pass')
     sys.exit(bool(failures))

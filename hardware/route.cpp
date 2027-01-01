@@ -1,5 +1,5 @@
 // Negotiated-congestion router (PathFinder) on a 0.05 mm grid.
-// Pad kinds: S surface, H plated hole, N bare hole, V area closed to vias.
+// Pad kinds: S surface, N bare hole, V area closed to vias.
 // usage: route pads.txt routes.csv seed iterations polish
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,6 @@
 #include <fstream>
 #include <iostream>
 #include <map>
-#include <numeric>
 #include <queue>
 #include <random>
 #include <set>
@@ -18,9 +17,8 @@
 #include <vector>
 using namespace std;
 
-// WIDTH, HEIGHT, CORNER, ANTENNA, CLEAR, EDGE, VIA and TRACKS come from board.py through route.py.
-const double G = .05, HOLE_GAP = .50;
-const double PTH_CLEAR = .25, PTH_VIA = .45, OWN_VIA = .10;
+// Names in capitals that are not defined here come from board.py through route.py.
+const double G = .05;
 const double SAG = .003;  // for polygons standing in for round corners, and for diagonal steps past a pad corner
 const double HALF[2] = {TRACKS};  // signal, power
 const int NX = int(WIDTH / G) + 1, NY = int(HEIGHT / G) + 1, N = NX * NY, L = 3;
@@ -81,8 +79,8 @@ void load(const char *file) {
         if (net != "-") {
             if (!ids.count(net)) {
                 ids[net] = nets.size(); nets.push_back({net});
-                nets.back().power = net == "VBUS" || net == "SYS" || net == "BAT";
-                nets.back().plane = net == "GND" || net == "V3";
+                nets.back().power = set<string>{POWER}.count(net);
+                nets.back().plane = set<string>{PLANES}.count(net);
                 nets.back().quiet = net == "XL1" || net == "XL2";
             }
             p.net = ids[net]; nets[p.net].pads.push_back(pads.size());
@@ -108,14 +106,14 @@ void obstacles() {
     for (auto &p : pads) {
         double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
         for (auto q : p.poly) x0 = min(x0, q.x), x1 = max(x1, q.x), y0 = min(y0, q.y), y1 = max(y1, q.y);
-        double clear = p.kind == 'S' ? CLEAR : PTH_CLEAR, via = p.kind == 'S' ? CLEAR : p.kind == 'V' ? 0 : PTH_VIA;
+        double clear = p.kind == 'S' ? CLEAR : HOLE_COPPER + .05, via = p.kind == 'S' ? CLEAR : p.kind == 'V' ? 0 : PART_HOLE;
         int best = -1; double bd = 1e9;
         for (int y = max(0, int((y0 - 1) / G)); y <= min(NY - 1, int((y1 + 1) / G) + 1); y++)
             for (int x = max(0, int((x0 - 1) / G)); x <= min(NX - 1, int((x1 + 1) / G) + 1); x++) {
                 int c = y * NX + x; double d = dist(at(c), p.poly);
                 for (int k = 0; k < 2; k++) if (d < clear + HALF[k] + SAG)
                     for (int l = 0; l < L; l++) if (p.layers >> l & 1) claim(fixedTrack[k][l * N + c], p.net);
-                if (d < OWN_VIA + VIA - 1e-4) fixedVia[c] = BLOCKED;
+                if (d < VIA_PAD + VIA - 1e-4) fixedVia[c] = BLOCKED;
                 else if (d < via + VIA + (p.kind == 'S' ? SAG : 0)) claim(fixedVia[c], p.net);
                 double e = hypot(at(c).x - p.c.x, at(c).y - p.c.y);
                 if (d < -.05) p.cells.push_back(c);
@@ -125,7 +123,6 @@ void obstacles() {
     }
 }
 
-vector<vector<pair<int, int>>> discs;  // dx,dy
 vector<pair<int, int>> disc(double r) {
     vector<pair<int, int>> out; int n = int(r / G) + 1;
     for (int y = -n; y <= n; y++) for (int x = -n; x <= n; x++)
@@ -143,7 +140,7 @@ bool wide(const Net &n, int net, int state) {
     int o = fixedTrack[1][state];
     return n.power && (o == FREE || o == net);
 }
-void stamp(int net, size_t first = 0) {
+void stamp(int net) {
     Net &n = nets[net]; ++stampId;
     for (int c : n.track) mark[c] = stampId;
     for (int c : n.via) mark[2 * L * N + c] = stampId;
@@ -167,7 +164,7 @@ void stamp(int net, size_t first = 0) {
         }
         vv = disc(VIA + CLEAR + VIA);
     }
-    for (size_t i = first; i < n.paths.size(); i++) {
+    for (size_t i = 0; i < n.paths.size(); i++) {
         auto &p = n.paths[i];
         for (size_t j = 0; j < p.size(); j++) {
             int s = p[j], c = s % N, l = s / N, a = wide(n, net, s);
@@ -234,7 +231,7 @@ bool connect(int net, const vector<int> &start, int goal) {
         bool own = n.vias.count(c);
         if (own || (!n.quiet && (fixedVia[c] == FREE || fixedVia[c] == net))) {
             bool ok = true;
-            if (!own) for (int v : n.vias) if (hypot(v % NX - x, v / NX - y) * G < HOLE_GAP - 1e-6) { ok = false; break; }
+            if (!own) for (int v : n.vias) if (hypot(v % NX - x, v / NX - y) * G < HOLE_PITCH - 1e-6) { ok = false; break; }
             if (ok) for (int m = 0; m < L; m++) if (m != l) {
                 int u = m * N + c, o = fixedTrack[0][u];
                 if (!own && o != FREE && o != net) continue;
@@ -362,7 +359,7 @@ int main(int argc, char **argv) {
         n.span = n.plane ? 0 : x1 - x0 + y1 - y0; order.push_back(i);
     }
     sort(order.begin(), order.end(), [](int a, int b) { return nets[a].span < nets[b].span; });
-    vector<int> todo = order; vector<int> failed(nets.size(), 0); int best = 1 << 30;
+    vector<int> todo = order; vector<int> failed(nets.size(), 0);
     for (int it = 1; it <= iterations; it++) {
         for (int n : todo) failed[n] = route(n);
         int bad = 0, fail = 0; vector<int> next; string who;
@@ -371,7 +368,6 @@ int main(int argc, char **argv) {
             if (c || failed[n]) next.push_back(n), who += " " + nets[n].name + spot(n);
         }
         if (it % 5 == 0 || next.empty()) fprintf(stderr, "%d: %zu nets in conflict, %d cells, %d failed, pressure %.2f%s\n", it, next.size(), bad, fail, pressure, next.size() < 16 ? who.c_str() : "");
-        if (bad + 1000 * fail < best) best = bad + 1000 * fail, save(argv[2]);
         if (next.empty()) { polish(order, atoi(argv[5]), rng); stitch(2); save(argv[2]); return 0; }
         pressure = min(pressure * 1.2f, 100.f);
         shuffle(next.begin(), next.end(), rng);

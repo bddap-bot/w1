@@ -11,11 +11,10 @@ from concurrent.futures import ThreadPoolExecutor
 from math import cos, pi, sin
 from pathlib import Path
 
-from board import ANTENNA, CORNER, HEIGHT, POWER_TRACK, RULES, WIDTH, pad_outlines, placement
+from board import ANTENNA, CORNER, HEIGHT, HERE, POURS, POWER, POWER_TRACK, RULES, WIDTH, pad_outlines, placement
 
-HERE = Path(__file__).resolve().parent
 MIC_SEAL = 1.5
-BARE_BELLY = {'U8', 'U9', 'U10'}  # ST: no copper tracks or vias below its LGA sensors
+BARE_BELLY = 'U8', 'U9', 'U10'  # ST: no copper tracks or vias below its LGA sensors
 
 
 def pads(out):
@@ -28,10 +27,10 @@ def pads(out):
         if name == 'MK1.x':
             write('MK1.seal', '-', '-', 'V', centre,
                   [(centre[0]+MIC_SEAL*cos(i*pi/24), centre[1]+MIC_SEAL*sin(i*pi/24)) for i in range(48)])
-    for ref, (side, x, y, _) in placement().items():
-        if ref in BARE_BELLY:
-            write(ref+'.belly', '-', side, 'S', (x, y),
-                  [(x+a, y+b) for a, b in [(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)]])
+    where = placement()
+    for ref in BARE_BELLY:
+        side, x, y, _ = where[ref]
+        write(ref+'.belly', '-', side, 'S', (x, y), [(x+a, y+b) for a, b in [(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)]])
 
 
 def main(seeds):
@@ -39,8 +38,14 @@ def main(seeds):
         tmp = Path(tmp)
         with (tmp/'pads').open('w') as f:
             pads(f)
+        def names(nets):
+            return ','.join(f'"{net}"' for net in sorted(nets))
+
         shared = {'WIDTH': WIDTH, 'HEIGHT': HEIGHT, 'CORNER': CORNER, 'ANTENNA': ANTENNA, 'CLEAR': RULES['clearance'],
-                  'EDGE': RULES['edge'], 'VIA': RULES['via']/2, 'TRACKS': f"{RULES['track']/2},{POWER_TRACK/2}"}
+                  'EDGE': RULES['edge'], 'VIA': RULES['via']/2, 'TRACKS': f"{RULES['track']/2},{POWER_TRACK/2}",
+                  'HOLE_COPPER': RULES['hole_copper'], 'HOLE_PITCH': RULES['drill']+RULES['hole_hole'],
+                  'PART_HOLE': RULES['part_hole'], 'VIA_PAD': RULES['via_pad'],
+                  'POWER': names(POWER), 'PLANES': names(set(POURS.values()))}
         subprocess.run(['g++', '-O3', '-std=c++20', *[f'-D{k}={v}' for k, v in shared.items()], '-o', tmp/'route', HERE/'route.cpp'], check=True)
 
         def run(seed):

@@ -16,8 +16,8 @@ In mm. `python3 hardware/check.py` enforces the W1 column, and [checks.txt](hard
 | [Hole to copper of another net](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.20 |
 | [Copper to the edge](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.40 |
 | [Solder mask](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.10 web | No expansion, 0.10 web, vias 0.10 clear of pads |
-| [Legend](https://jlcpcb.com/capabilities/pcb-capabilities) | 1.0 high, 0.15 stroke, 0.15 from pads | The same, 0.20 from pads |
-| [Part spacing](https://jlcpcb.com/help/article/minimum-spacing-for-smd-components) | 0402 to 0402 0.15, to 0603 0.18, to SOT 0.20, QFN to anything 1.00 | The same, counting body or pads, whichever reaches further |
+| [Legend](https://jlcpcb.com/capabilities/pcb-capabilities) | 1.0 high, 0.15 stroke, 0.15 from pads | The same. A dot at pin 1, a bar at a cathode, each nearer its own pin than any other |
+| [Part spacing](https://jlcpcb.com/help/article/minimum-spacing-for-smd-components) | Recommended: 0402 to 0402 0.15, 0603 to either 0.18, either to SOT 0.20, SOT to SOT 0.40, QFN to any of them 1.00 | The same, 1.00 from QFN to everything, 0.20 where the house is silent. Counts body or pads, whichever reaches further |
 | [Standard assembly size](https://jlcpcb.com/capabilities/pcb-assembly-capabilities) | 70 × 70 at least | The 45.7 × 34 board hangs by five tabs in a 72 × 72 frame |
 | [Tabs](https://jlcpcb.com/capabilities/pcb-capabilities) | 5 wide, holes 0.5 to 0.8 with 0.2 to 0.3 between them, slots 2 wide | 5 wide, 0.60 holes with 0.25 between them, slots 2 wide |
 | [Frame](https://jlcpcb.com/help/article/how-to-add-edge-rails-fiducials-for-pcb-assembly-order) | Rails 5 wide, three fiducials on each face, tooling holes | Three 1.0 fiducials on each face, four 2.0 tooling holes |
@@ -27,7 +27,7 @@ The module's maker asks for no copper beyond 4.40 mm from the board edge at the 
 
 ## Package
 
-`python3 hardware/fab.py` writes these to [hardware/fab](hardware/fab). The same board always gives the same bytes.
+`python3 hardware/fab.py` writes the KiCad files and then these to [hardware/fab](hardware/fab). The same board always gives the same bytes.
 
 | File | Contents |
 | --- | --- |
@@ -37,6 +37,6 @@ The module's maker asks for no copper beyond 4.40 mm from the board edge at the 
 | [W1-assembly.pdf](hardware/fab/W1-assembly.pdf) | Both faces with references and pin 1 marks, for the preview check and for the house's engineers |
 | [stock.csv](hardware/fab/stock.csv) | Stock and price of every order code, written by `python3 hardware/stock.py`. It fails below fifteen boards' worth of any part |
 
-The house's own [part library](https://jlcpcb.com/help/article/pcb-assembly-faqs-part-2) decides what 0° means for each package. `TURN` in [fab.py](hardware/fab.py) holds the published differences. They cannot be proved without an upload, so the order includes placement confirmation and ORDER.md lists what to compare.
+The house's own [part library](https://jlcpcb.com/help/article/pcb-assembly-faqs-part-2) decides what 0° means for each package. `TURN` in [fab.py](hardware/fab.py) holds the published differences. Those cover packages in general and cannot be proved for these parts without an upload. The house [places by the board's marks](https://jlcpcb.com/help/article/pcb-assembly-faqs-part-2) where the two disagree, the order includes placement confirmation, and ORDER.md lists what to compare.
 
 Loading the bootloader is in ORDER.md too. JLCPCB can [program boards](https://jlcpcb.com/help/article/pcba-programming-service) for a fee, but a US$12 probe does it in minutes and also repairs a damaged watch.

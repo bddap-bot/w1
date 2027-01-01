@@ -38,19 +38,19 @@ Press Next, then upload **[W1-BOM.csv](hardware/fab/W1-BOM.csv)** and **[W1-CPL.
 
 ## 3. Check the preview
 
-Compare both faces with **[W1-assembly.pdf](hardware/fab/W1-assembly.pdf)**, where red marks pin 1, a cathode or the battery's + terminal. The board's white dots mark the same pins. Small parts without a first pin can face either way. Look at these.
+Compare both faces with **[W1-assembly.pdf](hardware/fab/W1-assembly.pdf)**, where red marks pin 1, a cathode or the battery's + terminal. On the board a white dot marks pin 1 and a white bar marks a cathode. Where the placement file and the board's marks disagree, the house [follows the marks](https://jlcpcb.com/help/article/pcb-assembly-faqs-part-2). Small parts without a first pin can face either way. Look at these.
 
 | Part | Must show |
 | --- | --- |
-| U1 | The radio's antenna end flush with the board edge nearest J4, pad 1 on its dot |
-| U2 to U14 | Pin 1 on its dot |
+| U1 | The radio's antenna end flush with the board edge nearest J4, pad 1 at its dot |
+| U2 to U14, MK1, Q2 to Q7, D1 to D3, D12 | Pin 1 at its dot |
+| D4 to D7, D13, D14 | The cathode band at the white bar |
+| D8 to D11 | The lens facing out over the board edge, the cathode at the white bar |
 | J1, J2, J3, J4 | USB and debug mouths facing out over their edges, the battery socket's mouth facing the light edge, the display latch on its pads |
-| D4 to D7, D13, D14 | Cathode bar at the red pad |
-| D8 to D11 | The lens facing out over the board edge |
-| D12, Q2 to Q7 | Pin 1 on its dot |
-| MK1, SW1 to SW4 | The microphone's hole over the board's hole, the buttons' plungers over the edge |
+| MK1 | Its hole over the board's hole |
+| SW1 to SW4 | The plungers over the edge |
 
-If a part is turned or shifted, turn or move it in the preview, or write its reference and the word *follow the silkscreen dot* in the remark box. The house sends its own placement picture before building. Check it the same way and confirm it within three days.
+If a part is turned or shifted, turn or move it in the preview, or paste this in the remark box: *Top is the display side. Pin 1 goes at the silkscreen dot and a diode's cathode at the silkscreen bar, as drawn in W1-assembly.pdf.* The house sends its own placement picture before building. Check it the same way and confirm it within three days.
 
 ## 4. Ship and pay
 
@@ -59,12 +59,12 @@ Choose **UPS Express Saver (DDP)**, the cheapest carrier offered for this value.
 | USD, read on 1 January 2027 | 2 assembled | 5 assembled |
 | --- | ---: | ---: |
 | Five bare boards | 25.20 | 25.20 |
-| Parts | 91.50 | 205.41 |
+| Parts | 91.50 | 205.36 |
 | Assembly | 179.44 | 191.27 |
 | Freight | 25.54 | 25.54 |
-| US duty, 37.5% | 111.05 | 158.21 |
-| **Delivered** | **432.73** | **605.63** |
-| **Each assembled board** | **216.37** | **121.13** |
+| US duty, 37.5% | 111.05 | 158.19 |
+| **Delivered** | **432.74** | **605.57** |
+| **Each assembled board** | **216.37** | **121.11** |
 
 [price.csv](hardware/fab/price.csv) has every line and its source. The bare board and freight come from the house's calculator, assembly from its [fee table](https://jlcpcb.com/help/article/pcb-assembly-price), parts from its live prices and duty from its [US rate table](https://jlcpcb.com/help/article/us-tariff-policy-faq). The calculator prices assembly only after an upload, so its total replaces this one. First orders are offered coupons of $15 to $20.
 

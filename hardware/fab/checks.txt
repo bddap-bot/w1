@@ -1,3 +1,5 @@
+pass  files that differ from their sources: 0
+pass  parts KiCad turns or faces differently: 0
 pass  KiCad design rules: 0
 pass  unconnected items: 0
 pass  board differs from schematic: 0
@@ -10,10 +12,21 @@ pass  via land to pad: 0.100, needs 0.100 (34.8, 26.1) Q5.2
 pass  via hole to component hole: 0.654, needs 0.450 (1.2, 23.0) tab27.x
 pass  component hole to tracks: 0.374, needs 0.200 
 pass  narrowest track: 0.150, needs 0.150 
-pass  spacing, 0402 or 0603 to 0603: 0.245, needs 0.180 R12 C4
-pass  spacing, 0402 to 0402: 0.220, needs 0.150 C30 R13
-pass  spacing, no-lead part to chip or no-lead part: 1.000, needs 1.000 U10 U8
-pass  spacing, other parts: 0.270, needs 0.200 D6 R17
+pass  0402 to 0402 spacing: 0.220, needs 0.150 C30 R13
+pass  0402 to 0603 spacing: 0.245, needs 0.180 R12 C4
+pass  0402 to QFN spacing: 1.015, needs 1.000 C9 U5
+pass  0402 to SOT spacing: 0.270, needs 0.200 R9 U4
+pass  0402 to other spacing: 0.270, needs 0.200 D6 R17
+pass  0603 to 0603 spacing: 0.650, needs 0.180 C8 C7
+pass  0603 to QFN spacing: 1.025, needs 1.000 C2 U2
+pass  0603 to SOT spacing: 0.275, needs 0.200 C8 U3
+pass  0603 to other spacing: 0.275, needs 0.200 D4 C7
+pass  QFN to QFN spacing: 10.273, needs 1.000 U5 U2
+pass  QFN to SOT spacing: 1.000, needs 1.000 U7 U5
+pass  QFN to other spacing: 1.025, needs 1.000 Y1 U5
+pass  SOT to SOT spacing: 0.400, needs 0.400 U13 Q6
+pass  SOT to other spacing: 0.300, needs 0.200 D14 U3
+pass  other to other spacing: 0.400, needs 0.200 D6 J4
 pass  BOM and placement references differ: 0
 pass  references listed twice: 0
 pass  BOM rows without a maker, part number or order code: 0

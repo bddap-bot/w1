@@ -16,7 +16,7 @@ from circuit import ITEMS, PARTS
 from fab import OUT
 
 URL = 'https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentList/v2'
-SPARE_ORDERS, ORDERS = 15, (2, 5)
+BOARDS, ORDERS = 15, (2, 5)
 FEES = 'https://jlcpcb.com/help/article/pcb-assembly-price'
 QUOTE = 'https://cart.jlcpcb.com/quote'
 # Read from the quote page on 1 January 2027: five 72 x 72 boards with ORDER.md's options, sent to the US.
@@ -78,11 +78,11 @@ def main():
     short, total, rows = [], dict.fromkeys(ORDERS, 0), []
     for item, part in zip(items, found):
         each = sum(p.item is item for p in PARTS.values())
-        if part['stockCount'] < SPARE_ORDERS*each:
+        if part['stockCount'] < BOARDS*each:
             short.append(item.mpn)
         for boards in ORDERS:
             total[boards] += cost(part, boards*each)
-        rows.append([item.lcsc, item.mpn, part['componentModelEn'], part['componentLibraryType'], each, SPARE_ORDERS*each,
+        rows.append([item.lcsc, item.mpn, part['componentModelEn'], part['componentLibraryType'], each, BOARDS*each,
                      part['stockCount'], *[f'{cost(part, b*each):.2f}' for b in ORDERS]])
     now = datetime.datetime.now(datetime.timezone.utc)
     with (OUT/'stock.csv').open('w', newline='') as f:
@@ -90,9 +90,9 @@ def main():
         w.writerow(['Order code', 'Part number', 'House part number', 'Library', 'Per board', 'Needed', 'In stock',
                     *[f'USD for {b} boards' for b in ORDERS], f'read {now:%Y-%m-%d %H:%M} UTC'])
         w.writerows(rows)
-    for row in rows:
-        if row[1].replace(' ', '') != row[2].replace(' ', ''):
-            print('check the name:', *row[:3])
+    wrong = [row[0] for row in rows if row[1] != row[2]]
+    if wrong:
+        print('ANOTHER PART under', *wrong)
     priced = price(total)
     with (OUT/'price.csv').open('w', newline='') as f:
         w = csv.writer(f, lineterminator='\n')
@@ -100,8 +100,8 @@ def main():
         for name, *costs, source in priced:
             w.writerow([name, *[f'{c:.2f}' for c in costs], source])
             print(f'{name:52}', *[f'{c:9.2f}' for c in costs])
-    print('SHORT: '+', '.join(short) if short else f'all {len(rows)} order codes in stock for {SPARE_ORDERS} boards')
-    sys.exit(bool(short))
+    print('SHORT: '+', '.join(short) if short else f'all {len(rows)} order codes in stock for {BOARDS} boards')
+    sys.exit(bool(short or wrong))
 
 
 if __name__ == '__main__':

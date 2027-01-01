@@ -8,7 +8,7 @@
 | --- | --- |
 | [circuit.py](circuit.py) | **Source.** Every part, its order code and the net on each pin |
 | [pins.csv](pins.csv) | **Source.** The processor's pins, shared with the firmware |
-| [placement.csv](placement.csv), [routes.csv](routes.csv) | **Source.** Where each part and track goes. `make route` writes the routes |
+| [placement.csv](placement.csv), [routes.csv](routes.csv) | **Source.** Where each part and track goes. `make route` lays all tracks afresh |
 | [board.py](board.py), [schematic.py](schematic.py) | Write the KiCad files. Open `W1.kicad_pro` in KiCad 10 to look, and change the sources instead of the KiCad files |
 | [fab.py](fab.py), [check.py](check.py) | Write and check the upload package in [fab](fab) |
 
@@ -17,7 +17,7 @@
 ## How it works
 
 - **Power.** USB-C feeds U2, which runs the watch and charges the pack at 59 mA to 4.1 V, 0.1 V below the pack's limit. That costs about a tenth of the capacity and keeps every tolerance inside the limit. U3 makes 3 V. D4 and D14 carry the supply's charge back when power vanishes, so U3 never sees its output above its input.
-- **Charge temperature.** U4 measures the board and releases Q6 only between 10 °C and 40 °C. No firmware takes part. R56 and C28 keep charging off until U4's first reading.
+- **Charge temperature.** U4 measures the board and releases Q6 only between 10 °C and 40 °C. No firmware takes part. R56 and C28 keep charging off from a cold start until U4's first reading, and hold its last one for about a second.
 - **Recovery.** SW4 holds U3's enable low and removes power from the processor, whatever its firmware did.
 - **Display.** U7 alternates the panel's common voltage at 60 Hz whenever DISP is high, without the processor. Chip select is AC coupled, so a stuck pin cannot hold the panel selected.
 - **Stuck pins.** Resistors limit every pin that another part also drives. The infrared gate is AC coupled, so it only lights on a carrier. U13 holds the white LEDs at 15 mA from a full or an empty pack.

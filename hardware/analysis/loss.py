@@ -2,7 +2,7 @@
 
 import math
 
-from board import pad_positions
+from board import pad_outlines
 from circuit import PARTS
 from . import BQ, BUF, CAT, COMP, GAUGE, HIGH, LCD, LDO, MCU, MIC, R_HIGH, RX, TMP, V3, VBUS_MAX, bulk, cap, pf, r
 from .display import CLEAR
@@ -14,7 +14,7 @@ RB = 'RB521S30 T5,7'
 
 
 def esd(out):
-    pads = {(ref, pad): (x, y) for ref, pad, x, y, _ in pad_positions()}
+    pads = {tuple(name.split('.')): centre for name, _, side, centre, _ in pad_outlines() if side}
     for ref in ('D1', 'D2', 'D3'):
         net = PARTS[ref].nets['1']
         gap = min(
