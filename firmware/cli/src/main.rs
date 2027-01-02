@@ -18,12 +18,13 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const HELP: &str = "W1 image tools
   w1 owner
   w1 sign <a|b> <version> <app.bin> <image.w1>
+  w1 time <nonce-hex> <local-seconds-since-midnight>
   w1 transfer <nonce-hex> <a|b> <version> <app.bin>
   w1 info <image.w1>
   w1 verify <public-key-hex> <a|b> <exclusive-floor> <image.w1>
   w1 demo <app-a.bin> <app-b.bin>
 
-Pipe a w1d: credential to owner, transfer or sign on stdin. Use 64 lowercase hex digits.
+Pipe a w1d: credential to owner, time, transfer or sign on stdin. Use 64 lowercase hex digits.
 Link A at 0x40200, B at 0x90200. Versions start at 1. The initial floor is 0.
 Demo runs entirely in memory with a public test key.";
 
@@ -144,6 +145,14 @@ fn demo(a: &str, b: &str) -> Result<()> {
 fn run(args: &[&str]) -> Result<()> {
     match args {
         [] | ["--help"] | ["-h"] => println!("{HELP}"),
+        ["time", nonce, seconds] => {
+            let frame = w1_recovery::gatt::clock_frame(
+                &credential()?,
+                &key(nonce.as_bytes())?,
+                number(seconds)?,
+            )?;
+            io::stdout().write_all(&frame)?;
+        }
         ["owner"] => {
             for byte in owner(&credential()?) {
                 print!("{byte:02x}");

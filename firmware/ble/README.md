@@ -9,8 +9,11 @@ Run `make simulate` at the repository root to exercise both ends without Bluetoo
 ```sh
 cargo build --release --locked -p w1
 python3 -m pip install bleak==3.1.0
+python3 ble/upload.py --time < private-test-credential
 python3 ble/upload.py 12 path/to/a.bin path/to/b.bin < private-test-credential
 ```
+
+Use one command per connection. For a clock setting alone, open the service with KEY3 and use `--time` with ATT MTU at least 75. Disconnecting returns to the installed app.
 
 The uploader looks for the recovery service, requires a unique match or an explicit `--device`, reads the inactive slot and checks your chosen version against the reported floor. The Rust tool checks the vectors, builds the package and signs the connection authorization locally. Keep credentials out of process arguments and the checkout. This prototype cannot guarantee memory erasure. The client does not request pairing. OS permissions and the eventual device security configuration still apply.
 
@@ -35,6 +38,8 @@ The service UUID is `e78304a0-6724-4f1a-8c3d-257e6ac05694`. Replace the last dig
 | 1 | Read | 16-byte challenge |
 | 2 | Read | ASCII W1, protocol byte 1, ASCII a or b, initial version floor and accepted stream bytes as two little-endian u32s, phase byte, three zeros |
 | 3 | Write with response | Little-endian u32 byte offset followed by 0–240 data bytes. A four-byte final request commits the complete transfer |
+
+Before the first image byte a client can set local time once. Write the four bytes `ff ff ff ff`, local seconds since midnight as a little-endian u32 and an Ed25519 signature over SHA-256 of ASCII `W1D-TIME-1`, a zero byte, the nonce and the four seconds bytes in order. The Rust command `w1 time <nonce-hex> <seconds>` reads the credential on stdin and writes this 72-byte frame. Time takes effect independently of staging. The offset stays zero. Continue on the same connection or disconnect to reboot.
 
 Phase 0 accepts data. Phase 1 means the watch has verified flash and staged a trial. Phase 2 ends an unsuccessful attempt. The offset counts the 64-byte proof, 512-byte signed header and payload. For each packet validate power locally, call `write` and acknowledge only on success. Service `expired` from a timer. Limits are one attempt per 10 seconds, 30 seconds idle and 15 minutes overall. Release the final receipt before rebooting.
 

@@ -133,7 +133,9 @@ class Board(Watch):
         assert [cpu.reg_read(UC_ARM_REG_R0 + i) for i in range(13)] == [0, addr | 1] + [0]*11
         # Machine starts with 0xa5 in every byte. No carve-out for the loader
         # stack, .bss, simulated QR pixels, or the signed upload buffer.
-        assert cpu.mem_read(0x20000000, 0x40000) == bytes(0x40000)
+        expected = bytearray(0x40000)
+        expected[0x2fff0:0x2fff4] = getattr(self, 'expected_time', 0).to_bytes(4, 'little')
+        assert cpu.mem_read(0x20000000, 0x40000) == expected
         # Observe before the very first instruction of the application.
         assert self.transfers == 1 and self.frames == [b'\x20\0']
         assert self.selected is None and self.blank_glass()

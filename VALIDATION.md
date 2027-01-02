@@ -32,7 +32,7 @@ IO4 is left out, as it allows.
 | ID | Status | Shown | Left for a built watch |
 | --- | --- | --- | --- |
 | T1 | Pass | LS013B7DH03: reflective, 128 × 128, 23.04 × 23.04 mm (531 mm²). Eleven full frames a second | |
-| T2 | Firmware | 0.4 s a day after trimming against a reference. Time keeps through resets that keep power | Setting the time by phone, keeping it across an update, and a day's drift |
+| T2 | Firmware | 0.4 s a day in the trim model. Signed time advanced through a simulated update, confirmation and rollback | Measure drift, reset losses and retained SRAM |
 | T3 | Hardware | 81 days at typical currents, where 75 leaves the 25% to spare | Current asleep, over several days |
 
 ## Inputs and outputs
@@ -63,7 +63,7 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | --- | --- | --- | --- |
 | P1 | Firmware | QR enrollment, stranger refused and 256 KiB in about 40 simulated seconds at a 15 ms interval | Phone app and hardware timing |
 | P2 | Pass | Two 320 KiB slots and 256 KiB of RAM. Apps can link the [peripheral](firmware/nrf/README.md#ble-peripheral) within the existing map | |
-| P3 | Firmware | Interrupted, corrupt, hanging and unconfirmed updates roll back in simulation | The health check on the watch |
+| P3 | Firmware | Installed clock reports progress and confirms on watchdog reset in simulation. A missed report rolls back | Verify reset cause and watchdog on hardware |
 | P4 | Firmware | SW4 is not wired to any processor pin. The loader and owner sit behind flash write protection in simulation | Repeat the simulated recovery upload and check protection on a real part |
 | P5 | Firmware | Confirmed wipe survives lost power in simulation | Real flash timing |
 | P6 | Firmware | Files carry no secret. The processor's random source makes it | The random source on a real part |

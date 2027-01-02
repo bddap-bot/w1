@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import os
+from datetime import datetime
 from pathlib import Path
 import struct
 import subprocess
@@ -23,6 +24,13 @@ def package(nonce, slot, version, path, credential, cli=CLI):
     if result.returncode:
         raise ValueError('local signing failed')
     return result.stdout
+
+
+def clock_frame(nonce, seconds, credential, cli=CLI):
+    if len(nonce) != 16 or bytes(nonce) in (bytes(16), b'\xff'*16):
+        raise ValueError('invalid device challenge')
+    return subprocess.run([cli, 'time', bytes(nonce).hex(), str(seconds)],
+                          input=credential, stdout=subprocess.PIPE, timeout=10, check=True).stdout
 
 
 def frames(wire, size=20):
@@ -125,6 +133,14 @@ async def run(opts):
             last = percent
 
     link = BleakClient(watches[0], pair=False, timeout=15)
+    if opts.time:
+        async with link as client:
+            nonce = await client.read_gatt_char(NONCE)
+            now = datetime.now()
+            frame = clock_frame(nonce, now.hour*3600 + now.minute*60 + now.second, credential)
+            await client.write_gatt_char(WRITE, frame, response=True)
+        print('The peer acknowledged the local time.')
+        return
     slot = await connected_upload(link, {'a': opts.a, 'b': opts.b}, opts.version, credential,
                                   opts.write_size, progress)
     print(f'\nThe peer reported slot {slot.upper()} v{opts.version} staged. Check the watch for trial boot.')
@@ -132,12 +148,15 @@ async def run(opts):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('version', type=int)
-    p.add_argument('a', type=Path, help='binary linked at 0x40200')
-    p.add_argument('b', type=Path, help='binary linked at 0x90200')
+    p.add_argument('--time', action='store_true', help='set local time alone (ATT MTU >= 75)')
+    p.add_argument('version', type=int, nargs='?')
+    p.add_argument('a', type=Path, nargs='?', help='binary linked at 0x40200')
+    p.add_argument('b', type=Path, nargs='?', help='binary linked at 0x90200')
     p.add_argument('--device', help='platform BLE identifier if multiple watches are nearby')
     p.add_argument('--write-size', type=int, default=20, help='including offset, 20 unless a larger MTU is verified')
     args = p.parse_args()
+    if (args.time and args.version is not None) or (not args.time and args.b is None):
+        p.error('choose --time alone or supply version, A and B')
     try:
         from bleak.exc import BleakError
     except ImportError:

@@ -84,6 +84,7 @@ use w1_recovery::gatt::{challenge, Gate, Receiver};
 struct Upload<'a, 'b, F> {
     rx: Receiver<'a, F>,
     ticker: &'b Ticker,
+    clock: &'b mut w1_nrf::retained::UploadClock,
     start: u32,
     now: u64,
     finished: Option<u64>,
@@ -111,8 +112,11 @@ impl<F: Flash> Service for Upload<'_, '_, F> {
             return false;
         }
         BATTERY_TICK.store(SAMPLE, Ordering::Relaxed);
+        let unset = self.rx.time().is_none();
         let ok = self.rx.write(value, self.millis(), write_power()).is_ok();
         BATTERY_TICK.store(OFF, Ordering::Relaxed);
+        self.clock
+            .sample(self.ticker, if unset { self.rx.time() } else { None });
         if !ok || self.rx.status()[12] == 1 {
             self.finished = Some(self.millis());
         }
@@ -143,6 +147,8 @@ pub unsafe fn listen(
         return Err(Error::Flash);
     }
     let mut gate = Gate::default();
+    // SAFETY: exclusive loader startup with the reserved clock words.
+    let mut clock = unsafe { w1_nrf::retained::UploadClock::start() };
     let mut now = 0;
     loop {
         // SAFETY: enrollment stopped the RNG, radio DMA is idle and PPI
@@ -156,6 +162,7 @@ pub unsafe fn listen(
         // discovery, so even after hours the peer gets the full idle window.
         loop {
             ticker.wait_ticks(13 + (jitter >> 31));
+            clock.sample(&ticker, None);
             if temporary && ticker.now().wrapping_sub(entered) & 0xffffff >= 120 * 128 {
                 w1_nrf::restart();
             }
@@ -166,12 +173,14 @@ pub unsafe fn listen(
             let mut upload = Upload {
                 rx,
                 ticker: &ticker,
+                clock: &mut clock,
                 start: ticker.now(),
                 now,
                 finished: None,
             };
             let connected = radio.advertise(&mut upload).map_err(|_| Error::Flash)?;
-            if upload.rx.status()[12] == 1 {
+            upload.clock.sample(&ticker, None);
+            if upload.rx.status()[12] == 1 || upload.rx.time().is_some() {
                 w1_nrf::restart();
             }
             if connected {

@@ -84,10 +84,10 @@ def main():
     print('A blank board installs, enrolls with the gesture, hides its code and wipes.')
     check_supply()
     print('A flat pack or a silent gauge blocks enrollment until USB power arrives.')
-    stable = check_repair()
+    check_repair()
     print('Repairing a damaged loader kept the owner and the confirmed app.')
     from air import check_radio
-    check_radio(stable)
+    check_radio()
 
 
 if __name__ == '__main__':

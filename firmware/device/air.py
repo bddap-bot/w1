@@ -13,9 +13,9 @@ from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 
 from installed import Installed, ERASED, load
 from fixture import CLOCK, SEED, SECOND, VECTORS, challenge, frames, link_samples, package
-from handoff import ACTIVATE_KEYS, CANCEL_KEYS, ERASEPAGE
+from handoff import ACTIVATE_KEYS, CANCEL_KEYS, ERASEPAGE, RUNSTATUS
 from machine import LFCLKSTAT, MASK, PPI, RADIO, RESETREAS, RTC, TWIM
-from upload import SERVICE, NONCE, STATUS, WRITE
+from upload import SERVICE, NONCE, STATUS, WRITE, clock_frame
 
 TIMER = 0x40008000
 RESET = 0xe000ed0c
@@ -23,6 +23,8 @@ REQUEST = 0x4000051c
 END, DISABLED, POINTER = RADIO + 0x10c, RADIO + 0x110, RADIO + 0x504
 INTERVAL = 15000
 SIZE = 256*1024
+TIME = 0x2002fff0
+LOCAL = 12*3600 + 34*60 + 30
 
 
 def att(body):
@@ -52,6 +54,13 @@ def phone(u, key, app, version, mode):
     assert status[:4] == b'\x0bW1\x01' and status[9:] == bytes(8)
     nonce = yield from att(b'\x0a\x09\0')
     assert nonce == b'\x0b' + challenge(u.stream)
+    if mode in ('sync', 'time'):
+        frame = clock_frame(nonce[1:], LOCAL, key)
+        assert (yield from att(b'\x12\x0d\0' + frame)) == b'\x13'
+        if mode == 'time':
+            u.finished = True
+            yield 3, b'\x02\x13'
+            return
     wire = package(nonce[1:], chr(status[4]), version, app, key)
     for index, frame in enumerate(frames(wire, 244)):
         if index == 1:
@@ -207,7 +216,7 @@ class Wireless(Installed):
             if self.finished:
                 break
         assert self.finished and self.event > 20
-        assert self.read(RESET) == (0x05fa0004 if mode == 'full' else 0)
+        assert self.read(RESET) == (0x05fa0004 if mode in ('full', 'sync', 'time') else 0)
         return (self.time-start)/2e6
 
 
@@ -215,7 +224,35 @@ def image(u):
     return bytes(u.cpu.mem_read(0, 0x100000))
 
 
-def check_radio(stable):
+def reboot(previous, cause, index=None):
+    flash = image(previous)
+    u = Installed(flash) if index is None else Wireless(flash, index)
+    u.set(RESETREAS, cause)
+    u.set(REQUEST, previous.read(REQUEST))
+    u.cpu.mem_write(TIME, bytes(previous.cpu.mem_read(TIME, 16)))
+    u.expected_time = previous.read(TIME)
+    u.start()
+    return u
+
+
+def healthy(trial):
+    assert trial.read(RUNSTATUS) and not trial.read(TIME+12)
+    start = trial.now()
+    while True:
+        delay = (trial.read(RTC+0x540)-trial.now()) & MASK
+        assert 0 < delay <= 128
+        if trial.now() - start + delay >= 4*128:
+            break
+        trial.advance(delay)
+        trial.execute()
+    assert trial.read(TIME+12) and trial.read(TIME+8) == trial.entered
+    running = reboot(trial, 2)
+    assert running.entered == trial.entered and not running.read(RUNSTATUS)
+    assert not running.read(TIME+12)
+    return running
+
+
+def check_radio():
     blank, _ = load('w1-loader-install', ERASED)
     watch = Wireless(blank, 1, enrolling=True)
     owned = watch.start(ACTIVATE_KEYS)
@@ -226,15 +263,18 @@ def check_radio(stable):
         app = Path(tmp)/'clock.bin'
         payload = (CLOCK/'a.bin').read_bytes()
         app.write_bytes(payload + (bytes(range(256))*1024)[len(payload):])
-        elapsed = watch.run_link(key, app)
+        elapsed = watch.run_link(key, app, mode='sync')
         assert watch.blank_glass()
         assert elapsed <= 60 and watch.missed >= 64
         assert image(watch)[0x40200:0x40200+SIZE] == app.read_bytes()
         print(f'Installed HEX, QR to receipt, 256 KiB in {elapsed:.3f} simulated s '
               f'({256/elapsed:.2f} KiB/s), {watch.missed} skipped events.')
-        trial = Installed(image(watch))
-        trial.start()
-        assert trial.entered == VECTORS['a'] and trial.big() == '00:00'
+        trial = reboot(watch, 4)
+        assert trial.entered == VECTORS['a'] and trial.big() == '12:35'
+        running = healthy(trial)
+        stable = image(running)
+        assert running.big() == '12:35'
+        print('Signed 12:34:30 advanced through upload. Clock showed 12:35 before and after confirmation.')
         stranger = Wireless(owned, 2)
         stranger.start(CANCEL_KEYS)
         stranger.run_link(b'w1d:' + SECOND.hex().encode(), app, mode='stranger')
@@ -248,11 +288,10 @@ def check_radio(stable):
         stranger.stream = link_samples(3)
         stranger.execute()
         stranger.run_link(key, CLOCK/'a.bin')
-        # Use the existing confirmed-clock fixture for a normal update.
-        running = Installed(stable)
-        running.start()
+        # Update the newly confirmed clock without another time command.
         assert running.entered == VECTORS['a']
         running.tap('KEY2').tap('KEY2').press(4).press(6).press(4)
+        assert running.big() == '12:36'  # the KEY3 press in Set increments minutes
         running.pressed = 0
         running.settle().advance(1)
         running.pressed = 4
@@ -263,25 +302,27 @@ def check_radio(stable):
         running.advance(5)
         running.execute()
         assert running.read(RESET) == 0x05fa0004 and running.read(REQUEST) == 0xb1
-        lost = Wireless(stable, 3)
-        lost.set(RESETREAS, 4)
-        lost.set(REQUEST, running.read(REQUEST))
-        lost.start()
+        lost = reboot(running, 4, 3)
         assert not lost.read(REQUEST)
         lost.run_link(key, CLOCK/'b.bin', 2, 'drop')
         assert lost.pages and image(lost)[0xe0000:] == stable[0xe0000:]
-        old = Installed(image(lost))
-        old.start()
-        assert old.entered == VECTORS['a']
+        old = reboot(lost, 4)
+        assert old.entered == VECTORS['a'] and old.big() == '12:36'
         retry = Wireless(image(lost), 4)
         retry.start(CANCEL_KEYS)
-        retry.run_link(key, CLOCK/'b.bin', 2)
-        new = Installed(image(retry))
-        new.start()
-        assert new.entered == VECTORS['b']
+        retry.run_link(key, CLOCK/'b.bin', 2, 'sync')
+        new = reboot(retry, 4)
+        assert new.entered == VECTORS['b'] and new.big() == '12:34'
+        crashed = reboot(new, 2)  # reset before progress, no report
+        assert crashed.entered == VECTORS['a'] and crashed.big() == '12:34'
+        confirmed = healthy(new)
+        assert confirmed.entered == VECTORS['b'] and confirmed.big() == '12:34'
+        sync = Wireless(image(confirmed), 5)
+        sync.start(CANCEL_KEYS)
+        sync.run_link(key, None, mode='time')
+        assert not sync.pages and reboot(sync, 4).big() == '12:34'
         print('Stranger refused before erase. KEY3 upload dropped, A booted, recovery retry booted B.')
 
 
 if __name__ == '__main__':
-    from board import repaired
-    check_radio(repaired())
+    check_radio()

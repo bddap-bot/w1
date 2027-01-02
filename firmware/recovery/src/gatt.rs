@@ -41,6 +41,29 @@ pub fn authorize(seed: &[u8; 32], challenge: &[u8; 16], header: &[u8; HEADER]) -
         .to_bytes()
 }
 
+fn clock_digest(nonce: &[u8; 16], seconds: u32) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(b"W1D-TIME-1\0")
+        .chain_update(nonce)
+        .chain_update(seconds.to_le_bytes())
+        .finalize()
+        .into()
+}
+
+/// A single acknowledged write before the image, or on its own.
+#[cfg(any(test, feature = "signing"))]
+pub fn clock_frame(seed: &[u8; 32], nonce: &[u8; 16], seconds: u32) -> Result<[u8; 72], Error> {
+    use ed25519_dalek::{Signer, SigningKey};
+    if seconds >= 86400 {
+        return Err(Error::Format);
+    }
+    let mut frame = [255; 72];
+    frame[4..8].copy_from_slice(&seconds.to_le_bytes());
+    let signature = SigningKey::from_bytes(seed).sign(&clock_digest(nonce, seconds));
+    frame[8..].copy_from_slice(&signature.to_bytes());
+    Ok(frame)
+}
+
 /// One gate per watch, retained across disconnects. A fresh unpredictable
 /// challenge for every attempt, including after reboot, is mandatory.
 #[derive(Default)]
@@ -103,6 +126,8 @@ impl Gate {
         Ok(Receiver {
             stream: Some(Session::new(flash)),
             challenge,
+            owner: journal.owner,
+            time: None,
             proof: [0; 64],
             received: 0,
             first: now,
@@ -117,6 +142,8 @@ impl Gate {
 pub struct Receiver<'a, F> {
     stream: Option<Session<'a, F>>,
     challenge: [u8; 16],
+    owner: [u8; 32],
+    time: Option<u32>,
     proof: [u8; 64],
     received: usize,
     first: u64,
@@ -140,6 +167,11 @@ impl<F: Flash> Receiver<'_, F> {
         now < self.last || now - self.last >= 30_000 || now - self.first >= 900_000
     }
 
+    /// Authenticated local seconds since midnight, latched once per link.
+    pub fn time(&self) -> Option<u32> {
+        self.time
+    }
+
     /// Each write begins with the absolute little-endian u32 offset. Empty
     /// data requests final verification. A failed write poisons the transfer.
     /// Sample the power gate locally before each write, never from a peer.
@@ -151,6 +183,23 @@ impl<F: Flash> Receiver<'_, F> {
         }
         if !power_ok {
             return Err(Reject::Power);
+        }
+        if packet.len() == 72 && packet[..4] == [255; 4] {
+            let seconds = crate::image::word(packet, 4);
+            if self.received != 0 || self.time.is_some() || seconds >= 86400 {
+                return Err(Reject::Frame);
+            }
+            let key = VerifyingKey::from_bytes(&self.owner).map_err(|_| Error::Signature)?;
+            key.verify_strict(
+                &clock_digest(&self.challenge, seconds),
+                &Signature::from_bytes(packet[8..].try_into().unwrap()),
+            )
+            .map_err(|_| Error::Signature)?;
+            self.time = Some(seconds);
+            self.last = now;
+            self.status[12] = 0;
+            self.stream = Some(stream);
+            return Ok(());
         }
         if !(4..=244).contains(&packet.len()) || packet[..4] != (self.received as u32).to_le_bytes()
         {

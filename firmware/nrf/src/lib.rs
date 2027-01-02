@@ -36,6 +36,7 @@ mod probe;
 mod pwm;
 mod radio;
 mod recovery;
+pub mod retained;
 #[cfg(any(test, feature = "selftest"))]
 #[cfg_attr(test, allow(dead_code))]
 mod selftest;

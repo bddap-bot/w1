@@ -4,7 +4,7 @@ use crate::{
         config, is_high, park, restore_pins, shed_loads_on_power_fail, start_hfxo, stop_hfxo,
         PULLED_UP, PULL_UP,
     },
-    power,
+    power, retained,
     ticker::{elapsed, HZ, REWRITE},
     Controls, Error, Io, Lcd, SensorBus, Ticker,
 };
@@ -250,7 +250,10 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
     let mut bus = SensorBus::configure(Io::default());
     let mut panel = Lcd::configure(Io::default());
     let mut lcd = Display::start(&mut panel)?;
+    let vectors = controls.io.read(0xe000_ed08);
+    let trial = vectors != 0 && controls.io.read(0x4001_0400) & 1 != 0;
     let mut watch = Watch {
+        day: if vectors == 0 { 0 } else { retained::day() },
         last: ticker.now(),
         fault: sensors::park(&mut bus).is_err(),
         ..Watch::default()
@@ -263,6 +266,25 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
         if !ticker.on_crystal() {
             return Err(Error::Clock);
         }
+        if vectors != 0 {
+            retained::save(watch.day);
+        }
+        if trial
+            && watch.uptime >= u64::from(3 * HZ)
+            && !watch.fault
+            && !watch.low
+            && watch.battery.is_some()
+            && matches!(next, Next::Sleep(_))
+        {
+            controls.flashlight(false);
+            retained::healthy(vectors);
+            // Leave the watchdog running. Checkpoint every 125 ms
+            // until reset, without starting any more peripheral work.
+            loop {
+                ticker.wait_ticks(HZ / 8);
+                retained::save(watch.day + elapsed(ticker.now(), watch.last));
+            }
+        }
         // KEY3 on the minutes page, after release, on a slot build only.
         if watch.mode != Mode::Minutes || seen.keys[1] {
             allow_upload = false;
@@ -270,7 +292,8 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
             allow_upload = true;
         } else if allow_upload
             && watch.buttons.held(Key::Three)
-            && controls.io.read(0xe000_ed08) != 0
+            && vectors != 0
+            && !trial
             && matches!(next, Next::Sleep(_))
         {
             controls.flashlight(false);
@@ -291,7 +314,10 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
             }
         }
         match next {
-            Next::Sleep(delay) => wait(controls, &mut ticker, &seen, delay),
+            Next::Sleep(delay) => {
+                let delay = if trial { delay.min(HZ) } else { delay };
+                wait(controls, &mut ticker, &seen, delay)
+            }
             Next::PowerOff => {
                 controls.flashlight(false);
                 // Turn off even if the clear fails. DISP is low either way.

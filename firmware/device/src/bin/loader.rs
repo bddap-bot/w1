@@ -38,10 +38,27 @@ fn run() -> Result<(), Error> {
     // SAFETY: cold reset. The loader alone owns KEY1..3 and RTC1.
     // A physical request takes priority over stale commands or incoming data.
     let keys = unsafe { w1_nrf::RecoveryKeys::sample() };
+    // SAFETY: keys have read RESETREAS. The watchdog is idle and
+    // startup has preserved the reserved words outside .bss.
+    #[cfg(not(feature = "sim"))]
+    let report = unsafe { w1_nrf::retained::resume() };
     let mut flash = unsafe { w1_nvm::claim(write_power)? };
     // A committed wipe also outranks a retained upload or health report.
     // Check keys first so a damaged intent can still be physically replaced.
     if keys.is_none() {
+        #[cfg(not(feature = "sim"))]
+        if let Some((vectors, version)) = report {
+            use w1_recovery::Slot;
+            if let Some(slot) = [Slot::A, Slot::B]
+                .into_iter()
+                .find(|s| s.vectors() == vectors)
+            {
+                // Invalid reports or bad images fall through to rollback.
+                if w1_recovery::confirm(&mut flash, slot, version) == Err(Error::Flash) {
+                    return Err(Error::Flash);
+                }
+            }
+        }
         #[cfg(feature = "sim")]
         let served = serve(&mut flash, command)?;
         // SAFETY: exclusive startup before dispatch, no DMA, RTC2, radio,
@@ -90,6 +107,11 @@ fn run() -> Result<(), Error> {
             status(2, if app.trial { 2 } else { 7 });
             status(6, app.version);
             status(7, app.slot.vectors());
+            #[cfg(feature = "sim")]
+            let time = 0;
+            #[cfg(not(feature = "sim"))]
+            // SAFETY: this path has exclusive use of the reservation.
+            let time = unsafe { w1_nrf::retained::handoff() };
             // SAFETY: boot validated the vectors. IRQs remain masked, no
             // DMA or other bus master touches SRAM, and the simulator has
             // no NMI source. The last block destroys its own stack and
@@ -100,6 +122,7 @@ fn run() -> Result<(), Error> {
                     in("r0") app.sp,
                     in("r1") app.pc,
                     in("r2") app.slot.vectors(),
+                    in("r12") time,
                     options(noreturn)
                 )
             }

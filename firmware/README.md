@@ -136,6 +136,12 @@ The recessed recovery button cuts the processor's power. By design no app can pr
 
 The loader starts only with USB power or a pack above the clock's cutoff. Without either it turns the watch off until USB power arrives. It shows nothing while it waits for these keys. Steps 2 and 3 must finish within 15 seconds of step 1. Otherwise the watch stays in recovery with nothing changed.
 
+## Time and trial boots
+
+[Set local time over BLE](ble/README.md#host) or use the buttons. The installed clock checkpoints RTC2 time on each wake. The loader advances it during uploads. The [linker](nrf/image.x) reserves 16 bytes below the stack at `0x2002fff0` for [time and the trial report](nrf/src/retained.rs). At app entry the loader clears SRAM and restores only the validated time word. A crash can lose the last sleep interval, up to one minute on the minutes page. Reset and early startup time are uncounted. Supply loss including the recovery button clears time.
+
+The slot clock checks the crystal, display transfers, gauge and sensor shutdown. After three seconds of progress it records its vector address and version and lets the four-second watchdog reset it. The loader consumes this report only on a watchdog reset and verifies the outstanding trial against flash before confirming. A crash before the report rolls back. This is an app self-check. A privileged app can claim its own startup succeeded. Other apps need the same report format to survive a trial.
+
 ## What is simulated
 
 | Test | Runs |
@@ -156,12 +162,12 @@ The emulators script every part outside the processor. The [radio model](ble/REA
 | ID | Simulated | Still needed |
 | --- | --- | --- |
 | P1 | Enrollment by QR, signed uploads through the GATT receiver | Android uploader and a timed transfer on hardware |
-| P2 | Two 320 KiB slots, all RAM cleared for the app and a [radio API](nrf/README.md#ble-peripheral) | Check radio timing |
-| P3 | Interrupted, corrupt, hanging and unconfirmed updates roll back | A health check on the watch. Today only the test harness confirms an app |
+| P2 | Two 320 KiB slots, RAM scrubbed before publishing time and a [radio API](nrf/README.md#ble-peripheral) | Check radio timing |
+| P3 | The installed clock confirms after a trial. Interrupted, corrupt, hanging and unconfirmed updates roll back | Verify watchdog resets and retained SRAM on hardware |
 | P4 | The gesture works after any app state. Flash that holds the loader and owner is write-protected. Recovery uploads pass in packet simulation | Show on a real part that an app cannot get past the protection with a whole-chip erase, a configuration write or a soft reset |
 | P5 | Confirmed wipe, resumed after power loss, old owners refused | Check real flash erase and key timing |
 | P6 | The secret comes from the processor's random source after a local gesture | Check the random source on real parts |
-| P7 | The clock and its flashlight | Setting the time by phone and keeping it across restarts ([T2](../REQUIREMENTS.md#display-and-time)) |
+| P7 | The clock, flashlight and signed time setting across updates | Measure drift and reset losses ([T2](../REQUIREMENTS.md#display-and-time)) |
 
 Apps run with full privileges. Flash write protection is meant to keep them from changing the loader, and the recovery button from hiding it.
 

@@ -9,6 +9,10 @@
     str r5, [r3], #4
     cmp r3, r4
     blo 2b
+    @ Publish only the sanitized clock word after clearing everything.
+    movw r3, #0xfff0
+    movt r3, #0x2002
+    str r12, [r3]
     dsb sy
     movw r3, #0xed08
     movt r3, #0xe000
