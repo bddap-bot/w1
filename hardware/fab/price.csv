@@ -5,18 +5,18 @@ Material of 0.20 mm via boards,3.44,3.44,3.57,3.82,4.59,https://cart.jlcpcb.com/
 Via holes of 0.20 mm,17.18,17.18,17.83,19.11,22.97,https://cart.jlcpcb.com/quote
 "Kelvin test, which those holes require",16.88,16.88,17.23,17.91,19.97,https://cart.jlcpcb.com/quote
 Production file confirmation,1.05,1.05,1.05,1.05,1.05,https://cart.jlcpcb.com/quote
-Parts,95.50,213.29,378.81,747.40,1704.51,stock.csv
+Parts,95.53,213.32,378.83,747.42,1704.53,stock.csv
 "Setup, two faces",51.12,51.12,51.12,51.12,51.12,https://jlcpcb.com/help/article/pcb-assembly-price
 "Stencils, two faces",16.42,16.42,16.42,16.42,16.42,https://jlcpcb.com/help/article/pcb-assembly-price
-Loading 54 part reels,82.62,82.62,82.62,82.62,82.62,https://jlcpcb.com/help/article/pcb-assembly-price
+Loading 55 part reels,84.15,84.15,84.15,84.15,84.15,https://jlcpcb.com/help/article/pcb-assembly-price
 "Placing 510 joints a board, at least $0.48",1.63,4.08,8.16,16.32,40.80,https://jlcpcb.com/help/article/pcb-assembly-price
 X-ray of 12 parts a board,19.68,29.40,58.80,79.20,150.00,https://jlcpcb.com/help/article/pcb-assembly-price
 "Fixtures, packing and placement confirmation",17.37,17.37,17.37,17.37,25.58,https://jlcpcb.com/help/article/pcb-assembly-price
-Before freight and duty,348.09,478.05,684.78,1109.14,2199.23,
+Before freight and duty,349.65,479.61,686.33,1110.69,2200.78,
 "Freight, UPS Express Saver",25.59,25.59,25.59,25.59,30.49,https://cart.jlcpcb.com/quote
-"US duty, 37.5% of the goods",130.53,179.27,256.79,415.93,824.71,https://jlcpcb.com/help/article/us-tariff-policy-faq
-Delivered,504.21,682.91,967.16,1550.66,3054.43,
-"Delivered, per assembled board",252.11,136.58,96.72,77.53,61.09,
+"US duty, 37.5% of the goods",131.12,179.85,257.37,416.51,825.29,https://jlcpcb.com/help/article/us-tariff-policy-faq
+Delivered,506.36,685.05,969.29,1552.79,3056.57,
+"Delivered, per assembled board",253.18,137.01,96.93,77.64,61.13,
 "Working days, boards",3 to 4,3 to 4,3 to 4,3 to 4,3 to 4,https://cart.jlcpcb.com/quote
 "Working days, assembly",4 or more,4 or more,4 or more,4 or more,4 or more,https://jlcpcb.com/capabilities/pcb-assembly-capabilities
 "Working days, freight",2 to 4,2 to 4,2 to 4,2 to 4,2 to 4,https://cart.jlcpcb.com/quote

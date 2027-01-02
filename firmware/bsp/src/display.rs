@@ -171,13 +171,14 @@ impl<'a, P: Panel> Display<'a, P> {
     /// supply monitor held the panel's inputs, this flush does.
     ///
     /// Each select starts as COM rises, so within one flush COM inverts at most
-    /// once between selects, and never within a select. SCS stays low for at
-    /// least the 7.7 ms that its coupling needs. Table 6-3-2 also asks for a COM
-    /// slower than the selects, which no still image can satisfy.
+    /// once between selects, and never within a select unless the monitor let go
+    /// just before a fall. SCS stays low for at least the 7.7 ms that its coupling
+    /// needs. Table 6-3-2 also asks for a COM slower than the selects, which no
+    /// still image can satisfy.
     pub fn flush(&mut self) -> Result<usize, P::Error> {
         let count = self.dirty.count_ones() as usize;
         let mut stops = 0;
-        while self.dirty != 0 {
+        while self.dirty != 0 && stops <= MAX_STOPS {
             let mut packet = [0; MAX_WRITE];
             packet[0] = 0x80;
             let mut end = 1;
@@ -195,9 +196,6 @@ impl<'a, P: Panel> Display<'a, P> {
             if !self.panel.await_com_rise() {
                 self.dirty = u128::MAX;
                 stops += 1;
-                if stops > MAX_STOPS {
-                    return Ok(count);
-                }
                 continue;
             }
             if let Err(error) = transaction(self.panel, &packet[..=end]) {
@@ -208,6 +206,7 @@ impl<'a, P: Panel> Display<'a, P> {
             // last one. COM may also be low because its high half was short.
             if self.dirty == 0 && !self.panel.com() && !self.panel.await_com_rise() {
                 self.dirty = u128::MAX;
+                stops += 1;
             }
         }
         Ok(count)

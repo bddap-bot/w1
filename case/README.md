@@ -128,7 +128,7 @@ Use a prepared, dry-fitted kit, clean hands, plastic tweezers, a blunt spudger a
 
 ## Use and inspection
 
-For charging peel the USB patch and remove the plug while dry. Dry the socket fully before connecting. A watch that is too hot or too cold starts charging by itself once its pack is between about 15 and 31 °C. In a room above 28 °C it may pause to cool. A watch left flat in a freezer or a hot car should first lie in a room for half an hour, because its thermostat had no power to remember with. Renew the patch after disconnecting. For SWD remove the band and back, lift the pack with its pads, keep the heat pad on U4 when it goes back, move the wires aside and peel the debug patch. Slide the JST SH cable north through the south wall into J4. Renew disturbed tape and patches.
+For charging peel the USB patch and remove the plug while dry. Dry the socket fully before connecting. A watch that is too hot or too cold starts charging by itself once its pack is between about 15 and 29 °C. In a room above 26 °C it may pause to cool. Renew the patch after disconnecting. For SWD remove the band and back, lift the pack with its pads, keep the heat pad on U4 when it goes back, move the wires aside and peel the debug patch. Slide the JST SH cable north through the south wall into J4. Renew disturbed tape and patches.
 
 ![Cuts at sockets, seals, flex, pack, stops, buttons and optical parts](https://bddap-bot.github.io/w1/case/sections.png)
 
@@ -154,7 +154,7 @@ For the routed board the 0.5, 0.75 and 1 mm grids gave the following maxima over
 | --- | ---: |
 | Battery, 370 mW | 40.83 °C |
 | USB, 360 / 407 / 411 / 430 mW | 40.68 / 41.69 / 41.75 / 42.04 °C |
-| 605 mW until cutoff then 430 mW, first 600 s | 41.02 °C |
+| 605 mW until cutoff then 430 mW, first 600 s | 41.00 °C |
 | 605 mW held indefinitely | 46.81 °C |
 
 At 605 mW U4 first crossed the threshold at 9.9–11.6 s and led the cell by 2.4 K. At 430 mW sustained the hottest point on the outward face reached 44.16 °C. Keep that face away from skin. Repeat the screen after any placement or power change.

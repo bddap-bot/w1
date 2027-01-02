@@ -5,7 +5,7 @@ from scipy.sparse.linalg import factorized, spsolve
 
 
 # U4 with R9 and R10 in hardware/circuit.py, SBOS904A tables 7-1 and 7-2.
-TRIP_HOT, TRIP_COLD, HYSTERESIS = 36, 10, 5
+TRIP_HOT, TRIP_COLD, HYSTERESIS = 34, 10, 5
 # A soft silicone pad joins U4 and the lands around it to the pack. W/mK, half of its
 # rating, for its two contacts.
 PAD = 3.
@@ -159,21 +159,34 @@ def screen(parts, placement, bounds, slot, island, tracks, pitch, pad=PAD, sprea
     capacity[battery] = 3.
     poor = pad < PAD
 
-    def permit(system, rise, where):
+    def stepper(system):
+        """One second of backward Euler."""
+        step = system.copy()
+        step.setdiag(system.diagonal()+capacity)
+        return factorized(step.tocsc())
+
+    def permit(system, where):
         calm = where == 'in still air'
         # Bring a watch from one place into another, then plug it in at the worst
         # moment. U4 stays powered and remembers a refusal, so it permits charge
         # only once back past its hysteresis, here with its 1.5 K error against
-        # us. Outside, the watch has settled or run everything for 20 minutes.
-        step = system.copy()
-        step.setdiag(system.diagonal()+capacity)
-        solve = factorized(step.tocsc())
-        idle, driven, full = 0*heat[:, 0], heat[:, -1], heat[:, n-1]
-        short = idle.copy()
-        for _ in range(1200):
-            short = solve(driven+capacity*short)
-        for outside, before, how in [(45, rise[:, -1], 'after everything on for hours'), (40, rise[:, -1], 'after everything on for hours'),
-                                     (40, short, 'after everything on for 20 minutes'), (35, rise[:, -1], 'after everything on for hours'),
+        # us. Before, in still air, the watch ran everything for hours or for 20
+        # minutes.
+        solve = stepper(system)
+        # A storm, a poor pad or a place beyond the required range may start charge with
+        # the cell outside its own range, but never for a minute.
+        strict = where != 'in a storm' and not poor
+
+        def charge(state, inside):
+            """Seconds the cell spends outside 0 to 45 C once charging."""
+            for second in range(7201):
+                if 0 <= inside+state[battery] <= 45:
+                    return second
+                state = solve(full+capacity*state)
+            raise AssertionError('E1 cell stays outside its charging range')
+
+        for outside, before, how in [(45, settled, 'after everything on for hours'), (40, settled, 'after everything on for hours'),
+                                     (40, short, 'after everything on for 20 minutes'), (35, settled, 'after everything on for hours'),
                                      (60, idle, 'idle'), (0, idle, 'idle'), (-10, idle, 'idle')]:
             for inside in (0, 25) if outside > 25 else (25, 45):
                 state, hot = outside-inside+before, outside > 25
@@ -184,14 +197,13 @@ def screen(parts, placement, bounds, slot, island, tracks, pitch, pad=PAD, sprea
                     if inside+state[sensor] <= TRIP_HOT-HYSTERESIS+1.5 if hot else inside+state[sensor] >= TRIP_COLD+HYSTERESIS-1.5:
                         break
                 pouch = inside+state[battery]
-                good = pouch <= 45 if hot else pouch >= 0
+                beyond = charge(state, inside)
                 print(f'E1 {where}, from {outside} C {how} to {inside} C, charge permitted after {second} s with the '
-                      f'cell at {pouch:.1f} C, {"within 0 to 45" if good else "BEYOND"} C')
+                      f'cell at {pouch:.1f} C, {beyond} s of charge outside 0 to 45 C')
                 required = {outside, inside} <= {0, 35, 40, 45} or calm and 20 <= inside <= 25
-                assert second < 7200 and (good or not required or poor), 'E1 cell outside its charging range'
+                assert second < 7200 and beyond <= (0 if strict and required else 60), 'E1 cell outside its charging range'
         # A pack too flat to run U4 makes no heat, but U4 wakes on USB without a
         # memory, so a watch plugged in just as it crosses a bare trip charges.
-        # A room and the whole required range must be safe. The rest is for the record.
         for outside, inside in [(45, 0), (0, 45), (60, 25), (60, 20), (-20, 20), (-20, 25),
                                 (60, 10), (60, 0), (50, 0), (-10, 45), (-20, 45)]:
             hot, state = outside > inside, outside-inside+idle
@@ -201,16 +213,26 @@ def screen(parts, placement, bounds, slot, island, tracks, pitch, pad=PAD, sprea
                     break
                 state = solve(capacity*state)
             pouch = inside+state[battery]
-            good = pouch <= 45 if hot else pouch >= 0
+            beyond = charge(state, inside)
             print(f'E1 {where}, flat and unpowered from {outside} C to {inside} C, charge permitted after {second} s with the '
-                  f'cell at {pouch:.1f} C, {"within 0 to 45" if good else "BEYOND"} C')
-            assert second < 7200 and (good or not required or poor), 'E1 flat cell outside its charging range'
+                  f'cell at {pouch:.1f} C, {beyond} s of charge outside 0 to 45 C')
+            assert second < 7200 and beyond <= (0 if strict and required else 60), 'E1 flat cell outside its charging range'
 
-    # Flat-plate convection over a case this size in a light breeze and a storm.
-    for blow in (25, 100):
+    def open_air(film):
         system = matrix.copy()
-        system.setdiag(matrix.diagonal() + blow*np.r_[area*np.ones(2*x.size), np.zeros(on_board.sum()), side, 0])
-        permit(system, spsolve(system, heat), f'at {blow} W/m²K')
+        system.setdiag(matrix.diagonal() + film*np.r_[area*np.ones(2*x.size), np.zeros(on_board.sum()), side, 0])
+        return system
+
+    idle, driven, full = 0*heat[:, 0], heat[:, -1], heat[:, n-1]
+    settled, short = spsolve(open_air(air), driven), idle
+    solve = stepper(open_air(air))
+    for _ in range(1200):
+        short = solve(driven+capacity*short)
+    # Still air, then flat-plate convection over a case this size in a light
+    # breeze and a storm.
+    permit(open_air(air), 'in still air')
+    permit(open_air(25), 'in a breeze')
+    permit(open_air(100), 'in a storm')
     if poor:
         return {}
     for name, band, rest, offset in [('free', air, air, 0), ('insulated band', 0, air, 0),
@@ -239,16 +261,12 @@ def screen(parts, placement, bounds, slot, island, tracks, pitch, pad=PAD, sprea
                   f'U4 board {30+u4[i]:.2f} C, U4 minus cell {u4[i]-rise[battery,i]:+.2f} K, '
                   f'{"over" if skin[i]>13 else "within"} 43 C'
                   + (', cutoff expected' if n <= i < 2*n and u4[i] >= trip else ''))
-        if name == 'free':
-            permit(system, rise, 'in still air')
         if name == 'wrist':
             assert max(skin[:n].max(), skin[-1]) <= 13, "W5 sustained wrist limit"
             peaks = {'USB, keys driven high and held': 30+skin[n-1], 'pack, everything on, keys driven': 30+skin[-1]}
-            # 1 s backward Euler. Charge until first crossing + a further
+            # Charge until first crossing + a further
             # second of delay. Compare sustained loads separately above.
-            step = system.copy()
-            step.setdiag(system.diagonal()+capacity)
-            solve = factorized(step.tocsc())
+            solve = stepper(system)
             for i in range(n):
                 state = np.full(count, 5.)
                 peak = state[contact].max()

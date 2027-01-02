@@ -2119,7 +2119,7 @@
       (layer "B.Fab")
       (uuid "236b9ffa-7e29-5500-9915-2e484ece139e")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "Value" "16.2k 1%"
+    (property "Value" "10k 1%"
       (at 0 0 0)
       (layer "B.Fab")
       (hide yes)
@@ -2131,13 +2131,13 @@
       (hide yes)
       (uuid "9df37684-a5ef-51a9-b7f7-1a5a08ddfef0")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "MPN" "0402WGF1622TCE"
+    (property "MPN" "0402WGF1002TCE"
       (at 0 0 0)
       (layer "B.Fab")
       (hide yes)
       (uuid "d100906b-6888-5874-9d23-110d5c1a73ef")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "LCSC" "C27176"
+    (property "LCSC" "C25744"
       (at 0 0 0)
       (layer "B.Fab")
       (hide yes)
@@ -2422,7 +2422,7 @@
       (layer "B.Fab")
       (uuid "b58d26e2-1ded-5564-9082-d8b7120fa670")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "Value" "1.62k 1%"
+    (property "Value" "1.4k 1%"
       (at 0 0 180)
       (layer "B.Fab")
       (hide yes)
@@ -2434,13 +2434,13 @@
       (hide yes)
       (uuid "62b294c8-d7be-5f4d-a764-0750688c271e")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "MPN" "0402WGF1621TCE"
+    (property "MPN" "0402WGF1401TCE"
       (at 0 0 180)
       (layer "B.Fab")
       (hide yes)
       (uuid "21c1d400-9a4f-56e2-8b65-b5cb2d14e005")
       (effects (font (size .5 .5) (thickness .08)) (justify mirror)))
-    (property "LCSC" "C61897"
+    (property "LCSC" "C39650"
       (at 0 0 180)
       (layer "B.Fab")
       (hide yes)
@@ -2623,7 +2623,7 @@
       (layer "F.Fab")
       (uuid "9b24ffec-8f41-5f2f-92a1-c24936676808")
       (effects (font (size .5 .5) (thickness .08))))
-    (property "Value" "100k 1%"
+    (property "Value" "75k 1%"
       (at 0 0 0)
       (layer "F.Fab")
       (hide yes)
@@ -2635,13 +2635,13 @@
       (hide yes)
       (uuid "ec94b3af-b8ca-5938-9633-0dc559a8e9b2")
       (effects (font (size .5 .5) (thickness .08))))
-    (property "MPN" "0402WGF1003TCE"
+    (property "MPN" "0402WGF7502TCE"
       (at 0 0 0)
       (layer "F.Fab")
       (hide yes)
       (uuid "9fed9521-5787-5629-8d5e-4e9812383035")
       (effects (font (size .5 .5) (thickness .08))))
-    (property "LCSC" "C25741"
+    (property "LCSC" "C25798"
       (at 0 0 0)
       (layer "F.Fab")
       (hide yes)

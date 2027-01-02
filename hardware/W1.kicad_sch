@@ -669,28 +669,6 @@
           (length 2.54)
           (name "TAB" (effects (font (size 1 1))))
           (number "MP" (effects (font (size 1 1)))))))
-    (symbol "W1:16k2"
-      (pin_names (offset 0.6))
-      (exclude_from_sim no)
-      (in_bom yes)
-      (on_board yes)
-      (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-      (property "Value" "16k2" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-      (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-      (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-      (symbol "16k2_0_1"
-        (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-      (symbol "16k2_1_1"
-        (pin passive line
-          (at -7.62 0 0)
-          (length 2.54)
-          (name "1" (effects (font (size 1 1))))
-          (number "1" (effects (font (size 1 1)))))
-        (pin passive line
-          (at 7.62 0 180)
-          (length 2.54)
-          (name "2" (effects (font (size 1 1))))
-          (number "2" (effects (font (size 1 1)))))))
     (symbol "W1:100n"
       (pin_names (offset 0.6))
       (exclude_from_sim no)
@@ -759,18 +737,18 @@
           (length 2.54)
           (name "OUTA" (effects (font (size 1 1))))
           (number "6" (effects (font (size 1 1)))))))
-    (symbol "W1:1k62"
+    (symbol "W1:1k4"
       (pin_names (offset 0.6))
       (exclude_from_sim no)
       (in_bom yes)
       (on_board yes)
       (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-      (property "Value" "1k62" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+      (property "Value" "1k4" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
       (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
       (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-      (symbol "1k62_0_1"
+      (symbol "1k4_0_1"
         (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-      (symbol "1k62_1_1"
+      (symbol "1k4_1_1"
         (pin passive line
           (at -7.62 0 0)
           (length 2.54)
@@ -781,18 +759,40 @@
           (length 2.54)
           (name "2" (effects (font (size 1 1))))
           (number "2" (effects (font (size 1 1)))))))
-    (symbol "W1:100k"
+    (symbol "W1:16k2"
       (pin_names (offset 0.6))
       (exclude_from_sim no)
       (in_bom yes)
       (on_board yes)
       (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
-      (property "Value" "100k" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+      (property "Value" "16k2" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
       (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
       (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-      (symbol "100k_0_1"
+      (symbol "16k2_0_1"
         (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
-      (symbol "100k_1_1"
+      (symbol "16k2_1_1"
+        (pin passive line
+          (at -7.62 0 0)
+          (length 2.54)
+          (name "1" (effects (font (size 1 1))))
+          (number "1" (effects (font (size 1 1)))))
+        (pin passive line
+          (at 7.62 0 180)
+          (length 2.54)
+          (name "2" (effects (font (size 1 1))))
+          (number "2" (effects (font (size 1 1)))))))
+    (symbol "W1:75k"
+      (pin_names (offset 0.6))
+      (exclude_from_sim no)
+      (in_bom yes)
+      (on_board yes)
+      (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+      (property "Value" "75k" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+      (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+      (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+      (symbol "75k_0_1"
+        (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
+      (symbol "75k_1_1"
         (pin passive line
           (at -7.62 0 0)
           (length 2.54)
@@ -900,6 +900,28 @@
           (length 2.54)
           (name "D" (effects (font (size 1 1))))
           (number "3" (effects (font (size 1 1)))))))
+    (symbol "W1:100k"
+      (pin_names (offset 0.6))
+      (exclude_from_sim no)
+      (in_bom yes)
+      (on_board yes)
+      (property "Reference" "U" (at 0 0 0) (effects (font (size 1.27 1.27))))
+      (property "Value" "100k" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+      (property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+      (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+      (symbol "100k_0_1"
+        (rectangle (start -5.08 2.54) (end 5.08 -2.54) (stroke (width 0.2) (type default)) (fill (type background))))
+      (symbol "100k_1_1"
+        (pin passive line
+          (at -7.62 0 0)
+          (length 2.54)
+          (name "1" (effects (font (size 1 1))))
+          (number "1" (effects (font (size 1 1)))))
+        (pin passive line
+          (at 7.62 0 180)
+          (length 2.54)
+          (name "2" (effects (font (size 1 1))))
+          (number "2" (effects (font (size 1 1)))))))
     (symbol "W1:ideal_diode"
       (pin_names (offset 0.6))
       (exclude_from_sim no)
@@ -3177,7 +3199,7 @@
     (effects (font (size 1.8 1.8)))
     (uuid "bbc515d8-ece9-5298-aee9-8a389020aea3"))
   (symbol
-    (lib_id "W1:16k2")
+    (lib_id "W1:10k")
     (at 160.02 40.64 0)
     (unit 1)
     (exclude_from_sim no)
@@ -3186,12 +3208,12 @@
     (dnp no)
     (uuid "f4bd9fa7-4947-55e6-aac6-6572936d8bca")
     (property "Reference" "R8" (at 160.02 35.306 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "16.2k 1%" (at 160.02 36.957 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "10k 1%" (at 160.02 36.957 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:R_0402" (at 160.02 40.64 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 160.02 40.64 0) (effects (font (size 1 1)) (hide yes)))
     (property "Manufacturer" "UNI-ROYAL" (at 160.02 40.64 0) (effects (font (size 1 1)) (hide yes)))
-    (property "MPN" "0402WGF1622TCE" (at 160.02 40.64 0) (effects (font (size 1 1)) (hide yes)))
-    (property "LCSC" "C27176" (at 160.02 40.64 0) (effects (font (size 1 1)) (hide yes)))
+    (property "MPN" "0402WGF1002TCE" (at 160.02 40.64 0) (effects (font (size 1 1)) (hide yes)))
+    (property "LCSC" "C25744" (at 160.02 40.64 0) (effects (font (size 1 1)) (hide yes)))
     (pin "1" (uuid "97275b83-ec73-57b9-b6a9-44b7fbab97cb"))
     (pin "2" (uuid "c898953c-53d4-5ca3-adf3-bc8b3fda7dbc"))
     (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "R8") (unit 1)))))
@@ -3317,7 +3339,7 @@
     (effects (font (size 1 1)) (justify left))
     (uuid "83bb6962-dc8c-5fb7-b717-3f184e1439d2"))
   (symbol
-    (lib_id "W1:1k62")
+    (lib_id "W1:1k4")
     (at 160.02 86.36 0)
     (unit 1)
     (exclude_from_sim no)
@@ -3326,12 +3348,12 @@
     (dnp no)
     (uuid "120941e1-3365-5f2e-a33c-566d2c4298a5")
     (property "Reference" "R9" (at 160.02 81.026 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "1.62k 1%" (at 160.02 82.677 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "1.4k 1%" (at 160.02 82.677 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:R_0402" (at 160.02 86.36 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 160.02 86.36 0) (effects (font (size 1 1)) (hide yes)))
     (property "Manufacturer" "UNI-ROYAL" (at 160.02 86.36 0) (effects (font (size 1 1)) (hide yes)))
-    (property "MPN" "0402WGF1621TCE" (at 160.02 86.36 0) (effects (font (size 1 1)) (hide yes)))
-    (property "LCSC" "C61897" (at 160.02 86.36 0) (effects (font (size 1 1)) (hide yes)))
+    (property "MPN" "0402WGF1401TCE" (at 160.02 86.36 0) (effects (font (size 1 1)) (hide yes)))
+    (property "LCSC" "C39650" (at 160.02 86.36 0) (effects (font (size 1 1)) (hide yes)))
     (pin "1" (uuid "a2c58593-f365-5c0c-98b1-95b108794a4d"))
     (pin "2" (uuid "ec527f8e-d058-56d2-8370-c870c98ba057"))
     (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "R9") (unit 1)))))
@@ -3404,7 +3426,7 @@
     (effects (font (size 1 1)) (justify left))
     (uuid "6ad08cc2-0a92-5c08-a506-e2ce83d5af14"))
   (symbol
-    (lib_id "W1:100k")
+    (lib_id "W1:75k")
     (at 160.02 116.84 0)
     (unit 1)
     (exclude_from_sim no)
@@ -3413,12 +3435,12 @@
     (dnp no)
     (uuid "44536fc6-8eee-5b7b-97a4-3d7e00bcc47e")
     (property "Reference" "R65" (at 160.02 111.506 0) (effects (font (size 1.1 1.1))))
-    (property "Value" "100k 1%" (at 160.02 113.157 0) (effects (font (size 1.1 1.1))))
+    (property "Value" "75k 1%" (at 160.02 113.157 0) (effects (font (size 1.1 1.1))))
     (property "Footprint" "W1:R_0402" (at 160.02 116.84 0) (effects (font (size 1 1)) (hide yes)))
     (property "Datasheet" "" (at 160.02 116.84 0) (effects (font (size 1 1)) (hide yes)))
     (property "Manufacturer" "UNI-ROYAL" (at 160.02 116.84 0) (effects (font (size 1 1)) (hide yes)))
-    (property "MPN" "0402WGF1003TCE" (at 160.02 116.84 0) (effects (font (size 1 1)) (hide yes)))
-    (property "LCSC" "C25741" (at 160.02 116.84 0) (effects (font (size 1 1)) (hide yes)))
+    (property "MPN" "0402WGF7502TCE" (at 160.02 116.84 0) (effects (font (size 1 1)) (hide yes)))
+    (property "LCSC" "C25798" (at 160.02 116.84 0) (effects (font (size 1 1)) (hide yes)))
     (pin "1" (uuid "dffbe4dc-6241-5444-bd6f-bc9a416df17c"))
     (pin "2" (uuid "7a1647e5-2cce-57d0-a85f-2ee06cd117d8"))
     (instances (project "W1" (path "/4de9e601-c460-53a3-babc-9e031cb0834b" (reference "R65") (unit 1)))))

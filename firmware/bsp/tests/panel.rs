@@ -28,6 +28,8 @@ struct Probe {
     cut: Option<usize>,
     /// The select during which U18 stops the panel.
     stopped: Option<usize>,
+    /// U18 stops the panel whenever line 128 is sent.
+    failing: bool,
 }
 
 impl Default for Probe {
@@ -45,6 +47,7 @@ impl Default for Probe {
             fail_on: None,
             cut: None,
             stopped: None,
+            failing: false,
         }
     }
 }
@@ -115,6 +118,9 @@ impl Panel for Probe {
             return Err("cable");
         }
         self.transactions.last_mut().unwrap().extend(bytes);
+        if self.failing && bytes.len() > 19 && bytes[bytes.len() - 19] == 1 {
+            self.stopped = Some(self.selects.len());
+        }
         Ok(())
     }
 }
@@ -265,6 +271,15 @@ fn a_stop_during_any_select_repaints_within_the_same_flush() {
         assert_eq!(sent.len(), SIDE);
         assert!(sent.iter().all(|line| line.1 == [0; 16]));
     }
+}
+
+#[test]
+fn a_stop_in_every_last_select_does_not_hold_up_the_app() {
+    let mut bus = Probe { failing: true, ..Probe::default() };
+    let mut d = Display::start(&mut bus).unwrap();
+    d.pixel(127, 0, Black);
+    assert_eq!(d.flush(), Ok(1));
+    assert!(bus.selects.len() < 40);
 }
 
 #[test]

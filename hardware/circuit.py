@@ -119,13 +119,14 @@ ITEMS = {
     '2R2': res('2.2R 1%', '0402WGF220KTCE', 'C25101'),
     '100R': res('100R 1%', '0402WGF1000TCE', 'C25076'),
     '1k': res('1k 1%', '0402WGF1001TCE', 'C11702'),
-    '1k62': res('1.62k 1%', '0402WGF1621TCE', 'C61897'),
+    '1k4': res('1.4k 1%', '0402WGF1401TCE', 'C39650'),
     '2k15': res('2.15k 1%', '0402WGF2151TCE', 'C25878'),
     '4k3': res('4.3k 1%', '0402WGF4301TCE', 'C25899'),
     '5k1': res('5.1k 1%', '0402WGF5101TCE', 'C25905'),
     '6k8': res('6.8k 1%', '0402WGF6801TCE', 'C25917'),
     '10k': res('10k 1%', '0402WGF1002TCE', 'C25744'),
     '16k2': res('16.2k 1%', '0402WGF1622TCE', 'C27176'),
+    '75k': res('75k 1%', '0402WGF7502TCE', 'C25798'),
     '100k': res('100k 1%', '0402WGF1003TCE', 'C25741'),
     '130k': res('130k 1%', '0402WGF1303TCE', 'C52929'),
     '1M18': res('1.18M 1%', 'CRCW04021M18FKED', 'C2078625', 'Vishay'),
@@ -210,15 +211,15 @@ add('J2', 'pack', 'BAT GND GND')
 # so it keeps its hysteresis from before USB arrived, when the pack may be
 # hotter or colder than the board. Its pull-up needs USB. R56 and C28 hold
 # charging off for about as long as its first reading takes.
-add('R8', '16k2', 'VBUS VT', 'Feed thermostat pull-up')
+add('R8', '10k', 'VBUS VT', 'Feed thermostat pull-up')
 add('C5', '100n', 'VT GND')
 add('U4', 'thermostat', 'SETA SETB GND TEMP_OK SYS TEMP_OK')
 add('C35', '100n', 'SYS GND')
-add('R9', '1k62', 'SETA GND', 'Set temperature trip A')
+add('R9', '1k4', 'SETA GND', 'Set temperature trip A')
 add('R10', '16k2', 'SETB GND', 'Set temperature trip B')
 # R8 and R65 keep the pull-up below what U4's own supply allows it at any USB voltage.
 add('R11', '10k', 'VT TEMP_OK', 'Pull up temperature interlock')
-add('R65', '100k', 'TEMP_OK GND', 'Divide temperature interlock')
+add('R65', '75k', 'TEMP_OK GND', 'Divide temperature interlock')
 add('R56', '1M18', 'TEMP_OK CHG_OK', 'Delay charge enable')
 add('C28', '220n', 'CHG_OK GND')
 # A refusal or an unplugged cable empties C28 within milliseconds, so no replug

@@ -23,7 +23,7 @@ POF_LATE, POF_EARLY = POF * 0.95, POF * 1.05  # VPOFTOL +/-5%
 POF_REARM = POF_EARLY + 0.060  # VPOFHYST 40..60 mV
 
 # SLUSF65B table 6-1. Min and max actual ILIM from §5.5.
-HOT = {1620: 36, 1870: 38, 2150: 40, 2490: 42, 2870: 44, 3320: 46}[r(9)]  # SBOS904A T7-1
+HOT = {1400: 34, 1620: 36, 1870: 38, 2150: 40, 2490: 42, 2870: 44, 3320: 46}[r(9)]  # SBOS904A T7-1
 VSET, ILIM, ILIM_MAX = {
     18000: (4.2, 450, 498),
     24000: (4.2, 80, 98),
@@ -446,7 +446,8 @@ def thermostat(out, rise):
         out.hi('E1', f'R{i} TCR', tcr, 100, 'ppm/K', TMP + ' Uni-Royal WG p3')
         out.hi('E1', f'R{i} SET capacitance', pf('SETA' if i == 9 else 'SETB') + 10, 50, 'pF', TMP + ' 10pF pad')
     out.need('E1', 'SET resistors life drift <=0.2%', TMP + ' require supplier qualification')
-    vt = VBUS_MIN - r(8, 1) * VBUS_MAX / (r(11, -1) + r(65, -1))
+    # Lowest while U4 refuses charge and pulls TEMP_OK to ground.
+    vt = VBUS_MIN * r(11, -1) / (r(11, -1) + r(8, 1))
     # R11 and R65 as U4, R56 and D14 see them, each way round.
     source_r = 1 / (1 / r(65, 1) + 1 / (r(11, 1) + r(8, 1)))
     source_min = r(65, -1) / (r(65, -1) + r(11, 1) + r(8, 1))
@@ -454,7 +455,7 @@ def thermostat(out, rise):
     source_max = foot / (foot + r(11, -1) + r(8, -1))
     for volts, what in ((VBUS_MAX, 'highest'), (4.8, 'middling')):
         out.hi('E1', f'TEMP_OK over U4 supply, {what} USB', volts * source_max - min(4.5 * 0.98, volts - 0.35), 0.3, 'V',
-            f'{TMP} §6.3 pull-up, {BQ} SYS 4.5 V -2% or 0.35 V under USB')
+            f'{TMP} §6.3 pull-up, {BQ} SYS 4.5 V -2% or 0.35 V under USB, no tracking mode at 4.1 V charge')
     out.bounds('E1', 'U4 on SYS', CUTOFF - 0.5, SYS_PEAK, 1.62, 5.5, 'V', TMP + ' 0.5V path allowance')
     # Divide including leakage, two 0.1 uA open drains + 1 uA gate.
     rail = VBUS_MIN

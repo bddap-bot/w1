@@ -69,10 +69,11 @@ E1     SET resistors life drift <=0.2%              0 >=        1          -1 pr
 E1     Q6 sink to hold CE low                  56.951 <=      250        +193 uA       ok DS31783 p2
 E1     Q6 at TEMP_OK low                            0 >=        1          -1 proof    HW DS31783 p2 require Id < 18.2uA at 0.20V, Vth tested at 250uA
 E1     charge before a refusal after replug      94.69 <=     1000      +905.3 ms       ok SBOS904A pp4-5, T7-1/2 reset + conversion x1.5, then D14
+E1     hot restart earliest                      27.5 >=       25        +2.5 C        ok SBOS904A pp4-5, T7-1/2 allow same reset error
 E1     trip incl drift min                     7.3636 >=        0      +7.364 C        ok SBOS904A pp4-5, T7-1/2 1K/s, self 0.31K, delay 0.829s
-E1     trip incl drift max                     38.329 <=       45      +6.671 C        ok SBOS904A pp4-5, T7-1/2 1K/s, self 0.31K, delay 0.829s
+E1     trip incl drift max                     36.329 <=       45      +8.671 C        ok SBOS904A pp4-5, T7-1/2 1K/s, self 0.31K, delay 0.829s
 E1     pack against U4 through the heat pad          0 >=        1          -1 proof    HW case/thermal.py holds the cell in 0..45C from every history it tries, pad fitted
-E2     sensor charging at 25                   30.753 <=     34.5      +3.747 C        ok SBOS904A pp4-5, T7-1/2 case + U2 spread, else pauses
+E2     sensor charging at 25                   30.753 <=     32.5      +1.747 C        ok SBOS904A pp4-5, T7-1/2 case + U2 spread, else pauses
 T3     average current                         45.231 <=   47.833      +2.603 uA       ok PKCELL QA.S.0228 Forms 1-2 typ curve
 T3     typ usable runtime                      79.315 >=       75      +4.315 days     ok PKCELL QA.S.0228 Forms 1-2 BU-409 T2
 T3     min usable runtime                      69.968 >=       75      -5.032 days   info PKCELL QA.S.0228 Forms 1-2 +25%

@@ -2,7 +2,7 @@
 
 One order at [cart.jlcpcb.com/quote](https://cart.jlcpcb.com/quote), from three files in [hardware/fab](hardware/fab). Nothing needs editing first. Sign in before starting, so the uploads stay with the order.
 
-On the day, run `python3 hardware/stock.py`. It must end in `all 54 order codes in stock for 15 boards`.
+On the day, run `python3 hardware/stock.py`. It must end in `all 55 order codes in stock for 15 boards`.
 
 ## 1. Board
 
@@ -37,7 +37,7 @@ Switch on **PCB Assembly**.
 | Confirm Parts Placement | **Yes**, and tick **Do not confirm automatically**. This is a second approval, separate from the production file's, and lapses after 72 hours otherwise |
 | Bake Components, Depanel boards & edge rail before delivery, Conformal Coating, Function test | No |
 
-Press Next, then upload **[W1-BOM.csv](hardware/fab/W1-BOM.csv)** and **[W1-CPL.csv](hardware/fab/W1-CPL.csv)**. Every one of the 54 rows must match its C number and be selected. Stop if a row shows a shortage or a substitute.
+Press Next, then upload **[W1-BOM.csv](hardware/fab/W1-BOM.csv)** and **[W1-CPL.csv](hardware/fab/W1-CPL.csv)**. Every one of the 55 rows must match its C number and be selected. Stop if a row shows a shortage or a substitute.
 
 ## 3. Check the preview
 
@@ -61,11 +61,11 @@ Choose **UPS Express Saver (DDP)**, the cheapest carrier offered for this value.
 
 | US$, 1 January 2027 | 2 assembled | 5 assembled |
 | --- | ---: | ---: |
-| Boards, parts and assembly | 348 | 478 |
+| Boards, parts and assembly | 350 | 480 |
 | Freight | 26 | 26 |
-| US duty, 37.5% | 131 | 179 |
-| **Delivered** | **504** | **683** |
-| **Each assembled board** | **252** | **137** |
+| US duty, 37.5% | 131 | 180 |
+| **Delivered** | **506** | **685** |
+| **Each assembled board** | **253** | **137** |
 
 [price.csv](hardware/fab/price.csv) has every line, its source and the working days. The bare board and freight come from the house's calculator, assembly from its [fee table](https://jlcpcb.com/help/article/pcb-assembly-price), parts from its live prices and duty from its [US rate table](https://jlcpcb.com/help/article/us-tariff-policy-faq). The calculator prices assembly only after an upload, so its total replaces this one. First orders are offered coupons of $15 to $20.
 
