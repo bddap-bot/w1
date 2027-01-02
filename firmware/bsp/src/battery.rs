@@ -13,7 +13,7 @@ const VCELL: u8 = 0x02;
 const SOC: u8 = 0x04;
 
 /// On battery below this pack voltage the watch shuts itself down.
-pub const CUTOFF_MV: u16 = 3_300;
+pub const CUTOFF_MV: u16 = 3_320;
 
 // The charger stops at 4.1 V. The gauge's model counts up to 4.2 V, so a full
 // pack reads about 90%. Estimated from a typical discharge curve.

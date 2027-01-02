@@ -8,7 +8,7 @@ from board import HERE
 from circuit import PARTS
 from . import (
     ACC, BIAS, SAMSUNG, AH, ALS, BAR, BQ, BUF, CABLE, CAT, COMP, CUTOFF, FET, FULL, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO,
-    LOW, MAG, MCU, MIC, MIN_AH, PACK, R_HIGH, R_STD, RX, SOURCE_MIN, SYS_MAX, TMP, USB, V3, VBUS_MAX, VBUS_MIN, bulk, cap, caps, dist, drive,
+    LOW, MAG, MCU, MIC, MIN_AH, PACK, R_HIGH, R_STD, RX, SOURCE_MIN, SWITCH, SYS_MAX, TMP, USB, V3, VBUS_MAX, VBUS_MIN, bulk, cap, caps, dist, drive,
     path, pf, r, value)
 
 # VCC and VCCH tied to V3 select normal mode. Read the firmware
@@ -89,7 +89,7 @@ def all_on(out):
     loads = {
         'U1 CPU + TX': ((CPU + RADIO) * 1.5, MCU + ' DCDC +50%'),
         'U1 PDM/SPI/TWI/PWM clocks': (3, 'allow 3 mA beside CPU'),
-        'U6/U7 + LCD COM peaks': (2, LCD + ' T6-4 130 uW @1 Hz, allow 2 mA'),
+        'U6/7/16/17 + LCD COM peaks': (2, LCD + ' T6-4 130 uW @1 Hz, allow 2 mA'),
         'U8': (0.09 * 2, ACC + ' x2'),
         'U9': (0.012 * 200 * 1.5, BAR + ' 1 Hz scaled to 200 Hz +50%'),
         'U10': (1.13 * 1.5, MAG + ' 100 Hz cancel +50%'),
@@ -146,6 +146,7 @@ def supply(out, load):
     out.bounds('E3', 'U2 BAT (pack)', CUTOFF, CV_MAX, 2.2, 4.6, 'V', BQ)
     out.bounds('E3', 'U5 BAT (pack)', CUTOFF, CV_MAX, 2.5, 4.5, 'V', GAUGE)
     out.lo('E3', 'U2 battery UVLO', CUTOFF - draw(CUTOFF) * BAT_R / 1000, 3 + 0.15, 'V', BQ + ' allow 150 mV')
+    blocker = 0.140 * load / 1000  # U15 hot at 3.6 V
     # DS9080-07 has only a 600 mA max dropout spec. Also report a
     # resistive estimate, keeping the 2% definition and 25% hot allowance.
     dropout = 0.53 * 1.25 * load / 600 + 0.02 * V3
@@ -161,19 +162,19 @@ def supply(out, load):
         q_edge += switched(25, 1)  # full charge, no guaranteed minimum driver R
     q_edge += (cap(17, 1) + 0.002 * 1.5 * PZT_NF) * HIGH + 5 * 0.001474
     vstep = (load * 0.010 + q_edge) / bulk('V3') + load * 0.05 / 1000
-    sstep = usb_load * (0.010 / bulk('SYS') + 0.05 / 1000)
+    sstep = usb_load * (0.010 / (bulk('SYS') + bulk('LDO_IN')) + 0.05 / 1000)
     floor = CUTOFF - draw(CUTOFF) * BAT_R / 1000
-    rails = {
+    rails = {name: sys - blocker for name, sys in {
         'battery': floor,
         'USB absent': min(vin, 4.5 * 0.98),
-        'USB flat': min(vin, 3.8 - 0.2),
-    }  # VMINSYS typ minus 200 mV
+        'USB flat': min(vin, 3.8 - 0.2),  # VMINSYS typ minus 200 mV
+    }.items()}
     out.proof('E3', 'enabled POFCON decoded', POF_KNOWN, POF_SRC + ' adapter.rs, fallback 2.8V if unknown')
     # PPI clears FLASH/RGB and stops both waveforms while HFCLK runs.
     # No guaranteed rejection of a short excursion in the POWER table.
     worst = HIGH
     for name, sys in rails.items():
-        out.bounds('E3', name + ' U3 SYS', sys, SYS_MAX, 1.2, 5.5, 'V', LDO)
+        out.bounds('E3', name + ' U3 input', sys, SYS_MAX, 1.2, 5.5, 'V', LDO)
         out.lo('E3', name + ' headroom model', sys - HIGH, dropout, 'V', LDO + ' scaled +25%')
         out.lo('E3', name + ' SYS step', sys - sstep, 2.7 + dropout, 'V', LDO + ' 10us to panel floor')
         static = min(LOW, sys - dropout) - load * path('V3') / 1000
@@ -183,6 +184,11 @@ def supply(out, load):
         out.lo('E3', name + ' V3 load step', step, 2.7, 'V', f'10 us, 50 mOhm + {q_edge:.2f} uC simultaneous edges')
         out.lo('E3', name + ' step vs nominal POF', step, POF, 'V', POF_SRC + ' adapter.rs PPI load shed')
         out.lo('E3', name + ' step vs early POF', step, POF_EARLY, 'V', POF_SRC + ' +5%, no blanking assumed')
+    # A dip of SYS below V3 opens U15. V3 then falls until U15 sees 250 mV
+    # and closes again. Fig 8 gives 40 us at 3.6 V and 95 at 1.8, so 47
+    # here, allow 25% more.
+    reclose = floor - 0.250 - load * 0.047 * 1.25 / bulk('V3')
+    out.lo('E3', 'V3 if U15 opens near cutoff', reclose, 2.7, 'V', SWITCH + ' no credit for its body diode')
     low = min(LOW, min(rails.values()) - dropout) - load * path('V3') / 1000
     out.lo('E3', 'static V3 vs early POF', low, POF_EARLY, 'V', POF_SRC + ' can fire on enable')
     out.lo('B7', 'static V3 vs POF rearm', low, POF_REARM, 'V', POF_SRC + ' +60mV, full load restored')
@@ -190,7 +196,7 @@ def supply(out, load):
     peak = HIGH + load * (0.010 / bulk('V3') + 0.05 / 1000)
     out.hi('E3', 'V3 release overshoot', peak, 3.3, 'V', LCD + ' 10 us')
     for name, minimum, maximum, src, drop in [
-        ('U1', 1.75, 3.6, MCU, 0), ('J3', 2.7, 3.3, LCD, 0), ('U6', 1.65, 5.5, BUF, 0),
+        ('U1', 1.75, 3.6, MCU, 0), ('J3', 2.7, 3.3, LCD, 0), ('U6/16/17', 1.65, 5.5, BUF, 0),
         ('U7', 1.6, 6.5, COMP, 0.1 + 0.005 * r(25, 1) / 1000), ('U8', 1.62, 3.6, ACC, 0),
         ('U9', 1.7, 3.6, BAR, 0), ('U10', 1.71, 3.6, MAG, 0), ('U11', 2.6, 3.6, ALS, 0),
         ('U14', 1.65, 5.5, BUF, MIC_DROP), ('MK1', 1.65, 3.63, MIC, MIC_DROP),
@@ -236,7 +242,7 @@ def supply(out, load):
         BQ + ' falling, 60us deglitch, ' + LDO + ' 1.1A typ')
     out.info('E5', 'BAT surge sensitivity', CUTOFF - surge * loop / 1000, '>=', 3, 'V',
         BQ + ' falling, +25% current before additional cell sag')
-    out.lo('E5', 'pack surge at SYS', CUTOFF - surge * BAT_R / 1000, 1.2, 'V', LDO + ' min Vin')
+    out.lo('E5', 'pack surge at SYS', CUTOFF - surge * (BAT_R + 0.140) / 1000, 1.2, 'V', LDO + ' min Vin')
     out.lo('E5', 'USB flat surge at SYS', min(3.6, VBUS_MIN - 0.5 * USB_R), 1.6, 'V',
         BQ + ' current-limited source, verify ramp')
     out.hi('E5', 'recovery V3 discharge', 160 * bulk('V3', 1) * math.log(HIGH / 0.3) / 1000, 100, 'ms',
@@ -250,6 +256,7 @@ def capacitors(out, peak):
     volts = {
         'VBUS': VBUS_MAX,
         'SYS': SYS_PEAK,
+        'LDO_IN': SYS_PEAK,
         'BAT': BAT_PEAK,
         'EN': SYS_PEAK,
         'VT': VBUS_MAX,
@@ -292,10 +299,11 @@ def capacitors(out, peak):
     )
     for net in ('VBUS', 'SYS', 'BAT', 'V3'):
         out.lo('B7', net + ' effective', bulk(net), 1, 'uF', LDO if net == 'V3' else 'SLUSF65B §7.2')
+    out.lo('B7', 'LDO_IN effective with U15 on', bulk('LDO_IN') + bulk('SYS'), 1, 'uF', LDO)
     for i, nominal, src in [
         (5, 0.1, TMP), (9, 0.1, GAUGE), (10, 0.1, MCU), (13, 1, LCD), (14, 1, LCD), (15, 0.1, BUF),
         (18, 0.1, COMP), (20, 0.1, ACC), (21, 0.1, BAR), (22, 0.1, MAG), (23, 0.22, MAG), (24, 0.1, ALS),
-        (25, 0.1, MIC), (27, 0.1, RX), (30, 1, CAT),
+        (25, 0.1, MIC), (31, 0.1, BUF), (33, 0.1, BUF), (27, 0.1, RX), (30, 1, CAT),
     ]:
         out.info('B7', f'C{i} effective vs nominal', cap(i, -1), '>=', nominal, 'uF',
             src + ' no guaranteed effective minimum')

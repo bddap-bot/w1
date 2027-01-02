@@ -7,7 +7,7 @@ from collections import defaultdict
 
 
 from board import placement, route_rows
-from circuit import MODULE, PARTS, nets
+from circuit import HERE, MODULE, PARTS, nets
 
 pos = {ref: xy[1:3] for ref, xy in placement().items()}
 length = defaultdict(float)
@@ -94,8 +94,8 @@ HIGHLIGHTS = ('COM oscillator', 'SCS pulse', 'available gap', 'full frames', 'pa
               'battery V3 load step', 'battery step vs early POF', 'late POF to MCU', 'CV high', 'fast charge',
               '5.5V charging all', '5.5V charging driven', '5.5V cutoff all', 'driven keys', 'pack surge at BAT', 'usable nominal', 'min usable runtime',
               'TX range', 'RX qualified', 'steady gauge', 'SDA 400',
-              'battery headroom model', 'trip incl drift', 'DISP 10-90%', 'U3 reverse', 'EXTCOMIN via', 'IR_RX excess',
-              'BAT surge sensitivity', 'LCD SI vs', 'LCD CLK vs', 'LCD SCS vs', 'LCD DISP vs', 'EXTCOMIN vs',
+              'battery headroom model', 'trip incl drift', 'DISP 10-90%', 'U3 reverse', 'V3 if U15', 'IR_RX excess',
+              'BAT surge sensitivity', 'LCD SI vs', 'LCD CLK vs', 'LCD SCS vs', 'LCD DISP vs', 'LCD COM vs',
               'R16 powered over', 'B visible proxy 85%', 'VINDPM near CV')
 
 
@@ -178,6 +178,7 @@ PACK = 'PKCELL QA.S.0228 Forms 1-2'
 AH, MIN_AH, FULL = 105, 95, 4.2  # mAh, mAh, V. 1C = 105 mA.
 BQ = 'SLUSF65B pp5-8, T6-1'
 LDO = 'DS9080-07 pp4-6'
+SWITCH = 'SLVSEZ8A §§6.5-6.6'
 LCD = 'LD-26X06A pp10-15'
 MCU = 'UBX-19033353 T1,6,7,10'
 GPIO = '4413_417 GPIO electrical'
@@ -203,7 +204,7 @@ V3 = int(re.fullmatch(r'RT9080-(\d+)', value('U3'))[1]) / 10
 ERROR = 0.02 + 0.0035 + 0.01 + 0.005
 LOW, HIGH = V3 * (1 - ERROR), V3 * (1 + ERROR)
 SYS_MAX = 4.5 * 1.02  # BQ §5.5
-CUTOFF = 3.3  # proposed loaded terminal floor; capacity checked separately
+CUTOFF = int(re.search(r'CUTOFF_MV: u16 = ([\d_]+)', (HERE.parent / 'firmware/bsp/src/battery.rs').read_text())[1]) / 1000
 IR_DUTY = 0.25  # kernel carrier limit
 SPARE = 1.25  # B7
 # UBX-19033353 Table 2, standard drive only at <10 kHz.
@@ -217,16 +218,12 @@ def drive(net):
     return 0.5 if PINS[net] in SLOW else 5
 
 
-CLAMPS = tuple(ref for ref, part in PARTS.items()
-               if part.item.value == 'RB521S30' and part.nets == {'1': 'SYS', '2': 'V3'})
-
-
 def inventory(out):
     # Never silently carry an IC's limits over to an unlike replacement.
     devices = dict(
         Y1='32.768 kHz 9 pF', U1='BMD-340', U2='BQ25185', U3='RT9080-30', U4='TMP390A2', U5='MAX17048',
         U6='SN74LVC2G17', U7='TLV7031', U8='LIS2DW12', U9='LPS22HH', U10='LIS2MDL', U11='VEML3328',
-        U12='VSOP38338', MK1='T3902', BZ1='PKMCS0909E4000', D4='RB521S30', D8='VEMD2023SLX01', D9='CUW Y3SH.B2',
+        U12='VSOP38338', MK1='T3902', BZ1='PKMCS0909E4000', D8='VEMD2023SLX01', D9='CUW Y3SH.B2',
         D10='CUW Y3SH.B2', D11='VSMY14940', D12='APHF1608',
     )
     for prefix, group, part in [
@@ -235,10 +232,7 @@ def inventory(out):
         ('Q', range(2, 8), 'DMG1012T'),
     ]:
         devices.update({prefix + str(i): part for i in group})
-    devices.update(U14='SN74LVC2G17', D13='BAT54X', D14='RB521S30')
-    for ref in CLAMPS:
-        devices.setdefault(ref, 'RB521S30')
-    out.proof('E4', 'U3 clamp orientation', {'D4', 'D14'} <= set(CLAMPS), 'circuit.py RB521S30 cathode to SYS')
+    devices.update(U14='SN74LVC2G17', U15='LM66100', U16='SN74LVC2G17', U17='SN74LVC2G17', D13='BAT54X')
     devices['U13'] = 'CAT4002A'
     changed = [ref for ref, expected in devices.items() if ref not in PARTS or value(ref) != expected]
     missing = sorted(set(nets()) - set(length))

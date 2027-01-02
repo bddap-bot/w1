@@ -8,14 +8,14 @@ COLUMNS = [('U1', 'Radio module'), ('J1', 'USB-C and charger'), ('R8', 'Charge t
            ('R30', 'Sensors'), ('MK1', 'Microphone and sounder'), ('R40', 'Infrared receiver'),
            ('C32', 'Light and infrared transmitters')]
 ROLES = {
-    'power_out': {'ldo': 'VOUT', 'charger': 'SYS'},
+    'power_out': {'ldo': 'VOUT', 'charger': 'SYS', 'ideal_diode': 'VOUT'},
     'output': {'buffer': '1Y 2Y', 'comparator': 'OUT', 'accel': 'INT1', 'mic': 'DATA', 'ir_rx': 'OUT'},
-    'open_collector': {'charger': 'STAT1 STAT2', 'thermostat': 'OUTA OUTB'},
-    'power_in': {'module': 'VCC VCCH GND', 'charger': 'IN GND EP', 'ldo': 'VIN GND', 'thermostat': 'VDD GND',
+    'open_collector': {'charger': 'STAT1 STAT2', 'thermostat': 'OUTA OUTB', 'ideal_diode': 'ST'},
+    'power_in': {'module': 'VCC VCCH GND', 'charger': 'IN GND EP', 'ldo': 'VIN GND', 'ideal_diode': 'VIN GND', 'thermostat': 'VDD GND',
                  'gauge': 'VDD GND EP CTG', 'buffer': 'VCC GND', 'comparator': 'VCC VEE', 'accel': 'VDD VDD_IO GND',
                  'baro': 'VDD VDD_IO GND', 'compass': 'VDD VDD_IO GND', 'light': 'VDD GND', 'mic': 'VDD GND',
                  'ir_rx': 'VS GND', 'lcd': 'VDD VDDA VSS VSSA'},
-    'input': {'charger': '/CE', 'ldo': 'EN', 'buffer': '1A 2A', 'comparator': 'IN+ IN-', 'accel': 'CS SA0 SCL',
+    'input': {'charger': '/CE', 'ldo': 'EN', 'ideal_diode': 'CE', 'buffer': '1A 2A', 'comparator': 'IN+ IN-', 'accel': 'CS SA0 SCL',
               'baro': 'CS SA0 SCL', 'compass': 'CS SCL', 'light': 'SCL', 'gauge': 'SCL QSTRT CELL',
               'mic': 'CLK SELECT', 'lcd': 'SCLK SI SCS EXTCOMIN DISP EXTMODE', 'nfet': 'G', 'module': 'SWCLK'},
     'bidirectional': {'accel': 'SDA', 'baro': 'SDA', 'compass': 'SDA', 'light': 'SDA', 'gauge': 'SDA', 'module': 'SWDIO'},

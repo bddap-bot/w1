@@ -85,8 +85,8 @@ ITEMS = {
     'rgb_led': Item('APHF1608', 'Kingbright', 'APHF1608LSEEQBDZGKC', 'C3019171', 'APHF1608', '0603 RGB',
                     numbered('A RED BLUE GREEN')),
     'nfet': Item('DMG1012T', 'Diodes', 'DMG1012T-7', 'C20512', 'SOT-523', 'SOT-523', numbered('G S D')),
-    'schottky': Item('RB521S30', 'Nexperia', 'RB521S30,115', 'C179457', 'SOD-523', 'SOD-523',
-                     {'1': 'K', '2': 'A'}),
+    'ideal_diode': Item('LM66100', 'Texas Instruments', 'LM66100DCKR', 'C2869734', 'SC-70-6', 'SC-70-6',
+                        numbered('VIN GND CE NC ST VOUT')),
     'small_schottky': Item('BAT54X', 'Jiangsu Changjing', 'BAT54X', 'C77329', 'SOD-523', 'SOD-523',
                            {'1': 'K', '2': 'A'}),
     'esd': Item('TPD1E05U06', 'Texas Instruments', 'TPD1E05U06DPYR', 'C436349', 'DPY0002A', 'X1SON-2 0.6x1',
@@ -155,7 +155,6 @@ add('R3', '100k', 'ILIM GND')
 add('R4', '5k1', 'ISET GND')
 add('R5', '10k', 'TS GND')
 add('C2', '10u', 'SYS GND')
-add('C3', '1u', 'SYS GND')
 add('C4', '4u7', 'BAT GND')
 add('R6', '2k15', 'STAT1_IC STAT1')
 add('R7', '2k15', 'STAT2_IC STAT2')
@@ -178,17 +177,19 @@ add('R13', '100k', 'CHG_OFF GND')
 add('Q7', 'nfet', 'VT GND USB_ND')
 add('R55', '2k15', 'USB_ND USB_N')
 
-# 3 V supply. The recovery button holds EN low, which removes power from the
-# processor whatever its firmware has configured.
-add('U3', 'ldo', 'SYS GND EN - V3')
+# 3 V supply. U3 must never see its output above its input. U15 opens when SYS
+# falls below V3, so C3 and not SYS feeds U3 while V3 runs down. Diodes from V3
+# to SYS would leak more into V3 than a sleeping watch uses.
+add('U15', 'ideal_diode', 'SYS GND V3 GND GND LDO_IN')
+add('C3', '1u', 'LDO_IN GND')
+# The recovery button holds EN low, which removes power from the processor
+# whatever its firmware has configured.
+add('U3', 'ldo', 'LDO_IN GND EN - V3')
 add('R14', '100k', 'SYS EN')
 add('C6', '100n', 'EN GND')
 add('SW4', 'key', 'EN EN GND GND')
 add('C7', '10u', 'V3 GND')
 add('C8', '10u', 'V3 GND')
-add('D4', 'schottky', 'SYS V3')
-add('D14', 'schottky', 'SYS V3')
-add('D15', 'schottky', 'SYS V3')
 add('U5', 'gauge', 'GND BAT BAT GND - GND SCL SDA GND')
 add('C9', '100n', 'BAT GND')
 
@@ -207,13 +208,18 @@ for i in (1, 2, 3):
     add(f'SW{i}', 'key', f'KEY{i}_SW KEY{i}_SW GND GND')
     add(f'R{17+i}', '2k15', f'KEY{i}_SW KEY{i}')
 
-# Display. SCS is AC coupled so a stuck processor pin cannot stop the COM
+# Display. Its inputs may never rise above its supply, so buffers on that supply
+# drive all five. SCS is AC coupled so a stuck processor pin cannot stop the COM
 # inversion, which the comparator oscillator drives whenever DISP is high.
-add('J3', 'lcd', 'GND GND V3 V3 V3 DISP LCD_COM SCS LCD_SI LCD_SCLK GND')
+add('J3', 'lcd', 'GND GND V3 V3 V3 DISP COM SCS SI SCLK GND')
 add('C13', '1u', 'V3 GND')
 add('C14', '1u', 'V3 GND')
 add('U6', 'buffer', 'SCS_AC GND LCD_DISP DISP V3 SCS')
 add('C15', '100n', 'V3 GND')
+add('U16', 'buffer', 'LCD_SI GND LCD_SCLK SCLK V3 SI')
+add('C31', '100n', 'V3 GND')
+add('U17', 'buffer', 'LCD_COM GND LCD_DISP OSC_ON V3 COM')
+add('C33', '100n', 'V3 GND')
 add('R54', '1k', 'LCD_SCS SCS_R')
 add('C16', '1u', 'SCS_R SCS_AC')
 add('R21', '100k', 'SCS_AC GND')
@@ -222,7 +228,7 @@ add('R22', '1M18', 'LCD_DISP GND')
 add('C17', '330p', 'DISP GND')
 add('R23', '100k', 'LCD_SCLK GND')
 add('R24', '100k', 'LCD_SI GND')
-add('R25', '2k15', 'DISP VOSC')
+add('R25', '2k15', 'OSC_ON VOSC')
 add('C18', '10n_x7r', 'VOSC GND')
 add('U7', 'comparator', 'LCD_COM GND OSC_P OSC_N VOSC')
 add('R26', '4M7', 'VOSC OSC_P')

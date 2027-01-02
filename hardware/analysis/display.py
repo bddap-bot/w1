@@ -4,7 +4,7 @@ import math
 from itertools import product
 
 from circuit import MODULE
-from . import BUF, COMP, HIGH, LCD, MCU, R_HIGH, R_STD, cap, pf, r
+from . import BUF, COMP, HIGH, LCD, MCU, R_HIGH, cap, pf, r
 
 CLOCK = 500_000  # firmware choice, mode 0, MSB first with reversed address
 SETUP, HOLD = 10, 5  # us at U1
@@ -18,6 +18,8 @@ GAP = 7700  # us minimum scheduled low time
 SENSE = any(pin['net'] == 'COM_SENSE' for pin in MODULE)
 FRAME = 0.100  # s budget including first COM wait, checked against corners
 CLEAR = SETUP + 16 * 1e6 / CLOCK + HOLD
+PANEL = 'DISP', 'COM', 'SCS', 'SI', 'SCLK'
+PANEL_R = 37.5  # ohm, U6/16/17 0.6 V at 16 mA
 
 
 def oscillator(out, low):
@@ -28,7 +30,7 @@ def oscillator(out, low):
     for a, b, c, d, e, f, g, h, j, k, m, n, p, q in product((-1, 1), repeat=14):
         ra, rb, rc, rd = r(26, a), r(27, b), r(28, c), r(29, d)
         tau = rd * cap(19, e)  # us
-        rail = low - 0.105 if f < 0 else HIGH  # U6 and R25
+        rail = low - 0.105 if f < 0 else HIGH  # U17 and R25
         # SLVSE13J §5.7 gives 350 mV at 3 mA/5 V only. Carry
         # that entire drop independently each way as an envelope.
         hi = rail - (0.35 if g > 0 else 0)
@@ -104,21 +106,15 @@ def timing(out, low):
     out.lo('T1', 'SCS clear', CLEAR - 0.1, 22.55, 'us', LCD)
     out.lo('T1', 'SCS block', PULSE - 0.1, 153.45, 'us', LCD)
     out.hi('T1', 'still refresh', 60, 7200, 's', 'LD-26X06A p4')
-    for net, i in [('LCD_SCLK', 23), ('LCD_SI', 24)]:
-        drop = R_STD * (HIGH / r(i, -1) + 5e-6)  # allow 5 uA panel
-        out.hi('T1', net + ' high loss/low model', drop, 0.1, 'V', MCU + ' 800 ohm +5uA')
-    out.hi('T1', 'SCS/DISP DC loss', 0.1, 0.1, 'V', BUF + ' 100uA')
-    out.hi('T1', 'DISP initial loss', HIGH * 37.5 / r(25, -1), 0.1, 'V', BUF + ' 0.6V/16mA model')
-    com_i = HIGH / r(29, -1) + HIGH / r(28, -1) + 5e-6 + (1e-6 if SENSE else 0)
-    out.hi('T1', 'COM DC loss model', 37.5 * 5e-6 + r(25, 1) * (com_i + 2e-6) + 0.35 / 0.003 * 2 * com_i, 0.1, 'V',
-        COMP + ' 2x Rout plus U6')
-    for net, resistance in [
-        ('LCD_SI', R_HIGH), ('LCD_SCLK', R_HIGH), ('SCS', 37.5), ('DISP', 37.5), ('LCD_COM', 0.35 / 0.003 * 2),
-    ]:
-        # 20 pF connector/panel allowance. U6 source resistance derived
-        # from 3 V/16 mA VOH. Include R25's load during the rising edge.
+    out.hi('T1', 'panel input DC loss', 0.1, 0.1, 'V', BUF + ' 100uA')
+    out.lo('T1', 'U16/17 serial and DISP in high', low - 0.4, 2.0 + 0.1, 'V', BUF + ' 3V +100mV allowance, ' + MCU)
+    out.lo('T1', 'U17 COM in high', low - 0.105 - 0.35, 2.0 + 0.1, 'V', BUF + ' ' + COMP + ' 3mA drop')
+    out.hi('T1', 'U16/17 in low', 0.4, 0.8 * low / 3, 'V', BUF + ' VT- min ' + MCU + ' ' + COMP)
+    for net in PANEL:
+        # 20 pF connector/panel allowance. Source resistance derived
+        # from 3 V/16 mA VOH.
         c = pf(net) + 20 + (cap(17, 1) * 1e6 if net == 'DISP' else 0)
-        edge = math.log(9) * resistance * c * 0.001
+        edge = math.log(9) * PANEL_R * c * 0.001
         out.hi('T1', net + ' 10-90% edge', edge, 50, 'ns', LCD + f' RC {c:.1f} pF')
     # SCES381O p5 at 3 V: VT+ max 2, VT- 0.8..1.3.
     # Guard ratio over rail tolerance by 50 mV. SCS_AC loses at most

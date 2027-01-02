@@ -3,8 +3,8 @@
 import math
 
 from . import (
-    ACC, AH, ALS, BAR, BQ, BUF, CAT, CLAMPS, COMP, FET, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
-    PIEZO, R_HIGH, RGB, RX, SPARE, SYS_MAX, V3, WHITE, cap, length, r)
+    ACC, AH, ALS, BAR, BQ, BUF, CAT, COMP, FET, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
+    PIEZO, R_HIGH, RGB, RX, SPARE, SWITCH, SYS_MAX, V3, WHITE, cap, length, r)
 from .display import FRAME, SENSE
 from .power import CPU, IR_DROP, IR_MA, PZT_NF, RON, SWITCH_MIC, TONE, led, white_ma
 
@@ -22,9 +22,10 @@ def sleep(out, fractions):
         ('U1 system on full RAM + LFXO', 2.35 + 0.23, MCU + ' T12'),
         ('U2 battery', 4, BQ),
         ('U3 + EN R14', 2 + 0.1, LDO),
+        ('U15 supply and CE', 0.15 + 0.16, SWITCH),
         ('U4/Q6 R1-5 R8-13 R56 USB dead', 0, 'circuit.py no feed'),
         ('U5 hibernate, reset enabled', 4, GAUGE),
-        ('U6 ICC', 0.08, BUF + ' Fig 5-1 upper graph scale, rail inputs'),
+        ('U6/16/17 ICC', 3 * 0.08, BUF + ' Fig 5-1 upper graph scale, rail inputs'),
         ('U6 select ramp', 500 * FRAME / 60, BUF + ' delta ICC during transfers'),
         ('U14 unpowered', 0, 'all MIC pins low, no bias'),
         ('U13 shutdown', 1, CAT + ' max'),
@@ -42,7 +43,7 @@ def sleep(out, fractions):
         ('R53 COM sense', 0.1 if SENSE else 0, 'allow 0.1 input leakage'),
         ('R21/23/24 serial active', sum(V3 * 1e6 / r(i) for i in (21, 23, 24)) * FRAME / 60, 'circuit.py'),
         ('U12 off/D8/BZ1 R37..41', 0.1, 'both bridge pins and IR_EN low, allow 0.1'),
-        ('D5..7 D13 and U3 clamps', (4 + len(CLAMPS)) * 0.1, 'allow 0.1 each at low bias including D7'),
+        ('D5..7 D13', 4 * 0.1, 'allow 0.1 each at low bias including D7'),
         ('Q2..5 off drains/R43..52', 0.4, FET + ' 100 nA each, gates grounded'),
         ('Q7 USB_N pull', 0.1, FET + ' off drain'),
         ('R6/7 STAT and R15 RESET', 0.3, 'allow 0.1 per input, STAT pulls off'),

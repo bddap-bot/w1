@@ -18,7 +18,7 @@ ORIGIN = 100.0, 100.0 + HEIGHT
 LAYERS = ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']
 RULES = dict(clearance=.125, track=.15, edge=.40, drill=.30, via=.50, annular=.10,
              hole_copper=.20, hole_hole=.20, part_hole=.45, via_pad=.10, silk=.15)
-POWER = {'VBUS', 'SYS', 'BAT'}
+POWER = {'VBUS', 'SYS', 'BAT', 'LDO_IN'}
 POWER_TRACK = .25
 POUR_MIN = .20
 POURS = {'F.Cu': 'GND', 'In1.Cu': 'GND', 'In2.Cu': 'V3', 'B.Cu': 'GND'}
