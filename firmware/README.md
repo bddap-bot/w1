@@ -161,7 +161,7 @@ The emulators script every part outside the processor. The [radio model](ble/REA
 
 | ID | Simulated | Still needed |
 | --- | --- | --- |
-| P1 | Enrollment by QR, signed uploads through the GATT receiver | Android uploader and a timed transfer on hardware |
+| P1 | [Android uploader](android/README.md) and CLI sign matching writes from the QR | Time a transfer on hardware |
 | P2 | Two 320 KiB slots, RAM scrubbed before publishing time and a [radio API](nrf/README.md#ble-peripheral) | Check radio timing |
 | P3 | The installed clock confirms after a trial. Interrupted, corrupt, hanging and unconfirmed updates roll back | Verify watchdog resets and retained SRAM on hardware |
 | P4 | The gesture works after any app state. Flash that holds the loader and owner is write-protected. Recovery uploads pass in packet simulation | Show on a real part that an app cannot get past the protection with a whole-chip erase, a configuration write or a soft reset |

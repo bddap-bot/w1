@@ -2,6 +2,8 @@
 
 The [board stack](../nrf/README.md#ble-peripheral) serves signed uploads after QR enrollment, in physical recovery, and on KEY3 from the installed clock's minutes page. Use the [gestures](../README.md#recovery-and-ownership) first. No watch has been built.
 
+Use the [Android uploader](../android/README.md) or the laptop client below.
+
 ## Host
 
 Run `make simulate` at the repository root to exercise both ends without Bluetooth, including acknowledged-write client tests and real Thumb execution. Use Python 3.12. The optional [Bleak client](https://bleak.readthedocs.io/en/latest/api/client.html) sends a package to the loader. From `firmware/` with a private test credential on stdin and binaries linked for both slots, the interface is

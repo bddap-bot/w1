@@ -61,7 +61,7 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 
 | ID | Status | Shown | Left |
 | --- | --- | --- | --- |
-| P1 | Firmware | QR enrollment, stranger refused and 256 KiB in about 40 simulated seconds at a 15 ms interval | Phone app and hardware timing |
+| P1 | Firmware | [Android client](firmware/android/README.md#simulation) and CLI writes matched. QR enrollment, stranger refused and 256 KiB in 39.498 simulated seconds at a 15 ms interval | Camera, GATT and hardware timing |
 | P2 | Pass | Two 320 KiB slots and 256 KiB of RAM. Apps can link the [peripheral](firmware/nrf/README.md#ble-peripheral) within the existing map | |
 | P3 | Firmware | Installed clock reports progress and confirms on watchdog reset in simulation. A missed report rolls back | Verify reset cause and watchdog on hardware |
 | P4 | Firmware | SW4 is not wired to any processor pin. The loader and owner sit behind flash write protection in simulation | Repeat the simulated recovery upload and check protection on a real part |

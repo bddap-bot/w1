@@ -54,15 +54,23 @@ def phone(u, key, app, version, mode):
     assert status[:4] == b'\x0bW1\x01' and status[9:] == bytes(8)
     nonce = yield from att(b'\x0a\x09\0')
     assert nonce == b'\x0b' + challenge(u.stream)
+    writes = None
+    if u.phone_client:
+        writes = u.phone_client(u.pixels, status[1:], nonce[1:], LOCAL, version, app)
     if mode in ('sync', 'time'):
         frame = clock_frame(nonce[1:], LOCAL, key)
+        if writes is not None:
+            assert writes[0] == frame
+            frame = writes.pop(0)
         assert (yield from att(b'\x12\x0d\0' + frame)) == b'\x13'
         if mode == 'time':
             u.finished = True
             yield 3, b'\x02\x13'
             return
     wire = package(nonce[1:], chr(status[4]), version, app, key)
-    for index, frame in enumerate(frames(wire, 244)):
+    if writes is not None:
+        assert writes == list(frames(wire, 244)), 'Android and CLI writes differ'
+    for index, frame in enumerate(writes if writes is not None else frames(wire, 244)):
         if index == 1:
             u.lose_ack = True
         result = yield from att(b'\x12\x0d\0' + frame)
@@ -84,6 +92,7 @@ def phone(u, key, app, version, mode):
 
 class Wireless(Installed):
     def __init__(self, flash, index, enrolling=False):
+        self.phone_client = None
         self.stream = link_samples(index)
         super().__init__(flash, rng=(SEED if enrolling else b'') + self.stream + link_samples(index+1))
         self.link_rng = not enrolling
@@ -262,12 +271,15 @@ def healthy(trial, *, fault=False):
     return running
 
 
-def check_radio():
+def check_radio(phone_client=None):
     blank, _ = load('w1-loader-install', ERASED)
     watch = Wireless(blank, 1, enrolling=True)
     owned = watch.start(ACTIVATE_KEYS)
     key = watch.scan().encode()
     assert key == b'w1d:' + SEED.hex().encode()
+    if phone_client:
+        watch.phone_client = phone_client
+        watch.pixels = bytes(0 if watch.pixel(x, y) else 255 for y in range(128) for x in range(128))
     watch.pressed = 4  # dismiss QR
     with tempfile.TemporaryDirectory() as tmp:
         app = Path(tmp)/'clock.bin'
