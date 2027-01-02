@@ -88,7 +88,7 @@ The default app shows hours, minutes and charge ([P7](../REQUIREMENTS.md#program
 | Keys | Action |
 | --- | --- |
 | KEY1 twice, outside the set page | Flashlight on or off |
-| KEY3 on the minutes page of an installed clock | Request a signed BLE upload. After two minutes without a connection the clock restarts |
+| KEY3 on the minutes page of an installed clock | Request a signed BLE upload. Advertising stops two minutes after entry. An active transfer can finish first |
 | KEY2 | Next page: minutes, seconds, set |
 | KEY1, KEY3 on the set page | Hour or minute forward. Hold to repeat. The page closes after 30 seconds |
 
@@ -130,7 +130,7 @@ A debug probe can read the same results from RAM address 0x20000000, as little-e
 
 The recessed recovery button cuts the processor's power. By design no app can prevent that ([P4](../REQUIREMENTS.md#programming-and-recovery)). Without a key held it only restarts the watch. The loader's gestures have run only in simulation.
 
-1. Hold KEY1. Press and release the recovery button, wait two seconds, then release KEY1. The loader now ignores the installed app. After the gesture window it accepts signed BLE uploads.
+1. Hold KEY1. Press and release the recovery button, wait two seconds, then release KEY1. The loader now ignores the installed app. An enrolled watch accepts signed BLE uploads after the gesture window.
 2. On a watch without an owner, hold KEY1 again for over a second and release it. The watch makes a secret and shows it as a QR code. Scan in private. KEY3 or two minutes clears the code and starts BLE advertising. Save the credential before dismissing it.
 3. To erase a watch and its owner, hold KEY1 and KEY3 together for over five seconds and release them. KEY2 cancels.
 
@@ -158,7 +158,7 @@ The emulators script every part outside the processor. The [radio model](ble/REA
 | P1 | Enrollment by QR, signed uploads through the GATT receiver | Android uploader and a timed transfer on hardware |
 | P2 | Two 320 KiB slots, all RAM cleared for the app and a [radio API](nrf/README.md#ble-peripheral) | Check radio timing |
 | P3 | Interrupted, corrupt, hanging and unconfirmed updates roll back | A health check on the watch. Today only the test harness confirms an app |
-| P4 | The gesture works after any app state. Flash that holds the loader and owner is write-protected | Recovery uploads pass in packet simulation. Show on a real part that an app cannot get past the protection with a whole-chip erase, a configuration write or a soft reset |
+| P4 | The gesture works after any app state. Flash that holds the loader and owner is write-protected. Recovery uploads pass in packet simulation | Show on a real part that an app cannot get past the protection with a whole-chip erase, a configuration write or a soft reset |
 | P5 | Confirmed wipe, resumed after power loss, old owners refused | Check real flash erase and key timing |
 | P6 | The secret comes from the processor's random source after a local gesture | Check the random source on real parts |
 | P7 | The clock and its flashlight | Setting the time by phone and keeping it across restarts ([T2](../REQUIREMENTS.md#display-and-time)) |

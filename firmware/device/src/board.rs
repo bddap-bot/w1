@@ -60,8 +60,11 @@ pub fn command() -> u32 {
     u32::from(w1_nrf::upload_requested())
 }
 
-/// Continue to the app.
-pub fn serve<F: Flash>(flash: &mut F, command: u32) -> Result<bool, Error> {
+/// Serve an app request or continue to the app.
+///
+/// # Safety
+/// Same exclusive startup resources as [listen], plus unclaimed RTC2.
+pub unsafe fn serve<F: Flash>(flash: &mut F, command: u32) -> Result<bool, Error> {
     if command == 1 && w1_recovery::next_slot(flash).is_ok() {
         // SAFETY: before handoff, same resources as physical recovery.
         unsafe {

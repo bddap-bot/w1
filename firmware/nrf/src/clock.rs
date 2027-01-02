@@ -264,10 +264,11 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
             return Err(Error::Clock);
         }
         // KEY3 on the minutes page, after release, on a slot build only.
-        if !seen.keys[2] {
+        if watch.mode != Mode::Minutes || seen.keys[1] {
+            allow_upload = false;
+        } else if !seen.keys[2] {
             allow_upload = true;
         } else if allow_upload
-            && watch.mode == Mode::Minutes
             && watch.buttons.held(Key::Three)
             && controls.io.read(0xe000_ed08) != 0
             && matches!(next, Next::Sleep(_))

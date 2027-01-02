@@ -41,8 +41,16 @@ fn run() -> Result<(), Error> {
     let mut flash = unsafe { w1_nvm::claim(write_power)? };
     // A committed wipe also outranks a retained upload or health report.
     // Check keys first so a damaged intent can still be physically replaced.
-    if keys.is_none() && serve(&mut flash, command)? {
-        return Ok(());
+    if keys.is_none() {
+        #[cfg(feature = "sim")]
+        let served = serve(&mut flash, command)?;
+        // SAFETY: exclusive startup before dispatch, no DMA, RTC2, radio,
+        // TIMER0, PPI or RNG user. Interrupts remain masked.
+        #[cfg(not(feature = "sim"))]
+        let served = unsafe { serve(&mut flash, command)? };
+        if served {
+            return Ok(());
+        }
     }
     // An empty journal is not permission to enroll on incidental power.
     let mut scrub_fault = None;
@@ -220,7 +228,9 @@ fn run() -> Result<(), Error> {
         let shown = ticker.now();
         loop {
             ticker.wait_ticks(8);
-            if !write_power() { return Err(Error::Flash); }
+            if !write_power() {
+                return Err(Error::Flash);
+            }
             if keys.pressed()[2] || ticker.now().wrapping_sub(shown) & 0xffffff >= 120 * 128 {
                 lcd.power_off().map_err(|_| Error::Flash)?;
                 break;

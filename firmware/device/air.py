@@ -11,7 +11,7 @@ from pathlib import Path
 
 from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 
-from board import Installed, ERASED, load
+from installed import Installed, ERASED, load
 from fixture import CLOCK, SEED, SECOND, VECTORS, challenge, frames, link_samples, package
 from handoff import ACTIVATE_KEYS, CANCEL_KEYS, ERASEPAGE
 from machine import LFCLKSTAT, MASK, PPI, RADIO, RESETREAS, RTC, TWIM
@@ -120,6 +120,10 @@ class Wireless(Installed):
             self.first = self.time//2+1750
 
     def connect(self):
+        assert self.read(TIMER) == 1 and self.read(TIMER+0x504) == 0
+        assert self.read(TIMER+0x508) == 3 and self.read(TIMER+0x510) == 4
+        assert self.read(RADIO+0x518) == 0x20300ff
+        assert self.read(RADIO+0x534) == 0x103 and self.read(RADIO+0x538) == 0x65b
         assert self.read(LFCLKSTAT) == self.read(0x4000040c) == 0x10001
         assert self.read(RADIO+0x510) == 3 and self.read(RADIO+0x544) == 150
         assert self.read(RADIO+0x200) == 11 and self.read(RADIO+0x554) == 37
@@ -203,7 +207,7 @@ class Wireless(Installed):
             if self.finished:
                 break
         assert self.finished and self.event > 20
-        assert bool(self.read(RESET) & 4) == (mode == 'full')
+        assert self.read(RESET) == (0x05fa0004 if mode == 'full' else 0)
         return (self.time-start)/2e6
 
 
@@ -211,7 +215,7 @@ def image(u):
     return bytes(u.cpu.mem_read(0, 0x100000))
 
 
-def main():
+def check_radio(stable):
     blank, _ = load('w1-loader-install', ERASED)
     watch = Wireless(blank, 1, enrolling=True)
     owned = watch.start(ACTIVATE_KEYS)
@@ -235,17 +239,26 @@ def main():
         stranger.start(CANCEL_KEYS)
         stranger.run_link(b'w1d:' + SECOND.hex().encode(), app, mode='stranger')
         assert image(stranger) == owned and not stranger.pages
+        assert 8*128 < (stranger.read(RTC+0x540)-stranger.now()) & MASK <= 10*128
+        # Same loader boot, new link, new RNG block after the cooldown.
+        stranger.advance((stranger.read(RTC+0x540)-stranger.now()) & MASK)
+        stranger.first = None
+        stranger.event = stranger.tx = stranger.rx = 0
+        stranger.finished = False
+        stranger.stream = link_samples(3)
+        stranger.execute()
+        stranger.run_link(key, CLOCK/'a.bin')
         # Use the existing confirmed-clock fixture for a normal update.
-        from board import repaired
-        stable = repaired()
         running = Installed(stable)
         running.start()
         assert running.entered == VECTORS['a']
+        running.tap('KEY2').tap('KEY2').press(4).press(6).press(4).press(0)
+        assert not running.read(RESET), 'holding KEY3 out of Set is not a new press'
         running.pressed = 4
         running.execute()
         running.advance(5)
         running.execute()
-        assert running.read(RESET) & 4 and running.read(REQUEST) == 0xb1
+        assert running.read(RESET) == 0x05fa0004 and running.read(REQUEST) == 0xb1
         lost = Wireless(stable, 3)
         lost.set(RESETREAS, 4)
         lost.set(REQUEST, running.read(REQUEST))
@@ -266,4 +279,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    from board import repaired
+    check_radio(repaired())
