@@ -19,9 +19,15 @@ URL = 'https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectS
 BOARDS = 15
 FEES = 'https://jlcpcb.com/help/article/pcb-assembly-price'
 QUOTE = 'https://cart.jlcpcb.com/quote'
-# Assembled: boards made, their price and the freight. Read from the quote page on 1 January 2027
-# for 72 x 72 boards with ORDER.md's options, sent to the US.
-ORDERS = {2: (5, 26.25, 25.54), 5: (5, 26.25, 25.54), 10: (10, 32.85, 25.54), 20: (20, 57.85, 25.54), 50: (50, 80.65, 30.43)}
+CAPABILITY = 'https://jlcpcb.com/capabilities/pcb-assembly-capabilities'
+# Read from the quote page on 1 January 2027 for 72 x 72 boards with ORDER.md's options, sent to the US.
+# The house makes at least five boards.
+ORDERS = 2, 5, 10, 20, 50
+BOARD = {'Bare boards, at least five': (8.00, 8.00, 14.00, 25.00+12.80, 25.00+32.00), 'ENIG finish': (17.20, 17.20, 17.80, 19.00, 22.60),
+         'Material of 0.20 mm via boards': (3.44, 3.44, 3.57, 3.82, 4.59), 'Via holes of 0.20 mm': (17.18, 17.18, 17.83, 19.11, 22.97),
+         'Kelvin test, which those holes require': (16.88, 16.88, 17.23, 17.91, 19.97),
+         'Production file confirmation': (1.05, 1.05, 1.05, 1.05, 1.05)}
+FREIGHT = 25.59, 25.59, 25.59, 25.59, 30.49
 DUTY = .375  # https://jlcpcb.com/help/article/us-tariff-policy-faq, PCB and SMT from 31 December 2026
 HIDDEN_JOINTS = {'BMD-340', 'DLH0010A', 'TDFN-8_2x2', 'LGA-12_2x2', 'HLGA-10_2x2', 'VEML3328', 'LGA-5_3.5x2.65_Mic',
                  'VSOP38338', 'DPY0002A'}
@@ -55,7 +61,7 @@ def price(parts):
     """Cost lines in USD for each order size."""
     joints = sum(bool(side) and not name.startswith('TP') for name, _, side, _, _ in pad_outlines())
     hidden = sum(p.item.footprint in HIDDEN_JOINTS for p in PARTS.values())
-    lines = [('Bare boards, at least five', lambda n: ORDERS[n][1], QUOTE), ('Via holes of 0.20 mm, 110 CNY', lambda n: 16, QUOTE),
+    lines = [*((name, lambda n, usd=usd: usd[ORDERS.index(n)], QUOTE) for name, usd in BOARD.items()),
              ('Parts', parts.get, 'stock.csv'),
              ('Setup, two faces', lambda n: 51.12, FEES), ('Stencils, two faces', lambda n: 16.42, FEES),
              (f'Loading {len(ITEMS)} part reels', lambda n: 1.53*len(ITEMS), FEES),
@@ -65,9 +71,9 @@ def price(parts):
     rows = [(name, *[cost(n) for n in ORDERS], source) for name, cost, source in lines]
     goods = [sum(column) for column in zip(*[r[1:-1] for r in rows])]
     rows.append(('Before freight and duty', *goods, ''))
-    rows.append(('Freight, UPS Express Saver', *[freight for _, _, freight in ORDERS.values()], QUOTE))
+    rows.append(('Freight, UPS Express Saver', *FREIGHT, QUOTE))
     rows.append((f'US duty, {DUTY:.1%} of the goods', *[DUTY*g for g in goods], 'https://jlcpcb.com/help/article/us-tariff-policy-faq'))
-    total = [g*(1+DUTY)+freight for g, (_, _, freight) in zip(goods, ORDERS.values())]
+    total = [g*(1+DUTY)+freight for g, freight in zip(goods, FREIGHT)]
     rows.append(('Delivered', *total, ''))
     rows.append(('Delivered, per assembled board', *[t/n for t, n in zip(total, ORDERS)], ''))
     return rows
@@ -102,6 +108,9 @@ def main():
         for name, *costs, source in priced:
             w.writerow([name, *[f'{c:.2f}' for c in costs], source])
             print(f'{name:52}', *[f'{c:9.2f}' for c in costs])
+        for name, days, source in [('Working days, boards', '3 to 4', QUOTE), ('Working days, assembly', '4 or more', CAPABILITY),
+                                   ('Working days, freight', '2 to 4', QUOTE)]:
+            w.writerow([name, *[days]*len(ORDERS), source])
     if short:
         print('SHORT:', *short)
     if short or wrong:

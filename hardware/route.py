@@ -12,11 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 from math import cos, pi, sin
 from pathlib import Path
 
-from board import ANTENNA, CATHODE_BAR, CORNER, HEIGHT, HERE, POURS, POWER, POWER_TRACK, RULES, TAIL_SLOT, WIDTH, mark_spots, pad_outlines, placement
-from check import slits
-
-MIC_SEAL = 1.5
-BARE_BELLY = 'U8', 'U9', 'U10'  # ST: no copper tracks or vias below its LGA sensors
+from board import ANTENNA, CATHODE_BAR, CORNER, HEIGHT, HERE, POURS, POWER, POWER_TRACK, RULES, SENSOR, TAIL_SLOT, WIDTH, mark_spots, pad_outlines, placement
+from check import BARE_BELLY, MIC_SEAL, PLUG, slits
 
 
 def pads(out):
@@ -33,6 +30,8 @@ def pads(out):
     x0, y0, x1, y1 = TAIL_SLOT
     e = RULES['edge']-RULES['hole_copper']-.05  # the router adds this to a hole's clearance
     write('slot', '-', 'FMB', 'N', ((x0+x1)/2, (y0+y1)/2), [(x0-e, y0-e), (x1+e, y0-e), (x1+e, y1+e), (x0-e, y1+e)])
+    x0, y0, x1, y1 = SENSOR
+    write('sensor', '-', 'FM', 'S', ((x0+x1)/2, (y0+y1)/2), [(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
     where = placement()
     for x, y, _, ref, tilt, size in mark_spots(where, []):
         a, b = (size/2+(CATHODE_BAR/2 if tilt == way else 0) for way in 'xy')
@@ -67,7 +66,7 @@ def main(seeds):
         shared = {'WIDTH': WIDTH, 'HEIGHT': HEIGHT, 'CORNER': CORNER, 'ANTENNA': ANTENNA, 'CLEAR': RULES['clearance'],
                   'EDGE': RULES['edge'], 'VIA': RULES['via']/2, 'TRACKS': f"{RULES['track']/2},{POWER_TRACK/2}",
                   'HOLE_COPPER': RULES['hole_copper'], 'HOLE_PITCH': RULES['drill']+RULES['hole_hole'],
-                  'PART_HOLE': RULES['part_hole'], 'VIA_PAD': RULES['via_pad'],
+                  'PART_HOLE': RULES['part_hole'], 'VIA_PAD': round(PLUG+RULES['mask']+(RULES['drill']-RULES['via'])/2, 6),
                   'POWER': names(POWER), 'PLANES': names(set(POURS.values()))}
         subprocess.run(['g++', '-O3', '-std=c++20', *[f'-D{k}={v}' for k, v in shared.items()], '-o', tmp/'route', HERE/'route.cpp'], check=True)
 
@@ -87,4 +86,4 @@ def main(seeds):
 
 
 if __name__ == '__main__':
-    main([int(seed) for seed in sys.argv[1:]] or [11])
+    main([int(seed) for seed in sys.argv[1:]] or [8])

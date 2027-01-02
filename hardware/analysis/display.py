@@ -4,7 +4,7 @@ import math
 from itertools import product
 
 from circuit import MODULE
-from . import BUF, COMP, HIGH, LCD, MCU, R_HIGH, cap, pf, r
+from . import BUF, COMP, GATE, HIGH, LCD, MCU, R_HIGH, cap, pf, r
 
 CLOCK = 500_000  # firmware choice, mode 0, MSB first with reversed address
 SETUP, HOLD = 10, 5  # us at U1
@@ -13,24 +13,25 @@ BLOCK = 26  # BSP display.rs, multiple lines §6-5-2
 SELECTS = math.ceil(LINES / BLOCK)
 BITS = 16 + BLOCK * (WIDTH + 16)  # mode, address/data/dummy, trailing byte
 PULSE = SETUP + BITS * 1e6 / CLOCK + HOLD
+LAST = PULSE - (SELECTS * BLOCK - LINES) * (WIDTH + 16) * 1e6 / CLOCK  # a full frame's last select
 STRETCH = 100  # us allowance for SPI software overhead and stalls
 GAP = 7700  # us minimum scheduled low time
 SENSE = any(pin['net'] == 'COM_SENSE' for pin in MODULE)
 FRAME = 0.100  # s budget including first COM wait, checked against corners
 CLEAR = SETUP + 16 * 1e6 / CLOCK + HOLD
 PANEL = 'DISP', 'COM', 'SCS', 'SI', 'SCLK'
-PANEL_R = 37.5  # ohm, U6/16/17 0.6 V at 16 mA
+PANEL_R = 42  # ohm, a gate loses 0.5 V at 12 mA from 2.7 V, and U6 less
 
 
 def oscillator(out, low):
     # R26 supplies IN+, R27 returns, R28 gives positive feedback.
     # IN- approaches each output exponentially through R29. Delay
     # continues the ramp past crossing. Evaluate independent signs.
-    periods, widths = [], []
+    periods, widths, short = [], [], [0]
     for a, b, c, d, e, f, g, h, j, k, m, n, p, q in product((-1, 1), repeat=14):
         ra, rb, rc, rd = r(26, a), r(27, b), r(28, c), r(29, d)
         tau = rd * cap(19, e)  # us
-        rail = low - 0.105 if f < 0 else HIGH  # U17 and R25
+        rail = low - 0.105 if f < 0 else HIGH  # U21 and R25
         # SLVSE13J §5.7 gives 350 mV at 3 mA/5 V only. Carry
         # that entire drop independently each way as an envelope.
         hi = rail - (0.35 if g > 0 else 0)
@@ -59,6 +60,8 @@ def oscillator(out, low):
         down = tau * math.log((peak - lower) / (bottom - lower)) + delay
         periods.append(up + down)
         widths.extend((up, down))
+        if up < LAST + STRETCH:
+            short.append(up + down)
     out.bounds('T1', 'COM oscillator', 1e6 / max(periods), 1e6 / min(periods), 54, 65, 'Hz',
         COMP + ' / ' + LCD + ' 16384 corners')
     out.lo('T1', 'EXTCOMIN high', min(widths), 2, 'us', LCD)
@@ -68,11 +71,11 @@ def oscillator(out, low):
     # active edge can occur within a write (§6-5-5).
     if SENSE:
         delay = math.log(10) * r(53, 1) * (pf('COM_SENSE') + 10) * 1e-6
-        start = delay + 20 + 10  # lcd.rs polling + 10us dispatch allowance
+        start = delay + 20 + 30 + 10  # lcd.rs polling and lead + 10us dispatch allowance
         out.bounds('T1', 'select rate while drawing', 1e6 / (max(periods) + start),
             1e6 / (min(periods) - start), 54, 65, 'Hz', LCD + ' T6-3-1 one select per COM rise incl jitter')
         gap = min(periods) - start - PULSE - STRETCH
-        out.lo('T1', 'available gap', gap, GAP, 'us', LCD + ' 20us poll, 10us dispatch, 100us overhead')
+        out.lo('T1', 'available gap', gap, GAP, 'us', LCD + ' 20us poll, 30us lead, 10us dispatch, 100us overhead')
         out.lo('T1', 'COM rise to clear end', CLEAR - 0.1, 5, 'us', LCD + ' p19 while DISP high')
         # First wait can cost a whole period. Subsequent starts
         # track the oscillator, so polling delays do not accumulate.
@@ -80,11 +83,13 @@ def oscillator(out, low):
         out.hi('T1', 'first full frame', latency / 1000, FRAME * 1000, 'ms', LCD + ' incl initial wait')
         out.lo('T1', 'full frames', 1e6 / (SELECTS * max(periods)), 10, 'Hz',
             f'{LCD} {BLOCK} lines/select, {SELECTS} selects, continuous')
+        # COM already low after the last select costs display.rs one more rise.
+        out.hi('T1', 'frame with a short COM high', (SELECTS + 1) * max(short) / 1000, FRAME * 1000, 'ms', 'display.rs flush')
         out.need('T1', 'COM phase tracking', 'verify no missed rises, timeout, equality during writes and still mode')
-        out.lo('T1', 'COM sense high', low - 0.105 - 0.35 - 1e-6 * r(53, 1), 0.7 * low, 'V', MCU + ' allow 1uA')
-        out.hi('T1', 'COM sense low', 0.35 + 1e-6 * r(53, 1), 0.3 * low, 'V', MCU)
+        out.lo('T1', 'COM sense high', low - 0.1 - 1e-6 * r(53, 1), 0.7 * low, 'V', f'{MCU} {GATE} allow 1uA')
+        out.hi('T1', 'COM sense low', 0.1 + 1e-6 * r(53, 1), 0.3 * low, 'V', MCU)
         out.info(
-            'T1', 'COM sense leakage budget', 1e6 * (0.3 * low - 0.455) / r(53, 1), '>=', 1, 'uA', MCU + ' high level'
+            'T1', 'COM sense leakage budget', 1e6 * (0.3 * low - 0.1) / r(53, 1), '>=', 1, 'uA', MCU + ' high level'
         )
     else:
         out.lo('T1', 'async COM setup to SCS fall', 0, 5, 'us', LCD + ' p19, phase unconstrained')
@@ -106,14 +111,14 @@ def timing(out, low):
     out.lo('T1', 'SCS clear', CLEAR - 0.1, 22.55, 'us', LCD)
     out.lo('T1', 'SCS block', PULSE - 0.1, 153.45, 'us', LCD)
     out.hi('T1', 'still refresh', 60, 7200, 's', 'LD-26X06A p4')
-    out.hi('T1', 'panel input DC loss', 0.1, 0.1, 'V', BUF + ' 100uA')
-    out.lo('T1', 'U16/17 serial and DISP in high', low - 0.4, 2.0 + 0.1, 'V', BUF + ' 3V +100mV allowance, ' + MCU)
-    out.lo('T1', 'U17 COM in high', low - 0.105 - 0.35, 2.0 + 0.1, 'V', BUF + ' ' + COMP + ' 3mA drop')
-    out.hi('T1', 'U16/17 in low', 0.4, 0.8 * low / 3, 'V', BUF + ' VT- min ' + MCU + ' ' + COMP)
+    out.hi('T1', 'panel input DC loss', 0.1, 0.1, 'V', GATE + ' 100uA')
+    out.lo('T1', 'gates serial in high', low - 0.4, 2.0, 'V', GATE + ', ' + MCU)
+    out.lo('T1', 'U21 COM in high', low - 0.105 - 0.35, 2.0, 'V', GATE + ' ' + COMP + ' 3mA drop')
+    out.hi('T1', 'gates in low', 0.4, 0.7, 'V', GATE + ' ' + MCU + ' ' + COMP)
     for net in PANEL:
         # 20 pF connector/panel allowance. Source resistance derived
         # from 3 V/16 mA VOH.
-        c = pf(net) + 20 + (cap(17, 1) * 1e6 if net == 'DISP' else 0)
+        c = pf(net) + 20
         edge = math.log(9) * PANEL_R * c * 0.001
         out.hi('T1', net + ' 10-90% edge', edge, 50, 'ns', LCD + f' RC {c:.1f} pF')
     # SCES381O p5 at 3 V: VT+ max 2, VT- 0.8..1.3.
@@ -156,7 +161,6 @@ def timing(out, low):
     )
     # LD-26X06A fig 6-1, TLV7031 tON typical 200us x2.
     ready = -r(25, 1) * cap(18, 1) * math.log1p(-1.6 / (low - 0.1)) + 400
-    out.info('T1', 'DISP capacitor reference', cap(17), '>=', 0.1, 'uF', 'LD-26X06A Fig 9-1 optional, verify edge')
     out.lo('E4', 'clear then DISP to first draw', 1000, ready + 60, 'us', LCD + ' T3+T4 and ' + COMP)
     out.lo('E4', 'clear then DISP low to off', 1000, 30, 'us', LCD + ' T6')
     out.detail(

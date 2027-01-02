@@ -2,7 +2,6 @@
 from functools import cache
 from itertools import combinations, product
 from pathlib import Path
-import hashlib
 import sys
 
 import cadquery as cq
@@ -13,6 +12,7 @@ import thermal
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'hardware'))
 import board
+from analysis.power import MODELLED
 from sexp import find, one, text
 
 OUT = ROOT / 'dist' / 'case'
@@ -38,7 +38,7 @@ HEIGHTS = dict(U1=1.9, U2=.8, U3=1.1, U4=.6, U5=.8, U6=1.1, U7=1.1,
                U8=.75, U9=.8, U10=.75, U11=.6, U12=.8, MK1=1.1,
                J1=3.25, J2=5.5, J3=1, J4=2.95, BZ1=1.9, Y1=.9,
                D8=1.12, D9=.8, D10=.8, D11=1, D12=.7)
-CHIPS = {'SC-70-6': 1.1, 'C_0603': .9, 'C_0402': .55, 'R_0402': .4, 'SOT-523': .8,
+CHIPS = {'SC-70-6': 1.1, 'C_0603': .9, 'C_0402': .55, 'R_0402': .4, 'R_0603': .55, 'SOT-23': 1.12, 'SOT-553': .62, 'SOT-523': .8,
          'SOD-523': .7, 'DPY0002A': .55, 'EVQP7J01P': 1.35}
 
 
@@ -156,7 +156,7 @@ SLOT, BAR, SPAN = 1.55, 1.2, 21
 COST = {  # purchase quantities for five except filament and ink
     'ANBEER 20 mm': 5*6.95, 'SF2': 5*1.89, 'Dura-Lar .020': 10.99,
     '61395': 14.95, '410H': 9.98, 'Tegaderm': 9.19, '4993': 1.50,
-    'PETG and ink': 2.,
+    'TG-A6200': .58, 'PETG and ink': 2.,
 }
 
 
@@ -198,6 +198,8 @@ def covers(parts):
         parts[f'LCD pad {i}'] = centered_box(x, y, 3, 1, 0, PAD)
     for i, (x, y) in enumerate([(6, 29.8), (13, 19.95), (25, 29.8)]):
         parts[f'Pack pad {i}'] = centered_box(x, y, 3, 1, -T-FOAM, -T)
+    x0, y0, x1, y1 = board.SENSOR
+    parts['Heat pad'] = box(x0, x1, y0, y1, -T-FOAM, -T).cut(*(parts[n] for n in P if P[n][0] == 'B'))
     for name, z in [('Front bond', FACE), ('Rear bond', -AFT)]:
         parts[name] = box(LEFT, RIGHT, SOUTH, NORTH, z, z+BOND, 1.5).cut(
             box(WEST, EAST, LOW, HIGH, z-.5, z+.5, .8))
@@ -373,7 +375,7 @@ def interfaces(watch, check):
     insulating = {
         'PETG': {'Frame'},
         'PET': {'Lens', 'Back', 'Collar', 'Guard'},
-        'silicone': {'Stopper'},
+        'silicone': {'Stopper', 'Heat pad'},
         'PBT and PTFE': {'SF2', 'Filter'},
         'urethane film': {'Mic skin', 'Sound skin', 'USB skin', 'Debug skin', 'Keys',
                           'Optics', 'Reset skin'},
@@ -660,8 +662,12 @@ def requirements(parts, check):
     check('W4 shell to lining', 0, watch['Lining'].distance(watch['J1']))
     check('W4 collar land at J1 sides', USB_W-4.55-PRINT-REGISTER-XY, .5)
     check('W4 collar land above and below', USB_H-1.68-PRINT-REGISTER-XY, .5)
-    print("W5 case mesh placement", hashlib.sha256((ROOT/'hardware/placement.csv').read_bytes()).hexdigest())
-    check('W5 load and boundary cases', thermal.screen(watch, P, bounds, board.TAIL_SLOT), 27)
+    for pitch in (.5, .75, 1):
+        for state, peak in thermal.screen(watch, P, bounds, board.TAIL_SLOT, board.SENSOR, board.SENSOR_COPPER, pitch).items():
+            check(f'W5 {state}, {pitch} mm mesh, analysis allows for', MODELLED[state][1], round(peak, 2))
+    # For the record, a pad and a pack that conduct half as well.
+    thermal.screen(watch, P, bounds, board.TAIL_SLOT, board.SENSOR, board.SENSOR_COPPER, 1,
+                   pad=thermal.PAD/2, spread=2*thermal.SPREAD)
     print('W4 insulating covers and USB collar modelled. IEC strike and dielectric breakdown UNPROVEN.')
     for w in ('Red', 'Black'):
         check('IO6 '+w+' to compass', watch[w].distance(watch['U10']), .25)

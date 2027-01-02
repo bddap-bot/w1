@@ -29,7 +29,7 @@ def check_supply():
     """A flat pack blocks flash writes unless USB power is present."""
     flash, _ = load('w1-loader-install', ERASED)
     for millivolts, usb, missing, allowed in [
-        (3320, False, False, True), (3319, False, False, False), (3319, True, False, True),
+        (3340, False, False, True), (3339, False, False, False), (3339, True, False, True),
         (4000, False, True, False), (4000, True, True, True),
     ]:
         u = Installed(flash, rng=SEED)

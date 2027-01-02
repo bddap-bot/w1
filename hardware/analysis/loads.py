@@ -3,8 +3,8 @@
 import math
 
 from . import (
-    ACC, AH, ALS, BAR, BQ, BUF, CAT, COMP, FET, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
-    PIEZO, R_HIGH, RGB, RX, SPARE, SWITCH, SYS_MAX, V3, WHITE, cap, length, r)
+    ACC, AH, ALS, BAR, BQ, BUF, CAT, COMP, DETECT, FET, GATE, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO, MAG, MCU, MIC, MIN_AH, PACK,
+    PIEZO, R_HIGH, RGB, RX, SPARE, SWITCH, SYS_MAX, TMP, V3, WHITE, cap, length, r)
 from .display import FRAME, SENSE
 from .power import CPU, IR_DROP, IR_MA, PZT_NF, RON, SWITCH_MIC, TONE, led, white_ma
 
@@ -23,16 +23,19 @@ def sleep(out, fractions):
         ('U2 battery', 4, BQ),
         ('U3 + EN R14', 2 + 0.1, LDO),
         ('U15 supply and CE', 0.15 + 0.16, SWITCH),
-        ('U4/Q6 R1-5 R8-13 R56 R58 D14 USB dead', 0, 'circuit.py no feed'),
+        ('U4', 0.5, TMP),
+        ('Q6 R1-5 R8-13 R56 R58 D14 USB dead', 0, 'circuit.py no feed'),
         ('U5 hibernate, reset enabled', 4, GAUGE),
-        ('U6/16/17 ICC', 3 * 0.08, BUF + ' Fig 5-1 upper graph scale, rail inputs'),
+        ('U6 ICC', 0.08, BUF + ' Fig 5-1 upper graph scale, rail inputs'),
+        ('U16/17/19/20/21 ICC', 5 * 0.1, GATE),
         ('U6 select ramp', 500 * FRAME / 60, BUF + ' delta ICC during transfers'),
         ('U14 unpowered', 0, 'all MIC pins low, no bias'),
         ('U13 shutdown', 1, CAT + ' max'),
         ('U7 quiescent', 0.335, COMP),
         ('R26..28 worst divider', V3 * 1e6 / (r(26) + 1 / (1 / r(27) + 1 / r(28))), 'circuit.py'),
         ('R29/C19 and panel COM', 65 * V3 * (cap(19) / 3 + 0.00005), LCD + ' CVf, 50 pF'),
-        ('R22 DISP held high', V3 * 1e6 / r(22), 'circuit.py'),
+        ('U18', 0.25, DETECT),
+        ('R22 and R67 DISP held high, R68 COM', V3 * 1e6 * (1 / r(22) + 1 / r(67) + 0.5 / r(68)), 'circuit.py'),
         ('U8 power down', 0.05, ACC),
         ('U9 power down', 0.9, BAR),
         ('U10 power down', 1.5, MAG),

@@ -5,27 +5,33 @@ pass  unconnected items: 0
 pass  board differs from schematic: 0
 pass  KiCad electrical rules: 0
 pass  narrowest pad: 0.250, needs 0.250 U2.1
-pass  gap between pads of different nets: 0.150, needs 0.150 U8.2 U8.1
-pass  mask web between openings: 0.150, needs 0.100 U8.2 U8.1
-pass  via hole to via hole: 0.383, needs 0.200 (23.9, 28.7, 'SCL') (23.6, 29.2, 'VT')
-pass  plugged via hole to mask opening: 0.350, needs 0.350 (33.35, 19.45) D8.K
+pass  gap between pads of different nets: 0.150, needs 0.150 U4.2 U4.1
+pass  mask web between openings: 0.150, needs 0.100 U4.2 U4.1
+pass  via hole to via hole: 0.383, needs 0.200 (12.05, 21.6, 'DISP') (11.55, 21.9, 'GND')
+pass  plugged via hole to mask opening: 0.350, needs 0.350 (33.35, 16.65) D8.K
 pass  via hole to component hole: 0.578, needs 0.450 (1.0, 23.55) tab26.x
-pass  component hole to tracks: 0.325, needs 0.200 
+pass  component hole to tracks: 0.268, needs 0.200 
 pass  narrowest track: 0.150, needs 0.150 
+pass  via to microphone seal: 1.730, needs 1.500 
+pass  copper tracks to the belly of U8: 0.175, needs 0.000 
+pass  copper tracks to the belly of U9: 0.105, needs 0.000 
+pass  copper tracks to the belly of U10: 0.275, needs 0.000 
+pass  other copper and vias to the pack sensor: 0.137, needs 0.000 
+pass  share of the pack sensor free of tracks: 0.824, needs 0.700 
 pass  slits in one net between its own tracks: 0
-pass  0402 to 0402 spacing: 0.220, needs 0.150 C15 R55
+pass  0402 to 0402 spacing: 0.210, needs 0.150 R10 R9
 pass  0402 to 0603 spacing: 0.245, needs 0.180 C19 R4
-pass  0402 to QFN spacing: 1.015, needs 1.000 C9 U5
+pass  0402 to QFN spacing: 1.020, needs 1.000 R41 U12
 pass  0402 to SOT spacing: 0.270, needs 0.200 R43 Q2
-pass  0402 to other spacing: 0.270, needs 0.200 D6 R17
+pass  0402 to other spacing: 0.280, needs 0.200 D5 R7
 pass  0603 to 0603 spacing: 0.250, needs 0.180 C4 C2
 pass  0603 to QFN spacing: 1.025, needs 1.000 U2 C1
 pass  0603 to SOT spacing: 0.275, needs 0.200 Q5 C8
-pass  0603 to other spacing: 0.575, needs 0.200 SW4 C34
+pass  0603 to other spacing: 0.425, needs 0.200 MK1 C29
 pass  QFN to QFN spacing: 1.050, needs 1.000 U5 U2
-pass  QFN to SOT spacing: 2.450, needs 1.000 U7 U2
+pass  QFN to SOT spacing: 2.610, needs 1.000 U7 U2
 pass  QFN to other spacing: 0.600, needs 0.500 U12 SW2
-pass  SOT to SOT spacing: 0.850, needs 0.400 U17 U6
+pass  SOT to SOT spacing: 0.650, needs 0.400 U13 U6
 pass  SOT to other spacing: 0.350, needs 0.200 D10 Q5
 pass  other to other spacing: 0.200, needs 0.200 J4 J2
 pass  BOM and placement references differ: 0

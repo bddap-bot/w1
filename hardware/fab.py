@@ -22,7 +22,7 @@ GERBERS = {'F.Cu': 'GTL', 'In1.Cu': 'G1', 'In2.Cu': 'G2', 'B.Cu': 'GBL', 'F.Mask
 # Degrees from this library's zero to the assembly library's zero, per land pattern.
 # https://github.com/matthewlai/JLCKicadTools/blob/master/jlc_kicad_tools/cpl_rotations_db.csv lists the packages
 # in general, not these parts. The silkscreen marks decide, so a wrong row costs a correction and not a board.
-TURN = {'TSOT-23-5': 180, 'SOT-563': 180, 'SOT-523': 180, 'SC-70-5': 180, 'SC-70-6': 180, 'S2B-PH-SM4-TB': 180,
+TURN = {'SOT-23': 180, 'SOT-553': 180, 'TSOT-23-5': 180, 'SOT-563': 180, 'SOT-523': 180, 'SC-70-5': 180, 'SC-70-6': 180, 'S2B-PH-SM4-TB': 180,
         'SM03B-SRSS-TB': 180, 'DLH0010A': 270, 'TDFN-8_2x2': 270, 'LGA-12_2x2': 270, 'HLGA-10_2x2': 270}
 
 

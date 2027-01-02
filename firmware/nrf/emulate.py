@@ -101,9 +101,17 @@ def check_power():
     u = start()
     u.tap('KEY1').tap('KEY1')
     u.fail_power()
-    assert not u.high('FLASH') and not u.high('LCD_DISP')
+    assert not u.high('FLASH') and not u.shown()
+    u.screen = [bytes(16)]*128
+    u.sagging = True
+    for _ in range(2):
+        u.sleep()
+        assert not u.dirty, 'nothing reaches the display until V3 is back'
+    u.sagging = False
     u.sleep()
-    assert not u.high('FLASH') and u.high('LCD_DISP') and u.big() == '00:01', 'only the light stays off'
+    assert not u.high('FLASH') and u.shown() and u.big() == '00:03', 'only the light stays off'
+    u.sleep()
+    assert 0 < u.dirty < 64, 'the image is redrawn once'
     u = start(parts=missing(0x36))
     assert u.charge() == '--%' and not u.off
 

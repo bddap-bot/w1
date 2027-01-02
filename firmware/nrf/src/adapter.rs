@@ -172,6 +172,8 @@ pub fn usb_power() -> bool {
 
 const GPIOTE: u32 = 0x4000_6000;
 const PPI: u32 = 0x4001_f000;
+/// Compare V3 with 2.5 V.
+const POFCON: u32 = 12 << 1 | 1;
 /// Each light has its own GPIOTE channel, so that hardware can clear it.
 const LIGHTS: [Pin; 4] = [FLASH, RGB_R, RGB_G, RGB_B];
 
@@ -179,45 +181,39 @@ fn light_task(light: usize, on: bool) -> u32 {
     GPIOTE + if on { 0x030 } else { 0x060 } + 4 * light as u32
 }
 
-/// The GPIOTE channel after the lights. Once an app gives it DISP, it overrides
-/// the GPIO latch. Until then its tasks do nothing.
-pub(crate) fn display_task(on: bool) -> u32 {
-    light_task(LIGHTS.len(), on)
-}
-
 /// Let the power-fail comparator stop the lights, the infrared carrier and the
-/// sounder, and take DISP low, by itself when V3 falls below 2.5 V, before the
-/// processor resets. DISP stops COM, so the panel's inputs are low before its
-/// supply goes. Call this before starting the display. It works only while
-/// HFCLK runs, so not in an ordinary sleep. The loader must
+/// sounder by itself when V3 falls below 2.5 V, before the processor resets. It
+/// works only while HFCLK runs, so not in an ordinary sleep. The loader must
 /// not call this, because its flash driver needs the comparator off.
 #[cfg_attr(not(any(feature = "clock", feature = "selftest")), allow(dead_code))]
 pub(crate) fn shed_loads_on_power_fail(io: &mut Io) {
     const STOP_WAVES: [u32; 2] = [0x4001_c004, 0x4002_d004];
-    io.write(GPIOTE + 0x510 + 4 * LIGHTS.len() as u32, LCD_DISP.psel() << 8 | 3);
     let tasks = [0, 1, 2, 3].map(|light| light_task(light, false));
-    // The radio uses channel 6.
-    let channels = [0, 1, 2, 3, 4, 5, 7];
-    let tasks = tasks.into_iter().chain(STOP_WAVES).chain([display_task(false)]);
-    for (channel, task) in channels.into_iter().zip(tasks) {
-        let channel = PPI + 0x510 + 8 * channel;
+    for (channel, task) in tasks.into_iter().chain(STOP_WAVES).enumerate() {
+        let channel = PPI + 0x510 + 8 * channel as u32;
         io.write(channel, CLOCK + 0x108); // POFWARN
         io.write(channel + 4, task);
     }
-    io.write(PPI + 0x504, 0b1011_1111);
-    io.write(CLOCK + 0x510, 12 << 1 | 1);
+    io.write(PPI + 0x504, 0b11_1111);
+    io.write(CLOCK + 0x510, POFCON);
 }
 
-/// Whether the comparator has fired since the last call. After a real failure
-/// the processor resets during the wait.
+/// Whether the comparator has shed the loads and they have not been taken back.
+#[cfg_attr(not(any(feature = "clock", feature = "selftest")), allow(dead_code))]
+pub(crate) fn supply_failed(io: &Io) -> bool {
+    io.read(CLOCK + 0x108) != 0
+}
+
+/// After a failure, whether the supply now holds. Until it does, the loads stay
+/// shed and the next call asks again.
 #[cfg_attr(not(any(feature = "clock", feature = "selftest")), allow(dead_code))]
 pub(crate) fn supply_recovered(io: &mut Io) -> bool {
-    if io.read(CLOCK + 0x108) == 0 {
-        return false;
-    }
-    io.wait_ms(100);
     io.write(CLOCK + 0x108, 0);
-    true
+    // Only a falling edge or switching on fires the comparator.
+    io.write(CLOCK + 0x510, 0);
+    io.write(CLOCK + 0x510, POFCON);
+    io.wait_ms(100);
+    !supply_failed(io)
 }
 
 /// Keys, charger status and visible lights.

@@ -2,7 +2,7 @@
 use crate::{
     adapter::{
         config, is_high, park, restore_pins, shed_loads_on_power_fail, start_hfxo, stop_hfxo,
-        supply_recovered,
+        supply_failed, supply_recovered,
         PULLED_UP, PULL_UP,
     },
     power, retained,
@@ -262,8 +262,8 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
     let mut lit = false;
     let mut allow_upload = false;
     loop {
-        if supply_recovered(&mut controls.io) {
-            lcd.resume()?;
+        if supply_failed(&controls.io) && supply_recovered(&mut controls.io) {
+            lcd.refresh()?;
         }
         let seen = inputs(controls, &ticker);
         let next = watch.step(&mut lcd, seen, || battery::read(&mut bus).ok())?;
@@ -359,7 +359,12 @@ mod tests {
         type Error = ();
         fn select(&mut self, _: bool) {}
         fn display(&mut self, _: bool) {}
-        fn await_com_rise(&mut self) {}
+        fn await_com_rise(&mut self) -> bool {
+            true
+        }
+        fn com(&mut self) -> bool {
+            true
+        }
         fn delay_us(&mut self, _: u16) {}
         fn write(&mut self, _: &[u8]) -> Result<(), ()> {
             Ok(())
@@ -531,7 +536,12 @@ mod tests {
             type Error = ();
             fn select(&mut self, _: bool) {}
             fn display(&mut self, _: bool) {}
-            fn await_com_rise(&mut self) {}
+            fn await_com_rise(&mut self) -> bool {
+                true
+            }
+            fn com(&mut self) -> bool {
+                true
+            }
             fn delay_us(&mut self, _: u16) {}
             fn write(&mut self, bytes: &[u8]) -> Result<(), ()> {
                 self.0.set(self.0.get() + (bytes.len() - 2) / 18);

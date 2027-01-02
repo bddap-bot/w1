@@ -27,6 +27,7 @@ class Operator(Machine):
         self.pages = []
         self.polls = 0
         self.forgets_cable = False
+        self.dip = ()  # first words of a page, or the combined frame, during which V3 dips
         self.com_period = 16_400
         self.together = []
 
@@ -50,11 +51,16 @@ class Operator(Machine):
         super().sense(cpu, access, addr, size, value, bank)
 
     def respond(self, lines):
+        if not self.shown():
+            return
         if not self.pages or self.pages[-1] != lines:
             self.pages.append(lines)
             if lines[1] == 'THEN BLUE?':
                 return  # watch a few rounds first
         text = ' '.join(filter(None, lines))
+        if self.dip and text.startswith(str(self.dip)):
+            self.dip = ()
+            self.fail_power()
         for start, mask in self.answers.items():
             if text.startswith(start):
                 self.pressed = mask
@@ -72,6 +78,9 @@ class Operator(Machine):
     def write(self, cpu, access, addr, size, value, data):
         super().write(cpu, access, addr, size, value, data)
         if addr == 0x40001000 and self.read(REPORT + 4) == 1:
+            if self.dip == len(self.together):
+                self.dip = ()
+                self.fail_power()
             self.together.append((self.high('FLASH'), self.rgb(), self.running(0x4002d000),
                                   self.running(0x4001c000), self.high('IR_EN'),
                                   bool(self.read(0x4001d000))))
@@ -158,6 +167,8 @@ CASES = {
     'combined test on USB': ((), ('ALL',), {}, lambda u: setattr(u, 'forgets_cable', True)),
     'fast COM': ((), ('DISPLAY',), {}, lambda u: setattr(u, 'com_period', 15_200)),
     'dead radio crystal': ((), ('DISPLAY', 'RADIO', 'CRYSTAL', 'ALL'), {}, lambda u: setattr(u, 'hfxo', False)),
+    'dip with the lights on': ((), (), {}, lambda u: setattr(u, 'dip', '2 WHITE')),
+    'dip with every load on': ((), ('ALL',), {}, lambda u: setattr(u, 'dip', 50)),
     'dead key': ((), ('KEYS',), {'W1 TEST PRESS KEY2': 0}, nothing),
     'no charger': ((), ('USB',), {'CHARGER': 0}, nothing),
     'no answer': ((), ('RADIO',), {'PHONE SCAN': 0}, nothing),

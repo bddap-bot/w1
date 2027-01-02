@@ -1,6 +1,6 @@
 //! The display on SPIM2, with SCS and DISP as plain outputs.
 use crate::{
-    adapter::{display_task, event, is_high, set, DISCONNECTED, MAX_POLLS},
+    adapter::{event, is_high, set, DISCONNECTED, MAX_POLLS},
     Error, Io,
 };
 use w1_bsp::{
@@ -18,17 +18,28 @@ const SENT: u32 = SPIM + 0x54c;
 /// SPIM2 knows 125 kHz steps in powers of two.
 const FREQUENCY: u32 = 0x0200_0000 * (SCLK_HZ / 125_000);
 const _: () = assert!(SCLK_HZ == 500_000);
-/// Lets V3 settle, and keeps the clear of an app a select period away from
-/// that of the loader.
-const SETTLE_MS: u16 = 16;
+/// U18 on the board holds the display's inputs low for up to 270 ms after V3
+/// rises, and would swallow a clear.
+const SETTLE_MS: u16 = 300;
 const COM_POLL_US: u16 = 20;
+/// No COM that runs on keeps a wait this long: its longest period is 18.5 ms,
+/// and U18 holds the display off for at least 130 ms.
+const COM_STOPPED_US: u32 = 30_000;
+/// COM and DISP can rise together when U18 lets go. Sharp asks for this long
+/// from either to SCS.
+const LEAD_US: u16 = 30;
 /// More than two of the longest COM periods, 18.5 ms.
-const COM_TIMEOUT_US: u16 = 40_000;
+const COM_TIMEOUT_US: u32 = 40_000;
+/// COM that was running and stops means that a dip of V3 made U18 hold the
+/// display off. Outlast that.
+const HELD_US: u32 = 320_000;
 
 /// The display transport. Draw through `w1_bsp::display::Display`.
 pub struct Lcd {
     pub(crate) io: Io,
     stalled: bool,
+    /// The last wait saw COM rise, or there was none yet.
+    com: bool,
 }
 
 impl Lcd {
@@ -53,7 +64,7 @@ impl Lcd {
         ] {
             io.write(SPIM + register, value);
         }
-        Self { io, stalled: false }
+        Self { io, stalled: false, com: true }
     }
 
     /// Clear the pixels an earlier program left, then release SPIM2.
@@ -86,19 +97,28 @@ impl Panel for Lcd {
 
     fn display(&mut self, on: bool) {
         set(&mut self.io, LCD_DISP, on);
-        self.io.write(display_task(on), 1);
     }
 
-    fn await_com_rise(&mut self) {
+    fn await_com_rise(&mut self) -> bool {
+        let timeout = if self.com { HELD_US } else { COM_TIMEOUT_US };
         let mut before = true;
-        for _ in 0..COM_TIMEOUT_US / COM_POLL_US {
+        for poll in 0..timeout / u32::from(COM_POLL_US) {
             let now = is_high(&self.io, COM_SENSE);
             if now && !before {
-                return;
+                let ran = self.com && poll < COM_STOPPED_US / u32::from(COM_POLL_US);
+                self.com = true;
+                self.io.wait_us(LEAD_US);
+                return ran;
             }
             before = now;
             self.io.wait_us(COM_POLL_US);
         }
+        self.com = false;
+        true
+    }
+
+    fn com(&mut self) -> bool {
+        is_high(&self.io, COM_SENSE)
     }
 
     fn delay_us(&mut self, micros: u16) {

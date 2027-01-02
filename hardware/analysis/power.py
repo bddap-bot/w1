@@ -1,14 +1,13 @@
 """Supply envelopes, current paths, charge control and heat."""
 
-import hashlib
 import math
 import re
 
 from board import HERE
 from circuit import PARTS
 from . import (
-    ACC, BIAS, SAMSUNG, AH, ALS, BAR, BQ, BUF, CABLE, CAT, COMP, CUTOFF, FET, FULL, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO,
-    LOW, MAG, MCU, MIC, MIN_AH, PACK, R_HIGH, R_STD, RX, SOURCE_MIN, SWITCH, SYS_MAX, TMP, USB, V3, VBUS_MAX, VBUS_MIN, bulk, cap, caps, dist, drive,
+    ACC, BIAS, SAMSUNG, AH, ALS, BAR, BQ, BUF, CABLE, CAT, COMP, CUTOFF, DETECT, FET, FULL, GATE, GAUGE, HIGH, IR, IR_DUTY, LCD, LDO,
+    LOW, MAG, MCU, MIC, MIN_AH, PACK, R_HIGH, RELEASE, R_STD, RX, SOURCE_MIN, SWITCH, SYS_MAX, TMP, TRIP_MAX, USB, V3, VBUS_MAX, VBUS_MIN, bulk, cap, caps, dist, drive,
     path, pf, r, value)
 
 # VCC and VCCH tied to V3 select normal mode. Read the firmware
@@ -16,7 +15,7 @@ from . import (
 # give 1.7..2.8 V. Flag unrecognized firmware and show the V28 screen.
 POF_SRC = '4413_417 v1.9 pp84-85,96-97,155'
 adapter = HERE.parent / 'firmware/nrf/src/adapter.rs'
-codes = re.findall(r'^\s*io\.write\(CLOCK \+ 0x510, (\d+) << 1 \| 1\);',
+codes = re.findall(r'^const POFCON: u32 = (\d+) << 1 \| 1;',
                    adapter.read_text() if adapter.exists() else '', re.M)
 POF_KNOWN = len(codes) == 1 and 4 <= int(codes[0]) <= 15
 POF = (13 + int(codes[0])) / 10 if POF_KNOWN else 2.8
@@ -42,7 +41,8 @@ PRE_MIN, PRE_MAX = 0.2 * CC_MIN * 0.9, 0.2 * CC_MAX * 1.1
 # DS31783 p2. 1.8 V Rds(max), +50% hot.
 RON = 0.7 * 1.5
 # Allow one full BQ path R even at lighter currents, +50% low V, hot.
-BAT_R = path('BAT') + path('SYS') + 0.14 * 1.5 + 0.10  # allow harness/return
+PACK_R = path('BAT') + 0.10  # allow harness/return
+BAT_R = PACK_R + path('SYS') + 0.14 * 1.5
 USB_R = path('VBUS') + path('SYS') + 0.47 * 1.5 + 0.05
 CPU = 3.3  # UBX T1 DCDC mA, 64 MHz flash
 RADIO = 4.8  # UBX T1, firmware cap 0 dBm
@@ -163,7 +163,7 @@ def supply(out, load):
     q_edge = switched(27, r(40, -1)) + switched(18, r(25, -1))
     if SWITCH_MIC:
         q_edge += switched(25, 1)  # full charge, no guaranteed minimum driver R
-    q_edge += (cap(17, 1) + 0.002 * 1.5 * PZT_NF) * HIGH + 5 * 0.001474
+    q_edge += 0.002 * 1.5 * PZT_NF * HIGH + 5 * 0.001474
     vstep = (load * 0.010 + q_edge) / bulk('V3') + load * 0.05 / 1000
     sstep = usb_load * (0.010 / (bulk('SYS') + bulk('LDO_IN')) + 0.05 / 1000)
     floor = CUTOFF - draw(CUTOFF) * BAT_R / 1000
@@ -186,6 +186,7 @@ def supply(out, load):
         worst = min(worst, step)
         out.lo('E3', name + ' V3 load step', step, 2.7, 'V', f'10 us, 50 mOhm + {q_edge:.2f} uC simultaneous edges')
         out.lo('E3', name + ' step vs nominal POF', step, POF, 'V', POF_SRC + ' adapter.rs PPI load shed')
+        out.lo('E3', name + ' step vs U18 trip', step, TRIP_MAX, 'V', DETECT + ' +2%')
         out.lo('E3', name + ' step vs early POF', step, POF_EARLY, 'V', POF_SRC + ' +5%, no blanking assumed')
     # A dip of SYS below V3 opens U15. V3 then falls until U15 sees 250 mV
     # and closes again. Fig 8 gives 40 us at 3.6 V and 95 at 1.8, so 47
@@ -193,13 +194,15 @@ def supply(out, load):
     reclose = floor - 0.250 - load * 0.047 * 1.25 / bulk('V3')
     out.lo('E3', 'V3 if U15 opens near cutoff', reclose, 2.7, 'V', SWITCH + ' no credit for its body diode')
     low = min(LOW, min(rails.values()) - dropout) - load * path('V3') / 1000
+    out.lo('E3', 'static V3 vs U18 release', low, RELEASE, 'V', DETECT + ' +2%, 1.5% hysteresis')
     out.lo('E3', 'static V3 vs early POF', low, POF_EARLY, 'V', POF_SRC + ' can fire on enable')
     out.lo('B7', 'static V3 vs POF rearm', low, POF_REARM, 'V', POF_SRC + ' +60mV, full load restored')
     out.need('E3', 'POFWARN pulse response', POF_SRC + ' scope V3, POFWARN, outputs and rearm after shedding')
     peak = HIGH + load * (0.010 / bulk('V3') + 0.05 / 1000)
     out.hi('E3', 'V3 release overshoot', peak, 3.3, 'V', LCD + ' 10 us')
     for name, minimum, maximum, src, drop in [
-        ('U1', 1.75, 3.6, MCU, 0), ('J3', 2.7, 3.3, LCD, 0), ('U6/16/17', 1.65, 5.5, BUF, 0),
+        ('U1', 1.75, 3.6, MCU, 0), ('J3', 2.7, 3.3, LCD, 0), ('U6', 1.65, 5.5, BUF, 0),
+        ('U16/17/19..21', 1.65, 5.5, GATE, 0),
         ('U7', 1.6, 6.5, COMP, 0.1 + 0.005 * r(25, 1) / 1000), ('U8', 1.62, 3.6, ACC, 0),
         ('U9', 1.7, 3.6, BAR, 0), ('U10', 1.71, 3.6, MAG, 0), ('U11', 2.6, 3.6, ALS, 0),
         ('U14', 1.65, 5.5, BUF, MIC_DROP), ('MK1', 1.65, 3.63, MIC, MIC_DROP),
@@ -240,7 +243,7 @@ def supply(out, load):
     out.hi('E5', 'U1 rise current limited', ramp_ms(min(610, ILIM, 500) - 12.5), 60, 'ms', MCU)
     # Battery FET already on at LDO start. Rising hysteresis does
     # not apply. Battery-only restart at cutoff is separate from USB E5.
-    loop = path('BAT') + 0.10
+    loop = PACK_R
     out.info('E5', 'pack surge at BAT', CUTOFF - 1.1 * loop, '>=', 3, 'V',
         BQ + ' falling, 60us deglitch, ' + LDO + ' 1.1A typ')
     out.info('E5', 'BAT surge sensitivity', CUTOFF - surge * loop / 1000, '>=', 3, 'V',
@@ -265,7 +268,7 @@ def capacitors(out, peak):
         'EN': SYS_PEAK,
         'VT': VBUS_MAX,
         'CHG_OK': VBUS_MAX,
-        **dict.fromkeys(('V3', 'XL1', 'XL2', 'DISP', 'VOSC', 'OSC_N', 'MAG_C1', 'IR_VS', 'MIC_EN'), peak),
+        **dict.fromkeys(('V3', 'XL1', 'XL2', 'VOSC', 'OSC_N', 'MAG_C1', 'IR_VS', 'MIC_EN'), peak),
     }
     for i, nets in caps.items():
         rating = float(value(f'C{i}').split()[1][:-1])
@@ -305,15 +308,15 @@ def capacitors(out, peak):
         out.lo('B7', net + ' effective', bulk(net), 1, 'uF', LDO if net == 'V3' else 'SLUSF65B §7.2')
     out.lo('B7', 'LDO_IN effective with U15 on', bulk('LDO_IN') + bulk('SYS'), 1, 'uF', LDO)
     for i, nominal, src in [
-        (5, 0.1, TMP), (9, 0.1, GAUGE), (10, 0.1, MCU), (13, 1, LCD), (14, 1, LCD), (15, 0.1, BUF),
+        (35, 0.1, TMP), (9, 0.1, GAUGE), (10, 0.1, MCU), (13, 1, LCD), (14, 1, LCD), (15, 0.1, BUF),
         (18, 0.1, COMP), (20, 0.1, ACC), (21, 0.1, BAR), (22, 0.1, MAG), (23, 0.22, MAG), (24, 0.1, ALS),
-        (25, 0.1, MIC), (31, 0.1, BUF), (33, 0.1, BUF), (27, 0.1, RX), (30, 1, CAT),
+        (25, 0.1, MIC), (31, 0.1, GATE), (33, 0.1, GATE), (36, 0.1, GATE), (27, 0.1, RX), (30, 1, CAT),
     ]:
         out.info('B7', f'C{i} effective vs nominal', cap(i, -1), '>=', nominal, 'uF',
             src + ' no guaranteed effective minimum')
         if i != 18:  # C18 filtered oscillator, checked by delay and collapse
             out.lo('B7', f'C{i} local nominal', cap(i), nominal, 'uF', src + ' bypass screen')
-    for i, ic in [(8, 8), (29, 10), (25, 14)]:
+    for i, ic in [(8, 8), (29, 10), (25, 14), (35, 4), (15, 6), (31, 16), (36, 19), (31, 17), (33, 20), (33, 21)]:
         out.info('B7', f'C{i} to U{ic} centers', dist(f'C{i}', f'U{ic}'), '<=', 5, 'mm',
             'placement.csv local bypass screen')
     out.lo('B7', 'C18 VOSC droop reserve', cap(18, -1), 0.00005 * HIGH / 0.1, 'uF', COMP + ' 50pF step, 100mV screen')
@@ -324,18 +327,27 @@ def capacitors(out, peak):
     out.lo('B7', 'U10 bulk incl shared', bulk('V3'), 10, 'uF', 'DocID030621 §5')
 
 
+# State: milliwatts case/thermal.py is given, and the hottest rear or rim point in
+# C it finds on any of its meshes. case/watch.py fails if a mesh runs hotter.
+MODELLED = {
+    'USB, keys driven high and held': (430, 42.1),
+    'pack, everything on, keys driven': (370, 40.9),
+    'USB, charging until U4 refuses': (605, 41.1),
+}
+
+
 def off_delay_ms():
     # D14 drops C28 to TMP390 VOL(max) plus 0.24 V (BAT54X at 0.1 mA) through
     # R61, five time constants.
     # R56 and R58 then take it from there to DMG1012T Vth(min), ignoring leakage.
     share = r(58, 1) / (r(58, 1) + r(56, -1))
     tau = 1 / (1 / r(56, 1) + 1 / r(58, 1)) * bulk('CHG_OK', 1) / 1000
-    return 5 * r(61, 1) * bulk('CHG_OK', 1) / 1e6 + tau * math.log((0.4 + 0.24 - 0.4 * share) / (0.5 - 0.4 * share))
+    return 5 * r(61, 1) * bulk('CHG_OK', 1) / 1000 + tau * math.log((0.4 + 0.24 - 0.4 * share) / (0.5 - 0.4 * share))
 
 
 def heat(out, load, usb_load, pack_load, fault):
-    # One figure for the worn case, rounded up from case/thermal.py's hottest load.
-    theta = 28
+    # One figure for the worn case, rounded up from case/thermal.py at every sustained load.
+    theta = 29.2
     # Replace all_on's six pull-ups with USB_N/STAT conflicts and
     # explicit key states. Held inputs and forced outputs are alternatives.
     # SCL, SDA held low draw through pulls, an opposed ACK is a
@@ -358,7 +370,7 @@ def heat(out, load, usb_load, pack_load, fault):
     for label, current in ledger.items():
         out.detail(f'  {label:36} {current:7.3f} mA {current * 5.25:8.3f} mW')
     total = sum(ledger.values())
-    out.hi('W5', '5.25V after cutoff', 5.25 * total, 13000 / 28, 'mW', f'{total:.4f} mA, 28K/W worn screen')
+    out.hi('W5', '5.25V after cutoff', 5.25 * total, 13000 / theta, 'mW', f'{total:.4f} mA, {theta}K/W worn screen')
     for net, current in zip(KEYS, held):
         out.detail(f'  {net} held via R{KEYS[net]} and {PULL_K}k pull  +{current:.4f} mA ({MCU})')
     battery = pack_load - INTERNAL + ma(HIGH, 34) + forced
@@ -382,24 +394,23 @@ def heat(out, load, usb_load, pack_load, fault):
     ]:
         out.hi('W5', name + ' worn', 30 + theta * watts, 43, 'C',
             f'W1 case {watts:.4f} W, {theta} K/W, need <= {13 / watts:.2f} K/W')
-    # case/thermal.py at .75, 1 and 2 mm, h=4+5.37, 35 C wrist coupled via webbing
-    # at 20 W/m2/K, 3 mm gap beside. The worst of the three meshes for each load.
-    placement = hashlib.sha256((HERE / 'placement.csv').read_bytes()).hexdigest()
-    out.proof('W5', 'case mesh placement',
-        placement == '7776dd8b57a11711436633f61149cfbe654a6d836221412b634c47c874777039',
-        'case/thermal.py ran at this placement. Rerun it if placement changes')
+    # case/thermal.py, h=4+5.37, 35 C wrist coupled via webbing
+    # at 20 W/m2/K, 3 mm gap beside.
     delay = 0.75 + off_delay_ms() / 1000
-    charging = VBUS_MAX * held_load + 1000 * charge_loss(VBUS_MAX)
-    for state, load_mw, modelled, celsius in [
-        ('USB, keys driven high and held', 1000 * driven, 430, 41.69),
-        ('pack, everything on, keys driven', CV_MAX * (battery - ir * (1 - IR_DUTY)), 370, 40.77),
-        # Allow additional lag into 5 J/K of case and pack (5 g, 1 J/g/K),
-        # on top of the 600 s mesh peak.
-        ('USB, charging until U4 refuses', charging, 605, 41.12 + 0.605 * max(0, delay - 1) / 5),
+    charging = 1000 * (driven + charge_loss(VBUS_MAX))
+    for state, load_mw in [
+        ('USB, keys driven high and held', 1000 * driven),
+        ('pack, everything on, keys driven', CV_MAX * (battery - ir * (1 - IR_DUTY))),
+        ('USB, charging until U4 refuses', charging),
     ]:
+        modelled, celsius = MODELLED[state]
+        if load_mw is charging:
+            # Allow additional lag into 5 J/K of case and pack (5 g, 1 J/g/K),
+            # on top of the 600 s mesh peak.
+            celsius += 0.001 * modelled * max(0, delay - 1) / 5
         out.hi('W5', state + ' load', load_mw, modelled, 'mW', 'the load case/thermal.py was given')
         out.hi('W5', state + ' rear/rim', celsius, 43, 'C', 'case/thermal.py')
-    out.info('W5', 'driven keys 28K/W sensitivity', 30 + theta * driven, '<=', 43, 'C',
+    out.info('W5', 'driven keys sensitivity', 30 + theta * driven, '<=', 43, 'C',
         f'W1 worn screen at {driven * 1000:.3f}mW, needs <= {13 / driven:.2f} K/W')
     out.need('W5', 'cutoff on wrist', 'case/thermal.py with 605mW maintained reaches 46.81C, see E1')
     # Additional local rise from JEDEC theta JA. Check both charge foldback
@@ -417,10 +428,10 @@ def heat(out, load, usb_load, pack_load, fault):
     out.hi('E6', 'U2 junction with contention', shell + 68.3 * fault_u2, 125, 'C', BQ)
     out.hi('E6', 'U3 junction with contention', shell + 230.6 * fault_u3, 125, 'C', LDO)
     out.hi('E6', 'U3 power with contention', fault_u3, (125 - shell) / 230.6, 'W', LDO)
-    return charge * theta, fault_u2
+    return charge * theta
 
 
-def thermostat(out, rise, charger_w):
+def thermostat(out, rise):
     # TMP390A2 T7-1/2. Codes are nominal at 25 C, not continuous
     # interpolations. ±1% and 100 ppm/K required for decoding.
     hot = HOT
@@ -435,19 +446,26 @@ def thermostat(out, rise, charger_w):
         out.hi('E1', f'R{i} TCR', tcr, 100, 'ppm/K', TMP + ' Uni-Royal WG p3')
         out.hi('E1', f'R{i} SET capacitance', pf('SETA' if i == 9 else 'SETB') + 10, 50, 'pF', TMP + ' 10pF pad')
     out.need('E1', 'SET resistors life drift <=0.2%', TMP + ' require supplier qualification')
-    vt = VBUS_MIN - r(8, 1) * (0.000250 * 1.5 + VBUS_MAX / r(11, -1))
-    out.bounds('E1', 'U4 VT startup', vt, VBUS_MAX, 1.62, 5.5, 'V', TMP + ' peak x1.5')
+    vt = VBUS_MIN - r(8, 1) * VBUS_MAX / (r(11, -1) + r(65, -1))
+    # R11 and R65 as U4, R56 and D14 see them, each way round.
+    source_r = 1 / (1 / r(65, 1) + 1 / (r(11, 1) + r(8, 1)))
+    source_min = r(65, -1) / (r(65, -1) + r(11, 1) + r(8, 1))
+    foot = 1 / (1 / r(65, 1) + 1 / (r(56, 1) + r(58, 1)))
+    source_max = foot / (foot + r(11, -1) + r(8, -1))
+    for volts, what in ((VBUS_MAX, 'highest'), (4.8, 'middling')):
+        out.hi('E1', f'TEMP_OK over U4 supply, {what} USB', volts * source_max - min(4.5 * 0.98, volts - 0.35), 0.3, 'V',
+            f'{TMP} §6.3 pull-up, {BQ} SYS 4.5 V -2% or 0.35 V under USB')
+    out.bounds('E1', 'U4 on SYS', CUTOFF - 0.5, SYS_PEAK, 1.62, 5.5, 'V', TMP + ' 0.5V path allowance')
     # Divide including leakage, two 0.1 uA open drains + 1 uA gate.
     rail = VBUS_MIN
     off = (rail / r(12, 1) - 2e-6) / (1 / r(12, 1) + 1 / r(13, -1))  # allow CE + Q6 2u
-    share = r(58, -1) / (r(58, -1) + r(56, 1) + r(11, 1))
-    gate = (vt - 1.2e-6 * r(11, 1)) * share - 1e-6 / (1 / r(58, 1) + 1 / r(56, 1))
+    share = r(58, -1) / (r(58, -1) + r(56, 1) + source_r)
+    gate = (VBUS_MIN * source_min - 1.2e-6 * source_r) * share - 1e-6 / (1 / r(58, 1) + 1 / r(56, 1))
     out.lo('E1', 'Q6 enable Vgs', gate, 1.0, 'V', FET + ' Vth max at 250 uA, CE needs the next row')
     out.hi('E1', 'Q6 sink to hold CE low', ma(VBUS_MAX, 12) * 1000 + 1, 250, 'uA', FET)
     out.lo('E1', 'Q7 USB sense Vgs', vt, 1.8, 'V', FET)
     out.hi('E1', 'CE charging low', VBUS_MAX * RON / r(12, -1), 0.4, 'V', BQ)
     out.lo('E1', 'CE inhibit high', off, 1.3, 'V', BQ + ' CE high leaves SYS alive')
-    out.hi('E1', 'U4 VDD sink load drop', VBUS_MAX - vt, VBUS_MIN - 1.62, 'V', TMP)
     out.hi('E1', 'TEMP_OK pull-down', ma(VBUS_MAX, 11), 3, 'mA', TMP)
     off_gate = 0.4 * r(58, 1) / (r(58, 1) + r(56, -1))
     out.hi('E1', 'Q6 off threshold screen', off_gate, 0.5, 'V', FET + ' Vth at 250 uA')
@@ -459,9 +477,9 @@ def thermostat(out, rise, charger_w):
     # IGSS with applied VGS is not a current source charging the
     # gate from ground. Use maximum VOL and check Q6 separately.
     discharge = off_delay_ms()
-    top = r(58, 1) / (r(58, 1) + r(11, -1) + r(56, -1))
+    top = source_max * r(58, 1) / (r(58, 1) + r(56, -1))
     out.hi('E1', 'U4 sink incl C28', ma(VBUS_MAX, 11) + ma(VBUS_MAX, 56) + ma(VBUS_MAX * top, 61), 3, 'mA', TMP)
-    charging_r = 1 / (1 / r(58, -1) + 1 / (r(11, -1) + r(56, -1)))
+    charging_r = 1 / (1 / r(58, -1) + 1 / r(56, -1))
     start = -charging_r * cg * math.log1p(-0.5 / (VBUS_MAX * top + charging_r * 1.2e-6)) / 1000
     out.info('E1', 'CHG_OK earliest enable', start, '>=', 1.5 * (10 + 0.65), 'ms', TMP + ' reset + conversion x1.5')
     # A replug too short to reset U4 keeps its standing refusal. A longer one
@@ -490,10 +508,8 @@ def thermostat(out, rise, charger_w):
     out.hi('E1', 'Q6 stop delay', discharge, (45 - hot - 1.5 - 0.75) * 1000, 'ms', TMP + ' 1K/s, VOL=0.4')
     out.bounds('E1', 'trip incl drift', cold - 1.5 - lag - self_heat, hot + 1.5 + lag, 0, 45, 'C',
         f'{TMP} 1K/s, self {self_heat:.2f}K, delay {lag:.3f}s')
-    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 5.82 - self_heat - lag, '>=', 0, 'C',
-        'sensitivity only, 5.82K from hot model')
-    out.need('E1', 'cell offset during inhibit',
-        f'{TMP} U2 {gap:.1f}mm, spreading {spread * charger_w:.2f}K, hot/cold replug and lag')
+    out.need('E1', 'pack against U4 through the heat pad',
+        'case/thermal.py holds the cell in 0..45C from every history it tries, pad fitted')
     out.hi('E2', 'sensor charging at 25', 25 + rise + self_heat + spread * (VBUS_MAX - 2.9) * CC_MAX / 1000,
         hot - 1.5, 'C', TMP + ' case + U2 spread, else pauses')
 

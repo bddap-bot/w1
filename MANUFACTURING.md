@@ -24,7 +24,9 @@ In mm. `python3 hardware/check.py` enforces the W1 column, and [checks.txt](hard
 | [Frame](https://jlcpcb.com/help/article/how-to-add-edge-rails-fiducials-for-pcb-assembly-order) | Rails 5 wide, three fiducials on each face, tooling holes | Three 1.0 fiducials on each face, four 2.0 tooling holes |
 | [Lot](https://jlcpcb.com/capabilities/pcb-assembly-capabilities) | 5 bare boards, 2 assembled | 2 or more assembled |
 
-The module's maker asks for no copper beyond 4.40 mm from the board edge at the antenna. W1 starts its copper at 4.70 to allow for fabrication and placement error.
+The module's maker asks for no copper within 4.40 mm of the board edge at the antenna. W1's pours, tracks and vias start at 4.70. Only the module's own pad 1 reaches 4.40, where its maker's land pattern puts it.
+
+The stencil needs 0.12 mm foil or thinner for J3, whose maker draws its openings for 0.12. U2 has its maker's paste drawing and U5 its maker's land pattern, with four paste openings 0.10 apart.
 
 ## Package
 

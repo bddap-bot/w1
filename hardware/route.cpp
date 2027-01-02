@@ -23,7 +23,7 @@ const double SAG = .003;  // for polygons standing in for round corners, and for
 const double HALF[2] = {TRACKS};  // signal, power
 const int NX = int(WIDTH / G) + 1, NY = int(HEIGHT / G) + 1, N = NX * NY, L = 3;
 const char *NAMES[L] = {"F.Cu", "In2.Cu", "B.Cu"};
-const float LAYER_COST[L] = {1, 2.2f, 1};
+const float LAYER_COST[L] = {1, 8, 1};
 const float VIA_COST = 14, BEND = .6f, NARROW = 3;
 const int FREE = -1, BLOCKED = -2;
 

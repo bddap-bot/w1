@@ -184,7 +184,11 @@ MCU = 'UBX-19033353 T1,6,7,10'
 GPIO = '4413_417 GPIO electrical'
 GAUGE = '19-6171 p2'
 TMP = 'SBOS904A pp4-5, T7-1/2'
-BUF = 'SCES381O pp4-6'
+BUF, GATE = 'SCES381O pp4-6', 'DS32199 pp3-4'
+DETECT = 'SLVSES2J pp8-9'
+TRIP_MIN, TRIP_MAX = 2.64*0.98, 2.64*1.02
+RELEASE = TRIP_MAX*1.015
+HOLD = {'DISP': 67, 'COM': 68, 'SCS': 69, 'SI': 70, 'SCLK': 71}
 COMP = 'SLVSE13J §§5.1-5.8'
 FET = 'DS31783 p2'
 ACC, BAR, MAG = 'DocID029682 T5', 'DocID030890 T4', 'DocID030621 T5,11'
@@ -232,7 +236,8 @@ def inventory(out):
         ('Q', range(2, 9), 'DMG1012T'),
     ]:
         devices.update({prefix + str(i): part for i in group})
-    devices.update(U14='SN74LVC2G17', U15='LM66100', U16='SN74LVC2G17', U17='SN74LVC2G17')
+    devices.update(U14='SN74LVC2G17', U15='LM66100', U18='TLV809EA26')
+    devices.update({f'U{i}': '74LVC1G08' for i in (16, 17, 19, 20, 21)})
     devices['U13'] = 'CAT4002A'
     changed = [ref for ref, expected in devices.items() if ref not in PARTS or value(ref) != expected]
     missing = sorted(set(nets()) - set(length))
@@ -248,8 +253,8 @@ def inventory(out):
         'R3': 'ILIM', 'R4': 'ISET', 'R9': 'SETA', 'R10': 'SETB', 'R11': 'TEMP_OK', 'R14': 'EN', 'R21': 'SCS_AC',
         'R22': 'LCD_DISP', 'R25': 'VOSC', 'R26': 'OSC_P', 'R27': 'OSC_P', 'R28': 'LCD_COM', 'R29': 'OSC_N',
         'R30': 'SDA', 'R31': 'SCL', 'R32': 'SDA', 'R33': 'SCL', 'U14': 'MIC_CK', 'R35': 'MIC_D', 'MK1': 'MIC_EN',
-        'R54': 'SCS_R', 'R43': 'IR_GATE', 'C32': 'IR_GATE', 'R56': 'CHG_OK', 'R58': 'CHG_OK', 'R47': 'WHITE_SET', 'R60': 'WHITE_BAT', 'R57': 'EN_SW', 'R59': 'C3_R', 'R40': 'IR_VS',
-        'R41': 'IR_RX', 'R49': 'IRLED_A', 'C16': 'SCS_AC', 'C17': 'DISP', 'C18': 'VOSC', 'C19': 'OSC_N',
+        'R54': 'SCS_R', 'R65': 'TEMP_OK', **{f'R{i}': net for net, i in HOLD.items()}, 'R43': 'IR_GATE', 'C32': 'IR_GATE', 'R56': 'CHG_OK', 'R58': 'CHG_OK', 'R47': 'WHITE_SET', 'R60': 'WHITE_BAT', 'R57': 'EN_SW', 'R59': 'C3_R', 'R40': 'IR_VS',
+        'R41': 'IR_RX', 'R49': 'IRLED_A', 'C16': 'SCS_AC', 'C18': 'VOSC', 'C19': 'OSC_N',
         'C26': 'BZ_A', 'C27': 'IR_VS',
     }
     if 'COM_SENSE' in nets():

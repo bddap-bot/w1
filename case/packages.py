@@ -75,6 +75,7 @@ def mesh(shape):
 # This datum belongs to the package, independent of placement and land movement.
 LIBRARY = {
     'R_0402': (None, -.43, 0), 'C_0402': (None, -.42, 0), 'C_0603': (None, -.7, 0),
+    'R_0603': (None, -.7, 0), 'SOT-23': ('mould', -1.1, .95), 'SOT-553': ('mould', -.71, .5),
     'SC-70-5': ('mould', -.98, .65), 'SC-70-6': ('mould', -.98, .65),
     'TSOT-23-5': ('mould', -1.25, .95), 'SOD-523': ('mould', -.72, 0),
     'SOT-563': ('mould', -.71, .5), 'Crystal_3215': ('mould', 1.25, 0),

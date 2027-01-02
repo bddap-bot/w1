@@ -6,7 +6,7 @@ from itertools import product
 
 from circuit import MODULE, PARTS, nets
 from . import (
-    ACC, ALS, BQ, BUF, CAT, FET, GAUGE, GPIO, PINS, drive, HIGH, IR, LCD, LDO, MCU, R_HIGH, MIC, RGB, RX, SYS_MAX, VBUS_MAX, WHITE, cap,
+    ACC, AH, ALS, BQ, BUF, CAT, FET, GAUGE, GPIO, PINS, drive, HIGH, IR, LCD, LDO, MCU, R_HIGH, MIC, RGB, RX, SYS_MAX, VBUS_MAX, WHITE, cap,
     nominal, path, pf, r, value, vias)
 from .power import CV_MAX, KEYS, PULL_K, adapter, IR_DROP, IR_MA, MIC_DROP, MIC_MA, RON, led, ma
 
@@ -192,7 +192,7 @@ def stress(out, low):
             voltage = currents[i] * r(i, -1) / 1000
         elif i == 40:
             voltage = r(i, 1) * IR_MA / 1000
-        elif i in (56, 58):
+        elif i in (56, 58, 65):
             voltage = VBUS_MAX
         power = voltage**2 * 1000 / r(i, -1)
         out.hi('E6', f'{ref} {part.item.value}', power, 62.5, 'mW', part.item.maker + ' 0402 1/16 W')

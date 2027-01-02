@@ -39,7 +39,6 @@ with open(FIRMWARE.parent / 'hardware/pins.csv') as f:
             if re.fullmatch(r'P\d\.\d+', row['pin']) and row['net'] not in ('-', 'GND')}
 KEYS = ('KEY1', 'KEY2', 'KEY3')
 LIGHTS = ('FLASH', 'RGB_R', 'RGB_G', 'RGB_B')
-TASKED = (*LIGHTS, 'LCD_DISP')  # by GPIOTE channel
 AUX = ('AUX1', 'AUX2', 'AUX3', 'AUX4')
 WAKES = (*KEYS, 'USB_N', 'STAT1', 'STAT2')
 
@@ -189,6 +188,9 @@ class Machine(Glass):
         self.parts = Parts()
         self.selected = None
         self.lcd_fault = None  # 'short', 'hang' or 'stuck'
+        self.sagging = False  # V3 stays below the comparator's threshold
+        self.held = 270_000  # us waited at which U18 lets go of the display's inputs
+        self.waited = 0  # us in Io::wait_us and asleep
         self.com = 0  # reads of its level since DISP rose
         self.com_runs = True
         self.lit = set()
@@ -243,8 +245,8 @@ class Machine(Glass):
 
     def high(self, net):
         pin = PINS[net]
-        if net in TASKED:
-            channel = TASKED.index(net)
+        if net in LIGHTS:
+            channel = LIGHTS.index(net)
             if self.read(GPIOTE + 0x510 + 4*channel):  # GPIOTE owns the pin
                 return net in self.lit
         return bool(self.read(pin.port + 0x504) & pin.mask) and self.read(pin.config) & 1 == 1
@@ -261,7 +263,7 @@ class Machine(Glass):
         if net in ('STAT1', 'STAT2'):
             return self.stat[net == 'STAT2']
         if net == 'COM_SENSE':
-            return self.high('LCD_DISP') and self.com // 8 % 2 == 0
+            return self.shown() and self.com // 8 % 2 == 0
         if net == 'MOTION_INT':
             return self.parts.interrupt()
         if net == 'IR_RX':
@@ -274,11 +276,15 @@ class Machine(Glass):
         return True
 
     def sense(self, cpu, access, addr, size, value, bank):
-        if bank == PINS['COM_SENSE'].bank and self.com_runs and self.high('LCD_DISP'):
+        if bank == PINS['COM_SENSE'].bank and self.com_runs and self.shown():
             self.com += 1
         levels = sum(pin.mask for net, pin in PINS.items()
                      if pin.bank == bank and self.level(net))
         self.set(GPIO[bank] + 0x510, levels)
+
+    def shown(self):
+        """Whether the panel sees DISP high. U18 gates all five of its inputs."""
+        return self.high('LCD_DISP') and not self.sagging and self.waited >= self.held
 
     def rgb(self):
         return ''.join(c for c in 'RGB' if self.high('RGB_' + c))
@@ -302,17 +308,18 @@ class Machine(Glass):
     def select(self, high):
         if high:
             assert self.selected is None, 'display selected twice'
-            if self.com_runs and self.high('LCD_DISP'):
-                assert self.com % 16 == 0 and self.com, 'selected as COM rises'
+            if self.com_runs and self.shown():
+                assert self.com % 16 == 0 and self.com, 'selected as COM rises, but not with DISP'
             self.selected = bytearray()
         elif self.selected is not None:
             data, self.selected = bytes(self.selected), None
-            if data:
+            if data and not self.sagging and self.waited >= self.held:
                 self.receive(data)
 
     # Time
 
     def finish_loop(self, cpu, addr, size, register):
+        self.waited += cpu.reg_read(UC_ARM_REG_R0 + register)/22
         cpu.reg_write(UC_ARM_REG_R0 + register, 1)
 
     def now(self):
@@ -325,6 +332,7 @@ class Machine(Glass):
 
     def advance(self, ticks):
         self.time = (self.time // TICK + ticks) * TICK
+        self.waited += ticks*TICK/2
 
     def running(self, pwm):
         return bool(self.read(pwm + 0x500)) and bool(self.read(pwm + 8))
@@ -365,6 +373,7 @@ class Machine(Glass):
         if offset == 0 and self.hfxo:
             self.set(CLOCK + 0x100, 1)
             self.set(CLOCK + 0x40c, 0x10001)
+            self.compare()
         elif offset == 4:
             self.set(CLOCK + 0x40c, 0)
         elif offset == 8:
@@ -375,26 +384,32 @@ class Machine(Glass):
             assert value == 1
             self.off = True
             self.cpu.emu_stop()
+        elif offset == 0x510:
+            self.set(CLOCK + 0x510, value)
+            self.compare()
 
     def light(self, offset, value):
         for task, change in ((0x30, self.lit.add), (0x60, self.lit.discard)):
-            if task <= offset < task + 20:
-                net = TASKED[(offset - task)//4]
-                if net == 'LCD_DISP' and net not in self.lit:
-                    self.com = 0
-                change(net)
+            if task <= offset < task + 16:
+                change(LIGHTS[(offset - task)//4])
                 if self.rgb() != (self.light_log or [''])[-1]:
                     self.light_log.append(self.rgb())
-        if 0x510 <= offset < 0x524:
-            net = TASKED[(offset - 0x510)//4]
+        if offset & ~0xf == 0x510:
+            net = LIGHTS[(offset & 0xf)//4]
             assert value == PINS[net].psel << 8 | 3
             self.lit.discard(net)
+
+    def compare(self):
+        """Switched on with V3 already low, the comparator fires as if V3 had just fallen."""
+        if self.sagging and self.read(CLOCK + 0x510) == 0x19 and self.read(CLOCK + 0x40c) == 0x10001:
+            self.fail_power()
 
     def fail_power(self):
         """V3 falls below the comparator's threshold."""
         assert self.read(CLOCK + 0x510) == 0x19
         assert self.read(CLOCK + 0x40c) == 0x10001, 'the comparator sleeps without HFCLK'
         self.set(CLOCK + 0x108, 1)
+        self.held, self.com = self.waited + 270_000, 0
         for channel in range(20):
             if self.read(PPI + 0x504) & 1 << channel:
                 assert self.read(PPI + 0x510 + 8*channel) == CLOCK + 0x108

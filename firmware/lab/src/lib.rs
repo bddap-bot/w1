@@ -32,7 +32,12 @@ impl Panel for Screen {
     type Error = Infallible;
     fn select(&mut self, _: bool) {}
     fn display(&mut self, _: bool) {}
-    fn await_com_rise(&mut self) {}
+    fn await_com_rise(&mut self) -> bool {
+        true
+    }
+    fn com(&mut self) -> bool {
+        true
+    }
     fn delay_us(&mut self, _: u16) {}
     fn write(&mut self, _: &[u8]) -> Result<(), Self::Error> {
         Ok(())

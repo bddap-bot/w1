@@ -241,7 +241,7 @@ def layer(obj):
         return .1
     if name == 'Strap':
         return -.96
-    if name in ('Red','Black','Pack','PH') or name.startswith('Pack pad'):
+    if name in ('Red','Black','Pack','PH') or name.startswith(('Pack pad', 'Heat pad')):
         return -.49
     if name in ('Glass','Tail') or name.startswith('LCD pad'):
         return .39

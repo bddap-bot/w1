@@ -12,17 +12,19 @@ from math import hypot
 from pathlib import Path
 
 import fab
-from board import HERE, RULES, extents, gap, pad_outlines, placement, route_rows, tab_holes
+from board import HERE, RULES, SENSOR, SENSOR_COPPER, extents, gap, pad_outlines, placement, route_rows, tab_holes
 from circuit import ITEMS, PARTS
 from fab import OUT, TURN
 
 SMD_PAD, SMD_PAD_GAP, WEB, SLIT, PLUG = .25, .15, .10, .25, .35
 # https://jlcpcb.com/help/article/minimum-spacing-for-smd-components names these families.
-# W1 holds QFN's 1.00 to every package and 0.20 wherever the page is silent.
-FAMILY = {'R_0402': '0402', 'C_0402': '0402', 'DPY0002A': '0402', 'C_0603': '0603', 'DLH0010A': 'QFN',
-          'TDFN-8_2x2': 'QFN', 'VSOP38338': 'QFN', 'TSOT-23-5': 'SOT', 'SOT-523': 'SOT', 'SOT-563': 'SOT',
+# W1 holds QFN's 1.00 to each of them. Where the page is silent, 0.50 from QFN and 0.20 between others.
+FAMILY = {'R_0402': '0402', 'C_0402': '0402', 'DPY0002A': '0402', 'C_0603': '0603', 'R_0603': '0603', 'DLH0010A': 'QFN',
+          'TDFN-8_2x2': 'QFN', 'VSOP38338': 'QFN', 'SOT-23': 'SOT', 'SOT-553': 'SOT', 'TSOT-23-5': 'SOT', 'SOT-523': 'SOT', 'SOT-563': 'SOT',
           'SC-70-5': 'SOT', 'SC-70-6': 'SOT'}
 SPACING = {('0402', '0402'): .15, ('0402', '0603'): .18, ('0603', '0603'): .18, ('SOT', 'SOT'): .40}
+MIC_SEAL = 1.5
+BARE_BELLY = 'U8', 'U9', 'U10'  # ST: no copper tracks or vias below its LGA sensors
 failures = []
 
 
@@ -73,19 +75,35 @@ def copper():
     report('gap between pads of different nets', worst[0], SMD_PAD_GAP, f'{worst[1][0]} {worst[2][0]}')
     # Two halves of one ring share a pad number and are meant to merge.
     worst = min((p for p in pairs if p[1][0] != p[2][0]), key=lambda p: p[0])
-    report('mask web between openings', worst[0], WEB, f'{worst[1][0]} {worst[2][0]}')
+    report('mask web between openings', worst[0]-2*RULES['mask'], WEB, f'{worst[1][0]} {worst[2][0]}')
     rows = route_rows()
     vias = [(float(r['x1']), float(r['y1']), r['net']) for r in rows if r['kind'] == 'via']
     worst = min((hypot(a[0]-b[0], a[1]-b[1])-RULES['drill'], a, b) for i, a in enumerate(vias) for b in vias[:i])
     report('via hole to via hole', worst[0], RULES['hole_hole'], f'{worst[1]} {worst[2]}')
     worst = min((gap([(x, y)], p[3])-RULES['drill']/2, (x, y), p[0]) for x, y, _ in vias for p in lands if near([(x, y)], p[3]))
-    report('plugged via hole to mask opening', worst[0], PLUG, f'{worst[1]} {worst[2]}')
+    report('plugged via hole to mask opening', worst[0]-RULES['mask'], PLUG, f'{worst[1]} {worst[2]}')
     worst = min((gap([(x, y)], h[1])-RULES['drill']/2, (x, y), h[0]) for x, y, _ in vias for h in holes)
     report('via hole to component hole', worst[0], RULES['part_hole'], f'{worst[1]} {worst[2]}')
-    tracks = [([(float(r['x1']), float(r['y1'])), (float(r['x2']), float(r['y2']))], float(r['width'])/2)
+    tracks = [([(float(r['x1']), float(r['y1'])), (float(r['x2']), float(r['y2']))], float(r['width'])/2, r['kind'])
               for r in rows if r['kind'] != 'via']
-    report('component hole to tracks', min(gap(t, h[1])-w for t, w in tracks for h in holes), RULES['hole_copper'])
-    report('narrowest track', 2*min(w for _, w in tracks), RULES['track'])
+    report('component hole to tracks', min(gap(t, h[1])-w for t, w, _ in tracks for h in holes), RULES['hole_copper'])
+    report('narrowest track', 2*min(w for _, w, _ in tracks), RULES['track'])
+    where = placement()
+    seal = [(name, points) for name, points in holes if name == 'MK1.x'][0][1]
+    centre = [tuple(sum(v)/len(seal) for v in zip(*seal))]
+    report('via to microphone seal', min(gap([(x, y)], centre) for x, y, _ in vias)-RULES['via']/2, MIC_SEAL)
+    for ref in BARE_BELLY:
+        side, x, y, _ = where[ref]
+        belly = [(x+a, y+b) for a, b in [(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)]]
+        report(f'copper tracks to the belly of {ref}', min([gap(t, belly)-w for t, w, layer in tracks if layer == side+'.Cu']
+                                                         + [gap([(x, y)], belly)-RULES['via']/2 for x, y, _ in vias]), 0)
+    x0, y0, x1, y1 = SENSOR
+    area = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    report('other copper and vias to the pack sensor', min([gap(t, area)-w for t, w, layer in tracks if layer != 'B.Cu']
+                                                           + [gap([(x, y)], area)-RULES['via']/2 for x, y, _ in vias]), 0)
+    spots = [(x0+.05*i, y0+.05*j) for i in range(int((x1-x0)/.05)+1) for j in range(int((y1-y0)/.05)+1)]
+    covered = sum(any(gap([at], t) <= w for t, w, layer in tracks if layer == 'B.Cu' and near([at], t)) for at in spots)
+    report('share of the pack sensor free of tracks', 1-covered/len(spots), 1-SENSOR_COPPER)
     count('slits in one net between its own tracks',
           sorted(f'{net} {layer} {x:.2f} {y:.2f}' for net, layer, (x, y), _, _ in slits(rows, lands)))
 

@@ -3,7 +3,7 @@
 //! Each result appears on the display and in a [`Report`] at the start of
 //! RAM, which a debug probe can read while the test runs.
 use crate::{
-    adapter::{config, is_high, set, shed_loads_on_power_fail, start_hfxo, supply_recovered, FLOATING, INPUT, PULL_UP},
+    adapter::{config, is_high, set, shed_loads_on_power_fail, start_hfxo, supply_failed, supply_recovered, FLOATING, INPUT, PULL_UP},
     stopwatch::Stopwatch,
     ticker::{elapsed, HZ},
     Beacon, Controls, Error, Infrared, Io, Lcd, Microphone, SensorBus, Sounder, Ticker,
@@ -123,6 +123,8 @@ struct Bench<'a> {
     sounder: Sounder,
     mic: Microphone,
     infrared: Infrared,
+    /// The supply has failed since this was last cleared.
+    dipped: bool,
 }
 
 impl Bench<'_> {
@@ -139,8 +141,20 @@ impl Bench<'_> {
         unsafe { core::ptr::write_volatile(&mut self.report.phase, phase) };
     }
 
+    /// Draw the display again after a dip, which may have spoiled it.
+    fn recover(&mut self) -> Result<(), Error> {
+        if supply_failed(&self.controls.io) {
+            self.dipped = true;
+            if supply_recovered(&mut self.controls.io) {
+                self.lcd.refresh()?;
+            }
+        }
+        Ok(())
+    }
+
     /// Show up to six lines of ten characters.
     fn show(&mut self, lines: &[&str]) -> Result<(), Error> {
+        self.recover()?;
         self.lcd.fill(Color::White);
         for (i, line) in lines.iter().enumerate() {
             font::text(&mut self.lcd, 4, 4 + 21 * i as i16, 2, line);
@@ -163,6 +177,8 @@ impl Bench<'_> {
                 return false;
             }
             crate::wait_ms(20);
+            // The next page reports a display that stays away.
+            let _ = self.recover();
         }
     }
 
@@ -451,6 +467,8 @@ impl Bench<'_> {
             && self.controls.charger() == Charger::Unplugged
             && beacon.is_ok();
         self.phase(ALL_AT_ONCE);
+        self.recover()?;
+        self.dipped = false;
         self.controls.flashlight(true);
         self.controls.rgb(true, true, true);
         self.infrared.receiver(true);
@@ -458,6 +476,9 @@ impl Bench<'_> {
         good &= self.sounder.tone(true).is_ok();
         let mut least = None;
         for frame in 0..FRAMES {
+            if supply_failed(&self.controls.io) {
+                break; // the loads are off
+            }
             good &= self.mic.start().is_ok();
             face::pattern(&mut self.lcd, |x, y| (x / 8 + y / 8 + frame as i16) % 2 == 0);
             self.lcd.refresh()?;
@@ -476,10 +497,8 @@ impl Bench<'_> {
             }
         }
         good &= self.quiet().is_ok();
-        if supply_recovered(&mut self.controls.io) {
-            good = false;
-            self.lcd.resume()?;
-        }
+        self.recover()?;
+        good &= !self.dipped;
         let seen = self.ask(&["SQUARES", "MOVED AND", "LIGHTS", "STAYED ON?"], |_, _| {})?;
         self.record(Test::All, good && seen, least.unwrap_or(-1));
         Ok(())
@@ -549,6 +568,7 @@ pub unsafe fn run_selftest() -> ! {
             sounder: Sounder::configure(Io::default()),
             mic: Microphone::configure(Io::default()),
             infrared: Infrared::configure(Io::default()),
+            dipped: false,
         };
         if collapsed {
             bench.record(Test::All, false, least);

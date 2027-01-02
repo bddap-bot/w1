@@ -90,6 +90,9 @@ ITEMS = {
                         numbered('VIN GND CE NC ST VOUT')),
     'small_schottky': Item('BAT54X', 'Jiangsu Changjing', 'BAT54X', 'C77329', 'SOD-523', 'SOD-523',
                            {'1': 'K', '2': 'A'}),
+    'supervisor': Item('TLV809EA26', 'Texas Instruments', 'TLV809EA26DBZR', 'C2862607', 'SOT-23', 'SOT-23',
+                       numbered('GND RESET VDD')),
+    'and_gate': Item('74LVC1G08', 'Diodes Incorporated', '74LVC1G08Z-7', 'C842517', 'SOT-553', 'SOT-553', numbered('A B GND Y VCC')),
     'esd': Item('TPD1E05U06', 'Texas Instruments', 'TPD1E05U06DPYR', 'C436349', 'DPY0002A', 'X1SON-2 0.6x1',
                 numbered('IO GND')),
     'crystal': Item('32.768 kHz 9 pF', 'Epson', 'Q13FC13500003', 'C99010', 'Crystal_3215', '3.2x1.5',
@@ -112,11 +115,11 @@ ITEMS = {
     '100n': two('100nF 16V X7R', 'Samsung', 'CL05B104KO5NNNC', 'C1525', 'C_0402', '0402'),
     '10n_x7r': two('10nF 50V X7R', 'Samsung', 'CL05B103KB5NNNC', 'C15195', 'C_0402', '0402'),
     '10n': two('10nF 50V C0G 1%', 'YAGEO', 'CC0603FRNPO9BN103', 'C7500385', 'C_0603', '0603'),
-    '470p': two('470pF 50V C0G', 'YAGEO', 'CC0402JRNPO9BN471', 'C106259', 'C_0402', '0402'),
     '12p': two('12pF 50V C0G', 'FH', '0402CG120J500NT', 'C1547', 'C_0402', '0402'),
-    '1R': res('1R 1%', '0402WGF100KTCE', 'C25086'),
+    '2R2': res('2.2R 1%', '0402WGF220KTCE', 'C25101'),
     '100R': res('100R 1%', '0402WGF1000TCE', 'C25076'),
     '1k': res('1k 1%', '0402WGF1001TCE', 'C11702'),
+    '1k62': res('1.62k 1%', '0402WGF1621TCE', 'C61897'),
     '2k15': res('2.15k 1%', '0402WGF2151TCE', 'C25878'),
     '4k3': res('4.3k 1%', '0402WGF4301TCE', 'C25899'),
     '5k1': res('5.1k 1%', '0402WGF5101TCE', 'C25905'),
@@ -126,6 +129,7 @@ ITEMS = {
     '100k': res('100k 1%', '0402WGF1003TCE', 'C25741'),
     '130k': res('130k 1%', '0402WGF1303TCE', 'C52929'),
     '1M18': res('1.18M 1%', 'CRCW04021M18FKED', 'C2078625', 'Vishay'),
+    '2M2': res('2.2M 1%', '0402WGF2204TCE', 'C11490'),
     '4M7': res('4.7M 1%', 'RTT024704FTH', 'C159024', 'RALEC'),
 }
 
@@ -147,6 +151,8 @@ def role(item, nets):
         return 'Feed LCD oscillator'
     if item == 'buffer':
         return 'Isolate microphone clock' if a == 'MIC_CLK' else f'Buffer {a} and {nets[2]}'
+    if item == 'and_gate':
+        return f'Gate {nets[3]}'
     return {
         'module': 'Processor and Bluetooth radio', 'usb': 'USB-C power input',
         'esd': f'Clamp ESD on {a}', 'charger': 'Charge cell and supply system',
@@ -156,7 +162,8 @@ def role(item, nets):
         'crystal': 'Low power clock reference', 'swd': 'Programming and debug port',
         'key': 'Cut processor power for recovery' if a == 'EN' else f'User button {a.split("_")[0]}',
         'lcd': 'Memory LCD connection', 'comparator': 'Generate LCD polarity inversion',
-        'small_schottky': f'Clamp {a if b == "GND" else b}', 'accel': 'Detect motion', 'baro': 'Measure air pressure',
+        'small_schottky': f'Clamp {a if b == "GND" else b}', 'supervisor': 'Take display inputs low before the supply goes',
+        'accel': 'Detect motion', 'baro': 'Measure air pressure',
         'compass': 'Measure magnetic field', 'light': 'Measure ambient colour and light',
         'mic': 'Capture digital audio', 'sounder': 'Piezo alerts',
         'ir_rx': 'Demodulate IR remote signals', 'photodiode': 'Detect infrared light',
@@ -199,15 +206,19 @@ add('R6', '2k15', 'STAT1_IC STAT1', 'Limit current on STAT1_IC')
 add('R7', '2k15', 'STAT2_IC STAT2', 'Limit current on STAT2_IC')
 add('J2', 'pack', 'BAT GND GND')
 
-# The thermostat enables charging only between its two trips and runs only
-# from USB, so charging stays off whenever it is unpowered. R56 and C28 hold
+# The thermostat enables charging only between its two trips. It runs from SYS,
+# so it keeps its hysteresis from before USB arrived, when the pack may be
+# hotter or colder than the board. Its pull-up needs USB. R56 and C28 hold
 # charging off for about as long as its first reading takes.
-add('R8', '1k', 'VBUS VT', 'Feed thermostat')
+add('R8', '16k2', 'VBUS VT', 'Feed thermostat pull-up')
 add('C5', '100n', 'VT GND')
-add('U4', 'thermostat', 'SETA SETB GND TEMP_OK VT TEMP_OK')
-add('R9', '2k15', 'SETA GND', 'Set temperature trip A')
+add('U4', 'thermostat', 'SETA SETB GND TEMP_OK SYS TEMP_OK')
+add('C35', '100n', 'SYS GND')
+add('R9', '1k62', 'SETA GND', 'Set temperature trip A')
 add('R10', '16k2', 'SETB GND', 'Set temperature trip B')
+# R8 and R65 keep the pull-up below what U4's own supply allows it at any USB voltage.
 add('R11', '10k', 'VT TEMP_OK', 'Pull up temperature interlock')
+add('R65', '100k', 'TEMP_OK GND', 'Divide temperature interlock')
 add('R56', '1M18', 'TEMP_OK CHG_OK', 'Delay charge enable')
 add('C28', '220n', 'CHG_OK GND')
 # A refusal or an unplugged cable empties C28 within milliseconds, so no replug
@@ -226,8 +237,8 @@ add('R55', '2k15', 'USB_ND USB_N', 'Limit current on USB_ND')
 # falls below V3, so C3 and not SYS feeds U3 while V3 runs down. Diodes from V3
 # to SYS would leak more into V3 than a sleeping watch uses.
 add('U15', 'ideal_diode', 'SYS GND V3 GND GND LDO_IN')
-# R59 holds the pack's plug-in surge below U15's pulse rating.
-add('R59', '1R', 'LDO_IN C3_R', 'Limit battery plug-in surge')
+# R59 alone holds a plug-in surge from any pack below U15's pulse rating.
+add('R59', '2R2', 'LDO_IN C3_R', 'Limit battery plug-in surge')
 add('C3', '1u', 'C3_R GND')
 # U3 itself drains C3 faster than a sleeping watch drains V3.
 add('D4', 'small_schottky', 'LDO_IN V3')
@@ -258,28 +269,39 @@ for i in (1, 2, 3):
     add(f'SW{i}', 'key', f'KEY{i}_SW KEY{i}_SW GND GND')
     add(f'R{17+i}', '2k15', f'KEY{i}_SW KEY{i}', f'Limit KEY{i} switch current')
 
-# Display. Its inputs may never rise above its supply, so buffers on that supply
-# drive all five. SCS is AC coupled so a stuck processor pin cannot stop the COM
-# inversion, which the comparator oscillator drives whenever DISP is high. DISP
-# itself enables the oscillator, so the two agree even if LCD_DISP floats.
+# Display. Its inputs may never rise above its supply, so gates on that supply
+# drive all five. U18 makes every gate output low while the supply can still
+# drive it low, whatever the processor is doing. Until then R67 to R71 draw more
+# from each high output than a falling supply takes from the line's own
+# capacitance, so the gate always sources and the input stays below the supply.
+# SCS is AC coupled so a stuck processor pin cannot stop the COM inversion, which
+# the comparator oscillator drives whenever DISP is high. LCD_DISP floats when the
+# processor resets, so U6's Schmitt input turns its slow fall into one edge.
 add('J3', 'lcd', 'GND GND V3 V3 V3 DISP COM SCS SI SCLK GND')
 add('C13', '1u', 'V3 GND')
 add('C14', '1u', 'V3 GND')
-add('U6', 'buffer', 'SCS_AC GND LCD_DISP DISP V3 SCS')
-add('C15', '100n', 'V3 GND')
-add('U16', 'buffer', 'LCD_SI GND LCD_SCLK SCLK V3 SI')
+add('U18', 'supervisor', 'GND PANEL_OK V3')
+add('U16', 'and_gate', 'LCD_SI PANEL_OK GND SI V3')
+add('U17', 'and_gate', 'LCD_SCLK PANEL_OK GND SCLK V3')
 add('C31', '100n', 'V3 GND')
-add('U17', 'buffer', 'LCD_COM GND DISP OSC_ON V3 COM')
+add('U19', 'and_gate', 'LCD_SCS PANEL_OK GND SCS_EN V3')
+add('C36', '100n', 'V3 GND')
+add('U20', 'and_gate', 'DISP_ON PANEL_OK GND DISP V3')
+add('U21', 'and_gate', 'LCD_COM DISP GND COM V3')
 add('C33', '100n', 'V3 GND')
-add('R54', '1k', 'LCD_SCS SCS_R', 'Limit chip select current')
+add('U6', 'buffer', 'SCS_AC GND LCD_DISP DISP_ON V3 SCS')
+add('C15', '100n', 'V3 GND')
+for i, net in enumerate(('DISP', 'COM', 'SCS', 'SI', 'SCLK'), 67):
+    add(f'R{i}', '4M7', f'{net} GND', f'Hold {net} below the supply')
+add('R62', '100k', 'LCD_SCS GND', 'Pull down LCD_SCS')
+add('R54', '1k', 'SCS_EN SCS_R', 'Limit chip select current')
 add('C16', '1u', 'SCS_R SCS_AC')
 add('R21', '100k', 'SCS_AC GND', 'Pull down SCS_AC')
 add('D7', 'small_schottky', 'SCS_AC GND')
-add('R22', '1M18', 'LCD_DISP GND', 'Pull down LCD_DISP')
-add('C17', '470p', 'DISP GND')
+add('R22', '2M2', 'LCD_DISP GND', 'Pull down LCD_DISP')
 add('R23', '100k', 'LCD_SCLK GND', 'Pull down LCD_SCLK')
 add('R24', '100k', 'LCD_SI GND', 'Pull down LCD_SI')
-add('R25', '2k15', 'OSC_ON VOSC')
+add('R25', '2k15', 'DISP_ON VOSC')
 add('C18', '10n_x7r', 'VOSC GND')
 add('U7', 'comparator', 'LCD_COM GND OSC_P OSC_N VOSC')
 add('R26', '4M7', 'VOSC OSC_P', 'Bias LCD oscillator')
@@ -287,8 +309,9 @@ add('R27', '4M7', 'OSC_P GND', 'Bias LCD oscillator')
 add('R28', '4M7', 'LCD_COM OSC_P', 'LCD oscillator feedback')
 add('R29', '1M18', 'LCD_COM OSC_N', 'LCD oscillator feedback')
 add('C19', '10n', 'OSC_N GND')
-# Lets the firmware keep chip select clear of a COM edge, but never stop COM.
-add('R53', '100k', 'LCD_COM COM_SENSE', 'Sense LCD inversion')
+# Lets the firmware keep chip select clear of a COM edge and see that U18 stopped
+# the display, but never stop COM.
+add('R53', '100k', 'COM COM_SENSE', 'Sense LCD inversion')
 
 # Sensors share one always-powered 100 kHz bus.
 add('R30', '100R', 'SDA_MCU SDA', 'Limit current on SDA_MCU')

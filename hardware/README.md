@@ -2,7 +2,7 @@
 
 ![Rear of the board with each part's reference](https://bddap-bot.github.io/w1/board/rear.png)
 
-141 parts on a 39.6 × 34 × 0.8 mm, four-layer board. [ORDER.md](../ORDER.md) orders it, [VALIDATION.md](../VALIDATION.md) lists what has been shown and how. KiCad's netlist export warns about annotation because the pads are named TP_GND and not TP1.
+153 parts on a 39.6 × 34 × 0.8 mm, four-layer board. [ORDER.md](../ORDER.md) orders it, [VALIDATION.md](../VALIDATION.md) lists what has been shown and how. KiCad's netlist export warns about annotation because the pads are named TP_GND and not TP1.
 
 | File | What it is |
 | --- | --- |
@@ -16,10 +16,10 @@
 
 ## How it works
 
-- **Power.** USB-C feeds U2, which runs the watch, draws at most 498 mA and charges the pack at 59 mA to 4.1 V, 0.1 V below the pack's limit. That costs about a tenth of the capacity and keeps every tolerance inside the limit. U3 makes 3 V and allows its output at most 0.30 V above its input. When power vanishes U15 disconnects the dying supply and D4 lets the 3 V rail hold U3's input up, 0.24 V below it at most.
-- **Charge temperature.** U4 measures the board and releases Q6 only between 10 °C and 40 °C. No firmware takes part. R56 and C28 delay charging by about the time of U4's first reading. D14 and R61 empty C28 within 20 ms of U4 refusing or USB going.
+- **Power.** USB-C feeds U2, which runs the watch, draws at most 498 mA and charges the pack at 59 mA to 4.1 V, 0.1 V below the pack's limit. That costs about a tenth of the capacity and keeps every tolerance inside the limit. U3 makes 3 V and allows its output at most 0.30 V above its input. When power vanishes U15 disconnects the dying supply and D4 lets the 3 V rail hold U3's input up. R59 before C3 keeps any plug-in surge below what U15 allows.
+- **Charge temperature.** U4 lies under the pack, touches it through a soft thermal pad and releases Q6 only between 10 °C and 36 °C. No copper plane comes near it, so the board's own heat tells it little. It runs from SYS and remembers a refusal until the pack is back within 15 and 31 °C. No firmware takes part. R56 and C28 delay charging by about the time of U4's first reading. R8 and R65 keep U4's output below its own supply at any USB voltage. D14 and R61 empty C28 within 20 ms of U4 refusing or USB going.
 - **Recovery.** SW4 holds U3's enable low through R57 and removes power from the processor, whatever its firmware did.
-- **Display.** U6, U16 and U17 drive every panel input from the panel's own supply, so none rises above it. U7 alternates the panel's common voltage at 60 Hz whenever DISP is high, without the processor. Chip select is AC coupled, so a stuck pin cannot hold the panel selected.
+- **Display.** U16, U17 and U19 to U21 gate one panel input each and run from the panel's own supply. U6 gives the enable and chip select clean edges. U18 closes them while V3 is still good enough to do it properly, whenever V3 falls. R67 to R71 keep each line falling at least as fast as V3. U7 alternates the panel's common voltage at 60 Hz whenever DISP is high, without the processor. Chip select is AC coupled, so a stuck pin cannot hold the panel selected.
 - **Stuck pins.** Resistors limit every pin that another part also drives. The infrared gate is AC coupled, so it only lights on a carrier.
 - **Flashlight.** U13 holds each white LED at 16 mA from a full or an empty pack. On USB, which brings more heat, Q8 opens and leaves 11 mA. Firmware cannot change that.
 - **Test pads.** Eleven on the rear, each with its letter to its right, G above. From the left: `4` AUX4, `3` AUX3, `U` USB, `2` AUX2, `B` pack, `1` AUX1, `S` SYS, `E` U3's enable, `R` processor reset, `V` 3 V, `G` ground.
@@ -31,13 +31,13 @@ D2 was the previous design, still in [Git history](https://github.com/bddap-bot/
 
 | | D2 | This board | Why |
 | --- | --- | --- | --- |
-| Board | 45.9 × 31.4 mm, **six** layers, 153 references | 39.6 × 34 mm, **four** layers, 141 parts | Cheaper and faster to make |
-| Order codes | 77 groups, most codes unverified | 51, all in stock | One service supplies everything |
+| Board | 45.9 × 31.4 mm, **six** layers, 153 references | 39.6 × 34 mm, **four** layers, 153 parts | Cheaper and faster to make |
+| Order codes | 77 groups, most codes unverified | 54, all in stock | One service supplies everything |
 | Supply | Solar strip, harvester, 3 V buck, supervisor, electronic fuse | USB-C charger and one linear regulator | USB-C alone is required. Fewer parts can fail |
 | Pack | 150 mAh, four wires, its own thermistor, no approved source | 105 mAh, two wires, sold ready to plug in | Nothing to crimp or solder |
-| Charge temperature | Pack thermistor | A thermostat on the board | Works with an ordinary pack |
+| Charge temperature | Pack thermistor | A thermostat on the board, pressed against the pack | Works with an ordinary pack |
 | NFC | Soldered coil, unproven | **Left out** | No antenna could be shown to read without tuning each watch. See [IO4](../VALIDATION.md) |
-| Radio | Raytac MDBT50Q, copper at its limit | u-blox BMD-340, same nRF52840 chip, copper 0.3 mm behind its limit | In stock at the assembler, with margin for tolerance |
+| Radio | Raytac MDBT50Q, copper at its limit | u-blox BMD-340, same nRF52840 chip, copper at its maker's limit | In stock at the assembler |
 | Programming | 14 pads and a fixture to build | A socket for a US$12 probe's own cable | Ten minutes, no soldering |
 | Flashlight | Resistors | Regulated current | Same light from a full or an empty pack |
 | Sensors on a switched bus | Yes | Always powered, asleep when idle | Saves the switches and their start-up faults |

@@ -16,10 +16,13 @@ WIDTH, HEIGHT, THICKNESS, CORNER = 39.6, 34.0, 0.8, 1.0
 # The display's tail folds through this slot to its connector on the rear.
 TAIL_SLOT, SLOT_CORNER = (30.2, 15.2, 32.4, 25.4), .5
 ANTENNA = 4.70  # u-blox BMD-340 fig. 16 clears 4.40 board wide; 0.3 more for module and placement tolerance
+# U4 reads the pack through a soft pad between them. Without copper planes around it,
+# the board tells it little. The pad covers this area of the rear.
+SENSOR, SENSOR_COPPER = (22.4, 24.3, 27.6, 26.3), .3  # most of it that tracks may cover
 ORIGIN = 100.0, 100.0 + HEIGHT
 LAYERS = ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']
 RULES = dict(clearance=.125, track=.15, edge=.30, drill=.20, via=.45, annular=.10,
-             hole_copper=.20, hole_hole=.20, part_hole=.45, via_pad=.225, silk=.15)
+             hole_copper=.20, hole_hole=.20, part_hole=.45, mask=0, silk=.15)
 POWER = {'VBUS', 'SYS', 'BAT', 'LDO_IN'}
 POWER_TRACK = .25
 POUR_MIN = .20
@@ -417,13 +420,15 @@ def zones():
                ['connect_pads', ['clearance', '.15']], ['min_thickness', num(POUR_MIN)],
                ['fill', 'yes', ['thermal_gap', '.2'], ['thermal_bridge_width', '.25'],
                 ['island_removal_mode', '0']], polygon(area)]
-    bar = [(0, 0), (WIDTH, 0), (WIDTH, ANTENNA-.001), (0, ANTENNA-.001)]
-    yield ['zone', ['net', q('')], ['layers', *map(q, LAYERS)], ['uuid', uid('zone/antenna')],
-           ['name', q('Antenna')], ['hatch', 'edge', '.5'], ['connect_pads', ['clearance', '0']],
-           ['min_thickness', '.1'],
-           ['keepout', ['tracks', 'not_allowed'], ['vias', 'not_allowed'], ['pads', 'allowed'],
-            ['copperpour', 'not_allowed'], ['footprints', 'allowed']],
-           ['fill', ['thermal_gap', '.2'], ['thermal_bridge_width', '.25']], polygon(bar)]
+    x0, y0, x1, y1 = SENSOR
+    for name, tracks, area in [('antenna', 'not_allowed', [(0, 0), (WIDTH, 0), (WIDTH, ANTENNA-.001), (0, ANTENNA-.001)]),
+                               ('sensor', 'allowed', [(x0, y0), (x1, y0), (x1, y1), (x0, y1)])]:
+        yield ['zone', ['net', q('')], ['layers', *map(q, LAYERS)], ['uuid', uid('zone/'+name)],
+               ['name', q(name.capitalize())], ['hatch', 'edge', '.5'], ['connect_pads', ['clearance', '0']],
+               ['min_thickness', '.1'],
+               ['keepout', ['tracks', tracks], ['vias', 'not_allowed'], ['pads', 'allowed'],
+                ['copperpour', 'not_allowed'], ['footprints', 'allowed']],
+               ['fill', ['thermal_gap', '.2'], ['thermal_bridge_width', '.25']], polygon(area)]
 
 
 def route_rows():
@@ -469,7 +474,7 @@ def board():
                  ('B.Mask', 'Bottom Solder Mask', [['color', q('Green')], ['thickness', '0.01']]),
                  ('B.Paste', 'Bottom Solder Paste', []), ('B.SilkS', 'Bottom Silk Screen', [])]],
               ['copper_finish', q('ENIG')], ['dielectric_constraints', 'no']],
-             ['pad_to_mask_clearance', '0'], ['solder_mask_min_width', '0'],
+             ['pad_to_mask_clearance', num(RULES['mask'])], ['solder_mask_min_width', '0'],
              ['tenting', ['front', 'yes'], ['back', 'yes']],
              ['aux_axis_origin', *xy(FRAME_X, FRAME_Y)], ['grid_origin', *xy(FRAME_X, FRAME_Y)]]
     names = [['0', q('F.Cu'), 'signal'], ['4', q('In1.Cu'), 'power'], ['6', q('In2.Cu'), 'power'], ['2', q('B.Cu'), 'signal']]

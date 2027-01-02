@@ -18,6 +18,9 @@ const SETTLE_US: u16 = 1000;
 /// Lets the capacitor on SCS discharge after a select of unknown length.
 const RECOVER_US: u16 = 12_000;
 
+/// A supply that keeps failing leaves the repaint to the next flush.
+const MAX_STOPS: u8 = 3;
+
 /// Lines in one select. They take 7.5 ms, half of the shortest COM period.
 const BATCH: usize = 26;
 /// Largest transfer: mode byte, then address, pixels and padding of each
@@ -44,7 +47,11 @@ pub trait Panel {
     /// Drive DISP, which also gates the COM oscillator.
     fn display(&mut self, on: bool);
     /// Wait for COM to rise. If it has stopped, return after 40 ms or more.
-    fn await_com_rise(&mut self);
+    /// False means that COM had stopped since the last wait and now runs again:
+    /// its supply monitor held the panel's inputs, so earlier data may be lost.
+    fn await_com_rise(&mut self) -> bool;
+    /// Whether COM is high.
+    fn com(&mut self) -> bool;
     /// Wait at least this long.
     fn delay_us(&mut self, micros: u16);
     /// Send up to [`MAX_WRITE`] bytes MSB first in mode 0 at [`SCLK_HZ`] and
@@ -96,17 +103,13 @@ impl<'a, P: Panel> Display<'a, P> {
         })
     }
 
-    /// Show the image again after something else took DISP low.
-    pub fn resume(&mut self) -> Result<usize, P::Error> {
-        self.panel.display(true);
-        self.panel.delay_us(SETTLE_US);
-        self.refresh()
-    }
-
     /// Run Sharp's off sequence. Power may be removed on return, and DISP is
     /// low even after an error.
     pub fn power_off(self) -> Result<(), P::Error> {
-        self.panel.await_com_rise();
+        // The first rise after a stop can follow DISP too closely for a select.
+        if !self.panel.await_com_rise() {
+            self.panel.await_com_rise();
+        }
         let cleared = clear_memory(self.panel);
         self.panel.delay_us(SETTLE_US);
         self.panel.display(false);
@@ -164,7 +167,8 @@ impl<'a, P: Panel> Display<'a, P> {
     }
 
     /// Send the dirty lines and return how many.
-    /// After a transfer error the next flush repaints the entire image.
+    /// After a transfer error the next flush repaints the entire image. If the
+    /// supply monitor held the panel's inputs, this flush does.
     ///
     /// Each select starts as COM rises, so within one flush COM inverts at most
     /// once between selects, and never within a select. SCS stays low for at
@@ -172,6 +176,7 @@ impl<'a, P: Panel> Display<'a, P> {
     /// slower than the selects, which no still image can satisfy.
     pub fn flush(&mut self) -> Result<usize, P::Error> {
         let count = self.dirty.count_ones() as usize;
+        let mut stops = 0;
         while self.dirty != 0 {
             let mut packet = [0; MAX_WRITE];
             packet[0] = 0x80;
@@ -186,10 +191,23 @@ impl<'a, P: Panel> Display<'a, P> {
                 self.dirty &= self.dirty - 1;
                 end += slot.len();
             }
-            self.panel.await_com_rise();
+            // After a stop, the next rise also gives DISP its 30 µs before a select.
+            if !self.panel.await_com_rise() {
+                self.dirty = u128::MAX;
+                stops += 1;
+                if stops > MAX_STOPS {
+                    return Ok(count);
+                }
+                continue;
+            }
             if let Err(error) = transaction(self.panel, &packet[..=end]) {
                 self.dirty = u128::MAX;
                 return Err(error);
+            }
+            // A stop during this select shows at the next wait, or here after the
+            // last one. COM may also be low because its high half was short.
+            if self.dirty == 0 && !self.panel.com() && !self.panel.await_com_rise() {
+                self.dirty = u128::MAX;
             }
         }
         Ok(count)

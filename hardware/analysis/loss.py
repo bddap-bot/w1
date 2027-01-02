@@ -4,8 +4,8 @@ import math
 
 from board import pad_outlines
 from circuit import PARTS
-from . import BQ, BUF, CAT, COMP, GAUGE, HIGH, LCD, LDO, MCU, MIC, R_HIGH, RX, SWITCH, TMP, V3, VBUS_MAX, bulk, cap, pf, r
-from .display import CLEAR, PANEL, PANEL_R
+from . import BQ, BUF, CAT, COMP, DETECT, GATE, GAUGE, HIGH, HOLD, LCD, LDO, MCU, MIC, R_HIGH, RX, SWITCH, TMP, TRIP_MIN, V3, VBUS_MAX, bulk, cap, pf, r
+from .display import CLEAR
 from .interfaces import BAT54, PULL_MAX
 from .power import KEYS, BAT_PEAK, CV_MAX, POF_EARLY, POF_LATE, POF_SRC, SYS_PEAK, led, ma, white_ma
 
@@ -66,6 +66,9 @@ def collapse(out, current):
     # While U15 stays open only U3's own draw pulls LDO_IN down, and D4 stops it.
     out.hi('E4', 'U3 reverse held by D4', 0.24, 0.3, 'V', BAT54 + ' at 0.1 mA vs ' + LDO)
     out.need('E4', 'reverse voltage at U3', SWITCH + ' scope LDO_IN against V3')
+    # Plugging in a pack. R59 is all that is left in C3's branch beside an ideal
+    # source.
+    out.hi('B3', 'U15 surge from any pack or USB', SYS_PEAK / r(59, -1), 2.5, 'A', SWITCH + ' 0.1 ms pulse')
     # Bounds for every independently powered pin family. Same-rail
     # I/O tracks the local rail unless a storage or external source
     # below can keep driving. Passive R networks stay between endpoints.
@@ -83,12 +86,14 @@ def collapse(out, current):
         ('U1 SWD no probe, AUX open', HIGH, 3.9, MCU),
         ('U4 TEMP_OK/SETA/B', VBUS_MAX, 6, TMP),
         ('U8 MOTION_IRQ via R34', HIGH, 4.8, 'DocID029682 T10'),
-        ('U4 VDD/outputs', VBUS_MAX, 6, TMP),
+        ('U4 VDD', ovp, 6, TMP),
+        ('U16/17/19..21 VCC and inputs', HIGH, 6.5, GATE),
+        ('U18 VDD', HIGH, 6.5, DETECT),
         ('U5 CELL', BAT_PEAK, 12, GAUGE),
         ('U5 VDD/CTG/QSTRT', BAT_PEAK, 6, GAUGE),
         ('U5 SCL/SDA with BAT=0', HIGH, 6, GAUGE),
-        ('U6/16/17 VCC and inputs', HIGH, 6.5, BUF),
-        ('U6/16/17 outputs off', HIGH, 6.5, BUF),
+        ('U6 VCC and inputs', HIGH, 6.5, BUF),
+        ('U6 outputs off', HIGH, 6.5, BUF),
         ('U15 IN/OUT', ovp, 5.5, SWITCH),
         ('U15 CE', HIGH, 5.5, SWITCH),
         ('U7 VCC and inputs', HIGH, 7, COMP),
@@ -109,24 +114,17 @@ def collapse(out, current):
     out.hi('E4', 'U2 BAT absent, BAT OVP', BAT_PEAK, 5.5, 'V', BQ + ' allow 10%')
     out.hi('E4', 'U4 outputs after VT loss', VBUS_MAX, 6, 'V', TMP + ' C28 retained')
     slew = current / (bulk('V3') * 1000)  # V/us
-    # DISP also gates COM. SCS, SI and SCLK hold picofarads, which U16's and
-    # U6's pull-downs empty as soon as the processor resets.
-    out.lo('E4', 'late POF, DISP and COM low to 1.65V', bulk('V3') * (POF_LATE - 1.65) * 1000 / current, 50 + 30, 'us',
-           LCD + ' T6 and 50us detection, all loads left on')
-    # COM follows once VOSC has run down below U17's input threshold. By then
-    # the lights no longer load V3.
-    decay = r(25, 1) * cap(18, 1) * math.log(POF_EARLY / (0.3 * 1.65))
-    out.lo('E4', 'loads shed to 1.65V, then COM low', bulk('V3') * (POF_LATE - 1.65) * 1000 / steady, 50 + decay, 'us',
-           LCD + ' T5, VIL 0.3 VCC, V3 logic load')
-    out.need('E4', 'LCD input rail tracking', LCD + ' T5 high <= VDD, scope all five inputs incl buffers below 1.65V')
-    # LD-26X06A T5 caps the panel's inputs at its supply, with no allowance.
-    # A switched-on driver lags a falling supply by its own RC, which no circuit
-    # can bring to zero. 1 mV counts as level. Sharp's own circuit, 0.1 uF on
-    # DISP, lags by more.
-    for net in PANEL:
-        lag = slew * PANEL_R * (pf(net) + 20 + (cap(17, 1) * 1e6 if net == 'DISP' else 0)) * 1e-6
-        out.hi('E4', f'LCD {net} vs VDD', lag, 0.001, 'V', LCD + ' T5, U6/16/17 on the panel supply')
-    out.info('E4', "Sharp's own DISP circuit vs VDD", slew * PANEL_R * 0.1, '<=', 0, 'V', LCD + ' Fig 9-1 for comparison')
+    # U18 is given 50 us once V3 stands 10% below its trip, and all five gates follow
+    # it within nanoseconds. Sharp wants DISP low 30 us before the supply goes.
+    out.lo('E4', 'U18 acts to gates at 1.65V', bulk('V3') * (0.9 * TRIP_MIN - 1.65) * 1000 / current, 50 + 30, 'us',
+           f'{DETECT}, {GATE}, {LCD} T6, all loads left on')
+    out.hi('E4', 'U18 low vs gate VIL at 1.65V', 0.3, 0.35 * 1.65, 'V', DETECT + ' 500uA at 1.7V, here 5 inputs x 5uA')
+    # LD-26X06A T5 caps the panel's inputs at its supply, with no allowance. While
+    # V3 falls, a high line must lose slew*C. If its pull-down takes more, the gate
+    # still sources current, so the line stands below V3 whatever the gate's resistance.
+    for net, i in HOLD.items():
+        c = pf(net) + 20
+        out.lo('E4', f'LCD {net} held below VDD', (0.9 * TRIP_MIN - 50 * slew) * 1e6 / r(i, 1), slew * c, 'uA', f'{LCD} T5, R{i} vs {c:.0f} pF')
     # Propagate fastest modeled collapse through R*C lag.
     for label, net, res, extra, limit, src in [
         ('U1 LCD_SI', 'LCD_SI', r(24, 1), 4, 0.3, MCU),
@@ -140,7 +138,7 @@ def collapse(out, current):
         ('U1 RESET', 'RESET', r(15, 1), 10, 0.3, MCU),
         ('MK1 CLK', 'MIC_CK', 75, 15, 0.3, MIC),
         ('U1 IR_EN via C27', 'IR_VS', R_HIGH + r(40, 1), cap(27, 1) * 1e6, 0.3, RX),
-        ('U6/17 DISP into U1', 'LCD_DISP', r(22, 1), 8, 0.3, MCU),
+        ('U6 DISP into U1', 'LCD_DISP', r(22, 1), 8, 0.3, MCU),
     ]:
         lag = min(HIGH, slew * res * (pf(net) + extra) * 1e-6)
         out.hi('E4', label + ' lag', lag, limit, 'V', src + ' RC conduction screen')
@@ -167,8 +165,6 @@ def collapse(out, current):
             pulse = min(pulse, ma(HIGH, 54))
         out.hi('E4', f'C{i} clamp slew', pulse, 100, 'mA', f'allowance only, {energy:.3f}uJ retained')
     out.need('E4', 'retained charge clamp voltages', MCU + ' check high-Z pads, latch-up screen alone insufficient')
-    out.hi('E4', 'U4 SET after VT loss', 0.000050 * max(r(9, 1), r(10, 1)) * VBUS_MAX / (r(8, -1) * cap(5, -1)),
-        0.3, 'V', TMP + ' 50pF')
     out.hi('E4', 'U7 stored C19 into inputs', HIGH, 7, 'V', COMP)
     out.hi('E4', 'D13 reverse when IR off', HIGH, 21, 'V', BAT54)
     out.hi('E4', 'D7 reverse', HIGH, 21, 'V', BAT54)

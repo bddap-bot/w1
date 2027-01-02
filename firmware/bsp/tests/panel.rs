@@ -26,6 +26,8 @@ struct Probe {
     fail_on: Option<usize>,
     /// When SCS last fell on an unfinished select.
     cut: Option<usize>,
+    /// The select during which U18 stops the panel.
+    stopped: Option<usize>,
 }
 
 impl Default for Probe {
@@ -42,6 +44,7 @@ impl Default for Probe {
             last_data: 0,
             fail_on: None,
             cut: None,
+            stopped: None,
         }
     }
 }
@@ -85,10 +88,17 @@ impl Panel for Probe {
         self.last_edge = self.micros;
     }
 
-    fn await_com_rise(&mut self) {
+    fn await_com_rise(&mut self) -> bool {
         if self.enabled {
             self.micros = self.enabled_at + (self.rises() + 1) * self.period + 20;
         }
+        self.stopped.take_if(|at| *at <= self.selects.len()).is_none()
+    }
+
+    fn com(&mut self) -> bool {
+        // Its shortest high half, which ends before a full select does.
+        let high = (self.micros - self.enabled_at) % self.period < self.period * 44 / 100;
+        self.stopped.is_none_or(|at| at > self.selects.len()) && high
     }
 
     fn delay_us(&mut self, micros: u16) {
@@ -240,6 +250,20 @@ fn an_interrupted_transfer_releases_select_and_repaints() {
         assert_eq!(sent.len(), SIDE);
         assert!(sent.iter().all(|line| line.1 == [0; 16]));
         assert!(!bus.selected);
+    }
+}
+
+#[test]
+fn a_stop_during_any_select_repaints_within_the_same_flush() {
+    for stopped in 2..=6 {
+        let mut bus = Probe { stopped: Some(stopped), ..Probe::default() };
+        let mut d = Display::start(&mut bus).unwrap();
+        d.fill(Black);
+        assert_eq!(d.flush(), Ok(SIDE));
+        assert_eq!(d.flush(), Ok(0));
+        let sent = lines(&bus.transactions[stopped..]);
+        assert_eq!(sent.len(), SIDE);
+        assert!(sent.iter().all(|line| line.1 == [0; 16]));
     }
 }
 

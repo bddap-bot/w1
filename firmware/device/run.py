@@ -168,8 +168,8 @@ def main():
             lines.append(level('KEY1', False))
         if name == 'stalled_a':
             lines.append(f'sysbus WriteDoubleWord {MAILBOX + 20:#x} 1')
-        # COM stands still here, which costs each select 40 ms.
-        lines += ['emulation RunFor "0.90"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
+        # COM stands still here, which costs the first select 320 ms and each other 40.
+        lines += ['emulation RunFor "1.30"', f'sysbus ReadBytes {MAILBOX + 8:#x} 24']
         lines.extend(state)
         if name in scans:
             lines += ['sysbus ReadBytes 0x60001000 4096']

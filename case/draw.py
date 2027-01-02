@@ -249,7 +249,7 @@ def separation(name):
         return 17
     if name in ('Back', 'Rear bond'):
         return -47
-    if name in ('Pack', 'Red', 'Black', 'PH') or name.startswith('Pack pad'):
+    if name in ('Pack', 'Red', 'Black', 'PH') or name.startswith(('Pack pad', 'Heat pad')):
         return -26
     return 0
 

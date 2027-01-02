@@ -13,7 +13,7 @@ def main():
     display.timing(out, low)
     usable = power.charging(out)
     fault = interfaces.stress(out, low)
-    power.thermostat(out, *power.heat(out, load, usb_load, pack_load, fault))
+    power.thermostat(out, power.heat(out, load, usb_load, pack_load, fault))
     loads.sleep(out, usable)
     loads.light(out, floor, low, usable[0])
     loads.sound(out, low)

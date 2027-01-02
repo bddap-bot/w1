@@ -15,6 +15,8 @@ def case_info(name, mesh, solid):
     elif name.startswith('Cushion '):
         stock = 'Scotch 410H · Gauge compressed height and force'
         thickness = x
+    elif name == 'Heat pad':
+        stock = 'Soft silicone · Cut from a TG-A6200 thermal pad'
     elif name.startswith('Pack pad'):
         stock = 'Scotch 410H · Build up with 61395 on both faces'
     elif name.endswith('skin') or name in ('Keys', 'Optics'):
@@ -57,7 +59,7 @@ def case_info(name, mesh, solid):
 
 def catalog(meshes, solids):
     kit = (watch.ROOT/'case/README.md').read_text()
-    for material in ('Dura-Lar', 'Tegaderm', '61395', '410H', '4993', 'SF2', 'PETG'):
+    for material in ('Dura-Lar', 'Tegaderm', '61395', '410H', '4993', 'SF2', 'TG-A6200', 'PETG'):
         assert material in kit and any(material in stock for stock in watch.COST), material
     for purchase in ('Sharp LS013B7DH03', 'Adafruit 1570'):
         assert purchase in kit, purchase

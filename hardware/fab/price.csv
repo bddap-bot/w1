@@ -1,15 +1,22 @@
 USD,2 assembled,5 assembled,10 assembled,20 assembled,50 assembled,Source
-"Bare boards, at least five",26.25,26.25,32.85,57.85,80.65,https://cart.jlcpcb.com/quote
-"Via holes of 0.20 mm, 110 CNY",16.00,16.00,16.00,16.00,16.00,https://cart.jlcpcb.com/quote
-Parts,93.96,210.55,373.94,735.14,1677.21,stock.csv
+"Bare boards, at least five",8.00,8.00,14.00,37.80,57.00,https://cart.jlcpcb.com/quote
+ENIG finish,17.20,17.20,17.80,19.00,22.60,https://cart.jlcpcb.com/quote
+Material of 0.20 mm via boards,3.44,3.44,3.57,3.82,4.59,https://cart.jlcpcb.com/quote
+Via holes of 0.20 mm,17.18,17.18,17.83,19.11,22.97,https://cart.jlcpcb.com/quote
+"Kelvin test, which those holes require",16.88,16.88,17.23,17.91,19.97,https://cart.jlcpcb.com/quote
+Production file confirmation,1.05,1.05,1.05,1.05,1.05,https://cart.jlcpcb.com/quote
+Parts,95.50,213.29,378.81,747.40,1704.51,stock.csv
 "Setup, two faces",51.12,51.12,51.12,51.12,51.12,https://jlcpcb.com/help/article/pcb-assembly-price
 "Stencils, two faces",16.42,16.42,16.42,16.42,16.42,https://jlcpcb.com/help/article/pcb-assembly-price
-Loading 51 part reels,78.03,78.03,78.03,78.03,78.03,https://jlcpcb.com/help/article/pcb-assembly-price
-"Placing 478 joints a board, at least $0.48",1.53,3.82,7.65,15.30,38.24,https://jlcpcb.com/help/article/pcb-assembly-price
+Loading 54 part reels,82.62,82.62,82.62,82.62,82.62,https://jlcpcb.com/help/article/pcb-assembly-price
+"Placing 510 joints a board, at least $0.48",1.63,4.08,8.16,16.32,40.80,https://jlcpcb.com/help/article/pcb-assembly-price
 X-ray of 12 parts a board,19.68,29.40,58.80,79.20,150.00,https://jlcpcb.com/help/article/pcb-assembly-price
 "Fixtures, packing and placement confirmation",17.37,17.37,17.37,17.37,25.58,https://jlcpcb.com/help/article/pcb-assembly-price
-Before freight and duty,320.36,448.96,652.18,1066.42,2133.25,
-"Freight, UPS Express Saver",25.54,25.54,25.54,25.54,30.43,https://cart.jlcpcb.com/quote
-"US duty, 37.5% of the goods",120.13,168.36,244.57,399.91,799.97,https://jlcpcb.com/help/article/us-tariff-policy-faq
-Delivered,466.03,642.86,922.28,1491.87,2963.64,
-"Delivered, per assembled board",233.02,128.57,92.23,74.59,59.27,
+Before freight and duty,348.09,478.05,684.78,1109.14,2199.23,
+"Freight, UPS Express Saver",25.59,25.59,25.59,25.59,30.49,https://cart.jlcpcb.com/quote
+"US duty, 37.5% of the goods",130.53,179.27,256.79,415.93,824.71,https://jlcpcb.com/help/article/us-tariff-policy-faq
+Delivered,504.21,682.91,967.16,1550.66,3054.43,
+"Delivered, per assembled board",252.11,136.58,96.72,77.53,61.09,
+"Working days, boards",3 to 4,3 to 4,3 to 4,3 to 4,3 to 4,https://cart.jlcpcb.com/quote
+"Working days, assembly",4 or more,4 or more,4 or more,4 or more,4 or more,https://jlcpcb.com/capabilities/pcb-assembly-capabilities
+"Working days, freight",2 to 4,2 to 4,2 to 4,2 to 4,2 to 4,https://cart.jlcpcb.com/quote

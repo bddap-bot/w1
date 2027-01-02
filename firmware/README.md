@@ -92,7 +92,7 @@ The default app shows hours, minutes and charge ([P7](../REQUIREMENTS.md#program
 | KEY2 | Next page: minutes, seconds, set |
 | KEY1, KEY3 on the set page | Hour or minute forward. Hold to repeat. The page closes after 30 seconds |
 
-At [3.3 V](bsp/src/battery.rs) on battery, read twice, the clock clears the display, turns it off and stops the processor until USB power arrives. It loses the time when it restarts.
+At [3.34 V](bsp/src/battery.rs) on battery, read twice, the clock clears the display, turns it off and stops the processor until USB power arrives. It loses the time when it restarts.
 
 A program that cannot go on blinks the red light: twice for a dead crystal, three times for the display.
 
