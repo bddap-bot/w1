@@ -133,7 +133,7 @@ impl<F: Flash> Service for Upload<'_, '_, F> {
 ///
 /// # Safety
 /// Enter once from the loader with exclusive radio, TIMER0, PPI channel 6,
-/// RNG and crystal control. No interrupts or other flash users.
+/// RNG, crystal control and the image.x reservation for retained words. No interrupts or other flash users.
 pub unsafe fn listen(
     flash: &mut impl Flash,
     mut ticker: Ticker,

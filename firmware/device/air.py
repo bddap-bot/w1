@@ -224,9 +224,12 @@ def image(u):
     return bytes(u.cpu.mem_read(0, 0x100000))
 
 
-def reboot(previous, cause, index=None):
+def reboot(previous, cause, index=None, *, no_gauge=False):
     flash = image(previous)
     u = Installed(flash) if index is None else Wireless(flash, index)
+    if no_gauge:
+        u.usb = True
+        u.parts.missing = {0x36}
     u.set(RESETREAS, cause)
     u.set(REQUEST, previous.read(REQUEST))
     u.cpu.mem_write(TIME, bytes(previous.cpu.mem_read(TIME, 16)))
@@ -235,9 +238,10 @@ def reboot(previous, cause, index=None):
     return u
 
 
-def healthy(trial):
+def healthy(trial, *, fault=False):
     assert trial.read(RUNSTATUS) and not trial.read(TIME+12)
     start = trial.now()
+    initial = trial.read(TIME)
     while True:
         delay = (trial.read(RTC+0x540)-trial.now()) & MASK
         assert 0 < delay <= 128
@@ -245,6 +249,12 @@ def healthy(trial):
             break
         trial.advance(delay)
         trial.execute()
+        if trial.now() - start < 3*128 - 2 or fault:
+            assert not trial.read(TIME+12)
+    if fault:
+        assert reboot(trial, 2).entered == VECTORS['a']
+        return
+    assert 3*128 <= trial.read(TIME) - initial <= 4*128
     assert trial.read(TIME+12) and trial.read(TIME+8) == trial.entered
     running = reboot(trial, 2)
     assert running.entered == trial.entered and not running.read(RUNSTATUS)
@@ -308,6 +318,16 @@ def check_radio():
         assert lost.pages and image(lost)[0xe0000:] == stable[0xe0000:]
         old = reboot(lost, 4)
         assert old.entered == VECTORS['a'] and old.big() == '12:36'
+        complete = reboot(running, 4, 6)
+        complete.run_link(key, CLOCK/'b.bin', 2)
+        updated = reboot(complete, 4)
+        assert updated.entered == VECTORS['b'] and updated.big() == '12:36'
+        for cause in (6, 10):
+            rollback = reboot(updated, cause)
+            assert rollback.entered == VECTORS['a'] and rollback.big() == '12:36'
+        healthy(reboot(complete, 4, no_gauge=True), fault=True)
+        assert healthy(updated).big() == '12:36'
+        assert reboot(updated, 4).entered == VECTORS['a']  # report without DOG
         retry = Wireless(image(lost), 4)
         retry.start(CANCEL_KEYS)
         retry.run_link(key, CLOCK/'b.bin', 2, 'sync')

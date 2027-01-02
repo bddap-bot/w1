@@ -25,7 +25,9 @@ pub unsafe fn resume() -> Option<(u32, u32)> {
     io.write(CAUSE, cause);
     let healthy = io.read(HEALTH) == OK;
     io.write(HEALTH, 0);
-    if !matches!(cause, 2 | 4 | 8) {
+    // A soft reset or lockup may leave WDT running. Its later reset
+    // adds DOG to the first cause. Keep time but distrust the report.
+    if cause == 0 || cause & !0xe != 0 {
         io.write(TIME, 0);
     }
     (cause == 2 && healthy).then(|| (io.read(VECTORS), io.read(VERSION)))
