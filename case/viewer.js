@@ -174,6 +174,9 @@ function view(i) {
   frame.getCenter(controls.target)
   camera.position.set(...direction).add(controls.target)
   camera.up.set(0, i >= 3 || exploded ? 0 : 1, i >= 3 || exploded ? 1 : 0)
+  // OrbitControls reads camera.up only when constructed.
+  controls._quat.setFromUnitVectors(camera.up, new THREE.Vector3(0, 1, 0))
+  controls._quatInverse.copy(controls._quat).invert()
   camera.zoom = 1
   camera.lookAt(controls.target)
   controls.update()
@@ -299,7 +302,8 @@ const canvas = renderer.domElement
 canvas.addEventListener('pointerdown', e => { down = e.isPrimary ? e : null })
 canvas.addEventListener('pointercancel', () => { down = null })
 canvas.addEventListener('pointerup', e => {
-  if (down?.pointerId === e.pointerId && Math.hypot(down.clientX-e.clientX,down.clientY-e.clientY) < 6)
+  const slop = e.pointerType === 'touch' ? 15 : 6
+  if (down?.pointerId === e.pointerId && Math.hypot(down.clientX-e.clientX,down.clientY-e.clientY) < slop)
     inspect(pick(e))
   down = null
 })
