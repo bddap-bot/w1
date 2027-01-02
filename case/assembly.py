@@ -51,12 +51,8 @@ def details(name, solid, original):
         normals = original.face_normals[:,2]
         return {key: original.submesh([np.flatnonzero(mask)],append=True)
                 for key,mask in [('F',normals>.99),('B',normals<-.99),('edge',abs(normals)<=.99)]}
-    if name == 'Lens':
-        inside = original.submesh([np.flatnonzero(original.face_normals[:,2]<-.99)],append=True)
-        inside.apply_translation([0,0,.02])
-        return {'Lens':original,'ink':inside}
     if name == 'Glass':
-        return {'bezel':original, 'lcd':mesh(w.centered_box(*w.ACTIVE,w.WINDOW,w.WINDOW,c,c+.02))}
+        return {'bezel':original, 'lcd':mesh(w.centered_box(*w.ACTIVE,w.LCD_SIDE,w.LCD_SIDE,c,c+.02))}
     if name == 'Pack':
         fold = (c-z)*.16
         pouch = cq.Workplane().box(a-x-2*fold,b-y,c-z).edges().fillet(fold).val()
@@ -78,7 +74,7 @@ def details(name, solid, original):
 
 def scene(meshes, solids):
     data = catalog(meshes, solids)
-    data['textures'] = surfaces.plots() | surfaces.artwork(solids['Lens'])
+    data['textures'] = surfaces.plots() | surfaces.artwork()
     strap, data['parts']['Strap'] = band(solids['Back'])
     worn, cable = w.closed(meshes), w.charging(meshes)
     pads = {n:(s,v) for n,_,s,_,v in w.board.pad_outlines()}

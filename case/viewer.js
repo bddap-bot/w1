@@ -47,7 +47,7 @@ fill.position.set(60,-30,-45)
 scene.add(fill)
 
 const {meshes, geometry:library, parts, nets, textures} = JSON.parse($('#solids').textContent)
-const covers = /^(Lens|Back|.*skin|Optics|Keys|Guard|.*bond|Stopper|Strap)$/
+const covers = /^(Lens|Back|.*skin|Optics|Keys|Keeper .*|Cushion .*|Cap .*|Stem .*|Guard|.*bond|Stopper|Strap)$/
 const boxes = new Map()
 const loader = new THREE.TextureLoader()
 function loadMap(png, color) {
@@ -73,7 +73,6 @@ const objects = meshes.map(({name, geometry:key, pose, worn, cable}) => {
     const {image,metal} = textures[finish]
     material.map = loadMap(image,true)
     if (metal) material.metalnessMap = loadMap(metal,false)
-    if (finish === 'ink') material.alphaTest = .5
   }
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = name
@@ -128,6 +127,7 @@ function offset(m) {
   const name = m.name
   if (parts[name].side) return parts[name].side === 'F' ? .14 : -.14
   if (name === 'Strap') return -.76
+  if (/^(Cap|Keeper|Cushion|Stem) /.test(name)) return 0
   if (/^(Red|Black|Pack|PH)$/.test(name)) return -.32
   if (/^(Glass|Tail)$/.test(name)) return .32
   const b = bounds(name)

@@ -4,7 +4,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import factorized, spsolve
 
 
-def screen(parts, placement, bounds, pitch=1.0):
+def screen(parts, placement, bounds, slot, pitch=1.0):
     lo, hi = bounds(parts['Back'])
     width, height = hi[:2]-lo[:2]
     top = bounds(parts['Lens'])[1, 2]
@@ -29,7 +29,11 @@ def screen(parts, placement, bounds, pitch=1.0):
         return 26/np.maximum(.1, mm)+.7*rad
 
     # Lump the thin air and through-sheet resistances into each face link.
-    on_board = patch(board)
+    # Do not spread power through the routed void. Omit even the small
+    # amount of FR4 left in the four rounded corners.
+    hole = patch(np.reshape(slot, (2, 2)))
+    on_board = patch(board) & ~hole
+    assert hole.any() and (hole <= patch(board)).all()
     front = np.full(x.shape, top-sheet)
     rear = np.full(x.shape, board[0, 2]-hi[2])
     for ref in placement:
@@ -50,10 +54,10 @@ def screen(parts, placement, bounds, pitch=1.0):
     face, back = grid, grid+x.size
     pcb = np.full(grid.shape, -1)
     pcb[on_board] = 2*x.size+np.arange(on_board.sum())
+    assert (pcb[hole] < 0).all()
     row, col = np.where(on_board)
     r0, r1, c0, c1 = row.min(), row.max(), col.min(), col.max()
-    board_grid = pcb[r0:r1+1, c0:c1+1]
-    assert (board_grid >= 0).all()
+    board_grid = pcb[on_board]
     edge = ((x < lo[0]+dx) | (x > hi[0]-dx))*dy + ((y < lo[1]+dy) | (y > hi[1]-dy))*dx
     rim = edge > 0
     wall = np.arange(rim.sum())+2*x.size+on_board.sum()
@@ -64,12 +68,14 @@ def screen(parts, placement, bounds, pitch=1.0):
 
     def link(a, b, g):
         a, b, g = (v.ravel() for v in np.broadcast_arrays(a, b, g))
+        valid = (a >= 0) & (b >= 0)
+        a, b, g = a[valid], b[valid], g[valid]
         rows.extend((a, b, a, b))
         cols.extend((a, b, b, a))
         values.extend((g, g, -g, -g))
 
     for plane, conductivity in [(face, sheet*.001*pet), (back, sheet*.001*pet),
-                                (board_grid, .000035*400)]:
+                                (pcb, .000035*400)]:
         link(plane[:, :-1], plane[:, 1:], conductivity*dy/dx)
         link(plane[:-1], plane[1:], conductivity*dx/dy)
     clear = on_board & ~pack
@@ -97,26 +103,38 @@ def screen(parts, placement, bounds, pitch=1.0):
         assert on_board[pos] and abs(x[pos]-u) <= dx/2 and abs(y[pos]-v) <= dy/2, ref
         return pos
 
-    # Screening loads at 5.5 V, static, carrier, DC and contention.
+    # Screening loads at 5.5 V, static, carrier, held and driven keys.
     # Allocate input watts to the dominant packages. Keep these assumptions
     # separate from the electrical analysis and test charging independently.
-    heat = np.zeros((count, 4))
-    for ref, watts in {'U1': .060, 'U2': .076, 'U3': .063, 'D9': .052,
-                       'D10': .052, 'U13': .060, 'U14': .010, 'U4': .002}.items():
+    modes = ('static', 'carrier', 'held', 'driven')
+    n = len(modes)
+    heat = np.zeros((count, n))
+    for ref, watts in {'U1': .060, 'U2': .071, 'U3': .063, 'D9': .032,
+                       'D10': .032, 'U13': .060, 'U14': .010, 'U4': .002}.items():
         heat[pcb[source(ref)]] += watts
     heat[board_grid] += .03/board_grid.size
-    heat[pcb[source('D11')], 1:] += [.012, .036, .036]
-    heat[pcb[source('U3')], 1:] += [.035, .083, .083]
-    heat[pcb[source('U1')], 3] += .238
+    heat[pcb[source('D11')], 1:] += .012
+    heat[pcb[source('U3')], 1:] += .035
+    heat[pcb[source('U1')], 2:] += [.004, .023]
+    # On battery the white driver runs at full current. Redirect USB
+    # input losses to the two emitters and omit the charger entirely.
+    portable = heat[:, -1].copy()
+    portable[pcb[source('U2')]] -= .071
+    portable[pcb[source('U13')]] -= .021
+    for ref in ('D9', 'D10'):
+        portable[pcb[source(ref)]] += .016
+    for ref in ('D9', 'D10'):
+        node = pcb[source(ref)]
+        assert np.isclose(portable[node]-heat[node, -1], .016)
     extra = np.zeros(count)
     extra[pcb[source('U2')]] = .171
     extra[battery] = .004
-    heat = np.column_stack((heat, heat+extra[:, None]))
+    heat = np.column_stack((heat, heat+extra[:, None], portable))
     power = heat.sum(axis=0)
-    assert np.allclose(power, [.405, .452, .524, .762, .580, .627, .699, .937])
+    assert heat.min() >= 0 and np.allclose(power, [.360, .407, .411, .430, .535, .582, .586, .605, .370])
     strap = np.abs(x-board[1, 0]/2) <= 10
     sensor = pcb[source('U4')]
-    modes = ('static', 'carrier', 'DC', 'contention')
+    labels = modes + tuple(m+' + charge' for m in modes) + ('battery driven',)
     contact = np.r_[wall, back.ravel()]
     reports = 0
     for name, band, rest, offset in [('free', air, air, 0), ('insulated band', 0, air, 0),
@@ -140,13 +158,14 @@ def screen(parts, placement, bounds, pitch=1.0):
         u4 = rise[sensor]
         for i, p in enumerate(power):
             reports += 1
-            mode = modes[i%4]+(' + charge' if i>=4 else '')
+            mode = labels[i]
             print(f'W5 {name} {mode} {p:.3f} W, rear/rim {30+skin[i]:.2f} C '
                   f'({skin[i]/p:.2f} K/W vs {13/p:.2f}, incremental {incremental[i]:.2f}), face {30+rise[face].max(axis=(0,1))[i]:.2f} C, '
                   f'U4 board {30+u4[i]:.2f} C, U4 minus cell {u4[i]-rise[battery,i]:+.2f} K, '
                   f'{"over" if skin[i]>13 else "within"} 43 C'
-                  + (', cutoff expected' if i>=4 and u4[i]>=11.5 else ''))
+                  + (', cutoff expected' if n <= i < 2*n and u4[i]>=11.5 else ''))
         if name == 'wrist':
+            assert max(skin[:n].max(), skin[-1]) <= 13, "W5 sustained wrist limit"
             # 1 s backward Euler. Charge until first crossing + a further
             # second of delay. Compare sustained loads separately above.
             capacity = np.empty(count)
@@ -157,7 +176,7 @@ def screen(parts, placement, bounds, pitch=1.0):
             step = system.copy()
             step.setdiag(system.diagonal()+capacity)
             solve = factorized(step.tocsc())
-            for i in range(4):
+            for i in range(n):
                 state = np.full(count, 5.)
                 peak = state[contact].max()
                 post = None
@@ -165,7 +184,10 @@ def screen(parts, placement, bounds, pitch=1.0):
                 for second in range(1, 601):
                     charging = cutoff is None or second <= cutoff+1
                     old = state
-                    state = solve(drive[:, i+4*charging]+capacity*state)
+                    load = drive[:, i+n*charging]
+                    applied = load.sum()-ambient @ conductance
+                    assert abs(applied-power[i]-.175*charging) < 1e-8
+                    state = solve(load+capacity*state)
                     current = state[contact].max()
                     peak = max(peak, current)
                     if not charging:
@@ -174,12 +196,14 @@ def screen(parts, placement, bounds, pitch=1.0):
                         cutoff = second
                         f = (11.5-old[sensor])/(state[sensor]-old[sensor])
                         at_trip = old[battery]+f*(state[battery]-old[battery])
-                        print(f'W5 {power[i+4]:.3f} W first hot trip at {second-1+f:.1f} s, '
+                        print(f'W5 {power[i+n]:.3f} W first hot trip at {second-1+f:.1f} s, '
                               f'U4 minus cell {11.5-at_trip:+.2f} K')
+                if skin[i+n] > 13:
+                    assert post is not None, 'W5 requires charge cutoff'
                 status = 'no trip' if cutoff is None else 'tripped at end'
                 if post is not None:
                     status = f'{power[i]:.3f} W after trip, post-charge peak {30+post:.2f} C'
-                assert np.isfinite(peak) and state.min() >= 0
+                assert 0 <= state.min() and peak <= 13, "W5 wrist transient limit"
                 print(f'W5 {modes[i]} {status}, whole 600 s rear/rim peak {30+peak:.2f} C')
     print('W5 UNPROVEN. Fixed load cases, ideal sensor coupling, no junction or restart model.')
     return reports

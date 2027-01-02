@@ -96,7 +96,7 @@ DRAWINGS = {
     'SOT-523': (.8, 1.6, .8, -.645, .5, 'mould'),
     'LGA-5_3.5x2.65_Mic': (3.5, 2.65, 1.1, 1.364, .8375, 'steel'),
     'VEML3328': (1.25, 2, .6, -.35, -.95, 'mould'),
-    'VEMD2023SLX01': (3.8, 2.55, 1.9, -1.65, .1, 'carbon'),
+    'TEMD5110X01': (5, 4.24, 1.12, -2.225, 0, 'ir'),
     'CUW_Y3SH_B2': (3.8, 1, .8, -1.65, .105, 'ivory'),
     'VSMY14940': (3, 1.1, 1, -1.35, 0, 'ivory'),
     'APHF1608': (.8, 1.6, .7, -.35, -.65, 'ivory'),
@@ -154,9 +154,12 @@ def drawn(fp, library):
         shapes['substrate'].append(shell(.08,.24).cut(disk(x,-y,radius,0,.3)))
         shapes[body].append(shell(.24,h,.32))
         shapes['gold'].append(w.ring(x,-y,.62,radius+.02,0,.08))
-    elif fp in ('VEMD2023SLX01', 'CUW_Y3SH_B2', 'VSMY14940'):
+    elif fp == 'TEMD5110X01':
+        shapes[body].append(shell(.08,h,.16))
+        shapes['mark'].append(box(-u+.2,-u+.38,-v+.35,v-.35,h,h+.003))
+    elif fp in ('CUW_Y3SH_B2', 'VSMY14940'):
         shapes[body].append(shell(.08,h,.12))
-        color = {'VEMD2023SLX01':'ir','VSMY14940':'optic'}.get(fp,'phosphor')
+        color = 'optic' if fp == 'VSMY14940' else 'phosphor'
         shapes[color].append(box(-u*.68,u*.68,-v-.005,-v+.09,.17,h-.09,.04))
     elif fp in ('VEML3328', 'APHF1608'):
         shapes[body].append(shell(.08,h*.62))

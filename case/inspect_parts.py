@@ -6,18 +6,28 @@ import circuit
 def case_info(name, mesh, solid):
     x, y, z = mesh.extents.round(3)
     thickness = z
-    if name.endswith('skin') or name in ('Keys', 'Optics'):
+    if name.startswith('Keeper '):
+        stock = 'Clear urethane · Wrap a Tegaderm strip over the cap'
+        thickness = watch.FILM
+    elif name.startswith(('Cap ', 'Stem ')) and not name.startswith('Stem bond'):
+        stock = 'PETG · Print face down' if name.startswith('Cap ') else 'PETG · Trim the stem blank'
+        thickness = x
+    elif name.startswith('Cushion '):
+        stock = 'Scotch 410H · Gauge compressed height and force'
+        thickness = x
+    elif name.startswith('Pack pad'):
+        stock = 'Scotch 410H · Build up with 61395 on both faces'
+    elif name.endswith('skin') or name in ('Keys', 'Optics'):
         stock = 'Clear urethane · Cut a Tegaderm patch'
         thickness = min(x, y, z)
-    elif name.endswith('bond') or name.startswith('LCD pad'):
+    elif name.endswith('bond') or name.startswith(('LCD pad', 'Stem bond')):
         stock = 'tesa 61395 · Cut from tape'
         thickness = min(x, y, z)
     elif name.startswith('Standoff'):
         stock = 'PET · Laminate sheet offcuts with 61395'
-    elif name.startswith('Pack pad') or name == 'Lining':
+    elif name == 'Lining':
         stock = 'Scotch 410H · Trim foam tape to fit'
-        if name == 'Lining':
-            thickness = x
+        thickness = x
     elif name in ('Lens', 'Back', 'Guard', 'Collar'):
         stock = 'Clear PET · Score and snap Dura-Lar sheet'
         thickness = min(x, y, z)

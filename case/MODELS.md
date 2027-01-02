@@ -32,7 +32,7 @@ package, followed by the part drawing when the library lacks a match.
 | BMD-340 | u-blox UBX-19033353, module outline and pad drawing | W |
 | DLH0010A, DPY0002A | TI BQ25185 and TPD1E05U06 package drawings | W |
 | TDFN-8_2x2, SOT-523 | Maxim 21-0168 and Diodes SOT523 case outlines | W |
-| VSOP38338, VEML3328, VEMD2023SLX01, VSMY14940 | Vishay package dimensions and diode orientation on W1 lands | W |
+| VSOP38338, VEML3328, TEMD5110X01, VSMY14940 | Vishay package dimensions and diode orientation on W1 lands | W |
 | CUW_Y3SH_B2, APHF1608 | ams OSRAM CUW Y3SH.B2 and Kingbright APHF1608 package outlines | W |
 | LGA-5_3.5x2.65_Mic | TDK T3902 bottom port and metal lid | W |
 | S2B-PH-SM4-TB, FH34SRJ-10S | JST PH side entry and Hirose FH34SRJ ten-way housing and latch | W |
@@ -54,8 +54,8 @@ after the board transform. Side diodes use K and USB uses A5.
 
 The build plots both sets of copper, mask openings and legend from the
 fabrication layers with KiCad at 40 pixels/mm. Gold follows openings, with
-a separate metallic map. Through vias follow the routing table. The dark
-face print and sample LCD image illustrate the window layout. The generated
+a separate metallic map. Through vias follow the routing table. The clear
+lens leaves the parts around the sample LCD image visible. The generated
 studio panorama and artwork are original W1 assets under the same terms as
 the case. The viewer batches components by finish and side, draws on demand
 and limits the drawing buffer to 1.5 pixels per CSS pixel.

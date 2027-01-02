@@ -1,7 +1,8 @@
 """W1 fit model. All dimensions in mm in the board's front view."""
 from functools import cache
-from itertools import combinations
+from itertools import combinations, product
 from pathlib import Path
+import hashlib
 import sys
 
 import cadquery as cq
@@ -21,21 +22,22 @@ W, H = board.WIDTH, board.HEIGHT
 PRINT = .2
 REGISTER = .1
 XY = .15  # mounted body outline and placement
-LEFT, RIGHT, SOUTH, NORTH = -2.59, 46.85, -1.25, 35.25
-WEST, EAST, LOW, HIGH = -1.85, 46.18, -.55, 34.55
-BACK, FACE = -6.85, 2.15
+LEFT, RIGHT, SOUTH, NORTH = -2.69, 41.5, -1.25, 35.25
+WEST, EAST, LOW, HIGH = -1.95, 40.26, -.55, 34.55
+BACK, FACE = -7.30, 2.15
 SHEET, BOND = .508, .2
 USB_W, USB_H = 7, 4
 AFT = BOND-BACK
 FORE = FACE+BOND
-PACK_END = P['J2'][1]-6.6
+PACK_X, PACK_Y = 1.52, 18.95
+FOAM = 1.35
 GLASS = (-.8, 29.5, 7., 33.6)
 PAD = .20
 # Nominal or allocated installed height. Use an additional allowance in fit().
 HEIGHTS = dict(U1=1.9, U2=.8, U3=1.1, U4=.6, U5=.8, U6=1.1, U7=1.1,
                U8=.75, U9=.8, U10=.75, U11=.6, U12=.8, MK1=1.1,
                J1=3.25, J2=5.5, J3=1, J4=2.95, BZ1=1.9, Y1=.9,
-               D8=1.9, D9=.8, D10=.8, D11=1, D12=.7)
+               D8=1.12, D9=.8, D10=.8, D11=1, D12=.7)
 CHIPS = {'SC-70-6': 1.1, 'C_0603': .9, 'C_0402': .55, 'R_0402': .4, 'SOT-523': .8,
          'SOD-523': .7, 'DPY0002A': .55, 'EVQP7J01P': 1.35}
 
@@ -118,34 +120,38 @@ def bent(points, radii):
 def lead(i, length=105):
     _, x, y, angle = P['J2']
     assert angle == 0
-    # Stack the pair beside PH. Lay it flat across SH. Vary the left fold
-    # to take up the measured free length without loading either termination.
+    # Stack the pair around the north end. Red crosses behind black at PH.
     def route(fold):
-        z = -3.65-1.85*i
-        low = 6.4 + 1.8*i
-        high = 16.7 - 1.8*i
-        side = x+6.8-1.8*i
-        tip = x-1+2*i
-        turn = 32.6-1.8*i
-        return bent([(PACK_END, 24.95, z), (x-5.0, 24.95, z),
-                     (x-5.0, high, z), (fold, high, z),
-                     (fold, low, z), (19.7, low, z), (23.45, low, -5.25), (side, low, -5.25),
-                     (side, turn, -4.05), (tip, turn, -3.5),
-                     (tip, y+6.4, -3.5)], [1.5, 2, 2.4, 2.4, 2, 2, 2.1, 1.45, 1.45])
-    f = 13
+        z = -5.8 if i == 0 else -3.95
+        end = y+6.4
+        points = [(PACK_X, PACK_Y+6.15, z), (-.55, PACK_Y+6.15, z),
+                  (-.55, 33.1, z), (38.35, 33.1, z), (38.35, fold, z),
+                  (24.2, fold, z), (24.2, end+1.8, z)]
+        if i == 0:
+            points += [(x+1, end+1.8, z), (x-1, end+1.8, -3.5), (x-1, end, -3.5)]
+        else:
+            points += [(x+1, end+1.8, -3.5), (x+1, end, -3.5)]
+        return bent(points, [1.5]*(len(points)-2))
+    f = 8
     for _ in range(3):
         f += (route(f).Length()-length)/2
     path = route(f)
-    print(f'PH wire {i+1} length {path.Length():.2f}, fold x {f:.2f}')
+    print(f'PH wire {i+1} length {path.Length():.2f}, fold y {f:.2f}')
     assert abs(path.Length()-length) < .02
     return cq.Workplane('YZ', origin=path.startPoint()).circle(.7).sweep(path).val()
 
 
 FILM = .04
 ACTIVE = GLASS[1]-17.23, 20.3
-WINDOW = 24.95
+LCD_SIDE, WINDOW = 23.04, 24.95
 VENT = (14., 3.3)
-KEY_R = 2.75
+KEY_R, RESET_R = 2.5, 2.35
+KEYS = ('SW1', 'SW2', 'SW3')
+KEY_Z, KEY_W, KEY_H = -T-1, 7.2, 7.0
+STOP, CUSHION, HEAD = .51, 1., 1.1
+FENCE = 1.90
+SHIELD, SHIELD_Z = 2.45, BACK+.85
+STEM, PLAY = 2.2, .07
 SLOT, BAR, SPAN = 1.55, 1.2, 21
 COST = {  # purchase quantities for five except filament and ink
     'ANBEER 20 mm': 5*6.95, 'SF2': 5*1.89, 'Dura-Lar .020': 10.99,
@@ -186,12 +192,12 @@ def covers(parts):
     ).cut(centered_box(x, y, 4, 4, seat-.9, seat+.1), disk(x, y, 1.5, seat-2, seat+.1)).clean()
     parts['Filter'] = disk(x, y, 2.525, seat-1.80, seat-1.65)
     parts['Mic boot'] = ring(*port(), 1.34, .63, 0, FORE)
-    for i, (x, y) in enumerate([(4, 3.4), (25, 3.4), (38, 23.9)]):
+    for i, (x, y) in enumerate([(4, 3.4), (25, 3.4), (37.6, 22.3)]):
         parts[f'Standoff {i}'] = centered_box(x, y, 3, 1, 0, FORE)
     for i, (x, y) in enumerate([(3, 8), (26, 8), (3, 32.5), (26, 32.5)]):
         parts[f'LCD pad {i}'] = centered_box(x, y, 3, 1, 0, PAD)
-    for i, (x, y) in enumerate([(5, 22), (10, 28.8), (24, 28.8)]):
-        parts[f'Pack pad {i}'] = centered_box(x, y, 4, 2.5, -T-1, -T)
+    for i, (x, y) in enumerate([(6, 29.8), (13, 19.95), (25, 29.8)]):
+        parts[f'Pack pad {i}'] = centered_box(x, y, 3, 1, -T-FOAM, -T)
     for name, z in [('Front bond', FACE), ('Rear bond', -AFT)]:
         parts[name] = box(LEFT, RIGHT, SOUTH, NORTH, z, z+BOND, 1.5).cut(
             box(WEST, EAST, LOW, HIGH, z-.5, z+.5, .8))
@@ -203,16 +209,45 @@ def covers(parts):
     x = P['J4'][1]
     parts['Debug skin'] = box(x-4.3, x+4.3, SOUTH-FILM, SOUTH, -5.6, 1.2)
     parts['Keys'] = box(RIGHT, RIGHT+FILM, P['SW3'][2]-4, P['SW1'][2]+4, -6, 2.1)
+    for i, ref in enumerate(KEYS, 1):
+        key(parts, i, P[ref][2], bounds(parts[ref])[1, 0])
     x = P['SW4'][1]
-    parts['Reset skin'] = box(x-2.55, x+2.55, NORTH, NORTH+FILM, -4.5, .9)
+    parts['Reset skin'] = box(x-3.2, x+3.2, NORTH, NORTH+FILM, -5, 1.4)
     start = NORTH+FILM
-    parts['Guard bond'] = box(x-2.25, x+2.25, start, start+BOND, -4, .4).cut(
-        box(x-1.6, x+1.6, start-1, start+1, -3.4, -.2))
+    parts['Guard bond'] = box(x-3.1, x+3.1, start, start+BOND, -4.9, 1.3).cut(
+        box(x-2.5, x+2.5, start-1, start+1, -4.3, .7))
     start += BOND
-    parts['Guard'] = box(x-2.25, x+2.25, start, start+SHEET, -4, .4).cut(
+    parts['Guard'] = box(x-3.1, x+3.1, start, start+SHEET, -4.9, 1.3).cut(
         cq.Solid.makeCylinder(.85, 2, (x, NORTH, -T-1), (0, 1, 0)))
-    parts['Optics'] = box(P['D11'][1]-3.7, P['D8'][1]+3.7,
+    parts['Optics'] = box(P['D11'][1]-3.7, P['D10'][1]+3.7,
                           NORTH, NORTH+FILM, -4.3, 1.05)
+
+
+def key(parts, i, y, tip):
+    """Sandwich an unbroken diaphragm. Feet land outside the port."""
+    def pad(a, b):
+        return box(a, b, y-STEM/2, y+STEM/2, KEY_Z-STEM/2, KEY_Z+STEM/2)
+    parts[f'Stem {i}'] = pad(tip+PLAY, RIGHT-BOND)
+    parts[f'Stem bond {i}'] = pad(RIGHT-BOND, RIGHT)
+    film = RIGHT+FILM
+    base = film+CUSHION
+    face = base+HEAD
+    parts[f'Cushion {i}'] = pad(film, base)
+    z0, z1 = KEY_Z-KEY_H/2, KEY_Z+KEY_H/2
+    cap = box(film+STOP, face, y-KEY_W/2, y+KEY_W/2, z0, z1).cut(
+        box(film, base, y-2.65, y+2.65, z0-1, z1+1))
+    # Flat, one notch, two notches. Print the finger surface on the bed.
+    for dz in ((), (-2.,), (-2.5, -.9))[i-1]:
+        cap = cap.cut(box(face-.35, face+1, y-3, y-1.15, KEY_Z+dz-.4, KEY_Z+dz+.4))
+    parts[f'Cap {i}'] = cap
+    # Secondary captive strap. Form over the key, slackening on depression.
+    def strip(a, b, low, high):
+        return box(a, b, y-.9, y+.9, low, high)
+    keeper = strip(face, face+FILM, z0-FILM, z1+FILM)
+    for z, sign, end in [(z0, -1, -6), (z1, 1, 2.1)]:
+        keeper = keeper.fuse(strip(film, face, *sorted((z, z+sign*FILM))),
+                             strip(film, film+FILM, *sorted((z+sign*FILM, end))))
+    parts[f'Keeper {i}'] = keeper.clean()
 
 
 def charging(parts):
@@ -230,6 +265,13 @@ def frame():
         def lug(x, a, b):
             return box(W/2-x, W/2+x, *sorted((edge+sign*a, edge+sign*b)), BACK, BACK+2.35)
         s = s.fuse(lug(12.5, -.3, SLOT+BAR).cut(lug(SPAN/2, 0, SLOT)))
+    # Integral wrist-side guard starts on the bed.
+    s = s.fuse(box(RIGHT-.5, RIGHT+SHIELD, P['SW3'][2]-4, P['SW1'][2]+4, BACK, SHIELD_Z))
+    # End pillars take pad pressure outside the row, like a fourth key.
+    for ref, sign in [('SW1', 1), ('SW3', -1)]:
+        y = P[ref][2]
+        s = s.fuse(box(RIGHT-.5, RIGHT+FENCE, *sorted((y+sign*4.25, y+sign*7.5)),
+                       BACK, KEY_Z+3.5))
     # SH pigtail goes straight through the south wall above the strap rail.
     x = P['J4'][1]
     s = s.cut(box(x-2.7, x+2.7, SOUTH-1, 0, -4.25, -.2))
@@ -238,15 +280,42 @@ def frame():
     s = s.cut(box(LEFT-1, 0, y-USB_W, y+USB_W, z-USB_H, z+USB_H))
     # Reinforce the first layers behind the full-height overmold relief.
     s = s.fuse(box(-2.05, -1.12, y-7.3, y+7.3, BACK, -5.6))
-    for ref in ['SW1', 'SW2', 'SW3']:
+    for ref in KEYS:
         y = P[ref][2]
         s = s.cut(box(W, RIGHT+1, y-KEY_R, y+KEY_R, -4.6, 1))
     x = P['SW4'][1]
-    s = s.cut(box(x-1.5, x+1.5, H, NORTH+1, -3.3, -.3))
-    for ref in ['D8', 'D9', 'D10', 'D11']:
+    s = s.cut(box(x-RESET_R, x+RESET_R, H, NORTH+1, KEY_Z-RESET_R, KEY_Z+RESET_R))
+    for ref in ['D9', 'D10', 'D11']:
         x = P[ref][1]
         s = s.cut(box(x-2.5, x+2.5, H, NORTH+1, -3.35, -.15))
     return s.clean()
+
+
+# Sharp LD-28410A fig 14-1. 5.5 is only the tongue. Enclose the
+# shoulders out to s=6, including the small reliefs in the edges.
+FLEX, RADIUS, INSERT = .14, .54, 1.6
+LENGTH, ROOT_WIDTH, SHOULDER, TONGUE, CONTACT = 13.63, 9.47, 6., 5.5, 4.5
+
+
+def fold_geometry(mouth, edge, length, drop, insertion):
+    # Two tangent quarter circles, vertical between them.
+    turn = drop+(np.pi-2)*RADIUS
+    tip = mouth-insertion
+    start = (length+tip-edge-turn)/2
+    return start, start+turn, edge+start+RADIUS, tip
+
+
+def ribbon(mouth):
+    x, y = GLASS[1], P['J3'][2]
+    front, rear = PAD+.30, -T-.5
+    a, b, mid, tip = fold_geometry(mouth, x, LENGTH, front-rear, INSERT)
+    shoulder = tip+LENGTH-SHOULDER
+    path = bent([(x, y, front), (mid, y, front), (mid, y, rear),
+                 (shoulder, y, rear)], [RADIUS]*2)
+    assert abs(path.Length()-SHOULDER) < 1e-6
+    wide = cq.Workplane('YZ', origin=path.startPoint()).rect(ROOT_WIDTH, FLEX).sweep(path).val()
+    return wide.fuse(box(tip+CONTACT, shoulder, y-TONGUE/2, y+TONGUE/2, rear-FLEX/2, rear+FLEX/2),
+                     box(tip, tip+CONTACT, y-TONGUE/2, y+TONGUE/2, rear-.15, rear+.15)).clean()
 
 
 def model():
@@ -255,6 +324,8 @@ def model():
         parts[ref] = parts[ref].fuse(local(ref, 1.45, 2.1, -.55, .55, .7, 1.3))
     x, y = port()
     pcb = box(0, W, 0, H, -T, 0, board.CORNER)
+    a, b, c, d = board.TAIL_SLOT
+    pcb = pcb.cut(box(a, c, b, d, -T-1, 1, board.SLOT_CORNER))
     parts['PCB'] = pcb.cut(cq.Solid.makeCylinder(.3, T, (x, y, -T)))
     # Split mating volumes so STEP includes the inserted portions.
     ph = plug('J2')
@@ -275,11 +346,10 @@ def model():
         box(-1.65, 0, y-8, y+8, -.10, 2))
     parts['USB'] = p.fuse(box(x-16, x-1.85, y-6.175, y+6.175, z-3.25, z+3.25))
     parts['Glass'] = box(*GLASS, PAD, PAD+.741)
-    y = 20.3
-    tail = box(GLASS[1], GLASS[1]+13.63, y-2.75, y+2.75, .3, .6)
+    tail = ribbon(bounds(parts['J3'])[1, 0])
     parts['Tail'] = tail
     parts['J3'] = parts['J3'].cut(tail)
-    parts['Pack'] = box(PACK_END-31.2, PACK_END, 18.8, 31.1, -T-5, -T-1)
+    parts['Pack'] = box(PACK_X, PACK_X+32, PACK_Y, PACK_Y+12.3, -T-FOAM-4, -T-FOAM)
     parts['Red'], parts['Black'] = lead(0), lead(1)
     for name, base in [('Lens', FACE+BOND), ('Back', BACK-BOND-SHEET)]:
         parts[name] = box(LEFT, RIGHT, SOUTH, NORTH, base, base+SHEET, 1.5)
@@ -294,7 +364,7 @@ def gap(a, b):
 
 
 def envelope():
-    return RIGHT-LEFT+2*PRINT+.16, NORTH-SOUTH+2*(SLOT+BAR)+2*PRINT, FACE-BACK+PRINT+2*(.55+BOND+.02)+.08
+    return RIGHT+SHIELD-LEFT+2*PRINT+.12, NORTH-SOUTH+2*(SLOT+BAR)+2*PRINT, FACE-BACK+PRINT+2*(.55+BOND+.02)+.08
 
 
 
@@ -313,6 +383,10 @@ def interfaces(watch, check):
                                *(f'Standoff {i}' for i in range(3)),
                                *(f'LCD pad {i}' for i in range(4))},
     }
+    for i in range(1, 4):
+        insulating['PETG'].update((f'Cap {i}', f'Stem {i}'))
+        insulating['adhesive and shims'].update((f'Cushion {i}', f'Stem bond {i}'))
+        insulating['urethane film'].add(f'Keeper {i}')
     check('B1 IO3 IO6 added conductive or unclassified parts', 0,
           len(set(watch)-electronics-set.union(*insulating.values())))
     check('IO5 clearance to added case parts', min(watch['U8'].distance(watch[n])
@@ -341,12 +415,12 @@ def interfaces(watch, check):
         check('W3 '+name+' continuous coverage mm²',
               seal.intersect(watch[name]).Volume()/FILM, seal.Volume()/FILM)
 
-    for ref in ['SW1', 'SW2', 'SW3']:
+    for ref in KEYS:
         film('Keys', 0, RIGHT, P[ref][2], KEY_R, -4.6, 1)
-    for ref in ['D8', 'D9', 'D10', 'D11']:
+    for ref in ['D9', 'D10', 'D11']:
         film('Optics', 1, NORTH, P[ref][1], 2.5, -3.35, -.15)
     film('Debug skin', 1, SOUTH, P['J4'][1], 2.7, -4.25, -.2)
-    film('Reset skin', 1, NORTH, P['SW4'][1], 1.5, -3.3, -.3)
+    film('Reset skin', 1, NORTH, P['SW4'][1], RESET_R, KEY_Z-RESET_R, KEY_Z+RESET_R)
     z = -T-1.68
     film('USB skin', 0, LEFT, P['J1'][2], USB_W, z-USB_H, z+USB_H)
     for label, radius in [('Mic', 1.5), ('Sound', 1.5)]:
@@ -360,6 +434,148 @@ def interfaces(watch, check):
                           ('SF2', 'Vent bond'), ('Vent bond', 'Lens'), ('Mic boot', 'PCB'),
                           ('Mic boot', 'Lens'), ('Lining', 'Frame'), ('Guard bond', 'Guard')]:
         check('W3 seam gap '+label+' to '+target, 0, watch[label].distance(watch[target]))
+
+
+def pad_load(force, pitch, stroke, broad, end, cross, aim):
+    """Integrate pressure over the depressed key, neighbour(s) and guard.
+
+    Parabolic pad with independent linear springs. Match gross area at 2 N
+    from Dzidek et al., Tables 1 and 2. A = 2 pi R d, F = k A d/2.
+    The y axis points toward the neighbour, z toward the crystal.
+    """
+    r, area = (20.5, 119.) if broad else (14.5, 91.)
+    k = 8*np.pi*r/area**2
+    step = .05
+    y, z = np.mgrid[-14:14:step, -7:5:step]+step/2
+    target = (abs(y) < KEY_W/2-PRINT) & (abs(z) < KEY_H/2-PRINT)
+    neighbour = (abs(y-pitch) < KEY_W/2+PRINT) & (abs(z) < KEY_H/2+PRINT)
+    # Minimise surrounding support for inadvertent activation. Otherwise
+    # maximise it to find the least load delivered to the intended switch.
+    sign = -1 if cross else 1
+    guard = (z < SHIELD_Z-KEY_Z+sign*.35) & (z > BACK-KEY_Z-sign*.35)
+    fence = (y < -4.25+sign*.35) & (y > -7.5-sign*.35) & (z < 3.5+sign*.35)
+    if end:
+        guard &= y > -4-sign*.35
+    # Match assembled faces to .05, end pillars to .10 setback tolerance.
+    # Include the keeper step. At the neighbour's lowest click threshold
+    # its cushion has already shortened by at least 1.12/32.
+    front = HEAD+CUSHION+FILM
+    near = PLAY-.02+.15+1.6*.7/32 if cross else 0
+    plane = np.full_like(y, 10 if cross else front-.1)
+    plane[guard] = front-SHIELD-sign*.25
+    if end:
+        plane[fence & (z > BACK-KEY_Z-sign*.35)] = front-FENCE-sign*.10
+    else:
+        # For cross-triggering, the opposite key may be farther away,
+        # bottomed and lower. Bound its notches by the full lower strip.
+        opposite = pitch+(.4 if cross else 0)
+        spare = (abs(y+opposite) < KEY_W/2+sign*PRINT) & (abs(z) < KEY_H/2+sign*PRINT)
+        plane[spare] = stroke+.05+.55*(z[spare] < -.3) if cross else -.05
+    plane[neighbour] = near-.05
+    # Include the combined envelope of both tactile recesses.
+    lateral = abs(y[target]) if cross else -y[target]
+    marks = (abs(lateral-2.075) < 1.125) & (abs(z[target]+1.7) < 1.4)
+    plane[target] = stroke+FILM+.55*marks
+    gap = plane+((y-aim)**2+(z-1.2)**2)/(2*r)
+    low, high = 0., 6.
+    for _ in range(24):
+        depth = (low+high)/2
+        load = np.maximum(0, depth-gap)*k*step**2
+        if load.sum() > force:
+            high = depth
+        else:
+            low = depth
+    return depth, load[target].sum(), load[neighbour].sum()
+
+
+def button_fit(watch, check):
+    # Select the assembled compliant stack by compression test. Include
+    # both adhesive interfaces. The case, not switch bottoming, stops the cap.
+    force = 1.6*1.3
+    error = PRINT+REGISTER+.2+.1
+    click = PLAY+.02+.25
+    def membrane(radius, depth, punch, limit):
+        span = radius-PRINT-punch
+        strain = np.hypot(span, depth)/span-1
+        check('film strain allowance', limit, strain)
+        # Upper perimeter, secant modulus 3 MPa, no applied pretension.
+        return 2*np.pi*(radius+PRINT)*FILM*3*strain*depth/np.hypot(span, depth)
+
+    film = membrane(KEY_R, click, STEM/2+PRINT+.15, .3)
+    stroke = click+(force+film)/20
+    pitch = min(P[a][2]-P[b][2] for a, b in zip(KEYS, KEYS[1:]))
+    z = KEY_Z
+    for i, ref in enumerate(KEYS, 1):
+        cap, stem = watch[f'Cap {i}'], watch[f'Stem {i}']
+        y = P[ref][2]
+        tip = bounds(watch[ref])[1, 0]
+        check(ref+' untrimmed stem stock', 2.1-PRINT, RIGHT-tip+error-.05-(BOND-.02))
+        check(ref+' shortest trimmed stem', RIGHT-tip-error-.09-(BOND+.02), .45)
+        check(ref+' rest clearance', stem.distance(watch[ref]), PLAY)
+        check(ref+' release after .04 set', PLAY-.02-.04, .01)
+        check(ref+' stem to frame', stem.distance(watch['Frame']), PRINT*2+.15)
+        shield = box(RIGHT, RIGHT+SHIELD, y-3, y+3, BACK, SHIELD_Z)
+        check(ref+' guard solid', watch['Frame'].intersect(shield).Volume(), shield.Volume())
+        # The touch marks must survive slicing and differ on every key.
+        cuts = [box(RIGHT+FILM+CUSHION+HEAD-.3, RIGHT+FILM+CUSHION+HEAD,
+                    y-2.9, y-1.2, z+h-.08, z+h+.08) for h in (-2.5, -.9, -1.75, 0)]
+        for j, cut in enumerate(cuts):
+            found = cap.intersect(cut).Volume()/cut.Volume()
+            notch = (i == 2 and j == 2) or (i == 3 and j < 2)
+            check(ref+' tactile section '+str(j), 1e-5, abs(found-int(not notch)))
+        check(ref+' keeper attached to cap', 0, cap.distance(watch[f'Keeper {i}']))
+        check(ref+' keeper attached to skin', 0, watch['Keys'].distance(watch[f'Keeper {i}']))
+        check(ref+' cap above wall at full travel', bounds(cap)[1, 0]-RIGHT-STOP-.1, 1)
+        check(ref+' clear of guard', bounds(cap)[0, 2]-SHIELD_Z, PRINT*2+.15)
+        # Translate the cap to the measured stop. Require supported strips
+        # on BOTH sides even at max opening, minimum face and lateral error.
+        check(ref+' stop travel', bounds(cap)[0, 0]-bounds(watch['Keys'])[1, 0]-.03, stroke)
+        for side in (-1, 1):
+            outer = KEY_W/2-PRINT-.15
+            inner = max(KEY_R+PRINT, 2.65+PRINT+.15)
+            check(ref+' shoulder width', outer-inner, .2)
+            a, b = sorted([y+side*inner, y+side*outer])
+            probe = box(RIGHT-.1, RIGHT, a, b, z-2.5, z+2.5)
+            for name, shape in [('frame', watch['Frame']), ('foot', cap.translate((-STOP-FILM-.1, 0, 0)))]:
+                check(ref+' stop bearing '+name, probe.intersect(shape).Volume(), probe.Volume())
+    check('IO1 max compression', .4, STOP+.03-(PLAY-.02)-.15)
+    check('IO1 switch load at stop N', 30, 32*(STOP+.03-(PLAY-.02)-.15))
+    check('IO1 separate heads', pitch-KEY_W-2*(PRINT+.15), .5)
+    check('IO1 wrist guard projection', SHIELD-PRINT, HEAD+CUSHION+.05+2*FILM)
+    check('IO1 sleeve 10 kPa N', 1.6*.7, .01*(KEY_W+.4)*(KEY_H+.4))
+
+    check('IO1 film increment N', .2, film)
+    print(f'IO1 worst click {stroke:.3f} mm, {force+film:.3f} N, film {film:.3f} N')
+    for ref, sign in [('SW1', 1), ('SW3', -1)]:
+        y = P[ref][2]
+        probe = box(RIGHT, RIGHT+FENCE, *sorted((y+sign*4.25, y+sign*7.5)), BACK, KEY_Z+3.5)
+        check(ref+' end pillar', probe.intersect(watch['Frame']).Volume(), probe.Volume())
+        check(ref+' end gap', 4.25-KEY_W/2-PRINT*2-.1, .1)
+    # Jig y to ±.10 (the stop-bearing screen separately allows .15).
+    for broad, end in product((False, True), repeat=2):
+        for f in (2, 4):
+            depth, centre, adjacent = min((pad_load(f, pitch-.2, stroke, broad, end, False, aim)
+                                           for aim in (-.3, .3)), key=lambda r: r[1])
+            print(f'IO1 pad {30 if broad else 45} deg, {"end" if end else "middle"}, {f} N: '
+                  f'approach {depth:.3f} mm, key {centre:.3f} N, near neighbour {adjacent:.3f} N')
+            if f == 4 and not broad:
+                check('IO1 deliberate click at 45 degrees', centre, force+film)
+        other = max(pad_load(4, pitch-.2, STOP+.03, broad, end, True, aim)[2] for aim in (-.3, .3))
+        if broad:
+            print(f'IO1 flat approach sensitivity {other:.3f} N adjacent vs {1.6*.7:.3f} N threshold')
+        else:
+            check('IO1 adjacent below low operating force at 45 degrees', 1.6*.7, other)
+    slack = bounds(watch['Reset skin'])[0, 1]-bounds(watch['SW4'])[1, 1]
+    reach = slack+error+.25
+    check('IO2 no preload', slack-error-FILM-.04, .05)
+    check('IO2 clip length', 3, reach+.55+BOND+.02)
+    check('IO2 probe force N', 4, force+membrane(RESET_R, reach, .45+.2, 1))
+    check('IO2 guard rim', (6.2-5)/2-.2, .35)
+    check('IO2 blunt probe radius incl centring', .85-.1, .45+.2)
+    check('IO2 5 mm finger radius penetration limit', SHEET-.04, 5-np.sqrt(25-1**2))
+    probe = cq.Solid.makeCylinder(.45, 3, (P['SW4'][1], NORTH+1, KEY_Z), (0, -1, 0))
+    check('IO2 through guard', probe.distance(watch['Guard']), .3)
+    check('IO2 hits knob', probe.intersect(watch['SW4']).Volume(), .1)
 
 
 def requirements(parts, check):
@@ -386,19 +602,22 @@ def requirements(parts, check):
         bar = rail_probe(SLOT+PRINT, SLOT+BAR-PRINT)
         check('W2 slot obstruction mm³', 0, slot.intersect(watch['Frame']).Volume())
         check('W2 strap retention mm³', bar.intersect(watch['Frame']).Volume(), bar.Volume())
-    # Start the bare board against the southwest stops with buttons depressed.
-    # Once their tips are in the reliefs, centre before fitting the glass.
+    # Start the board and attached LCD against the southwest stops with buttons depressed.
+    # Once their tips are in the reliefs, centre the assembly.
     for ref in P:
         lo, hi = bounds(watch[ref])
         if ref.startswith('SW'):
             hi = hi.copy()
             axis = int(ref == 'SW4')
             hi[axis] += .30-XY-.15+.04  # cap error, depressed travel, guide film
-        g = min(lo[0]-.34-WEST, lo[1]-.17-LOW, EAST-hi[0]+.34, HIGH-hi[1]+.17)
+        g = min(lo[0]-.18-WEST, lo[1]-.17-LOW, EAST-hi[0]+.18, HIGH-hi[1]+.17)
         if g < .6:
             check('B5 front entry '+ref, g, PRINT+XY+.02)
+    entry = box(GLASS[0]-.6-.18-PRINT-.02, GLASS[1]+.6, GLASS[2]-.2-.17-PRINT-.02,
+                GLASS[3]+.2-.17+PRINT+.02, .18, 1.1)
+    check('B5 LCD during board entry', entry.distance(watch['Frame']), .01)
     check('B5 residual tab budget after filing mm', -LOW-.17-PRINT-.1-.02, 0)
-    check('B5 front entry board', min(-.17-LOW, -.34-WEST, EAST-W+.34, HIGH-H+.17),
+    check('B5 front entry board', min(-.17-LOW, -.18-WEST, EAST-W+.18, HIGH-H+.17),
           PRINT+.1+.02)
     check('W2 clear width', SPAN-2*PRINT, 20.2)
     check('W2 strap slot after skin', SLOT-2*PRINT-FILM, 1.05)
@@ -407,37 +626,14 @@ def requirements(parts, check):
     check('B5 longest roof bridge', 15, 2*USB_W+2*PRINT)
     check('B5 PCB front to glass', PAD, .18)
     check('B5 lens to glass', FORE-.05, PAD+.02+.851)
-    check('B5 pack foam minimum vs installed height cap', .95, .90)
-    check('B5 pack projection at 10% swelling', AFT-PRINT-.04-.05-T-.08-1.05, 4.3*1.1)
+    check('B5 pack foam minimum vs installed height cap', FOAM-.05, 1.25)
+    check('B5 pack projection at 10% swelling', AFT-PRINT-.04-.05-T-.08-FOAM-.05, 4.3*1.1)
     for name in [n for n in watch if n.startswith(('Standoff', 'Pack pad', 'LCD pad'))]:
         pad = watch[name]
         side = 'B' if name.startswith('Pack') else 'F'
         check('B5 '+name+' to part', min(max(gap(pad, watch[n])[:2])
                                          for n in P if P[n][0] == side), XY+.15)
-    for i in range(1, 5):
-        ref = 'SW'+str(i)
-        reset = i == 4
-        axis = 1 if reset else 0
-        plane = 'Reset skin' if reset else 'Keys'
-        tip = bounds(watch[ref])[1, axis]
-        slack = bounds(watch[plane])[0, axis]-tip
-        error = PRINT+REGISTER+.2+.1  # knob tolerance plus SMT
-        reach = slack+error+.25
-        check(ref+' no preload', slack-error-FILM, .05)
-        check(ref+' reach incl .25 stroke', 3 if reset else 1.65, reach)
-        radius = (1.5 if reset else KEY_R)-PRINT
-        strain = np.hypot(radius, reach)/radius-1
-        check(ref+' allowed film strain (fraction)', 1 if reset else .3, strain)
-        # Secant modulus screen for free span (thin circular membrane).
-        tension = 2*np.pi*radius*FILM*3*strain*reach/np.hypot(radius, reach)
-        check(ref+' estimated peak N', 4, 1.6*1.3+tension)
-        check(ref+' return gap after .04 set', slack-error-FILM-.04)
-    check('IO1 independent finger ports', min(P['SW1'][2]-P['SW2'][2],
-          P['SW2'][2]-P['SW3'][2])-2*(KEY_R+PRINT), .4)
-    check('IO2 guard rim', (4.4-3.2)/2-.2, .35)
-    check('IO2 guard depth', SHEET-.04, .4)
-    check('IO2 blunt probe radius incl centring', .85-.1, .45+.2)
-    check('IO2 5 mm finger radius penetration limit', SHEET-.04, 5-np.sqrt(25-1**2))
+    button_fit(watch, check)
     widths = {}
     for name in ['Front bond', 'Rear bond']:
         face = max(watch[name].Faces(), key=lambda f: f.Area())
@@ -447,7 +643,7 @@ def requirements(parts, check):
     widths.update({
               'Mic skin': 1.5-.2, 'Sound skin': 1.5-.2, 'Vent bond': (5.9-4.3)/2-.2,
               'USB skin': min(USB_H*-1-T-1.68+AFT+SHEET, FORE+SHEET+T+1.68-USB_H)-.38,
-              'Keys': min(4-KEY_R, 2.1-1)-PRINT-.1, 'Reset skin': 2.55-1.5-PRINT-.1,
+              'Keys': min(4-KEY_R, 2.1-1)-PRINT-.1, 'Reset skin': 3.2-RESET_R-PRINT-.1,
               'Debug skin': 5.6-4.25-PRINT-.1, 'Optics': 4.3-3.35-PRINT-.1})
     for name, land in widths.items():
         check('W3 '+name+' minimum bond', land if name in watch else 0, .35)
@@ -464,13 +660,14 @@ def requirements(parts, check):
     check('W4 shell to lining', 0, watch['Lining'].distance(watch['J1']))
     check('W4 collar land at J1 sides', USB_W-4.55-PRINT-REGISTER-XY, .5)
     check('W4 collar land above and below', USB_H-1.68-PRINT-REGISTER-XY, .5)
-    check('W5 load and boundary cases', thermal.screen(watch, P, bounds), 24)
+    print("W5 case mesh placement", hashlib.sha256((ROOT/'hardware/placement.csv').read_bytes()).hexdigest())
+    check('W5 load and boundary cases', thermal.screen(watch, P, bounds, board.TAIL_SLOT), 27)
     print('W4 insulating covers and USB collar modelled. IEC strike and dielectric breakdown UNPROVEN.')
     for w in ('Red', 'Black'):
         check('IO6 '+w+' to compass', watch[w].distance(watch['U10']), .25)
         check('IO3 '+w+' to antenna strip', bounds(watch[w])[0, 1]-board.ANTENNA, 1)
     print('IO4 no case coil. IO3 link and IO6 calibrated heading require hardware.')
-    for ref in ('D8', 'D9', 'D10', 'D11'):
+    for ref in ('D9', 'D10', 'D11'):
         s = watch[ref]
         (x0, _, z0), (x1, y1, z1) = bounds(s)
         # Whole emitting edge, including the shallowest side-view package.
@@ -479,14 +676,42 @@ def requirements(parts, check):
         check('IO11/13 '+ref+' window overlap mm³',
               beam.intersect(watch['Optics']).Volume(), FILM*(x1-x0+.9)*(z1-z0+1.06))
         check('IO11/13 '+ref+' unobstructed beam mm³', 0, beam.intersect(watch['Frame']).Volume())
-        check(ref+' clear film transmission assumption', .80, .80)
-    check('IO11 lux at .5 m for 2.5 cd pair', 2.5*.8/.5**2, 5)
+
+        # Parts share the PCB datum. Require clearance even where the two
+        # outlines move in opposite directions. Include the harness.
+        path = box(x0, x1, y1, NORTH+1, z0, z1)
+        for name, body in watch.items():
+            if name in ('Red', 'Black'):
+                check(f'IO11/13 {ref} light path to {name}', body.distance(path), .20+.1)
+            elif name in P and P[name][0] == 'B' and name != ref:
+                g = max(gap(body, path))
+                if g < 1:
+                    check(f'IO11/13 {ref} light path to {name}', g, 2*XY)
+
+    from analysis.loads import FILM as transmission, POLYESTER
+    # The board analysis applies these coupon limits to intensity and range.
+    # Reject a case spec that promises less than the calculation assumes.
+    check('IO11/13 film and IR coupon vs assumed transmission', .80, transmission)
+    check('IO8/12 PET coupon vs assumed transmission', .85, POLYESTER)
+    # Clear, unprinted PET. Test the entire package projection plus registration.
+    for ref in ('U11', 'D12', 'D8'):
+        (x0, y0, _), (x1, y1, top) = bounds(watch[ref])
+        r = XY+REGISTER+.15
+        beam = box(x0-r, x1+r, y0-r, y1+r, top+.01, FORE+SHEET+1)
+        check('IO8/12/13 '+ref+' clear face path',
+              min(beam.distance(s) for n, s in watch.items() if n not in (ref, 'Lens')
+                  and max(gap(s, beam)) < 6), .01)
+        check(ref+' continuous lens', beam.intersect(watch['Lens']).Volume(),
+              (x1-x0+2*r)*(y1-y0+2*r)*SHEET)
     for ref in ('U11', 'D12'):
         w = bounds(watch[ref])
-        check('IO8/12 '+ref+' mask radius', 1.65, np.linalg.norm(w[1, :2]-w[0, :2])/2+XY+.2)
-        print(ref, 'clear polyester assumed transmission 0.85')
-    check('T1 visible area mm²', 23.04**2, 500)
-    check('T1 window each side', (WINDOW-23.04)/2, .4+.2+REGISTER+.15)
+        check('IO8/12 '+ref+' package radius with drift', 1.65, np.linalg.norm(w[1, :2]-w[0, :2])/2+XY+.2)
+        print(ref, 'clear polyester assumed transmission', POLYESTER)
+    aperture = centered_box(*ACTIVE, WINDOW, WINDOW, bounds(watch['Glass'])[1, 2], FORE+SHEET+1)
+    check('T1 clear LCD projection', min(aperture.distance(s) for n, s in watch.items()
+          if n not in ('Glass', 'Lens') and max(gap(aperture, s)) < 4), .05)
+    check('T1 visible area mm²', min(LCD_SIDE**2, aperture.intersect(watch['Lens']).Volume()/SHEET), 500)
+    check('T1 window each side', (WINDOW-LCD_SIDE)/2, .4+.2+REGISTER+.15)
     check('IO7 filter above board', bounds(watch['Filter'])[0, 2]-.05-.02-.1, .15)
     check('IO7 filter to glass', watch['SF2'].distance(watch['Glass']), .2+.1+.1)
     check('IO7 filter to frame', watch['SF2'].distance(watch['Frame']), PRINT+REGISTER+.1+.1)
@@ -521,6 +746,62 @@ def requirements(parts, check):
     print('Bench gates: W3–5, IO1–3/6–13, B1/4/5. See case/README.md.')
 
 
+def tail_fit(parts, check):
+    mouth = bounds(parts['J3'])[1, 0]
+    check('J3 engagement', mouth-bounds(parts['Tail'])[0, 0], INSERT)
+    left, bottom, right, top = board.TAIL_SLOT
+    y = P['J3'][2]
+    # Gauge assembled stack. x float is adjustment, NOT another independent
+    # error. Search the interval for each tolerance corner, and check both
+    # extremes of float at nominal dimensions. Distances are developed lengths.
+    def margins(edge, length, drop, dx, insertion):
+        a, b, mid, _ = fold_geometry(mouth+dx, edge, length, drop, insertion)
+        # At either PCB surface the bend can still be on the arc. Bound
+        # the inward excursion using the lowest accepted exit height.
+        cut = .1
+        r = RADIUS-FLEX/2
+        arc = r-np.sqrt(r*r-(RADIUS-.4)**2)
+        x = min(mid-left-FLEX/2-arc, right-mid-FLEX/2)
+        side = min(y-bottom, top-y)-9.47/2-.05-.10  # width and y registration
+        c = board.SLOT_CORNER
+        corner = c-np.hypot(max(0, c-x), max(0, c-side))
+        return np.array([a-.8, 6-b, corner-cut])
+    for offset in (-.4, 0, .4):
+        a, b, mid, tip = fold_geometry(mouth, GLASS[1]+offset, 13.63, T+PAD+.8, INSERT)
+        print(f'LCD x {offset:+.2f}: straight {a:.3f}, bend {b-a:.3f} to s={b:.3f}, '
+              f'web x {mid:.3f}, return {13.63-b-INSERT:.3f}, seat {INSERT:.3f}')
+        check('Sharp nominal float margins', min(margins(GLASS[1]+offset, 13.63, T+PAD+.8, 0, INSERT)))
+    corners = product((13.23, 14.03), (T-.08+.8, T+.08+1.2), (-XY, XY), (1.2, 1.7))
+    check('Sharp adjustable float worst residual', min(
+        max(min(margins(GLASS[1]+d, *corner)) for d in np.linspace(-.4, .4, 81))
+        for corner in corners))
+    check('Sharp inner radius', RADIUS-FLEX/2, .45)
+    check('Sharp bends', 3, len([f for f in parts['Tail'].Faces() if f.geomType() == 'CYLINDER'])/2)
+    check('Sharp two quadrants present', len([f for f in parts['Tail'].Faces()
+          if f.geomType() == 'CYLINDER']), 4)
+    # Intersect the actual ribbon independently of the swept path recipe.
+    tail = parts['Tail']
+    tip = bounds(tail)[0, 0]
+    for label, a, b, width, gauge in [('shoulder', GLASS[1], GLASS[1]+.7, 9.47, .14),
+                                      ('tongue', tip+4.5, tip+7.5, 5.5, .14),
+                                      ('contacts', tip, tip+4.5, 5.5, .3)]:
+        section = tail.intersect(box(a, b, y-6, y+6, 0 if label == 'shoulder' else -T-1, 1))
+        check('Sharp '+label+' section error', 1e-5, abs(section.Volume()/(b-a)-width*gauge))
+    check('Sharp nominal slot clearance', parts['Tail'].distance(parts['PCB']), .1)
+    # Swept envelopes of both widths. The tongue advances straight with
+    # the latch up and pack absent. Keep lands and SMT out of both paths.
+    shoulder = mouth-1.7-XY+13.23-6
+    for ref in P:
+        if ref == 'J3':
+            continue
+        (x0, y0, _), (x1, y1, _) = bounds(parts[ref])
+        for x, half, label in ([(GLASS[1]-.6, 9.47/2+.15, 'front')] if P[ref][0] == 'F' else
+                               [(mouth-XY, 2.775+.10, 'tongue'), (shoulder, 9.47/2+.15, 'shoulder')]):
+            clearance = max(x-x1, x0-right, y-half-y1, y0-y-half)
+            if clearance < .8:
+                check('LCD '+label+' to '+ref, clearance, XY)
+
+
 def fit(parts):
     errors = []
 
@@ -538,12 +819,13 @@ def fit(parts):
         a, b = parts[n], parts[m]
         if max(gap(a, b)) < -1e-6 and a.intersect(b).Volume() > 1e-6:
             errors.append(f'{n}/{m} overlap')
-    for ref, angle in dict(J1=90, J2=0, J3=180, J4=180, SW1=0, SW2=0,
+    for ref, angle in dict(J1=90, J2=0, J3=0, J4=180, SW1=0, SW2=0,
                            SW3=0, SW4=90, D8=0, D9=0, D10=0, D11=0).items():
-        if (P[ref][0], P[ref][3]) != ('F' if ref == 'J3' else 'B', angle):
+        if (P[ref][0], P[ref][3]) != ('F' if ref == 'D8' else 'B', angle):
             errors.append(ref+' facing')
     for ref in ['J2', 'J4']:
-        sweep = plug(ref, True)
+        extremes = np.stack([bounds(plug(ref, p)) for p in (True, False)])
+        sweep = box(*np.column_stack((extremes[:, 0].min(axis=0), extremes[:, 1].max(axis=0))).ravel())
         print(ref, 'insertion', bounds(sweep).round(3).tolist())
         for name in P:
             if name != ref and P[name][0] == 'B':
@@ -557,26 +839,37 @@ def fit(parts):
         d = s.distance(frame_solid)
         if d < 1:
             check(ref+' to frame', d, PRINT+REGISTER+XY)
-        if P[ref][0] == 'F' and ref != 'J3' and max(gap(parts['Tail'], s)[:2]) < 1:
-            check('tail to '+ref, max(gap(parts['Tail'], s)[:2]), .35)
         if P[ref][0] == 'B' and max(gap(parts['Pack'], s)[:2]) < XY+1:
             plan_gap = max(gap(parts['Pack'], s)[:2]-[XY+.15, XY+.1])
             if plan_gap < 0:
-                check('pack over '+ref+' mounted height', .90, -T-bounds(s)[0, 2]+.10)
+                check('pack over '+ref+' mounted height', 1.25, -T-bounds(s)[0, 2]+.10)
             else:
                 check('pack to '+ref, plan_gap)
         if P[ref][0] == 'F':
             check('glass to '+ref, max(gap(parts['Glass'], s)[:2]-[XY+.6, XY+.2]))
+    for i, name in enumerate(('Red', 'Black')):
+        wire = parts[name]
+        # Verify the flat cut faces at the pack exit and correct PH cavity.
+        ends = [np.array(f.Center().toTuple()) for f in wire.Faces() if f.geomType() == 'PLANE']
+        for point in [(PACK_X, PACK_Y+6.15, (-5.8, -3.95)[i]),
+                      (P['J2'][1]-1+2*i, bounds(parts['PH'])[1, 1], -3.5)]:
+            check(name+' termination error', .001, min(np.linalg.norm(e-point) for e in ends))
+        # Every adjustable U-turn and both adjacent straight runs lie
+        # inside this box. Check all intermediate folds against fixed solids.
+        z = ends[np.argmin([e[0] for e in ends])][2]
+        sweep = box(23.5, 39.05, bounds(wire)[0, 1], 17.75, z-.7, z+.7)
+        check(name+' fold sweep', min(sweep.distance(parts[n]) for n in (*P, 'Tail', 'Pack')
+              if max(gap(sweep, parts[n])) < 2), .30)
     for length in (100, 105):
         pair = [lead(i, length) for i in range(2)] if length == 100 else [parts['Red'], parts['Black']]
         check('wire isolation', pair[0].distance(pair[1]), .2)
         for wire in pair:
+            check('wire to tail', wire.distance(parts['Tail']), .35)
             check('wire to frame', wire.distance(frame_solid), PRINT+REGISTER+.1)
             check('wire to rear', bounds(wire)[0, 2]+AFT, PRINT+REGISTER+.1)
             check('wire to parts', min(wire.distance(parts[n]) for n in P
                   if max(gap(wire, parts[n])) < 1), .20+.1)
-    x = bounds(parts['J3'])[0, 0]
-    check('J3 available float', .4-abs(GLASS[1]+13.63-x-1.3), .35)
+    tail_fit(parts, check)
     check('J3 alignment', .4-abs(P['J3'][2]-20.3), .35)
     glass_limit = box(GLASS[0]-.6, GLASS[1]+.6, GLASS[2]-.2, GLASS[3]+.2, .2, .3+.851)
     drift = PRINT+REGISTER
@@ -588,8 +881,8 @@ def fit(parts):
     check('PCB edge', parts['PCB'].distance(frame_solid), PRINT+REGISTER+.1)
     check('glass left', GLASS[0]-WEST, .4+.2+PRINT+REGISTER)
     check('glass top', HIGH-GLASS[3], .2+PRINT+REGISTER)
-    check('pack left', PACK_END-32-WEST, PRINT+REGISTER+.15)
-    check('swollen pack depth', AFT-T-.08-1.05-4.3*1.1, PRINT+REGISTER)
+    check('pack left', PACK_X-WEST, PRINT+REGISTER+.15)
+    check('swollen pack depth', AFT-T-.08-FOAM-.05-4.3*1.1, PRINT+REGISTER)
     check('front depth', FORE-max(bounds(parts[n])[1, 2] for n in P), .15+.05)
     check('rear depth', AFT+min(bounds(parts[n])[0, 2] for n in P), .08+.2+PRINT+REGISTER)
     check('USB shoulder', bounds(parts['Collar'])[0, 0]-(bounds(parts['J1'])[0, 0]-1.85), .2+.25+.15)

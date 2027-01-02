@@ -5,9 +5,9 @@ import shapely
 import trimesh
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from watch import ACTIVE, OUT, P, WINDOW, closed, face_ports, charging
+from watch import ACTIVE, OUT, P, LCD_SIDE, WINDOW, closed, face_ports, charging
 
-CENTRE = (22.15, 17)
+CENTRE = (20.5, 17)
 FIELD = (56, 48)
 SCALE = 26
 INK = '#182f37'
@@ -19,12 +19,18 @@ COLORS = {
     'Filter': '#de4f77', 'SF2': '#53628b', 'Guard': '#91afbd', 'Collar': '#9ccbd1',
     'Lining': '#ed9872', 'Keys': '#ff375b', 'Optics': '#ff375b',
     'D9': GOLD, 'D10': GOLD, 'D11': '#bc567b', 'D12': '#52e5dc',
-    'U11': '#758c91', 'BZ1': '#545960',
+    'D8': '#391e43', 'U11': '#758c91', 'BZ1': '#545960',
 }
 
 
 def color(name):
-    if name.endswith('skin'):
+    if name.startswith('Cap '):
+        return '#eda54e'
+    if name.startswith('Stem '):
+        return '#b97429'
+    if name.startswith('Cushion '):
+        return '#57cfa5'
+    if name.endswith('skin') or name.startswith('Keeper '):
         return '#ff375b'
     if name.startswith('J'):
         return '#abb2bd'
@@ -64,37 +70,33 @@ def raster(mesh, points, z, normals, rgb, pixels, depth, ids=None, index=0, glaz
             ids[y0:y1, x0:x1][mask] = index
 
 
-def artwork(pen, project, scale, window=False):
+def artwork(pen, project, scale):
     x, y = project(ACTIVE)
-    r = WINDOW*scale/2
-    if window:
-        pen.rectangle((x-r, y-r, x+r, y+r), '#cde5e3')
-    else:
-        pen.rounded_rectangle((x-r, y-r, x+r, y+r), 26, '#b6c7bd', '#13242b', 7)
-        pen.text((x, y-55), '10:08', INK, font=ImageFont.load_default(201), anchor='mm')
-        pen.text((x, y+120), 'W   1', INK, font=ImageFont.load_default(51), anchor='mm')
-    for ref in ('D12', 'U11'):
-        x, y = project(P[ref][1:3])
-        pen.circle((x, y), scale*1.65, INK, '#788f91', 4)
-        pen.circle((x, y), scale*.65, color(ref))
-    for name, (u, v, r) in face_ports().items():
-        pen.circle(tuple(project((u, v))), scale*r, '#081e22', '#708887', 5)
-    for i in range(1, 4):
-        x, y = project((45.4, P[f'SW{i}'][2]))
-        pen.rounded_rectangle((x-17, y-53, x+10, y+53), 10, GOLD if i == 2 else '#98afaf')
+    r = LCD_SIDE*scale/2
+    pen.rounded_rectangle((x-r, y-r, x+r, y+r), 26, '#b6c7bd', '#13242b', 7)
+    pen.text((x, y-55), '10:08', INK, font=ImageFont.load_default(201), anchor='mm')
+    pen.text((x, y+120), 'W   1', INK, font=ImageFont.load_default(51), anchor='mm')
+
+
+def clear_layer(name):
+    if name.endswith('skin') or name.startswith('Keeper ') or name in ('Keys', 'Optics'):
+        return 2
+    return int(name in ('Lens', 'Back', 'Guard', 'Collar'))
 
 
 def views(meshes):
-    # Project triangles with a depth buffer. The mask and sample LCD markings
+    # Project triangles with a depth buffer. The sample LCD markings
     # are artwork on planar faces, excluded from the fit solids.
     for key, axes, centre, dims in [
         ('front', (0, 1, 2), CENTRE, FIELD),
         ('back', (0, 1, 2), CENTRE, FIELD),
         ('wiring', (0, 1, 2), CENTRE, FIELD),
         ('side', (1, 2, 0), (17, -2.35), (48, 16)),
-        ('north', (0, 2, 1), (22.15, -2.35), (56, 16)),
+        ('west', (1, 2, 0), (17, -2.35), (48, 16)),
+        ('north', (0, 2, 1), (20.5, -2.35), (56, 16)),
+        ('south', (0, 2, 1), (20.5, -2.35), (56, 16)),
     ]:
-        reverse = key in ('back', 'wiring')
+        reverse = key in ('back', 'wiring', 'west', 'south')
         direction = -1 if reverse else 1
         scale = SCALE
         width, height = np.array(dims)*scale
@@ -102,33 +104,29 @@ def views(meshes):
         pixels = np.full((height, width, 3), (237, 242, 240), dtype=np.uint8)
 
         def project(p):
-            return (np.asarray(p)-centre)*[scale*(-1 if reverse or key == 'north' else 1), -scale]+[width/2, height/2]
+            return (np.asarray(p)-centre)*[scale*(-1 if key in ('back', 'wiring', 'west', 'north') else 1), -scale]+[width/2, height/2]
 
-        for name, mesh in closed(meshes).items():
+        for name in sorted(closed(meshes), key=clear_layer):
+            mesh = meshes[name]
             if key == 'wiring' and name in ('Back', 'Rear bond'):
-                continue
-            if key in ('side', 'north') and name in ('Keys', 'Optics','Reset skin'):
                 continue
             points = project(mesh.vertices[:, axes[:2]])
             z = mesh.vertices[:, axes[2]]*direction
-            rgb = np.array(list(bytes.fromhex(color(name)[1:])))
+            hue = '#9fcdd4' if clear_layer(name) else color(name)
+            rgb = np.array(list(bytes.fromhex(hue[1:])))
             normals = mesh.face_normals[:, axes]*[1, 1, direction]
-            raster(mesh, points, z, normals, rgb, pixels, depth)
-
+            raster(mesh, points, z, normals, rgb, pixels, depth, glaze=clear_layer(name))
+            if key == 'front' and name == 'Glass':
+                image = Image.fromarray(pixels)
+                artwork(ImageDraw.Draw(image), project, scale)
+                pixels = np.array(image)
+        if key == 'side':
+            # Raking light to show shallow finger marks in an orthographic view.
+            for name, mesh in meshes.items():
+                if name.startswith('Cap '):
+                    front = mesh.bounds[1, 0]
+                    pixels[np.isclose(depth, front-.35, atol=.001)] = (148, 87, 38)
         image = Image.fromarray(pixels)
-        pen = ImageDraw.Draw(image)
-        if key == 'front':
-            lens = depth > 2.8
-            pixels[lens] = (27, 49, 57)
-            image = Image.fromarray(pixels)
-            pen = ImageDraw.Draw(image)
-            artwork(pen, project, scale)
-        if key in ('side', 'north'):
-            glaze = ImageDraw.Draw(image, 'RGBA')
-            for name in (['Keys'] if key == 'side' else ['Optics', 'Reset skin']):
-                lo, hi = project(meshes[name].bounds[:, axes[:2]])
-                glaze.rectangle([tuple(np.minimum(lo, hi)), tuple(np.maximum(lo, hi))],
-                                (130, 221, 218, 64), (150, 233, 228, 150), 3)
         image.resize((width//2, height//2), Image.Resampling.LANCZOS).save(OUT/(key+'.png'))
 
 
@@ -137,13 +135,16 @@ def sections(meshes):
             ('USB', 1, P['J1'][2], 1), ('Charging', 1, P['J1'][2], 1),
             ('Debug', 0, P['J4'][1], 2)]
     cuts.extend((name, 0, x, y) for name, (x, y, _) in face_ports().items())
+    cuts.extend([('Fold', 1, P['J3'][2], 26), ('PH', 0, P['J2'][1], 14),
+                 ('Pack', 0, 25, 27), ('Stops', 2, -1.8, 40)])
     for name in ['SW1', 'SW2', 'SW3', 'SW4', 'D8', 'D9', 'D10', 'D11']:
         axis = int(name in ('SW1', 'SW2', 'SW3'))
-        cuts.append((name, axis, P[name][axis+1], 44 if axis else 31))
-    page = Image.new('RGB', (4*600, 4*540), '#ffffff')
+        cuts.append((name, axis, P[name][axis+1], 40 if axis else 18 if name == "D8" else 31))
+    page = Image.new('RGB', (4*600, 5*540), '#ffffff')
     for i, (label, axis, at, horizontal) in enumerate(cuts):
         tile = Image.new('RGB', (1200, 1080), '#ecf2f1')
-        centre = np.array([horizontal, -2.35])
+        centre = np.array([horizontal, P['SW2'][2] if axis == 2 else -2.65])
+        projection = [i for i in range(3) if i != axis]
         group = charging(meshes) if label == 'Charging' else closed(meshes)
         for name, m in group.items():
             if not m.bounds[0, axis] < at < m.bounds[1, axis]:
@@ -152,7 +153,7 @@ def sections(meshes):
             lines = trimesh.intersections.mesh_plane(m, plane, plane*(at+.0001))
             if not len(lines):
                 continue
-            paths = shapely.polygonize(shapely.linestrings(lines[:, :, [1-axis, 2]].round(5)))
+            paths = shapely.polygonize(shapely.linestrings(lines[:, :, projection].round(5)))
             mask = Image.new('1', tile.size)
             for polygon in paths.geoms:
                 points = (np.asarray(polygon.exterior.coords)-centre)*[80, -80]+[600, 593]
@@ -161,7 +162,9 @@ def sections(meshes):
                 mask = ImageChops.logical_xor(mask, loop)
             tile.paste(color(name), mask=mask)
         pen = ImageDraw.Draw(tile)
-        pen.text((40, 20), f"{label}   {'xy'[axis]} = {at:.2f}", INK, font=ImageFont.load_default(54))
+        if label == "Stops":
+            pen.rectangle((0, 0, 1200, 100), "#ecf2f1")
+        pen.text((40, 20), f"{label}   {'xyz'[axis]} = {at:.2f}", INK, font=ImageFont.load_default(54))
         pen.text((822, 40), '2 mm', INK, font=ImageFont.load_default(40))
         pen.line((980, 64, 1140, 64), INK, 10)
         if label in ('Mic', 'SW4'):
@@ -175,13 +178,16 @@ def sections(meshes):
 
 
 def render(meshes):
+    # A face-on transparent sheet should retain most of the board colour.
+    for name in ('Lens', 'Back'):
+        assert clear_layer(name) == 1
     views(meshes)
     studio(meshes)
     sections(meshes)
 
 
 def pattern(parts):
-    from watch import LEFT, RIGHT, SOUTH, NORTH, W, H, bounds
+    from watch import LEFT, RIGHT, SOUTH, NORTH, W, H, bounds, board, FILM
 
     svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="166mm" height="171mm" viewBox="0 0 166 171">',
            '<style>text{font:3px sans-serif}g{fill:none;stroke:#111;stroke-width:.12}</style>',
@@ -194,16 +200,19 @@ def pattern(parts):
         if title.startswith('Lens'):
             x, y = ACTIVE
             svg.append(f'<rect x="{x-WINDOW/2}" y="{y-WINDOW/2}" width="{WINDOW}" height="{WINDOW}" stroke="blue"/>')
-            for ref in ('SW1', 'SW2', 'SW3'):
-                svg.append(f'<path d="M45.4 {P[ref][2]-.75}v1.5" stroke="#d49200" stroke-width=".5"/>')
-            for ref in ('D12', 'U11'):
-                x, y = P[ref][1:3]
-                svg.append(f'<circle cx="{x}" cy="{y}" r="1.65" stroke="blue"/>')
+            for ref in ('D12', 'U11', 'D8'):
+                (x, y, _), (u, v, _) = bounds(parts[ref])
+                svg.append(f'<rect x="{x-.4}" y="{y-.4}" width="{u-x+.8}" height="{v-y+.8}" stroke="blue"/>')
             for x, y, r in face_ports().values():
                 svg.append(f'<circle cx="{x}" cy="{y}" r="{r}"/>')
         if title.startswith(('Board', 'Pack')):
             svg.append(f'<rect{guide} width="{W}" height="{H}"/>')
+            a, b, c, d = board.TAIL_SLOT
+            svg.append(f'<rect x="{a}" y="{b}" width="{c-a}" height="{d-b}" rx="{board.SLOT_CORNER}"/>')
             for name, s in parts.items():
+                if name in P and (P[name][0] == 'F') == title.startswith('Board'):
+                    (x, y, _), (u, v, _) = bounds(s)
+                    svg.append(f'<rect x="{x}" y="{y}" width="{u-x}" height="{v-y}" stroke="#94aea9"/>')
                 if name.startswith(('Standoff', 'LCD pad', 'Glass') if title.startswith('Board') else ('Pack',)):
                     (x, y, _), (u, v, _) = bounds(s)
                     stroke = '#e26416' if name not in ('Pack', 'Glass') else '#15889a'
@@ -221,9 +230,12 @@ def pattern(parts):
         radius = parts[name].BoundingBox().xlen/2
         svg.append(f'<text x="{x-6}" y="132">{name}</text>'
                    f'<g><circle cx="{x}" cy="138" r="{radius}"/></g>')
+    _, width, height = np.ptp(bounds(parts['Keeper 1']), axis=0)
+    length = 2*height - np.ptp(bounds(parts['Cap 1']), axis=0)[2] + 2*(np.ptp(bounds(parts['Keeper 1']), axis=0)[0]-FILM)
+    svg.append(f'<text x="130" y="115">Keeper ×3</text><g><rect x="130" y="117" width="{length}" height="{width}"/></g>')
     svg.extend(['<text x="9" y="149">Cut lens, back, patches and guard on black lines. Punch black circles.</text>',
                 '<text x="9" y="155">Dashed teal = placement guides. Solid teal = glass and pack.</text>',
-                '<text x="9" y="161">Orange on lens marks buttons. All views look through the front.</text>'])
+                '<text x="9" y="161">Grey = parts. Cut three keepers. All views look through the front.</text>'])
     (OUT/'pattern.svg').write_text('\n'.join(svg+['</svg>']))
 
 
@@ -246,7 +258,6 @@ def studio(meshes):
     """Oblique views of the same meshes, with an illustrative satin finish."""
     parts = closed(meshes)
     names = [''] + list(parts)
-    transparent = {'Keys', 'Optics', 'Reset skin', 'Debug skin', 'USB skin', 'Mic skin', 'Sound skin'}
     for key, direction in [('perspective', (.55, -.72, 1)), ('reverse', (-.62, -.75, -1)),
                            ('exploded', (.58, -1, .38))]:
         spread = key == 'exploded'
@@ -270,37 +281,31 @@ def studio(meshes):
         assert len(names) <= 256
         depth = np.full(ids.shape, -np.inf, dtype='f')
         pixels = np.zeros((height, width, 3), dtype=np.uint8)
-        def project_art(n, window=False):
-            # The lens is clear over the LCD. In the exploded view the sample
-            # digits travel with the display and pale blue marks clear PET.
+        def project_art(n):
             w, h = np.array(FIELD)*SCALE
-            tex = Image.new('RGB', (w, h), color(n) if n == 'Glass' else '#142a33')
+            tex = Image.new('RGB', (w, h), color(n))
             pitch = np.array([SCALE, -SCALE])
             origin = CENTRE - np.array([w, h])/2/pitch
-            artwork(ImageDraw.Draw(tex), lambda p: (p-origin)*pitch, SCALE, window)
+            artwork(ImageDraw.Draw(tex), lambda p: (p-origin)*pitch, SCALE)
             target = np.array([[0, 0], [w, 0], [0, h]], dtype='f')
             z = parts[n].bounds[1, 2]+(separation(n) if spread else 0)
             surface = np.column_stack((target/pitch+origin, np.full(3, z)))
             uv = cv2.getAffineTransform(target, screen(surface @ camera))
             return cv2.warpAffine(np.asarray(tex), uv, (width, height))
 
-        for n in sorted(parts, key=lambda n: 2 if n in transparent else int(n == 'Lens')):
+        for n in sorted(parts, key=clear_layer):
             m, v = parts[n], vertices[n]
-            hue = '#87cbc9' if n in transparent else color(n)
+            hue = '#87cbc9' if clear_layer(n) else color(n)
             rgb = np.array(list(bytes.fromhex(hue[1:])))
             raster(m, screen(v), v[:, 2].astype('f'), m.face_normals @ camera,
-                   rgb, pixels, depth, ids, names.index(n), n in transparent)
-            if n == 'Lens' and key != 'reverse':
-                lens = ids == names.index(n)
-                art = project_art(n, spread)
-                pixels[lens] = art[lens]
-            if n == 'Glass' and spread:
+                   rgb, pixels, depth, ids, names.index(n), clear_layer(n))
+            if n == 'Glass' and key != 'reverse':
                 glass = ids == names.index(n)
                 art = project_art(n)
                 pixels[glass] = art[glass]
 
         # Check what survived occlusion in the finished projection.
-        layers = {'perspective': ['Lens', 'Keys'], 'reverse': ['Back', 'USB skin'],
+        layers = {'perspective': ['Lens', 'Cap 2'], 'reverse': ['Back', 'USB skin'],
                   'exploded': ['Lens', 'Glass', 'PCB', 'Frame', 'Pack', 'Back']}
         positions = []
         for n in layers[key]:
