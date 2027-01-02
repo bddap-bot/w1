@@ -5,6 +5,7 @@ import numpy as np
 import trimesh
 
 import draw
+import surfaces
 from inspect_parts import catalog
 from packages import mesh, placement
 import watch as w
@@ -46,8 +47,16 @@ def details(name, solid, original):
         # Discard the fine tessellation used for the static section drawings.
         BRepTools.Clean_s(solid.wrapped)
         return {name:mesh(solid)}
+    if name == 'PCB':
+        normals = original.face_normals[:,2]
+        return {key: original.submesh([np.flatnonzero(mask)],append=True)
+                for key,mask in [('F',normals>.99),('B',normals<-.99),('edge',abs(normals)<=.99)]}
+    if name == 'Lens':
+        inside = original.submesh([np.flatnonzero(original.face_normals[:,2]<-.99)],append=True)
+        inside.apply_translation([0,0,.02])
+        return {'Lens':original,'ink':inside}
     if name == 'Glass':
-        return {'bezel':original, 'lcd':mesh(w.centered_box(*w.ACTIVE,w.WINDOW,w.WINDOW,c,c+.005))}
+        return {'bezel':original, 'lcd':mesh(w.centered_box(*w.ACTIVE,w.WINDOW,w.WINDOW,c,c+.02))}
     if name == 'Pack':
         fold = (c-z)*.16
         pouch = cq.Workplane().box(a-x-2*fold,b-y,c-z).edges().fillet(fold).val()
@@ -69,6 +78,7 @@ def details(name, solid, original):
 
 def scene(meshes, solids):
     data = catalog(meshes, solids)
+    data['textures'] = surfaces.plots() | surfaces.artwork(solids['Lens'])
     strap, data['parts']['Strap'] = band(solids['Back'])
     worn, cable = w.closed(meshes), w.charging(meshes)
     pads = {n:(s,v) for n,_,s,_,v in w.board.pad_outlines()}
@@ -84,9 +94,16 @@ def scene(meshes, solids):
         for finish, m in groups.items():
             code = key+'/'+finish
             if code not in geometry:
+                properties = surfaces.finish_data(name,finish)
+                color = COLORS.get(finish,draw.color(name))
+                if properties['opacity'] < 1:
+                    color = '#b4e2ea'
+                if finish in data['textures']:
+                    color = '#ffffff'
+                    properties['uv'] = ((m.vertices[:,:2]-m.bounds[0,:2])/m.extents[:2]).round(6).flatten().tolist()
                 geometry[code] = dict(points=m.vertices.round(4).flatten().tolist(),
                                       faces=m.faces.flatten().tolist(), finish=finish,
-                                      color=COLORS.get(finish,draw.color(name)))
+                                      color=color, **properties)
             count += len(m.faces)
             instances.append(dict(name=name, geometry=code, pose=pose.round(6).flatten().tolist(),
                                   worn=name in worn or name=='Strap', cable=name in cable or name=='Strap'))

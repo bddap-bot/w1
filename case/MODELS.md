@@ -49,3 +49,13 @@ within 0.065 mm per edge and the height against the allocated stack within
 0.18 mm. Feet and shell tabs extend outside the body. The first contact
 datum must touch metal at the seating plane and fall in its own copper land
 after the board transform. Side diodes use K and USB uses A5.
+
+## Surfaces
+
+The build plots both sets of copper, mask openings and legend from the
+fabrication layers with KiCad at 40 pixels/mm. Gold follows openings, with
+a separate metallic map. Through vias follow the routing table. The dark
+face print and sample LCD image illustrate the window layout. The generated
+studio panorama and artwork are original W1 assets under the same terms as
+the case. The viewer batches components by finish and side, draws on demand
+and limits the drawing buffer to 1.5 pixels per CSS pixel.
