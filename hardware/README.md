@@ -2,7 +2,7 @@
 
 ![Rear of the board with each part's reference](https://bddap-bot.github.io/w1/board/rear.png)
 
-140 parts on a 39.6 × 34 × 0.8 mm, four-layer board. [ORDER.md](../ORDER.md) orders it, [VALIDATION.md](../VALIDATION.md) lists what has been shown and how. KiCad's netlist export warns about annotation because the pads are named TP_GND and not TP1.
+141 parts on a 39.6 × 34 × 0.8 mm, four-layer board. [ORDER.md](../ORDER.md) orders it, [VALIDATION.md](../VALIDATION.md) lists what has been shown and how. KiCad's netlist export warns about annotation because the pads are named TP_GND and not TP1.
 
 | File | What it is |
 | --- | --- |
@@ -17,11 +17,12 @@
 ## How it works
 
 - **Power.** USB-C feeds U2, which runs the watch, draws at most 498 mA and charges the pack at 59 mA to 4.1 V, 0.1 V below the pack's limit. That costs about a tenth of the capacity and keeps every tolerance inside the limit. U3 makes 3 V and allows its output at most 0.30 V above its input. When power vanishes U15 disconnects the dying supply and D4 lets the 3 V rail hold U3's input up, 0.24 V below it at most.
-- **Charge temperature.** U4 measures the board and releases Q6 only between 10 °C and 40 °C. No firmware takes part. R56 and C28 delay charging by about the time of U4's first reading. D14 empties C28 as soon as U4 refuses or USB goes.
+- **Charge temperature.** U4 measures the board and releases Q6 only between 10 °C and 40 °C. No firmware takes part. R56 and C28 delay charging by about the time of U4's first reading. D14 and R61 empty C28 within 20 ms of U4 refusing or USB going.
 - **Recovery.** SW4 holds U3's enable low through R57 and removes power from the processor, whatever its firmware did.
 - **Display.** U6, U16 and U17 drive every panel input from the panel's own supply, so none rises above it. U7 alternates the panel's common voltage at 60 Hz whenever DISP is high, without the processor. Chip select is AC coupled, so a stuck pin cannot hold the panel selected.
 - **Stuck pins.** Resistors limit every pin that another part also drives. The infrared gate is AC coupled, so it only lights on a carrier.
 - **Flashlight.** U13 holds each white LED at 16 mA from a full or an empty pack. On USB, which brings more heat, Q8 opens and leaves 11 mA. Firmware cannot change that.
+- **Test pads.** Eleven on the rear, each with its letter to its right, G above. From the left: `4` AUX4, `3` AUX3, `U` USB, `2` AUX2, `B` pack, `1` AUX1, `S` SYS, `E` U3's enable, `R` processor reset, `V` 3 V, `G` ground.
 - **Microphone.** It draws 12 µA asleep, so a processor pin powers it. U14 passes its clock only while it has power.
 
 ## Compared with D2
@@ -30,7 +31,7 @@ D2 was the previous design, still in [Git history](https://github.com/bddap-bot/
 
 | | D2 | This board | Why |
 | --- | --- | --- | --- |
-| Board | 45.9 × 31.4 mm, **six** layers, 153 references | 39.6 × 34 mm, **four** layers, 140 parts | Cheaper and faster to make |
+| Board | 45.9 × 31.4 mm, **six** layers, 153 references | 39.6 × 34 mm, **four** layers, 141 parts | Cheaper and faster to make |
 | Order codes | 77 groups, most codes unverified | 51, all in stock | One service supplies everything |
 | Supply | Solar strip, harvester, 3 V buck, supervisor, electronic fuse | USB-C charger and one linear regulator | USB-C alone is required. Fewer parts can fail |
 | Pack | 150 mAh, four wires, its own thermistor, no approved source | 105 mAh, two wires, sold ready to plug in | Nothing to crimp or solder |

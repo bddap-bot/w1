@@ -49,7 +49,7 @@ figure{margin:0}figcaption{font-size:14px;margin-top:8px}
 <tr><th>Expansion</th><td>Six spare pins, 3 V and ground on labelled pads. A three-pin debug socket</td></tr>
 <tr><th>Size</th><td>__DIMENSIONS__ mm without the rails. Any 20 mm pass-through strap</td></tr>
 <tr><th>Case</th><td>One printed PETG frame, two clear or blacked polyester covers, tape and film seals. Meant for splashes, not swimming</td></tr>
-<tr><th>Board</th><td>45.7 × 34 mm, four layers, 130 parts on two sides, assembled by machine. No soldering by hand</td></tr>
+<tr><th>Board</th><td>39.6 × 34 mm, four layers, 141 parts on two sides, assembled by machine. No soldering by hand</td></tr>
 <tr><th>License</th><td>Apache 2.0 or MIT, hardware and firmware</td></tr>
 </table></div>
 <p>Play with the <a href="virtual.html">virtual watch</a>, which runs the same Rust code, or take the case apart in the <a href="case/viewer.html">3D viewer</a>.</p>
@@ -85,7 +85,7 @@ __PRICES__
 <p>Design rules, electrical rules, a few hundred margin calculations and independent reviews of every connection pass. None of that is a working watch. If the first boards have a fault, the batch has it.</p>
 <dl>
 <dt>Phone updates do not exist yet</dt><dd>There is no radio software. The updater is tested in simulation, but until the radio is written, apps go in through the debug socket, with the case open.</dd>
-<dt>It may run warm on a charger</dt><dd>With every light on, USB at its highest voltage and a worn watch, the model gives 42.8 °C at the strap side against a limit of 43. Nobody has measured it.</dd>
+<dt>It may run warm on a charger</dt><dd>With every light on, USB at its highest voltage and a worn watch, the model gives 41.7 °C at the strap side against a limit of 43. It has not been measured.</dd>
 <dt>Battery life is calculated</dt><dd>It charges to 4.1 V to be gentle on the cell. The capacity left is 86 mAh by typical curves where 84 is needed, and sleep current has not been measured.</dd>
 <dt>Pulling the battery with every light on</dt><dd>For a fraction of a millisecond the 3 V regulator sees its output above its input, 0.29 V by typical figures and 0.31 V with the worst diodes, against a limit of 0.30. This needs the case open.</dd>
 <dt>The display has one source</dt><dd>It is Sharp's LS013B7DH03, still listed as active. The sounder is being discontinued and has a named replacement.</dd>

@@ -136,6 +136,11 @@ def screen(parts, placement, bounds, slot, pitch=1.0):
     sensor = pcb[source('U4')]
     labels = modes + tuple(m+' + charge' for m in modes) + ('battery driven',)
     contact = np.r_[wall, back.ravel()]
+    capacity = np.empty(count)
+    capacity[face] = capacity[back] = area*sheet*.001*1.6e6
+    capacity[wall] = side*.0007*1.6e6
+    capacity[board_grid] = area*.001*(board[1, 2]-board[0, 2])*1.8e6
+    capacity[battery] = 3.
     reports = 0
     for name, band, rest, offset in [('free', air, air, 0), ('insulated band', 0, air, 0),
                                      ('wrist', 20, gap(3), 5)]:
@@ -164,15 +169,31 @@ def screen(parts, placement, bounds, slot, pitch=1.0):
                   f'U4 board {30+u4[i]:.2f} C, U4 minus cell {u4[i]-rise[battery,i]:+.2f} K, '
                   f'{"over" if skin[i]>13 else "within"} 43 C'
                   + (', cutoff expected' if n <= i < 2*n and u4[i]>=11.5 else ''))
+        if name == 'free':
+            # Plug in a whole watch brought into 25 C from elsewhere. U4 warms
+            # first under full load and cools first with none. Allow its 1.5 K
+            # error, and no help from its hysteresis at power-up. REQUIREMENTS.md
+            # asks for 0 to 45 C. The outer pair shows what lies beyond.
+            step = system.copy()
+            step.setdiag(system.diagonal()+capacity)
+            solve = factorized(step.tocsc())
+            idle, full = 0*heat[:, 0], heat[:, n-1]
+            for start, load, permit, limit in [(0, full, 8.5, 0), (45, idle, 41.5, 45),
+                                               (-10, full, 8.5, 0), (-10, idle, 8.5, 0), (60, idle, 41.5, 45)]:
+                state, sign = np.full(count, start-25.), np.sign(25-start)
+                for second in range(1, 7201):
+                    state = solve(load+capacity*state)
+                    if sign*(25+state[sensor]-permit) >= 0:
+                        break
+                pouch = 25+state[battery]
+                inside = sign*(pouch-limit) >= 0
+                print(f'E1 plugged in at {start} C, {load.sum():.2f} W, charge permitted after {second} s with the '
+                      f'cell at {pouch:.1f} C, {"within" if inside else "BEYOND"} {limit} C')
+                assert second < 7200 and (inside or not 0 <= start <= 45), 'E1 cell outside its charging range'
         if name == 'wrist':
             assert max(skin[:n].max(), skin[-1]) <= 13, "W5 sustained wrist limit"
             # 1 s backward Euler. Charge until first crossing + a further
             # second of delay. Compare sustained loads separately above.
-            capacity = np.empty(count)
-            capacity[face] = capacity[back] = area*sheet*.001*1.6e6
-            capacity[wall] = side*.0007*1.6e6
-            capacity[board_grid] = area*.001*(board[1, 2]-board[0, 2])*1.8e6
-            capacity[battery] = 3.
             step = system.copy()
             step.setdiag(system.diagonal()+capacity)
             solve = factorized(step.tocsc())

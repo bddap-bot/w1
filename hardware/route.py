@@ -72,7 +72,7 @@ def main(seeds):
         subprocess.run(['g++', '-O3', '-std=c++20', *[f'-D{k}={v}' for k, v in shared.items()], '-o', tmp/'route', HERE/'route.cpp'], check=True)
 
         def run(seed):
-            r = subprocess.run([tmp/'route', tmp/'pads', tmp/f'{seed}.csv', str(seed), '60', '3'],
+            r = subprocess.run([tmp/'route', tmp/'pads', tmp/f'{seed}.csv', str(seed), '400', '3'],
                                capture_output=True, text=True)
             last = r.stderr.splitlines()[-1]
             print(f'seed {seed}: {last}', flush=True)
@@ -87,4 +87,4 @@ def main(seeds):
 
 
 if __name__ == '__main__':
-    main([int(seed) for seed in sys.argv[1:]] or [4])
+    main([int(seed) for seed in sys.argv[1:]] or [11])

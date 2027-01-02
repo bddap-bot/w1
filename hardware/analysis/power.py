@@ -325,11 +325,12 @@ def capacitors(out, peak):
 
 
 def off_delay_ms():
-    # D14 drops C28 to TMP390 VOL(max) plus 0.24 V (BAT54X at 0.1 mA) at once.
+    # D14 drops C28 to TMP390 VOL(max) plus 0.24 V (BAT54X at 0.1 mA) through
+    # R61, five time constants.
     # R56 and R58 then take it from there to DMG1012T Vth(min), ignoring leakage.
     share = r(58, 1) / (r(58, 1) + r(56, -1))
     tau = 1 / (1 / r(56, 1) + 1 / r(58, 1)) * bulk('CHG_OK', 1) / 1000
-    return tau * math.log((0.4 + 0.24 - 0.4 * share) / (0.5 - 0.4 * share))
+    return 5 * r(61, 1) * bulk('CHG_OK', 1) / 1e6 + tau * math.log((0.4 + 0.24 - 0.4 * share) / (0.5 - 0.4 * share))
 
 
 def heat(out, load, usb_load, pack_load, fault):
@@ -385,7 +386,7 @@ def heat(out, load, usb_load, pack_load, fault):
     # at 20 W/m2/K, 3 mm gap beside. The worst of the three meshes for each load.
     placement = hashlib.sha256((HERE / 'placement.csv').read_bytes()).hexdigest()
     out.proof('W5', 'case mesh placement',
-        placement == '469b29eee938c8b621c5a2b2ba0c98dd162cf09c15f76a2fa0c96e3e3113f6fc',
+        placement == '7776dd8b57a11711436633f61149cfbe654a6d836221412b634c47c874777039',
         'case/thermal.py ran at this placement. Rerun it if placement changes')
     delay = 0.75 + off_delay_ms() / 1000
     charging = VBUS_MAX * held_load + 1000 * charge_loss(VBUS_MAX)
@@ -394,7 +395,7 @@ def heat(out, load, usb_load, pack_load, fault):
         ('pack, everything on, keys driven', CV_MAX * (battery - ir * (1 - IR_DUTY)), 370, 40.77),
         # Allow additional lag into 5 J/K of case and pack (5 g, 1 J/g/K),
         # on top of the 600 s mesh peak.
-        ('USB, charging until U4 refuses', charging, 605, 41.11 + 0.605 * max(0, delay - 1) / 5),
+        ('USB, charging until U4 refuses', charging, 605, 41.12 + 0.605 * max(0, delay - 1) / 5),
     ]:
         out.hi('W5', state + ' load', load_mw, modelled, 'mW', 'the load case/thermal.py was given')
         out.hi('W5', state + ' rear/rim', celsius, 43, 'C', 'case/thermal.py')
@@ -458,8 +459,8 @@ def thermostat(out, rise, charger_w):
     # IGSS with applied VGS is not a current source charging the
     # gate from ground. Use maximum VOL and check Q6 separately.
     discharge = off_delay_ms()
-    out.hi('E1', 'U4 sink incl C28', ma(VBUS_MAX, 11) + ma(VBUS_MAX, 56), 3, 'mA', TMP)
     top = r(58, 1) / (r(58, 1) + r(11, -1) + r(56, -1))
+    out.hi('E1', 'U4 sink incl C28', ma(VBUS_MAX, 11) + ma(VBUS_MAX, 56) + ma(VBUS_MAX * top, 61), 3, 'mA', TMP)
     charging_r = 1 / (1 / r(58, -1) + 1 / (r(11, -1) + r(56, -1)))
     start = -charging_r * cg * math.log1p(-0.5 / (VBUS_MAX * top + charging_r * 1.2e-6)) / 1000
     out.info('E1', 'CHG_OK earliest enable', start, '>=', 1.5 * (10 + 0.65), 'ms', TMP + ' reset + conversion x1.5')

@@ -7,7 +7,7 @@ from circuit import PARTS
 from . import BQ, BUF, CAT, COMP, GAUGE, HIGH, LCD, LDO, MCU, MIC, R_HIGH, RX, SWITCH, TMP, V3, VBUS_MAX, bulk, cap, pf, r
 from .display import CLEAR, PANEL, PANEL_R
 from .interfaces import BAT54, PULL_MAX
-from .power import KEYS, BAT_PEAK, CV_MAX, POF_LATE, POF_SRC, SYS_PEAK, led, ma, white_ma
+from .power import KEYS, BAT_PEAK, CV_MAX, POF_EARLY, POF_LATE, POF_SRC, SYS_PEAK, led, ma, white_ma
 
 TVS = 'SLVSBO7O §§5.3-4,7.4'
 
@@ -46,6 +46,7 @@ def collapse(out, current):
         white = min(white_ma(1), max(0, 20 * (1 + (sys - 2.64) / 0.30)))
         return 0.75 + 2 * white + sum(i for n, i in led(sys).items() if n in (50, 51, 52))
 
+    steady = current
     idle = ma(HIGH, 14) + 0.1
     # Allow the V3 reservoir to carry all the SYS loads from the
     # outset until PPI clears the enables.
@@ -112,6 +113,11 @@ def collapse(out, current):
     # U6's pull-downs empty as soon as the processor resets.
     out.lo('E4', 'late POF, DISP and COM low to 1.65V', bulk('V3') * (POF_LATE - 1.65) * 1000 / current, 50 + 30, 'us',
            LCD + ' T6 and 50us detection, all loads left on')
+    # COM follows once VOSC has run down below U17's input threshold. By then
+    # the lights no longer load V3.
+    decay = r(25, 1) * cap(18, 1) * math.log(POF_EARLY / (0.3 * 1.65))
+    out.lo('E4', 'loads shed to 1.65V, then COM low', bulk('V3') * (POF_LATE - 1.65) * 1000 / steady, 50 + decay, 'us',
+           LCD + ' T5, VIL 0.3 VCC, V3 logic load')
     out.need('E4', 'LCD input rail tracking', LCD + ' T5 high <= VDD, scope all five inputs incl buffers below 1.65V')
     # LD-26X06A T5 caps the panel's inputs at its supply, with no allowance.
     # A switched-on driver lags a falling supply by its own RC, which no circuit

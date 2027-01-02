@@ -7,10 +7,10 @@ pass  KiCad electrical rules: 0
 pass  narrowest pad: 0.250, needs 0.250 U2.1
 pass  gap between pads of different nets: 0.150, needs 0.150 U8.2 U8.1
 pass  mask web between openings: 0.150, needs 0.100 U8.2 U8.1
-pass  via hole to via hole: 0.326, needs 0.200 (14.95, 32.7, 'V3') (14.65, 33.25, 'GND')
-pass  via land to pad: 0.100, needs 0.100 (4.0, 26.7) U2.2
-pass  via hole to component hole: 0.555, needs 0.450 (1.05, 23.6) tab26.x
-pass  component hole to tracks: 0.254, needs 0.200 
+pass  via hole to via hole: 0.383, needs 0.200 (23.9, 28.7, 'SCL') (23.6, 29.2, 'VT')
+pass  plugged via hole to mask opening: 0.350, needs 0.350 (33.35, 19.45) D8.K
+pass  via hole to component hole: 0.578, needs 0.450 (1.0, 23.55) tab26.x
+pass  component hole to tracks: 0.325, needs 0.200 
 pass  narrowest track: 0.150, needs 0.150 
 pass  slits in one net between its own tracks: 0
 pass  0402 to 0402 spacing: 0.220, needs 0.150 C15 R55
@@ -22,7 +22,7 @@ pass  0603 to 0603 spacing: 0.250, needs 0.180 C4 C2
 pass  0603 to QFN spacing: 1.025, needs 1.000 U2 C1
 pass  0603 to SOT spacing: 0.275, needs 0.200 Q5 C8
 pass  0603 to other spacing: 0.575, needs 0.200 SW4 C34
-pass  QFN to QFN spacing: 0.950, needs 0.500 U5 U2
+pass  QFN to QFN spacing: 1.050, needs 1.000 U5 U2
 pass  QFN to SOT spacing: 2.450, needs 1.000 U7 U2
 pass  QFN to other spacing: 0.600, needs 0.500 U12 SW2
 pass  SOT to SOT spacing: 0.850, needs 0.400 U17 U6

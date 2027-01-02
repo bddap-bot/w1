@@ -87,7 +87,7 @@ LIBRARY = {
 DRAWINGS = {
     'BMD-340': (15, 10.2, 1.9, -2.85, -4.4, 'substrate'),
     'S2B-PH-SM4-TB': (7.9, 7.6, 5.5, -1, 2.85, 'ivory'),
-    'FH34SRJ-10S': (3.8, 7.15, 1, -1.15, 2.25, 'ivory'),
+    'AYF531035': (3.2, 7, 1, -1.15, 2.25, 'ivory'),
     'EVQP7J01P': (2.9, 3.5, 1.35, -.725, -1.8, 'steel'),
     'TDFN-8_2x2': (2, 2, .8, -.94, .75, 'mould'),
     'DLH0010A': (2.2, 2, .8, -1, .8, 'mould'),
@@ -136,12 +136,15 @@ def drawn(fp, library):
             box(-1.6,1.6,-5,-1,4,h+1)))
         for x in (-1,1):
             shapes['tin'].append(centered_box(x, 2.1, .5, 1.8, .05, 1.3))
-    elif fp == 'FH34SRJ-10S':
-        shapes[body].append(shell(.08,h).cut(box(-1,3,-2.8,2.8,.25,.65),
-                                             box(-2,0,-3,3,.66,2)))
-        shapes['carbon'].append(box(-u,.02,-3,3,.67,h,.08))
+    elif fp == 'AYF531035':
+        # The lands are centred on the origin and the body is not.
+        mouth = float(one(list(find(library, 'fp_rect'))[0], 'end')[1])
+        back = mouth-width
+        shapes[body].append(box(back+.06,mouth,-v,v,.08,h,.06).cut(
+            box(mouth-w.INSERT,3,-2.8,2.8,.25,.65), box(-3,.3,-3,3,.66,2)))
+        shapes['carbon'].append(box(back+.06,.32,-3,3,.67,h,.08))
         for i in range(10):
-            shapes['gold'].append(centered_box(-1.38, (i-4.5)*.5, .84,.18,.08,.67))
+            shapes['gold'].append(box(back,mouth-w.INSERT,(i-4.5)*.5-.075,(i-4.5)*.5+.075,.02,.67))
     elif fp == 'EVQP7J01P':
         shapes['mould'].append(shell(.08,h-.17,.17))
         shapes[body].append(shell(h-.17,h,.17).cut(disk(0,0,.8,.8,2)))

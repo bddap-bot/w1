@@ -293,7 +293,7 @@ def frame():
 
 # Sharp LD-28410A fig 14-1. 5.5 is only the tongue. Enclose the
 # shoulders out to s=6, including the small reliefs in the edges.
-FLEX, RADIUS, INSERT = .14, .54, 1.6
+FLEX, RADIUS, INSERT = .14, .54, 1.5
 LENGTH, ROOT_WIDTH, SHOULDER, TONGUE, CONTACT = 13.63, 9.47, 6., 5.5, 4.5
 
 
@@ -771,7 +771,7 @@ def tail_fit(parts, check):
         print(f'LCD x {offset:+.2f}: straight {a:.3f}, bend {b-a:.3f} to s={b:.3f}, '
               f'web x {mid:.3f}, return {13.63-b-INSERT:.3f}, seat {INSERT:.3f}')
         check('Sharp nominal float margins', min(margins(GLASS[1]+offset, 13.63, T+PAD+.8, 0, INSERT)))
-    corners = product((13.23, 14.03), (T-.08+.8, T+.08+1.2), (-XY, XY), (1.2, 1.7))
+    corners = product((13.23, 14.03), (T-.08+.8, T+.08+1.2), (-XY, XY), (1.2, 1.6))
     check('Sharp adjustable float worst residual', min(
         max(min(margins(GLASS[1]+d, *corner)) for d in np.linspace(-.4, .4, 81))
         for corner in corners))
@@ -789,8 +789,8 @@ def tail_fit(parts, check):
         check('Sharp '+label+' section error', 1e-5, abs(section.Volume()/(b-a)-width*gauge))
     check('Sharp nominal slot clearance', parts['Tail'].distance(parts['PCB']), .1)
     # Swept envelopes of both widths. The tongue advances straight with
-    # the latch up and pack absent. Keep lands and SMT out of both paths.
-    shoulder = mouth-1.7-XY+13.23-6
+    # the lever up and pack absent. Keep lands and SMT out of both paths.
+    shoulder = mouth-1.6-XY+13.23-6
     for ref in P:
         if ref == 'J3':
             continue

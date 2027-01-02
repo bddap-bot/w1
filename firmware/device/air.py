@@ -161,9 +161,14 @@ class Wireless(Installed):
         assert self.read(RADIO+0x53c) == 0x1cafe
         anchor = self.first + self.event*INTERVAL
         # An erase can hide several events. The central keeps hopping too.
+        # A receiver that starts just after an anchor hears nothing of that event.
         while anchor < self.time//2:
+            late = self.read(RADIO+0x554) == (self.event+1)*11 % 37
             self.missed += 1
             self.event += 1
+            if late:
+                assert self.time//2-anchor < 900
+                return
             anchor += INTERVAL
         ch = (self.event+1)*11 % 37
         assert self.read(RADIO+0x554) == ch, (ch, self.read(RADIO+0x554), self.event)

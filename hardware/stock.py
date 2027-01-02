@@ -55,7 +55,8 @@ def price(parts):
     """Cost lines in USD for each order size."""
     joints = sum(bool(side) and not name.startswith('TP') for name, _, side, _, _ in pad_outlines())
     hidden = sum(p.item.footprint in HIDDEN_JOINTS for p in PARTS.values())
-    lines = [('Bare boards, at least five', lambda n: ORDERS[n][1], QUOTE), ('Parts', parts.get, 'stock.csv'),
+    lines = [('Bare boards, at least five', lambda n: ORDERS[n][1], QUOTE), ('Via holes of 0.20 mm, 110 CNY', lambda n: 16, QUOTE),
+             ('Parts', parts.get, 'stock.csv'),
              ('Setup, two faces', lambda n: 51.12, FEES), ('Stencils, two faces', lambda n: 16.42, FEES),
              (f'Loading {len(ITEMS)} part reels', lambda n: 1.53*len(ITEMS), FEES),
              (f'Placing {joints} joints a board, at least $0.48', lambda n: n*max(.48, .0016*joints), FEES),

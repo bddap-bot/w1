@@ -16,6 +16,7 @@ Upload **[W1-fab.zip](hardware/fab/W1-fab.zip)**. The preview shows a 39.6 × 34
 | PCB Color, Silkscreen | Green, White |
 | Surface Finish, Gold Thickness | **ENIG**, 1 U". The page starts at HASL |
 | Outer Copper Weight, Inner Copper Weight | 1 oz, 0.5 oz |
+| Min via hole size/diameter | **0.2mm/(0.3/0.35mm)**. About $16. The page starts at 0.3mm. The lands here are 0.45, wider than the option's name, which is allowed |
 | Via Covering | Leave it at Plugged, which is free here |
 | Mark on PCB | Remove Mark |
 | Confirm Production file | Yes, and tick **Do not confirm automatically**, or the file is released after 48 hours without you. Adds $1.05 |
@@ -60,11 +61,11 @@ Choose **UPS Express Saver (DDP)**, the cheapest carrier offered for this value.
 
 | US$, 1 January 2027 | 2 assembled | 5 assembled |
 | --- | ---: | ---: |
-| Boards, parts and assembly | 304 | 433 |
+| Boards, parts and assembly | 320 | 449 |
 | Freight | 26 | 26 |
-| US duty, 37.5% | 114 | 162 |
-| **Delivered** | **444** | **621** |
-| **Each assembled board** | **222** | **124** |
+| US duty, 37.5% | 120 | 168 |
+| **Delivered** | **466** | **643** |
+| **Each assembled board** | **233** | **129** |
 
 [price.csv](hardware/fab/price.csv) has every line and its source. The bare board and freight come from the house's calculator, assembly from its [fee table](https://jlcpcb.com/help/article/pcb-assembly-price), parts from its live prices and duty from its [US rate table](https://jlcpcb.com/help/article/us-tariff-policy-faq). The calculator prices assembly only after an upload, so its total replaces this one. First orders are offered coupons of $15 to $20.
 
@@ -77,5 +78,6 @@ The smallest order is [5 bare boards](https://cart.jlcpcb.com/quote) with [2 of 
 1. Cut the five tabs with flush cutters close to the frame, so the board does not bend. Nip the stubs off along their holes, file them flush and brush off the dust.
 2. Let the board and the pack reach room temperature, then plug in the display and the pack. The [case guide](case/README.md) shows how.
 3. Load the bootloader over J4 with a US$12 [Raspberry Pi Debug Probe](https://www.raspberrypi.com/products/debug-probe/) and the cable in its box. It takes two commands and no soldering. Use the board test first. [Load the firmware](firmware/README.md#install-on-a-board) has the commands, which also repair a damaged bootloader.
+4. Before wearing the first watch, take the readings in [Measure first](VALIDATION.md#measure-first). Steps 1 to 3 there come before the pack goes in.
 
 Buy the probe, [display](https://www.digikey.com/en/products/detail/sharp-microelectronics/LS013B7DH03/5300387), [pack](https://www.adafruit.com/product/1570) and case parts while the boards are made. None of them comes from the assembly house.

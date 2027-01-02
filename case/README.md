@@ -21,7 +21,7 @@ Use **unpowered dummies** and the case guide (`case/README.md`). Have clear shee
 
 1. **Check scale.** Open `W1.3mf` as a project in Bambu Studio. Verify the X1C or P1 profile, 0.4 nozzle, textured plate and 20 objects. Map four distinct PETG colours. AMS 1 navy = frame and three plugs, 2 green = board with integral parts, 3 yellow = pack and six loose packages, 4 coral = glass, flex, three caps and three stems. After preset changes check the prime tower is still enabled, first layer 0.14 and remaining layers 0.10. Preview flex, cap marks and socket roofs. Disable scaling. Print `pattern.svg` at actual size and check its 50 mm bar.
 2. **Prepare.** Inspect bridges against light. Gauge the 39.6 × 34 × 0.8 board. Deburr holes. Seat PH from north, SH from south and USB from west separately. Check shoulder clearance. Ease only dummy socket interiors if needed. Remove plugs. Match each yellow package to its grey outline by the coordinates on the test page. Align the board outlines on `pattern.svg` with the green board. Use the Board view for front parts. Flip the Pack view left to right, north up, for rear parts. Transfer the corner marks and tack all six to the board with minimal added thickness.
-3. **Fold.** If stiff, trace the coral flex in 0.14 flexible film and build the last 4.5 to 0.30. Tape its wide end to the middle of the right glass edge. Follow **Display fold** in the guide. Check slot edges, glass lift and 1.6 seating depth. Try ±0.4 horizontal shifts with the dummy.
+3. **Fold.** If stiff, trace the coral flex in 0.14 flexible film and build the last 4.5 to 0.30. Tape its wide end to the middle of the right glass edge. Follow **Display fold** in the guide. Check slot edges, glass lift and 1.5 seating depth. Try ±0.4 horizontal shifts with the dummy.
 4. **Close the front.** Use 0.20 soft pads. Lower board and glass from the front, offset 0.18 west and 0.17 south. Centre once knobs clear the rim. Stop if rigid knobs catch. Dry-fit the lens. Punch only mic, sound and pressure holes. Check the clear detector area. Try USB and SH through the frame again.
 5. **Try keys.** Fit recovery film and guard. Check clip reach without pressing. Remove board. Follow **Key section** to fit stems, film, cushions, caps and keepers. Check stops with the board out. Lift off the key strip, reseat the board and refit the strip. Check release gap and roll a cylinder against the wrist side to check rail contact before the caps. Rigid knobs cannot demonstrate a click.
 6. **Close the rear.** Tape wires to PH and pack. Insert PH before lowering pack onto 1.35 pads. Follow **Dress leads** in the guide. Check for pinches. Add a 0.73 soft shim to simulate maximum pack thickness with swelling. Check back seating without pressure. Thread and change a 20 mm strap. Repeat without shim. Inspect for rub marks.
@@ -56,17 +56,17 @@ Separately allow one [Sharp LS013B7DH03](https://www.digikey.com/en/products/det
 
 ## Display fold
 
-Use the [Sharp outline, Fig. 14-1](https://www.beyondinfinite.com/lcd/Library/Sharp/LS013B7DH03.pdf#page=43), [bend limits, §8-2](https://media.digikey.com/pdf/Data%20Sheets/Sharp%20PDFs/LS013B7DH03_Spec.pdf#page=26) and [FH34SRJ drawing, p. 3](https://datasheet.octopart.com/FH34D-10S-0.5SH%2850%29-Hirose-datasheet-152583409.pdf#page=3). The 5.5 tongue widens to a 9.47 shoulder. The model conservatively keeps the full width for the first 6. Gauge the web at ≤0.14 and the shoulder at ≤9.57. Register its centre to J3 and the slot within 0.10. Keep both glass y edges within 0.20. The channel runs from x 30.20 to 32.40 and y 15.20 to 25.40.
+Use the [Sharp outline, Fig. 14-1](https://www.beyondinfinite.com/lcd/Library/Sharp/LS013B7DH03.pdf#page=43), [bend limits, §8-2](https://media.digikey.com/pdf/Data%20Sheets/Sharp%20PDFs/LS013B7DH03_Spec.pdf#page=26) and [AYF531035 drawing](https://industry.panasonic.com/global/en/products/control/connector/fpc-ffc/number/ayf531035), ACCTB1E p. 3. The 5.5 tongue widens to a 9.47 shoulder. The model conservatively keeps the full width for the first 6. Gauge the web at ≤0.14 and the shoulder at ≤9.57. Register its centre to J3 and the slot within 0.10. Keep both glass y edges within 0.20. The channel runs from x 30.20 to 32.40 and y 15.20 to 25.40.
 
 Two 90° turns away from the face, each on a 0.54 centre radius, give ≥0.47 inside. The neutral line drops 1.8. Its bent length including the vertical link is `1.8 + (π − 2) × 0.54`. The two straights plus this bend and the seated tip sum to 13.63. The last 4.5 stays flat, 0.30 ±0.03 thick.
 
 | Glass x shift | First straight | Bend | Last tangent from glass | Free return | Inside J3 |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| −0.4 | 1.407 | 2.416 | 3.823 | 8.207 | 1.600 |
-| 0 | 1.207 | 2.416 | 3.623 | 8.407 | 1.600 |
-| +0.4 | 1.007 | 2.416 | 3.423 | 8.607 | 1.600 |
+| −0.4 | 1.442 | 2.416 | 3.858 | 8.272 | 1.500 |
+| 0 | 1.242 | 2.416 | 3.658 | 8.472 | 1.500 |
+| +0.4 | 1.042 | 2.416 | 3.458 | 8.672 | 1.500 |
 
-Use 1.6 as a drawing reference. Confirm full seating on a sample. Measure mouth to tip with the latch closed, using a witness mark on the stiffener. Reject a full seat outside 1.2–1.7. Never partly withdraw the tongue to make it fit. For the 16 combinations of 13.63 ±0.4 length, 1.8 ±0.28 drop, ±0.15 mouth position and the two seat limits, the check seeks a glass position in 0.01 steps. The ±0.4 travel is adjustment. At the extremes of the stack only part of it works. Inspect both tangencies between 0.8 and 6 along the strip and keep the shoulder off the slot corners.
+Use the maker's 1.5 as a drawing reference. Confirm full seating on a sample. Measure mouth to tip with the lever closed, using a witness mark on the stiffener. Reject a full seat outside 1.2–1.6. Never partly withdraw the tongue to make it fit. For the 16 combinations of 13.63 ±0.4 length, 1.8 ±0.28 drop, ±0.15 mouth position and the two seat limits, the check seeks a glass position in 0.01 steps. The ±0.4 travel is adjustment. At the extremes of the stack only part of it works. Inspect both tangencies between 0.8 and 6 along the strip and keep the shoulder off the slot corners.
 
 ## Key section · IO1 and IO2
 
@@ -115,7 +115,7 @@ For SW4 the 1.7 guard hole takes a rounded Ø0.9 probe. The film can travel 1.80
 Use a prepared, dry-fitted kit, clean hands, plastic tweezers, a blunt spudger and a straightedge. Budget 28 minutes of hands-on work. Printing, finishing, the key fitting above, programming, adhesive dwell and qualification tests are separate. Time a complete build to confirm.
 
 1. **Inspect, 2 min.** Check polarity, insulation, component heights, fitted stacks and spring return. Keep release liners on until alignment is certain.
-2. **Display, 4 min.** With the board outside the frame and the J3 latch open, feed the terminal through the slot from the front. Support the shoulder on a smooth radius guide and form the two turns towards the rear. Guide the tongue level into the right-facing mouth from the right while moving the glass left. Keep the bend in its allowed zone. Check witness mark and square seating, close the latch and secure the glass to the soft tabs where it settles. Avoid re-forming the bend or pulling on the glass.
+2. **Display, 4 min.** With the board outside the frame and the J3 lever open, feed the terminal through the slot from the front. Support the shoulder on a smooth radius guide and form the two turns towards the rear. Guide the tongue level into the right-facing mouth from the right while moving the glass left. Keep the bend in its allowed zone. Check witness mark and square seating, press the lever closed along its whole width, and secure the glass to the soft tabs where it settles. Avoid re-forming the bend or pulling on the glass. Never close the lever with no flex in it.
 3. **Frame, 3 min.** Start the assembly through the front at the southwest corner. Temporary gaps are 1.77 west and 0.38 south on a nominal frame. Correct for measured wall error, aiming 0.18 left and 0.17 down from the pattern within 0.02. Depress all knobs at least 0.15 with smooth guide strips ≤0.04 thick as they pass the rim. Centre when knobs enter the openings, withdraw the strips and check free return. Hold temporarily from behind.
 4. **Lens, 4 min.** Fit the USB lining and check dry cable seating. Align the mic tube with a blunt pin through the board hole, then remove the pin. Bond the pedestals and lens. Check glass clearance, press the perimeter and avoid pressing on the display.
 5. **Pack, 4 min.** Turn over. Confirm wire 1 positive and 2 negative independently of colour. Hold the pouch aside, leads out of the open back. Plug PH into J2 from the north, pushing on the housing only. Place the pack on its islands with the left edge at x 1.52 and lower edge at y 18.95. Do not squeeze, fold, nick or solder the pouch.
@@ -127,7 +127,7 @@ Use a prepared, dry-fitted kit, clean hands, plastic tweezers, a blunt spudger a
 
 ## Use and inspection
 
-For charging peel the USB patch and remove the plug while dry. Dry the socket fully before connecting. Renew the patch after disconnecting. For SWD remove the band and back, lift the pack with its pads, move the wires aside and peel the debug patch. Slide the JST SH cable north through the south wall into J4. Renew disturbed tape and patches.
+For charging peel the USB patch and remove the plug while dry. Dry the socket fully before connecting. Leave a watch from below 0 °C or above 45 °C in a room for 20 minutes first, because its thermostat warms and cools faster than the pack. Renew the patch after disconnecting. For SWD remove the band and back, lift the pack with its pads, move the wires aside and peel the debug patch. Slide the JST SH cable north through the south wall into J4. Renew disturbed tape and patches.
 
 ![Cuts at sockets, seals, flex, pack, stops, buttons and optical parts](https://bddap-bot.github.io/w1/case/sections.png)
 
@@ -153,7 +153,7 @@ For the routed board the 0.75, 1 and 2 mm grids gave the following maxima over t
 | --- | ---: |
 | Battery, 370 mW | 40.77 °C |
 | USB, 360 / 407 / 411 / 430 mW | 40.22 / 41.32 / 41.38 / 41.69 °C |
-| 605 mW until cutoff then 430 mW, first 600 s | 41.11 °C |
+| 605 mW until cutoff then 430 mW, first 600 s | 41.12 °C |
 | 605 mW held indefinitely | 46.81 °C |
 
 At 605 mW U4 first crossed the threshold at 35.2–40.6 s and led the cell by up to 5.82 K. At 430 mW sustained the hottest point on the outward face reached 44.38 °C. Keep that face away from skin. Repeat the screen after any placement or power change.

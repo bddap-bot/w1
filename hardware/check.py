@@ -16,7 +16,7 @@ from board import HERE, RULES, extents, gap, pad_outlines, placement, route_rows
 from circuit import ITEMS, PARTS
 from fab import OUT, TURN
 
-SMD_PAD, SMD_PAD_GAP, WEB, SLIT = .25, .15, .10, .25
+SMD_PAD, SMD_PAD_GAP, WEB, SLIT, PLUG = .25, .15, .10, .25, .35
 # https://jlcpcb.com/help/article/minimum-spacing-for-smd-components names these families.
 # W1 holds QFN's 1.00 to every package and 0.20 wherever the page is silent.
 FAMILY = {'R_0402': '0402', 'C_0402': '0402', 'DPY0002A': '0402', 'C_0603': '0603', 'DLH0010A': 'QFN',
@@ -78,8 +78,8 @@ def copper():
     vias = [(float(r['x1']), float(r['y1']), r['net']) for r in rows if r['kind'] == 'via']
     worst = min((hypot(a[0]-b[0], a[1]-b[1])-RULES['drill'], a, b) for i, a in enumerate(vias) for b in vias[:i])
     report('via hole to via hole', worst[0], RULES['hole_hole'], f'{worst[1]} {worst[2]}')
-    worst = min((gap([(x, y)], p[3])-RULES['via']/2, (x, y), p[0]) for x, y, _ in vias for p in lands if near([(x, y)], p[3]))
-    report('via land to pad', worst[0], RULES['via_pad'], f'{worst[1]} {worst[2]}')
+    worst = min((gap([(x, y)], p[3])-RULES['drill']/2, (x, y), p[0]) for x, y, _ in vias for p in lands if near([(x, y)], p[3]))
+    report('plugged via hole to mask opening', worst[0], PLUG, f'{worst[1]} {worst[2]}')
     worst = min((gap([(x, y)], h[1])-RULES['drill']/2, (x, y), h[0]) for x, y, _ in vias for h in holes)
     report('via hole to component hole', worst[0], RULES['part_hole'], f'{worst[1]} {worst[2]}')
     tracks = [([(float(r['x1']), float(r['y1'])), (float(r['x2']), float(r['y2']))], float(r['width'])/2)
@@ -125,7 +125,7 @@ def parts():
         for b in list(PARTS)[:i]:
             if where[a][0] == where[b][0]:
                 kinds = sorted(FAMILY.get(PARTS[ref].item.footprint, 'other') for ref in (a, b))
-                limit = SPACING.get(tuple(kinds), (1.0 if {'0402', '0603', 'SOT'} & set(kinds) else .50) if 'QFN' in kinds else .20)
+                limit = SPACING.get(tuple(kinds), (.50 if 'other' in kinds else 1.0) if 'QFN' in kinds else .20)
                 worst[*kinds] = min(worst.get((*kinds,), (1e9,)), (gap(extent[a], extent[b]), limit, a, b))
     for kinds, (d, limit, a, b) in sorted(worst.items()):
         report(f'{kinds[0]} to {kinds[1]} spacing', d, limit, f'{a} {b}')

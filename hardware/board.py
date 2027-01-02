@@ -18,8 +18,8 @@ TAIL_SLOT, SLOT_CORNER = (30.2, 15.2, 32.4, 25.4), .5
 ANTENNA = 4.70  # u-blox BMD-340 fig. 16 clears 4.40 board wide; 0.3 more for module and placement tolerance
 ORIGIN = 100.0, 100.0 + HEIGHT
 LAYERS = ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']
-RULES = dict(clearance=.125, track=.15, edge=.30, drill=.30, via=.50, annular=.10,
-             hole_copper=.20, hole_hole=.20, part_hole=.45, via_pad=.10, silk=.15)
+RULES = dict(clearance=.125, track=.15, edge=.30, drill=.20, via=.45, annular=.10,
+             hole_copper=.20, hole_hole=.20, part_hole=.45, via_pad=.225, silk=.15)
 POWER = {'VBUS', 'SYS', 'BAT', 'LDO_IN'}
 POWER_TRACK = .25
 POUR_MIN = .20

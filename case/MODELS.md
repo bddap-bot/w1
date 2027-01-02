@@ -35,7 +35,7 @@ package, followed by the part drawing when the library lacks a match.
 | VSOP38338, VEML3328, TEMD5110X01, VSMY14940 | Vishay package dimensions and diode orientation on W1 lands | W |
 | CUW_Y3SH_B2, APHF1608 | ams OSRAM CUW Y3SH.B2 and Kingbright APHF1608 package outlines | W |
 | LGA-5_3.5x2.65_Mic | TDK T3902 bottom port and metal lid | W |
-| S2B-PH-SM4-TB, FH34SRJ-10S | JST PH side entry and Hirose FH34SRJ ten-way housing and latch | W |
+| S2B-PH-SM4-TB, AYF531035 | JST PH side entry and Panasonic Y5B ten-way housing and lever | W |
 | EVQP7J01P | Panasonic EVQP7J side push switch and actuator | W |
 | LCD and tail, cell, PH plug and leads | Sharp LS013B7DH03 and Adafruit 1570, [kit drawings and harness](README.md) | W |
 | Strap and enclosure | ANBEER webbing section at the rails and [case solids](watch.py) | W |

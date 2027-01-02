@@ -100,7 +100,7 @@ ITEMS = {
                 {'A5': 'CC1', 'A9': 'VBUS', 'A12': 'GND', 'B5': 'CC2', 'B9': 'VBUS', 'B12': 'GND', 'SH': 'SHELL'}),
     'pack': Item('PH 2P', 'JST', 'S2B-PH-SM4-TB(LF)(SN)', 'C295747', 'S2B-PH-SM4-TB', 'PH side entry',
                  {'1': '+', '2': '-', 'MP': 'TAB'}),
-    'lcd': Item('FH34SRJ-10S', 'Hirose', 'FH34SRJ-10S-0.5SH(50)', 'C324723', 'FH34SRJ-10S', '0.5 FFC 10P',
+    'lcd': Item('AYF531035', 'Panasonic', 'AYF531035', 'C425133', 'AYF531035', '0.5 FFC 10P',
                 # Sharp terminal n lands on contact 11-n.
                 numbered('VSSA VSS EXTMODE VDD VDDA DISP EXTCOMIN SCS SI SCLK') | {'MP': 'TAB'}),
     'swd': Item('SH 3P', 'JST', 'SM03B-SRSS-TB(LF)(SN)', 'C160403', 'SM03B-SRSS-TB', 'SH side entry',
@@ -210,9 +210,11 @@ add('R10', '16k2', 'SETB GND', 'Set temperature trip B')
 add('R11', '10k', 'VT TEMP_OK', 'Pull up temperature interlock')
 add('R56', '1M18', 'TEMP_OK CHG_OK', 'Delay charge enable')
 add('C28', '220n', 'CHG_OK GND')
-# A refusal or an unplugged cable empties C28 at once, so no replug inherits an
-# old permission. R58 halves what Q6 sees of U4's low level.
-add('D14', 'small_schottky', 'TEMP_OK CHG_OK')
+# A refusal or an unplugged cable empties C28 within milliseconds, so no replug
+# inherits an old permission. R61 keeps that pulse within what U4 may sink. R58
+# halves what Q6 sees of U4's low level.
+add('D14', 'small_schottky', 'CHG_DUMP CHG_OK')
+add('R61', '10k', 'TEMP_OK CHG_DUMP', 'Limit charge enable discharge')
 add('R58', '1M18', 'CHG_OK GND', 'Pull down charge enable')
 add('Q6', 'nfet', 'CHG_OK GND CHG_OFF')
 add('R12', '100k', 'VBUS CHG_OFF', 'Disable charging by default')

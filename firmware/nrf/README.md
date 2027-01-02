@@ -14,7 +14,7 @@ nRF52840 drivers for [w1-bsp](../bsp/README.md), the [clock](src/clock.rs) and t
 | [Beacon](src/radio.rs) | RADIO, a fixed test advertisement only |
 | [RandomBlock](src/entropy.rs) | RNG with bias correction |
 | [TrialWatchdog](src/watchdog.rs) | WDT, four seconds, never fed |
-| [Controls](src/adapter.rs) | Keys and charger status, and lights on GPIOTE channels 0 to 3 |
+| [Controls](src/adapter.rs) | Keys and charger status, and lights on GPIOTE channels 0 to 3. Channel 4 is DISP |
 
 Each `claim` is unsafe because it returns the only owner of its peripheral. The drivers poll. Interrupts only wake the processor and stay masked.
 
@@ -25,7 +25,7 @@ Any functions can run together. Each DMA driver has its own static buffer, so a 
 - **NFC pads.** No net uses them. The [installed images](../release.py) make them ordinary pins, which stay in their reset state.
 - **Debug port.** [startup.s](src/startup.s) reopens the debug port that revision 3 parts close at reset. It also needs UICR.APPROTECT, which the installed images set.
 - **Power.** The apps turn on the DC/DC converter, whose inductor is inside the module.
-- **Supply failure.** When V3 falls below 2.5 V (2.38 to 2.63 V) in an app, the power-fail comparator stops the lights, the infrared carrier and the sounder through PPI, without software. The lights go out at once, the others within 32 µs, and their pins end low. This acts once per failure. The flashlight then stays off until the app switches it off and on again, but the app can start the others again while the supply is still low. The comparator works only while HFCLK runs, so the clock runs the crystal whenever the flashlight is on.
+- **Supply failure.** When V3 falls below 2.5 V (2.38 to 2.63 V) in an app, the power-fail comparator stops the lights, the infrared carrier and the sounder and takes DISP low through PPI, without software. The lights and DISP go at once, the others within 32 µs, and their pins end low. DISP also stops the inversion clock, so the panel's inputs are low before its supply goes. This acts once per failure. If the supply recovers, the clock shows its image again at its next wake. The flashlight then stays off until the app switches it off and on again, but the app can start the others again while the supply is still low. The comparator works only while HFCLK runs, so the clock runs the crystal whenever the flashlight is on.
 - **Microphone.** It and its clock buffer have power only during a recording.
 
 ## Tests

@@ -275,7 +275,7 @@ int conflicts(int net, bool learn) {
     Net &n = nets[net]; int bad = 0;
     for (auto &p : n.paths) for (size_t j = 0; j < p.size(); j++) {
         int s = p[j]; bool w = wide(n, net, s);
-        if (occTrack[w][s] > 1) { bad++; if (learn) histTrack[w][s] += .4f; }
+        if (occTrack[w][s] > 1) { bad++; if (learn) histTrack[w][s] += .7f; }
         if (j && p[j - 1] % N == s % N && p[j - 1] != s && occVia[s % N] > 1) { bad++; if (learn) histVia[s % N] += .8f; }
     }
     return bad;
@@ -372,7 +372,7 @@ int main(int argc, char **argv) {
         if (it % 10 == 0 || next.empty()) fprintf(stderr, "%d: %zu nets in conflict, %d cells, %d failed, pressure %.2f%s\n", it, next.size(), bad, fail, pressure, next.size() < 40 ? who.c_str() : "");
         if (it == 1) for (int p : blocked) fprintf(stderr, "no way to %s at %.2f %.2f\n", nets[pads[p].net].name.c_str(), pads[p].c.x, pads[p].c.y);
         if (next.empty()) { polish(order, atoi(argv[5]), rng); stitch(2); save(argv[2]); return 0; }
-        pressure = min(pressure * 1.2f, 100.f);
+        pressure = min(pressure * 1.06f, 60.f);
         shuffle(next.begin(), next.end(), rng);
         todo = next;
     }

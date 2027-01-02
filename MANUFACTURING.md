@@ -12,11 +12,11 @@ In mm. `python3 hardware/check.py` enforces the W1 column, and [checks.txt](hard
 | [Track and clearance](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.09 and 0.09 | 0.15 and 0.125 |
 | [Pads of different nets](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.15 | 0.15 |
 | [Tracks of one net](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.25 apart | Filled wherever two run closer, except where the ground pour fills them |
-| [Vias](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.15 hole, 0.25 land. The smallest sizes cost extra | 0.30 hole, 0.50 land, tented |
+| [Vias](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.15 hole, 0.25 land. Small ones cost extra. [Plugged](https://jlcpcb.com/help/article/pcb-via-covering) ones stay 0.35 from any mask opening | 0.20 hole, 0.45 land, which leaves a ring of 0.125. Plugged, each hole 0.35 or more from every opening on both faces |
 | [Via to via, hole to hole](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.20. 0.45 to a component hole |
 | [Hole to copper of another net](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.20 |
 | [Copper to the edge](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.30 |
-| [Solder mask](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.10 web | No expansion, 0.10 web, vias 0.10 clear of pads |
+| [Solder mask](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.10 web | No expansion, 0.10 web |
 | [Legend](https://jlcpcb.com/capabilities/pcb-capabilities) | 1.0 high, 0.15 stroke, 0.15 from pads | The same. A dot at pin 1, a bar at a cathode, each nearer its own pin than any other. J1 to J4 have none, because their tabs and shells fit one way, and neither do SW1 to SW4, whose plungers show the way |
 | [Part spacing](https://jlcpcb.com/help/article/minimum-spacing-for-smd-components) | Recommended: 0402 to 0402 0.15, 0603 to either 0.18, either to SOT 0.20, SOT to SOT 0.40, QFN to any of them 1.00 | The same. Where the house is silent, 0.50 from QFN and 0.20 between others. Counts body or pads, whichever reaches further |
 | [Standard assembly size](https://jlcpcb.com/capabilities/pcb-assembly-capabilities) | 70 × 70 at least | The 39.6 × 34 board hangs by five tabs in a 72 × 72 frame |
