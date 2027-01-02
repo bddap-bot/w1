@@ -184,7 +184,18 @@ def write_trial_plate(parts):
         z.writestr('Metadata/project_settings.config', json.dumps(project))
     _, heading, guide = Path(__file__).with_name('README.md').read_text().partition('## Trial assembly\n')
     assert heading and guide.strip(), 'missing trial guide in case/README.md'
-    (out/'TEST.md').write_text('# W1 · Trial assembly\n'+guide.split('\n## ', 1)[0])
+    # Loose packages can change sides when the board is routed. Give the
+    # builder their actual bounding-box centres in the pattern's front view.
+    marks = []
+    for name, spool, solid in expected.values():
+        if spool == 3 and name != 'Pack':
+            lo, hi = bounds(solid)
+            x, y, z = (lo+hi)/2
+            marks.append(f"{name} {'front' if z > 0 else 'rear'} ({x:g}, {y:g})")
+    assert len(marks) == 6
+    places = 'Yellow package centres in mm from the lower left, looking through the front. '
+    (out/'TEST.md').write_text('# W1 · Trial assembly\n\n'+places+', '.join(marks)+'.\n'
+                               +guide.split('\n## ', 1)[0])
     (out/'pattern.svg').write_bytes((OUT/'pattern.svg').read_bytes())
     return path, expected
 
