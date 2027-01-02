@@ -141,6 +141,8 @@ def role(item, nets):
             'BZ_A': 'Block DC to sounder', 'IR_TX': 'Block steady IR drive',
             'MAG_C1': 'Compass reservoir',
         }.get(a, f'Decouple {a}')
+    if b == 'VOSC' and ITEMS[item].footprint.startswith('R_'):
+        return 'Feed LCD oscillator'
     if item == 'buffer':
         return 'Isolate microphone clock' if a == 'MIC_CLK' else f'Buffer {a} and {nets[2]}'
     return {
@@ -256,7 +258,7 @@ add('R22', '1M18', 'LCD_DISP GND', 'Pull down LCD_DISP')
 add('C17', '330p', 'DISP GND')
 add('R23', '100k', 'LCD_SCLK GND', 'Pull down LCD_SCLK')
 add('R24', '100k', 'LCD_SI GND', 'Pull down LCD_SI')
-add('R25', '2k15', 'DISP VOSC', 'Feed LCD oscillator')
+add('R25', '2k15', 'DISP VOSC')
 add('C18', '10n_x7r', 'VOSC GND')
 add('U7', 'comparator', 'LCD_COM GND OSC_P OSC_N VOSC')
 add('R26', '4M7', 'VOSC OSC_P', 'Bias LCD oscillator')

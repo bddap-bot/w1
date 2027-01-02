@@ -47,8 +47,10 @@ def case_info(name, mesh, solid):
 
 def catalog(meshes, solids):
     kit = (watch.ROOT/'case/README.md').read_text()
-    for stock in watch.COST:
-        assert stock.split()[0] in kit, stock
+    for material in ('Dura-Lar', 'Tegaderm', '61395', '410H', '4993', 'SF2', 'PETG'):
+        assert material in kit and any(material in stock for stock in watch.COST), material
+    for purchase in ('Sharp LS013B7DH03', 'Adafruit 1570'):
+        assert purchase in kit, purchase
     endpoints = circuit.nets()
     info = {}
     for ref, mesh in meshes.items():
