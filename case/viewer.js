@@ -184,8 +184,11 @@ function view(i) {
 let selected, activeNet
 function highlight(net) {
   activeNet = net
-  $('#ref').textContent = net ? selected + ' · ' + net : selected
   const members = new Set((nets[net] || []).map(end => end.split('.')[0]))
+  const others = [...members].filter(ref => ref !== selected)
+  const summary = others.length === 1 ? ' → ' + others[0] : others.length ? ' +' + others.length : ''
+  $('#ref').textContent = net ? selected + ' · ' + net + summary : selected
+  $('#ref').classList.toggle('connected', !!net)
   $('#peers').textContent = net ? net + ' · ' + [...members].join(', ') : ''
   for (const button of document.querySelectorAll('td button'))
     button.setAttribute('aria-pressed', String(button.textContent === net))
@@ -215,6 +218,8 @@ function inspect(name) {
   finder.value = name || ''
   $('aside').hidden = !part
   $('aside').scrollTop = 0
+  $('#jump').hidden = !part?.pins
+  if (part?.pins) $('#jump').textContent = part.pins.length + ' pins ↓'
   const list = $('dl'), table = $('table')
   list.replaceChildren()
   table.replaceChildren()
@@ -256,6 +261,11 @@ finder.onchange = () => {
     else view(bounds(name).getCenter(new THREE.Vector3()).z < board.min.z ? 2 : 1)
   }
   inspect(name)
+}
+$('#jump').onclick = e => {
+  e.preventDefault()
+  const panel = $('aside')
+  panel.scrollTop += $('#peers').getBoundingClientRect().top - $('.row').getBoundingClientRect().bottom
 }
 $('#close').onclick = e => { e.preventDefault(); inspect() }
 

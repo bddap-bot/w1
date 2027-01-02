@@ -18,7 +18,7 @@ output{position:absolute;z-index:1;left:2.5vw;top:4px;pointer-events:none;backgr
 small,dt{color:#46625e}aside{background:#fff;border-radius:14px;padding:0 16px 16px;margin-right:2.5vw;width:min(340px,40vw);overflow:auto;overscroll-behavior:contain}
 .row{justify-content:space-between;position:sticky;top:0;background:white;padding:8px 0}
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dd{margin:0;overflow-wrap:anywhere}a{color:#006b61}
-#close{padding:12px}table{width:100%;text-align:left;border-collapse:collapse}th,td{padding:4px;border-bottom:1px solid #e5ecea}td button{width:100%;min-height:42px}
+.row a{padding:12px 6px}#ref{flex:1;overflow-wrap:anywhere}#ref.connected{font-size:16px}table{width:100%;text-align:left;border-collapse:collapse}th,td{padding:4px;border-bottom:1px solid #e5ecea}td button{width:100%;min-height:42px}
 #peers{color:#006b61;overflow-wrap:anywhere;margin-bottom:8px}
 @media(max-width:660px){
  header,footer{padding:6px 3vw}button,select{padding:5px 10px}nav{gap:4px}header nav{width:100%;justify-content:space-between}
@@ -30,7 +30,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dd{margin:
 <header><strong>W1 &nbsp; / &nbsp; Assembly</strong><select aria-label="Inspect part"><option value="">Find part…</option></select><nav aria-label="Camera"><button>Orbit</button><button>Face</button><button>Rear</button><button>Keys</button><button>Ports</button></nav></header>
 <section>
 <main><output>Preparing model…</output></main>
-<aside hidden aria-label="Part details"><div class="row"><strong id="ref"></strong><a href="#close" id="close">Close</a></div>
+<aside hidden aria-label="Part details"><div class="row"><strong id="ref"></strong><a id="jump" href="#peers" hidden></a><a href="#close" id="close">Close</a></div>
 <div id="job"></div><dl></dl><div id="peers"></div><table></table></aside>
 </section>
 <footer><nav aria-label="Layers"><label><input type="checkbox" id="open">Remove covers</label><label><input type="checkbox" id="board">Board only</label><label><input type="checkbox" id="charge">USB cable</label><label>Explode<input type="range" min="0" max="100" value="0" id="spread"></label><label>Cut<input type="range" min="0" max="100" value="100" id="cut"></label></nav><small>Drag to orbit · Pinch or scroll to zoom · Tap a part, then a net</small></footer>
