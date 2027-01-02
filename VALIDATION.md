@@ -32,7 +32,7 @@ IO4 is left out, as it allows.
 | ID | Status | Shown | Left for a built watch |
 | --- | --- | --- | --- |
 | T1 | Pass | LS013B7DH03: reflective, 128 × 128, 23.04 × 23.04 mm (531 mm²). Eleven full frames a second | |
-| T2 | Firmware | 0.4 s a day after trimming against a reference. Time keeps through resets that keep power | Setting the time by phone, keeping it across an update, and a day's drift |
+| T2 | Firmware | 0.4 s a day in the trim model. Signed time advanced through a simulated update, confirmation and rollback | Measure drift, reset losses and retained SRAM |
 | T3 | Hardware | 81 days at typical currents, where 75 leaves the 25% to spare | Current asleep, over several days |
 
 ## Inputs and outputs
@@ -41,7 +41,7 @@ IO4 is left out, as it allows.
 | --- | --- | --- | --- |
 | IO1 | Hardware | Three side keys, 1.6 N click, film and reach in the case checks. At 2.7 V on V3 with pull-ups enabled, calculated margins are at least 0.36 V pressed and 0.79 V released | Feel through the film, contact bounce and leakage |
 | IO2 | Hardware | SW4 behind a 1.7 mm guard hole. It cuts the processor's power | Reach with a paper clip, no accidental press |
-| IO3 | Hardware | u-blox BMD-340 at the board edge, no copper within 4.7 mm of it where its maker asks 4.4 | A link at 5 m, worn |
+| IO3 | Hardware | u-blox BMD-340 at the board edge, no copper within 4.7 mm of it where its maker asks 4.4 | Phone interoperability and a link at 5 m, worn |
 | IO4 | **Left out** | See [below](#nfc) | |
 | IO5 | Pass | LIS2DW12 with its interrupt on a wake-capable pin | |
 | IO6 | Hardware | LIS2MDL, distances from steel, magnets and currents in the margins | Heading after calibration, band fitted |
@@ -57,14 +57,14 @@ IO4 is left out, as it allows.
 
 ## Programming and recovery
 
-The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is simulated. The loader has no radio yet, so apps load over the debug socket until it has.
+The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is simulated. The [packet simulation](firmware/ble/README.md#packet-simulation) runs the install image.
 
 | ID | Status | Shown | Left |
 | --- | --- | --- | --- |
-| P1 | Firmware | QR enrollment and signed upload in simulation | The radio stack and the phone app, then 256 KiB in 60 s |
-| P2 | Firmware | Two 320 KiB slots and 256 KiB of RAM. Every function is on the app's pins | Radio for apps |
-| P3 | Firmware | Interrupted, corrupt, hanging and unconfirmed updates roll back in simulation | The health check on the watch |
-| P4 | Firmware | SW4 is not wired to any processor pin. The loader and owner sit behind flash write protection in simulation | Upload in recovery. The protection on a real part |
+| P1 | Firmware | [Android client](firmware/android/README.md#simulation) and CLI writes matched. QR enrollment, stranger refused and 256 KiB in 39.498 simulated seconds at a 15 ms interval | Camera, GATT and hardware timing |
+| P2 | Pass | Two 320 KiB slots and 256 KiB of RAM. Apps can link the [peripheral](firmware/nrf/README.md#ble-peripheral) within the existing map | |
+| P3 | Firmware | Installed clock reports progress and confirms on watchdog reset in simulation. A missed report rolls back | Verify reset cause and watchdog on hardware |
+| P4 | Firmware | SW4 is not wired to any processor pin. The loader and owner sit behind flash write protection in simulation | Repeat the simulated recovery upload and check protection on a real part |
 | P5 | Firmware | Confirmed wipe survives lost power in simulation | Real flash timing |
 | P6 | Firmware | Files carry no secret. The processor's random source makes it | The random source on a real part |
 | P7 | Firmware | The clock and its flashlight in simulation | A watch running it |

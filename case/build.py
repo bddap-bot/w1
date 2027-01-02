@@ -13,6 +13,7 @@ import numpy as np
 import trimesh
 
 import draw
+from assembly import scene
 from watch import OUT, ROOT, closed, fit, model, charging
 
 
@@ -38,11 +39,8 @@ def printing(frame):
         print(path.name, 'closed mesh', len(mesh.faces), 'triangles', mesh.extents.round(3), 'mm')
 
 
-def viewer(meshes):
-    worn, cable = closed(meshes), charging(meshes)
-    data = [{'name': n, 'color': draw.color(n), 'worn': n in worn, 'cable': n in cable,
-             'points': m.vertices.round(4).flatten().tolist(),
-             'faces': m.faces.flatten().tolist()} for n, m in meshes.items()]
+def viewer(meshes, parts):
+    data = scene(meshes, parts)
     here = Path(__file__).parent
     package = ROOT/'tools/node_modules'
     source = subprocess.check_output([package/'.bin/esbuild', here/'viewer.js',
@@ -50,7 +48,7 @@ def viewer(meshes):
                                      env={**os.environ, 'NODE_PATH': str(package)}, text=True)
     source += '\n/*'+(package/'three/LICENSE').read_text()+'*/\n'
     page = (here/'viewer.html').read_text().replace('/*BUNDLE*/', source)
-    page = page.replace('/*DATA*/', json.dumps(data, separators=(',', ':')))
+    page = page.replace('/*DATA*/', json.dumps(data, separators=(',', ':')).replace('<', r'\u003c'))
     assert all(n in page for n in ('Frame', 'Glass', 'Pack', 'PH', 'USB', 'SW4'))
     assert '/*DATA*/' not in page and '/*BUNDLE*/' not in page
     (OUT/'viewer.html').write_text(page)
@@ -79,7 +77,7 @@ def build():
         meshes[name] = trimesh.Trimesh([p.toTuple() for p in v], f)
     draw.render(meshes)
     draw.pattern(parts)
-    viewer(meshes)
+    viewer(meshes, parts)
     (OUT/'checks.txt').write_text(report.getvalue())
 
 

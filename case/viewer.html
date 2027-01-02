@@ -4,14 +4,36 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>W1 · Assembly</title>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#16323c;font:15px/1.45 system-ui;background:#edf2f0;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
-header,footer,nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header,footer{padding:16px 4vw;justify-content:space-between}
-strong{font-size:21px;letter-spacing:-.04em}button,label{font:inherit;cursor:pointer}button{border:1px solid #a4bab8;background:transparent;padding:6px 13px;border-radius:22px;color:inherit}button:hover,button[aria-pressed=true]{background:#183942;color:white}label{display:flex;align-items:center;gap:6px;margin-right:12px}input{accent-color:#16736e}input[type=range]{width:120px}
-main{position:relative;min-height:0}canvas{display:block}output{position:absolute;left:4vw;top:8px;pointer-events:none;background:#ffffffb0;padding:4px 12px;border-radius:6px}small{color:#46625e}
+*{box-sizing:border-box}
+body{margin:0;color:#16323c;font:14px/1.4 system-ui;background:#e8efed;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+header,footer,nav,label,.row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+header,footer{padding:10px 2.5vw;justify-content:space-between}
+strong{font-size:20px;letter-spacing:-.04em}
+button,label,select{font:inherit;cursor:pointer;min-height:40px}
+button,select{border:1px solid #a4bab8;background:#f8fbfa;padding:6px 12px;border-radius:22px;color:inherit}
+button:hover,button[aria-pressed=true]{background:#183942;color:white}
+label{margin-right:8px}input{accent-color:#16736e}input[type=range]{width:112px}input[type=checkbox]{width:18px;height:18px}
+section{display:flex;min-height:0}main{flex:1;position:relative;min-height:0;min-width:0}canvas{display:block;position:absolute;inset:0}
+output{position:absolute;z-index:1;left:2.5vw;top:4px;pointer-events:none;background:#ffffffd9;padding:4px 12px;border-radius:6px}
+small,dt{color:#46625e}aside{background:#fff;border-radius:14px;padding:0 16px 16px;margin-right:2.5vw;width:min(340px,40vw);overflow:auto;overscroll-behavior:contain}
+.row{justify-content:space-between;position:sticky;top:0;background:white;padding:8px 0}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dd{margin:0;overflow-wrap:anywhere}a{color:#006b61}
+.row a{padding:12px 6px}#ref{flex:1;overflow-wrap:anywhere}#ref.connected{font-size:16px}table{width:100%;text-align:left;border-collapse:collapse}th,td{padding:4px;border-bottom:1px solid #e5ecea}td button{width:100%;min-height:42px}
+#peers{color:#006b61;overflow-wrap:anywhere;margin-bottom:8px}
+@media(max-width:660px){
+ header,footer{padding:6px 3vw}button,select{padding:5px 10px}nav{gap:4px}header nav{width:100%;justify-content:space-between}
+ section{flex-direction:column}aside{width:100%;margin:0;max-height:44%;border-radius:14px 14px 0 0}small{font-size:11px}
+ label{margin-right:3px;gap:3px}input[type=range]{width:27vw}
+}
+@media(max-height:480px){header strong,small{display:none}header,footer{padding:2px 1vw}header nav{width:auto}section{flex-direction:row}aside{width:42%;max-height:100%}input[type=range]{width:12vw}}
 </style>
-<header><strong>W1 &nbsp; / &nbsp; Assembly</strong><nav aria-label="Camera"><button>Orbit</button><button>Face</button><button>Rear</button><button>Keys</button><button>Ports</button></nav></header>
+<header><strong>W1 &nbsp; / &nbsp; Assembly</strong><select aria-label="Inspect part"><option value="">Find part…</option></select><nav aria-label="Camera"><button>Orbit</button><button>Face</button><button>Rear</button><button>Keys</button><button>Ports</button></nav></header>
+<section>
 <main><output>Preparing model…</output></main>
-<footer><nav aria-label="Layers"><label><input type="checkbox" id="open">Remove covers</label><label><input type="checkbox" id="charge">USB cable</label><label>Explode<input type="range" min="0" max="100" value="0" id="spread"></label><label>Cut<input type="range" min="0" max="100" value="100" id="cut"></label></nav><small>Coral film · Orange bonds and pads · Drag to rotate · Scroll or pinch to zoom · Tap a part to identify</small></footer>
+<aside hidden aria-label="Part details"><div class="row"><strong id="ref"></strong><a id="jump" href="#pins" hidden></a><a href="#close" id="close">Close</a></div>
+<div id="job"></div><dl></dl><div id="peers"></div><table id="pins"></table></aside>
+</section>
+<footer><nav aria-label="Layers"><label><input type="checkbox" id="open">Remove covers</label><label><input type="checkbox" id="board">Board only</label><label><input type="checkbox" id="charge">USB cable</label><label>Explode<input type="range" min="0" max="100" value="0" id="spread"></label><label>Cut<input type="range" min="0" max="100" value="100" id="cut"></label></nav><small>Drag to orbit · Pinch or scroll to zoom · Tap a part, then a net</small></footer>
 <script type="application/json" id="solids">/*DATA*/</script>
 <script>/*BUNDLE*/</script>
 </html>

@@ -34,3 +34,33 @@ pub fn off_until_usb() -> ! {
 pub(crate) fn lost_supply(io: &Io) -> bool {
     io.read(POWER + 0x400) == 0
 }
+
+const GPREGRET: u32 = POWER + 0x51c;
+const UPDATE: u32 = 0xb1;
+
+/// Ask the resident loader for a radio session. This grants no authorization.
+/// The caller must finish peripheral transfers and leave outputs safe first.
+pub fn request_upload() -> ! {
+    Io::default().write(GPREGRET, UPDATE);
+    restart()
+}
+
+/// Consume a one-shot hint on a software reset. This must never stand in
+/// for a physical gesture, a signature or an application health report.
+pub fn upload_requested() -> bool {
+    let mut io = Io::default();
+    let hint = io.read(GPREGRET);
+    io.write(GPREGRET, 0);
+    hint == UPDATE && io.read(POWER + 0x400) & (1 << 2) != 0
+}
+
+/// Request a system reset after completing persistent writes.
+pub fn restart() -> ! {
+    let mut io = Io::default();
+    #[cfg(not(test))]
+    unsafe {
+        core::arch::asm!("dsb");
+    }
+    io.write(0xe000_ed0c, 0x05fa_0004);
+    park(&mut io)
+}

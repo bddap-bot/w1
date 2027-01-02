@@ -20,6 +20,7 @@ core::arch::global_asm!(include_str!("startup.s"));
 pub use w1_bsp as bsp;
 
 mod adapter;
+pub mod ble;
 #[cfg(any(test, feature = "clock"))]
 #[cfg_attr(test, allow(dead_code))]
 mod clock;
@@ -35,6 +36,7 @@ mod probe;
 mod pwm;
 mod radio;
 mod recovery;
+pub mod retained;
 #[cfg(any(test, feature = "selftest"))]
 #[cfg_attr(test, allow(dead_code))]
 mod selftest;
@@ -56,7 +58,7 @@ pub use entropy::{RandomBlock, RngError};
 pub use infrared::Infrared;
 pub use lcd::Lcd;
 pub use mic::Microphone;
-pub use power::{close_debug_port, off_until_usb};
+pub use power::{close_debug_port, off_until_usb, request_upload, restart, upload_requested};
 pub use radio::Beacon;
 pub use recovery::RecoveryKeys;
 #[cfg(feature = "selftest")]

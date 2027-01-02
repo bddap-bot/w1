@@ -230,6 +230,9 @@ def main():
         if expected == 4:
             # Only an enrollment or completed wipe may park on the QR.
             assert not version and addr == 0 and 3590*128 < left < 3601*128, (name, left)
+        elif expected == 2:
+            # An unconfirmed slot wakes each second to check progress.
+            assert version and 0 < left <= 128, (name, left)
         elif version:
             assert 50*128 < left <= 60*128, (name, left)
         else:

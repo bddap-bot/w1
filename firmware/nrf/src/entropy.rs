@@ -36,7 +36,7 @@ impl RandomBlock {
     /// # Safety
     ///
     /// Call only in a trusted nRF52840 loader with exclusive access to
-    /// a reset-state RNG, masked interrupts, and no PPI, radio stack or
+    /// a stopped RNG, masked interrupts, and no PPI trigger, DMA or
     /// other RNG user. Protect the stack and clear RAM before handoff.
     pub unsafe fn generate() -> Result<Self, RngError> {
         Self::collect(&mut Io::default())

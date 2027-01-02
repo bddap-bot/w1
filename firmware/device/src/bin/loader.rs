@@ -1,6 +1,6 @@
 //! The resident loader: recovery gestures, enrollment, trial boots and wipes.
 //! Built for the simulators with a fixture in place of Bluetooth, or for a
-//! board without any way to receive an upload yet.
+//! board with a polling BLE peripheral.
 #![no_std]
 #![no_main]
 
@@ -38,11 +38,36 @@ fn run() -> Result<(), Error> {
     // SAFETY: cold reset. The loader alone owns KEY1..3 and RTC1.
     // A physical request takes priority over stale commands or incoming data.
     let keys = unsafe { w1_nrf::RecoveryKeys::sample() };
+    // SAFETY: keys have read RESETREAS. The watchdog is idle and
+    // startup has preserved the reserved words outside .bss.
+    #[cfg(not(feature = "sim"))]
+    let report = unsafe { w1_nrf::retained::resume() };
     let mut flash = unsafe { w1_nvm::claim(write_power)? };
     // A committed wipe also outranks a retained upload or health report.
     // Check keys first so a damaged intent can still be physically replaced.
-    if keys.is_none() && serve(&mut flash, command)? {
-        return Ok(());
+    if keys.is_none() {
+        #[cfg(not(feature = "sim"))]
+        if let Some((vectors, version)) = report {
+            use w1_recovery::Slot;
+            if let Some(slot) = [Slot::A, Slot::B]
+                .into_iter()
+                .find(|s| s.vectors() == vectors)
+            {
+                // Invalid reports or bad images fall through to rollback.
+                if w1_recovery::confirm(&mut flash, slot, version) == Err(Error::Flash) {
+                    return Err(Error::Flash);
+                }
+            }
+        }
+        #[cfg(feature = "sim")]
+        let served = serve(&mut flash, command)?;
+        // SAFETY: exclusive startup before dispatch, no DMA, RTC2, radio,
+        // TIMER0, PPI or RNG user. Interrupts remain masked.
+        #[cfg(not(feature = "sim"))]
+        let served = unsafe { serve(&mut flash, command)? };
+        if served {
+            return Ok(());
+        }
     }
     // An empty journal is not permission to enroll on incidental power.
     let mut scrub_fault = None;
@@ -82,6 +107,11 @@ fn run() -> Result<(), Error> {
             status(2, if app.trial { 2 } else { 7 });
             status(6, app.version);
             status(7, app.slot.vectors());
+            #[cfg(feature = "sim")]
+            let time = 0;
+            #[cfg(not(feature = "sim"))]
+            // SAFETY: this path has exclusive use of the reservation.
+            let time = unsafe { w1_nrf::retained::handoff() };
             // SAFETY: boot validated the vectors. IRQs remain masked, no
             // DMA or other bus master touches SRAM, and the simulator has
             // no NMI source. The last block destroys its own stack and
@@ -92,6 +122,7 @@ fn run() -> Result<(), Error> {
                     in("r0") app.sp,
                     in("r1") app.pc,
                     in("r2") app.slot.vectors(),
+                    in("r12") time,
                     options(noreturn)
                 )
             }
@@ -102,6 +133,14 @@ fn run() -> Result<(), Error> {
                     startup_fault(1, fault);
                 } else {
                     status(2, 1);
+                    #[cfg(not(feature = "sim"))]
+                    {
+                        // SAFETY: owned watch without a bootable app. No RTC2,
+                        // radio, TIMER0, PPI or RNG user before dispatch.
+                        let ticker =
+                            unsafe { w1_nrf::Ticker::claim() }.map_err(|_| Error::Flash)?;
+                        return unsafe { w1_device::listen(&mut flash, ticker, false) };
+                    }
                 }
                 return Ok(());
             };
@@ -115,7 +154,15 @@ fn run() -> Result<(), Error> {
             };
             let Some(token) = held.and_then(|ms| Confirmation::from_hold(true, ms)) else {
                 status(2, 1);
+                #[cfg(feature = "sim")]
                 return Ok(());
+                #[cfg(not(feature = "sim"))]
+                {
+                    // SAFETY: keys used RTC1. No other RTC2 or radio owner.
+                    let ticker = unsafe { w1_nrf::Ticker::claim() }.map_err(|_| Error::Flash)?;
+                    // SAFETY: exclusive loader path, no concurrent DMA or RNG user.
+                    return unsafe { w1_device::listen(&mut flash, ticker, false) };
+                }
             };
             if !write_power() {
                 return Err(Error::Flash);
@@ -196,6 +243,27 @@ fn run() -> Result<(), Error> {
         return Ok(());
     }
     status(2, 4);
+    #[cfg(not(feature = "sim"))]
+    {
+        // Hide the secret before a peer can hold the connection open.
+        // SAFETY: the key gesture has finished. No other controls owner.
+        let keys = unsafe { w1_nrf::Controls::claim() };
+        let shown = ticker.now();
+        loop {
+            ticker.wait_ticks(8);
+            if !write_power() {
+                return Err(Error::Flash);
+            }
+            if keys.pressed()[2] || ticker.now().wrapping_sub(shown) & 0xffffff >= 120 * 128 {
+                lcd.power_off().map_err(|_| Error::Flash)?;
+                break;
+            }
+        }
+        // SAFETY: enrollment stopped the RNG, LCD DMA has completed and
+        // only this loader owns the radio.
+        return unsafe { w1_device::listen(&mut flash, ticker, false) };
+    }
+    #[cfg(feature = "sim")]
     loop {
         ticker.wait_for_rewrite();
         if !write_power() {

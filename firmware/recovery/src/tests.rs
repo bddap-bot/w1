@@ -671,3 +671,35 @@ fn dispatch_check_preserves_trial_and_skips_recovery() {
     request_wipe(&mut f, gesture()).unwrap();
     assert_eq!(boot_if(&mut f, false, skip), Ok(Action::ResumeWipe));
 }
+
+#[test]
+fn signed_clock_once_before_data() {
+    let nonce = [7; 16];
+    let valid = gatt::clock_frame(&KEY, &nonce, 86399).unwrap();
+    assert!(gatt::clock_frame(&KEY, &nonce, 86400).is_err());
+    let mut modified = valid;
+    modified[4] ^= 1;
+    for packet in [
+        modified,
+        gatt::clock_frame(&NEW, &nonce, 0).unwrap(),
+        gatt::clock_frame(&KEY, &[8; 16], 0).unwrap(),
+    ] {
+        let mut flash = blank();
+        let mut gate = gatt::Gate::default();
+        let mut rx = gate.open(&mut flash, nonce, 0).unwrap();
+        assert_eq!(
+            rx.write(&packet, 1, true),
+            Err(gatt::Reject::Recovery(Error::Signature))
+        );
+        assert_eq!(rx.time(), None);
+        assert_eq!(rx.write(&valid, 2, true), Err(gatt::Reject::Closed));
+    }
+    for first in [valid.as_slice(), &[0; 5]] {
+        let mut flash = blank();
+        let mut gate = gatt::Gate::default();
+        let mut rx = gate.open(&mut flash, nonce, 0).unwrap();
+        rx.write(first, 1, true).unwrap();
+        assert_eq!(rx.time(), (first.len() == 72).then_some(86399));
+        assert_eq!(rx.write(&valid, 2, true), Err(gatt::Reject::Frame));
+    }
+}

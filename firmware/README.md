@@ -40,7 +40,7 @@ Set `W1_CHROME` to a Chrome or Chromium executable to have `make virtual` also o
 | `w1-loader-install.hex` | The [loader](#recovery-and-ownership), for a blank board or one whose loader no longer starts |
 | `w1-loader-repair.hex` | The loader alone, to rewrite one that still reaches recovery and keep the owner and apps |
 
-The loader cannot receive an app yet, because there is no radio stack. Until then, install the board test first and the clock after it has passed.
+The [BLE uploader](ble/README.md) talks to the loader. Install the board test first. After it passes, use the loader for signed updates or the standalone clock for a display test.
 
 You need a [Raspberry Pi Debug Probe](https://www.raspberrypi.com/documentation/microcontrollers/debug-probe.html) and [probe-rs](https://probe.rs/docs/getting-started/installation/).
 
@@ -54,7 +54,7 @@ probe-rs download --chip nRF52840_xxAA --speed 250 --chip-erase --allow-erase-al
 probe-rs reset --chip nRF52840_xxAA --speed 250
 ```
 
-The image starts at once. When the board test has passed, run both commands again with `w1-clock.hex`.
+The image starts at once. When the board test has passed, run both commands again with `w1-loader-install.hex` for the loader.
 
 To rewrite the loader and keep the owner and apps, first enter recovery, because the loader locks the debug port and its own pages while an app runs: hold KEY1, press and release the recovery button, wait two seconds and release KEY1. The display stays blank. Then run the commands below. If the probe finds no processor, the loader is too damaged to open the port. Install `w1-loader-install.hex` as above, which loses the owner and apps.
 
@@ -88,6 +88,7 @@ The default app shows hours, minutes and charge ([P7](../REQUIREMENTS.md#program
 | Keys | Action |
 | --- | --- |
 | KEY1 twice, outside the set page | Flashlight on or off |
+| KEY3 on the minutes page of an installed clock | Request a signed BLE upload. Advertising stops two minutes after entry. An active transfer can finish first |
 | KEY2 | Next page: minutes, seconds, set |
 | KEY1, KEY3 on the set page | Hour or minute forward. Hold to repeat. The page closes after 30 seconds |
 
@@ -129,11 +130,17 @@ A debug probe can read the same results from RAM address 0x20000000, as little-e
 
 The recessed recovery button cuts the processor's power. By design no app can prevent that ([P4](../REQUIREMENTS.md#programming-and-recovery)). Without a key held it only restarts the watch. The loader's gestures have run only in simulation.
 
-1. Hold KEY1. Press and release the recovery button, wait two seconds, then release KEY1. The loader now ignores the installed app.
-2. On a watch without an owner, hold KEY1 again for over a second and release it. The watch makes a secret and shows it as a QR code.
+1. Hold KEY1. Press and release the recovery button, wait two seconds, then release KEY1. The loader now ignores the installed app. An enrolled watch accepts signed BLE uploads after the gesture window.
+2. On a watch without an owner, hold KEY1 again for over a second and release it. The watch makes a secret and shows it as a QR code. Scan in private. KEY3 or two minutes clears the code and starts BLE advertising. Save the credential before dismissing it.
 3. To erase a watch and its owner, hold KEY1 and KEY3 together for over five seconds and release them. KEY2 cancels.
 
 The loader starts only with USB power or a pack above the clock's cutoff. Without either it turns the watch off until USB power arrives. It shows nothing while it waits for these keys. Steps 2 and 3 must finish within 15 seconds of step 1. Otherwise the watch stays in recovery with nothing changed.
+
+## Time and trial boots
+
+[Set local time over BLE](ble/README.md#host) or use the buttons. The installed clock checkpoints RTC2 time on each wake. The loader advances it during uploads. The [linker](nrf/image.x) reserves 16 bytes below the stack at `0x2002fff0` for [time and the trial report](nrf/src/retained.rs). At app entry the loader clears SRAM and restores only the validated time word. A crash can lose the last sleep interval, up to one minute on the minutes page. Reset and early startup time are uncounted. Supply loss including the recovery button clears time.
+
+The slot clock checks the crystal, display transfers, gauge and sensor shutdown. After three seconds of progress it records its vector address and version and lets the four-second watchdog reset it. The loader consumes this report only on a watchdog reset and verifies the outstanding trial against flash before confirming. A crash before the report rolls back. This is an app self-check. A privileged app can claim its own startup succeeded. Other apps need the same report format to survive a trial.
 
 ## What is simulated
 
@@ -143,23 +150,24 @@ The loader starts only with USB power or a pack above the clock's cutoff. Withou
 | [nrf/selftest.py](nrf/selftest.py) | The board test on a good board and with one fault at a time |
 | [device/handoff.py](device/handoff.py) | The loader, its gestures, power cuts, rollback, and the clock in both slots |
 | [device/interactive.py](device/interactive.py) | Scanning the QR code off the emulated display, then uploads with the real client over a fake link |
+| [device/air.py](device/air.py) | The installed HEX and a simulated phone at the radio packet boundary, including a bad CRC, a lost acknowledgement, a stranger and a disconnect |
 | [device/board.py](device/board.py) | The files to install, as a probe would leave them: first owner, supply checks, wipe and repair |
 | [device/run.py](device/run.py) | 31 boots in Renode, with its models of the processor, GPIO, RTC and watchdog |
 | [bsp/tests/scan.py](bsp/tests/scan.py) | 512 QR images against an independent encoder and scanner |
 
-The emulators answer register accesses at once and script every part outside the processor. They cannot show supply dips, signal quality, oscillator accuracy, current, radio range or real flash timing.
+The emulators script every part outside the processor. The [radio model](ble/README.md#packet-simulation) charges virtual time for packets, gauge traffic and flash. They cannot show supply dips, signal quality, oscillator accuracy, current, radio range or real flash timing.
 
 ## What remains for P1 to P7
 
 | ID | Simulated | Still needed |
 | --- | --- | --- |
-| P1 | Enrollment by QR, signed uploads through the GATT receiver | A radio stack, an Android uploader, and the time to upload 256 KiB |
-| P2 | Two 320 KiB slots, all RAM cleared for the app | A way for apps to use the radio |
-| P3 | Interrupted, corrupt, hanging and unconfirmed updates roll back | A health check on the watch. Today only the test harness confirms an app |
-| P4 | The gesture works after any app state. Flash that holds the loader and owner is write-protected | Uploads in recovery need the radio. Show on a real part that an app cannot get past the protection with a whole-chip erase, a configuration write or a soft reset |
+| P1 | [Android uploader](android/README.md) and CLI sign matching writes from the QR | Time a transfer on hardware |
+| P2 | Two 320 KiB slots, RAM scrubbed before publishing time and a [radio API](nrf/README.md#ble-peripheral) | Check radio timing |
+| P3 | The installed clock confirms after a trial. Interrupted, corrupt, hanging and unconfirmed updates roll back | Verify watchdog resets and retained SRAM on hardware |
+| P4 | The gesture works after any app state. Flash that holds the loader and owner is write-protected. Recovery uploads pass in packet simulation | Show on a real part that an app cannot get past the protection with a whole-chip erase, a configuration write or a soft reset |
 | P5 | Confirmed wipe, resumed after power loss, old owners refused | Check real flash erase and key timing |
 | P6 | The secret comes from the processor's random source after a local gesture | Check the random source on real parts |
-| P7 | The clock and its flashlight | Setting the time by phone and keeping it across restarts ([T2](../REQUIREMENTS.md#display-and-time)) |
+| P7 | The clock, flashlight and signed time setting across updates | Measure drift and reset losses ([T2](../REQUIREMENTS.md#display-and-time)) |
 
 Apps run with full privileges. Flash write protection is meant to keep them from changing the loader, and the recovery button from hiding it.
 

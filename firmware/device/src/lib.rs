@@ -9,6 +9,8 @@ mod host;
 #[path = "board.rs"]
 mod host;
 
+#[cfg(not(feature = "sim"))]
+pub use host::listen;
 pub use host::{command, permitted, serve, status, write_power};
 
 /// Wait for a reset.

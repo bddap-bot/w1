@@ -38,3 +38,11 @@ python3 nrf/selftest.py                  # the board test, with a scripted opera
 ```
 
 [machine.py](machine.py) models the board for both emulator scripts and for the loader tests in [device/](../device/).
+
+## BLE peripheral
+
+[Peripheral](src/ble/mod.rs) is a single-connection LE 1M stack. It polls like the other drivers so the loader can keep interrupts masked, keep its vectors at zero and use the existing blocking flash driver. It uses the [nRF52840 radio](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/radio.html) shortcuts for the 150 µs turnaround. It runs from the module's 32 MHz crystal, checks Y1 at startup and uses TIMER0 with PPI channel 6 for packet end times. It needs no GPIO or interrupt. The power-fail routes use channels 0 through 5. Infrared and board tests use TIMER1 and TIMER2. Only the separate test image uses Beacon.
+
+After reset, implement [Service](src/ble/mod.rs) with your own UUID and values, claim Peripheral once and call `advertise` at intervals with jitter. It blocks while connected. Keep both crystals on. The loader enters it after the recovery gesture and the wipe window. An app can use the same driver after handoff. The loader sets flash write protection before dispatch. Check enforcement on a board.
+
+The subset of the [link layer](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core_v6.3/out/en/low-energy-controller/link-layer-specification.html) here uses legacy advertising, channel selection algorithm 1, one packet pair per event, retransmission and data length exchange. It skips events during erases. Check missed events, packet turnaround, phone discovery and supervision on a board. No bonding or confidentiality. A nearby peer can occupy the link. Use a signed application protocol for privileged requests.
