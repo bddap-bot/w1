@@ -201,7 +201,7 @@ add('J2', 'pack', 'BAT GND GND')
 
 # The thermostat enables charging only between its two trips and runs only
 # from USB, so charging stays off whenever it is unpowered. R56 and C28 hold
-# charging off until its first reading.
+# charging off for about as long as its first reading takes.
 add('R8', '1k', 'VBUS VT', 'Feed thermostat')
 add('C5', '100n', 'VT GND')
 add('U4', 'thermostat', 'SETA SETB GND TEMP_OK VT TEMP_OK')
@@ -331,9 +331,12 @@ for q, control, drain in [('2', 'IR_GATE', 'IRLED_K'), ('3', 'RGB_R', 'RED_K'),
                           ('4', 'RGB_G', 'GREEN_K'), ('5', 'RGB_B', 'BLUE_K')]:
     add('Q'+q, 'nfet', f'{control} GND {drain}')
     add(f'R{41+int(q)}', '100k', f'{control} GND', f'Pull down {control}')
-# 11 mA in each white LED from a full or an empty pack.
+# 16 mA in each white LED from a full or an empty pack. USB is a hotter supply,
+# so Q8 opens there and leaves 11 mA, whatever the firmware does.
 add('U13', 'led_sink', 'FLASH WHITE_SET SYS WHITE2_K GND WHITE1_K')
 add('R47', '6k8', 'WHITE_SET GND', 'Set torch current')
+add('R60', '16k2', 'WHITE_SET WHITE_BAT', 'Raise torch current on battery')
+add('Q8', 'nfet', 'USB_ND GND WHITE_BAT')
 add('C30', '1u', 'SYS GND')
 add('D9', 'white_led', 'SYS WHITE1_K')
 add('D10', 'white_led', 'SYS WHITE2_K')

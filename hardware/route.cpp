@@ -242,6 +242,8 @@ bool connect(int net, const vector<int> &start, int goal) {
     return false;
 }
 
+vector<int> blocked;  // pads no path reaches even through other nets
+
 int route(int net) {
     Net &n = nets[net]; unstamp(n); n.paths.clear(); n.vias.clear(); int failed = 0;
     auto states = [&](int p) {
@@ -250,7 +252,7 @@ int route(int net) {
         return out;
     };
     if (n.plane) {
-        for (int p : n.pads) if (pads[p].kind == 'S' && !connect(net, states(p), -1)) failed++;
+        for (int p : n.pads) if (pads[p].kind == 'S' && !connect(net, states(p), -1)) failed++, blocked.push_back(p);
     } else {
         vector<int> tree = states(n.pads[0]); vector<int> left(n.pads.begin() + 1, n.pads.end()), in{n.pads[0]};
         while (!left.empty()) {
@@ -261,7 +263,7 @@ int route(int net) {
             }
             int p = left[bi]; left.erase(left.begin() + bi);
             if (connect(net, tree, p)) tree.insert(tree.end(), n.paths.back().begin(), n.paths.back().end());
-            else failed++;
+            else failed++, blocked.push_back(p);
             auto s = states(p); tree.insert(tree.end(), s.begin(), s.end()); in.push_back(p);
         }
     }
@@ -368,6 +370,7 @@ int main(int argc, char **argv) {
             if (c || failed[n]) next.push_back(n), who += " " + nets[n].name + spot(n);
         }
         if (it % 10 == 0 || next.empty()) fprintf(stderr, "%d: %zu nets in conflict, %d cells, %d failed, pressure %.2f%s\n", it, next.size(), bad, fail, pressure, next.size() < 40 ? who.c_str() : "");
+        if (it == 1) for (int p : blocked) fprintf(stderr, "no way to %s at %.2f %.2f\n", nets[pads[p].net].name.c_str(), pads[p].c.x, pads[p].c.y);
         if (next.empty()) { polish(order, atoi(argv[5]), rng); stitch(2); save(argv[2]); return 0; }
         pressure = min(pressure * 1.2f, 100.f);
         shuffle(next.begin(), next.end(), rng);

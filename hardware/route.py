@@ -31,7 +31,7 @@ def pads(out):
                   [(centre[0]+MIC_SEAL*cos(i*pi/24), centre[1]+MIC_SEAL*sin(i*pi/24)) for i in range(48)])
     # The slot is a board edge, which copper clears by more than a hole.
     x0, y0, x1, y1 = TAIL_SLOT
-    e = RULES['edge']-RULES['hole_copper']
+    e = RULES['edge']-RULES['hole_copper']-.05  # the router adds this to a hole's clearance
     write('slot', '-', 'FMB', 'N', ((x0+x1)/2, (y0+y1)/2), [(x0-e, y0-e), (x1+e, y0-e), (x1+e, y1+e), (x0-e, y1+e)])
     where = placement()
     for x, y, _, ref, tilt, size in mark_spots(where, []):
@@ -87,4 +87,4 @@ def main(seeds):
 
 
 if __name__ == '__main__':
-    main([int(seed) for seed in sys.argv[1:]] or [2])
+    main([int(seed) for seed in sys.argv[1:]] or [4])

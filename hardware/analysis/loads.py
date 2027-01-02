@@ -23,7 +23,7 @@ def sleep(out, fractions):
         ('U2 battery', 4, BQ),
         ('U3 + EN R14', 2 + 0.1, LDO),
         ('U15 supply and CE', 0.15 + 0.16, SWITCH),
-        ('U4/Q6 R1-5 R8-13 R56 USB dead', 0, 'circuit.py no feed'),
+        ('U4/Q6 R1-5 R8-13 R56 R58 D14 USB dead', 0, 'circuit.py no feed'),
         ('U5 hibernate, reset enabled', 4, GAUGE),
         ('U6/16/17 ICC', 3 * 0.08, BUF + ' Fig 5-1 upper graph scale, rail inputs'),
         ('U6 select ramp', 500 * FRAME / 60, BUF + ' delta ICC during transfers'),
@@ -43,8 +43,8 @@ def sleep(out, fractions):
         ('R53 COM sense', 0.1 if SENSE else 0, 'allow 0.1 input leakage'),
         ('R21/23/24 serial active', sum(V3 * 1e6 / r(i) for i in (21, 23, 24)) * FRAME / 60, 'circuit.py'),
         ('U12 off/D8/BZ1 R37..41', 0.1, 'both bridge pins and IR_EN low, allow 0.1'),
-        ('D5..7 D13', 4 * 0.1, 'allow 0.1 each at low bias including D7'),
-        ('Q2..5 off drains/R43..52', 0.4, FET + ' 100 nA each, gates grounded'),
+        ('D4..7 D13', 5 * 0.1, 'allow 0.1 each at low bias including D7'),
+        ('Q2..5 Q8 off drains/R43..52', 0.5, FET + ' 100 nA each, gates grounded'),
         ('Q7 USB_N pull', 0.1, FET + ' off drain'),
         ('R6/7 STAT and R15 RESET', 0.3, 'allow 0.1 per input, STAT pulls off'),
         ('R18..20 open switches', 0.3, 'allow 0.1 per pull'),
@@ -74,6 +74,11 @@ def light(out, floor, low, usable):
     # constant 20 mA Vf (conservative below that current), linear
     # optical scaling, 60 mV cold and 15% hot/soak intensity loss.
     # Differential drain drop shared by both branches.
+    # B7's 25% is kept on battery. On USB Q8 is off and the light is checked
+    # through a film at the case's acceptance limit.
+    usb = 2 * white_ma(-1, usb=True) * 0.001 / 0.020 * 3.26 * 0.85 / 0.5**2
+    out.lo('IO11', 'high bin on USB 80% after 10 min', usb * FILM, 5 * SPARE, 'lx', WHITE + ' Q8 off')
+    out.info('IO11', 'high bin on USB 50% after 10 min', usb * WINDOW, '>=', 5, 'lx', WHITE + ' Q8 off, no spare')
     for name, vf in [('cold typ', 2.85 + 0.060), ('high bin', 3 + 0.060)]:
         out.lo('IO11', name + ' sink headroom', floor - vf, 0.050 * 2, 'V', CAT + ' 2x typical dropout')
         amps = 2 * (white_ma() if name == 'cold typ' else white_ma(-1)) * 0.001
@@ -86,7 +91,7 @@ def light(out, floor, low, usable):
             label = f'{name} {trans:.0%}'
             out.lo('IO11', label + ' initial', lux, 5 * SPARE, 'lx', WHITE + ' 50 cm')
             out.lo('IO11', label + ' after 10 min', lux * 0.85, 5 * SPARE, 'lx', WHITE + ' held above cutoff')
-    q = (sum(led(SYS_MAX)[i] for i in (47, 48)) + 1) * TEN_MIN
+    q = (2 * white_ma(1) + 1) * TEN_MIN
     out.lo('IO11', '10 min from full usable', MIN_AH * usable, q * SPARE, 'mAh',
         PACK + ' white + 1mA, reserve above cutoff')
     out.info('IO11', '10 min from 10% usable', 0.10 * MIN_AH * usable, '>=', q * SPARE, 'mAh',
@@ -121,36 +126,19 @@ def light(out, floor, low, usable):
     out.lo('IO13', 'TX range 80%', reach, 3 * SPARE, 'm', IR + ' / 82491 p2')
     out.info('IO13', 'TX stress 50%', math.sqrt(intensity * WINDOW / 0.25), '>=', 3 * SPARE, 'm',
         IR + ' / 82491 p2 if Q2 enhanced')
-    # Ordinary TSAL6200, 100 mA peak. VEMD2023SLX01 reverse
-    # light current 7 uA at 10 W/m2, allow 20% for bias/spectrum.
-    # 0.23 mm2 x mW/m2 = nW. 10 uA typical at 10 W/m2,
-    # responsivity already incorporates the size of D8.
+    # Ordinary TSAL6200 remote at 100 mA peak, 40 mW/sr minimum and 72 typical.
+    # TEMD5110X01 gives 45 uA minimum, 55 typical at 10 W/m2. Allow 20% for
+    # bias and spectrum. U12 needs 10 nA under 100 uA of background.
+    diode = 'Vishay 84658 p2'
     for trans in (WINDOW, FILM):
-        typ = 72 * trans
-        minimum = math.sqrt(40 * trans * 0.7 * 0.8 / 10)
-        out.info('IO13', f'RX min derated range {trans:.0%}', minimum, '>=', SPARE, 'm',
-            RX + ' / 81010, 83493 if IR_VS >=2.5V')
-        if trans == FILM:
-            vs = low - IR_DROP - IR_MA * r(40, 1) / 1000
-            out.lo('IO13', 'RX qualified at 80%', minimum if vs >= 2.5 else 0, SPARE, 'm',
-                RX + ' no guaranteed detection below 2.5V')
-        out.info('IO13', f'38 kHz RX range {trans:.0%}', math.sqrt(typ / 10), '>=', SPARE, 'm',
-            RX + ' / 81010 p2 if IR_VS >=2.5V')
-        out.lo('IO13', f'D8 typical power {trans:.0%}', typ * 0.23, 10 * 0.23 * SPARE**2, 'nW',
-            '81010 p2, 83493 T2, U12 at 100uA DC')
-        out.lo('IO13', f'U12 typical {trans:.0%} vs 3x', typ * 1, 3 * 10, 'nA', RX + ' 100uA background')
-        out.info(
-            'IO13', f'U12 min light {trans:.0%}', 40 * trans * 0.7, '>=', 10, 'nA', RX + ' 81010 / 83493 at test bias'
-        )
-        out.info('IO13', f'U12 derated {trans:.0%}', 40 * trans * 0.7 * 0.8, '>=', 10, 'nA',
-            RX + ' allow 20% spectrum/bias')
-    received = 40 * WINDOW / 1**2
-    out.info('IO13', 'D8 min incident power 1 m', received * 0.23, '>=', 10 * SPARE**2 / (0.7 * 0.8) * 0.23, 'nW',
-        'Vishay 81010 p2 / 83493 pp1-2')
-    photo = received * 0.7 * 0.8
-    for name, threshold in [('dark', 0.8), ('100uA background', 10)]:
-        out.info('IO13', 'U12 min ' + name, photo, '>=', SPARE**2 * threshold, 'nA', RX + ' 38 kHz')
-    out.info('IO13', 'D8 recommended area', 0.23, '>=', 2.3, 'mm2', RX + f' PHOTO {length["PHOTO"]:.2f} mm')
+        for name, emitted, per in [('minimum', 40, 4.5 * 0.8), ('typical', 72, 5.5)]:
+            current = emitted * trans * per
+            out.lo('IO13', f'U12 {name} signal at 1 m {trans:.0%}', current, 10 * SPARE**2, 'nA',
+                f'{RX} 100uA background, 81010 p2, {diode}')
+            out.info('IO13', f'RX {name} range {trans:.0%}', math.sqrt(current / 10), '>=', SPARE, 'm', RX + ' / 81010')
+    vs = low - IR_DROP - IR_MA * r(40, 1) / 1000
+    out.lo('IO13', 'IR_VS for qualified RX', vs, 2.5, 'V', RX)
+    out.lo('IO13', 'D8 recommended area', 7.5, 2.3, 'mm2', f'{RX}, {diode}, PHOTO {length["PHOTO"]:.2f} mm')
     # Visibility proxy: 1 mcd at window per colour, not a specified
     # contrast. Kingbright typical axes and Vf, +0.1 V for cold.
     for name, i, vf, axis in [('R', 50, 1.8, 15), ('G', 51, 2.65, 90), ('B', 52, 2.65, 10)]:
@@ -178,9 +166,9 @@ def light(out, floor, low, usable):
     out.hi('W5', 'RGB small source RG0/1',
         2 * SYS_MAX * sum(currents[i] for i in (50, 51, 52)) * 0.001 / (math.pi * 0.2**2), 1, 'W/m2',
         'IEC 62471 T6.1, model only')
-    out.hi('IO11', 'U13 sink current', max(currents[47], currents[48]), 40, 'mA', CAT)
+    out.hi('IO11', 'U13 sink current', white_ma(1), 40, 'mA', CAT)
     out.lo('IO11', 'EN low for full scale reset', 6, 5, 'ms', CAT + ' then steady high, no PWM')
-    out.hi('W5', 'white exempt each', max(currents[47], currents[48]), 40, 'mA', WHITE + ' Notes IEC exempt')
+    out.hi('W5', 'white exempt each', white_ma(1), 40, 'mA', WHITE + ' Notes IEC exempt')
     out.need('W5', 'finished optical risk group', 'IEC 62471, confirm pair and window, no IR/RGB group in sheets')
 
 

@@ -8,7 +8,7 @@ from circuit import MODULE, PARTS, nets
 from . import (
     ACC, ALS, BQ, BUF, CAT, FET, GAUGE, GPIO, PINS, drive, HIGH, IR, LCD, LDO, MCU, R_HIGH, MIC, RGB, RX, SYS_MAX, VBUS_MAX, WHITE, cap,
     nominal, path, pf, r, value, vias)
-from .power import KEYS, PULL_K, adapter, IR_DROP, IR_MA, MIC_DROP, MIC_MA, RON, led, ma
+from .power import CV_MAX, KEYS, PULL_K, adapter, IR_DROP, IR_MA, MIC_DROP, MIC_MA, RON, led, ma
 
 BAT54 = 'CJ BAT54X p1'
 XTAL = 'Epson Q13FC13500003 p1 / UBX T11'
@@ -150,6 +150,7 @@ def stress(out, low):
             currents[52],
             ma(VBUS_MAX, 12),
             ma(HIGH, 55),
+            0.63 * 1000 / r(60, -1),
         ],
         2,
     ):
@@ -159,7 +160,8 @@ def stress(out, low):
         # Include linear operation at half rail (maximum power transfer).
         out.hi('E6', f'Q{q} power', max(current**2 * RON / 1000, VBUS_MAX * current / 4), 140, 'mW',
             FET + ' half 25 C rating')
-    watts = ((SYS_MAX - 2.4) * (currents[47] + currents[48]) + 0.75 * SYS_MAX) / 1000
+    battery = led(CV_MAX)
+    watts = max((v - 2.4) * (i[47] + i[48]) + 0.75 * v for v, i in ((SYS_MAX, currents), (CV_MAX, battery))) / 1000
     out.hi('E6', 'U13 junction', 45 + watts * 400, 125, 'C', CAT + ' allow 400 K/W')
     for ref, part in PARTS.items():
         if not ref.startswith('R'):
@@ -176,13 +178,21 @@ def stress(out, low):
             voltage = HIGH * r(i, 1) / (r(37, -1) + r(38, -1))
         elif i == 39:
             voltage = 2 * HIGH
-        elif i == 47:
+        elif i in (47, 60):
             voltage = 0.63
+        elif i == 57:
+            voltage = SYS_MAX * r(57, 1) / r(14, -1)
+        elif i == 59:
+            voltage = 0  # in series with C3, carries only its charge
+        elif i in (30, 31):
+            # A pin stuck high against a sensor holding the bus low. High drive
+            # sinks at most 14 mA at 0.4 V, and its resistance only rises above that.
+            voltage = HIGH * r(i, -1) / (r(i, -1) + 0.4 / 0.014)
         elif i in currents:
             voltage = currents[i] * r(i, -1) / 1000
         elif i == 40:
             voltage = r(i, 1) * IR_MA / 1000
-        elif i == 56:
+        elif i in (56, 58):
             voltage = VBUS_MAX
         power = voltage**2 * 1000 / r(i, -1)
         out.hi('E6', f'{ref} {part.item.value}', power, 62.5, 'mW', part.item.maker + ' 0402 1/16 W')
@@ -287,8 +297,9 @@ def platform(out):
     out.lo('P2', 'app RAM after system', 256 - 128, 128, 'KiB', src + ' reserve 128KiB for system')
     out.lo('P3', 'two 256KiB images', 1024 - 2 * 256, 512, 'KiB', src + ' 512KiB available to system incl metadata')
     out.proof('P4', 'hardware shutdown path',
-        set(PARTS['SW4'].nets.values()) == {'EN', 'GND'} and 'EN' not in PINS,
-        'circuit.py SW4 independent of U1, see E5')
+        set(PARTS['SW4'].nets.values()) == {'EN_SW', 'GND'}
+        and set(PARTS['R57'].nets.values()) == {'EN', 'EN_SW'} and not {'EN', 'EN_SW'} & set(PINS),
+        'circuit.py SW4 through R57, independent of U1, see E5')
     for req in ('P5', 'P6'):
         out.proof(req, 'on-chip random generator', value('U1') == 'BMD-340',
             src + ' check generation and erasure in firmware')

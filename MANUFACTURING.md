@@ -15,11 +15,11 @@ In mm. `python3 hardware/check.py` enforces the W1 column, and [checks.txt](hard
 | [Vias](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.15 hole, 0.25 land. The smallest sizes cost extra | 0.30 hole, 0.50 land, tented |
 | [Via to via, hole to hole](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.20. 0.45 to a component hole |
 | [Hole to copper of another net](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.20 |
-| [Copper to the edge](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.40 |
+| [Copper to the edge](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.20 | 0.30 |
 | [Solder mask](https://jlcpcb.com/capabilities/pcb-capabilities) | 0.10 web | No expansion, 0.10 web, vias 0.10 clear of pads |
 | [Legend](https://jlcpcb.com/capabilities/pcb-capabilities) | 1.0 high, 0.15 stroke, 0.15 from pads | The same. A dot at pin 1, a bar at a cathode, each nearer its own pin than any other. J1 to J4 have none, because their tabs and shells fit one way, and neither do SW1 to SW4, whose plungers show the way |
-| [Part spacing](https://jlcpcb.com/help/article/minimum-spacing-for-smd-components) | Recommended: 0402 to 0402 0.15, 0603 to either 0.18, either to SOT 0.20, SOT to SOT 0.40, QFN to any of them 1.00 | The same, 1.00 from QFN to everything, 0.20 where the house is silent. Counts body or pads, whichever reaches further |
-| [Standard assembly size](https://jlcpcb.com/capabilities/pcb-assembly-capabilities) | 70 × 70 at least | The 45.7 × 34 board hangs by five tabs in a 72 × 72 frame |
+| [Part spacing](https://jlcpcb.com/help/article/minimum-spacing-for-smd-components) | Recommended: 0402 to 0402 0.15, 0603 to either 0.18, either to SOT 0.20, SOT to SOT 0.40, QFN to any of them 1.00 | The same. Where the house is silent, 0.50 from QFN and 0.20 between others. Counts body or pads, whichever reaches further |
+| [Standard assembly size](https://jlcpcb.com/capabilities/pcb-assembly-capabilities) | 70 × 70 at least | The 39.6 × 34 board hangs by five tabs in a 72 × 72 frame |
 | [Tabs](https://jlcpcb.com/capabilities/pcb-capabilities) | 5 wide, holes 0.5 to 0.8 with 0.2 to 0.3 between them, slots 2 wide | 5 wide, 0.60 holes with 0.25 between them, slots 2 wide |
 | [Frame](https://jlcpcb.com/help/article/how-to-add-edge-rails-fiducials-for-pcb-assembly-order) | Rails 5 wide, three fiducials on each face, tooling holes | Three 1.0 fiducials on each face, four 2.0 tooling holes |
 | [Lot](https://jlcpcb.com/capabilities/pcb-assembly-capabilities) | 5 bare boards, 2 assembled | 2 or more assembled |

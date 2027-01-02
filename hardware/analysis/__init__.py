@@ -223,16 +223,16 @@ def inventory(out):
     devices = dict(
         Y1='32.768 kHz 9 pF', U1='BMD-340', U2='BQ25185', U3='RT9080-30', U4='TMP390A2', U5='MAX17048',
         U6='SN74LVC2G17', U7='TLV7031', U8='LIS2DW12', U9='LPS22HH', U10='LIS2MDL', U11='VEML3328',
-        U12='VSOP38338', MK1='T3902', BZ1='PKMCS0909E4000', D8='VEMD2023SLX01', D9='CUW Y3SH.B2',
+        U12='VSOP38338', MK1='T3902', BZ1='PKMCS0909E4000', D8='TEMD5110X01', D9='CUW Y3SH.B2',
         D10='CUW Y3SH.B2', D11='VSMY14940', D12='APHF1608',
     )
     for prefix, group, part in [
         ('D', (1, 2, 3), 'TPD1E05U06'),
-        ('D', (5, 6, 7), 'BAT54X'),
-        ('Q', range(2, 8), 'DMG1012T'),
+        ('D', (4, 5, 6, 7, 13, 14), 'BAT54X'),
+        ('Q', range(2, 9), 'DMG1012T'),
     ]:
         devices.update({prefix + str(i): part for i in group})
-    devices.update(U14='SN74LVC2G17', U15='LM66100', U16='SN74LVC2G17', U17='SN74LVC2G17', D13='BAT54X')
+    devices.update(U14='SN74LVC2G17', U15='LM66100', U16='SN74LVC2G17', U17='SN74LVC2G17')
     devices['U13'] = 'CAT4002A'
     changed = [ref for ref, expected in devices.items() if ref not in PARTS or value(ref) != expected]
     missing = sorted(set(nets()) - set(length))
@@ -248,7 +248,7 @@ def inventory(out):
         'R3': 'ILIM', 'R4': 'ISET', 'R9': 'SETA', 'R10': 'SETB', 'R11': 'TEMP_OK', 'R14': 'EN', 'R21': 'SCS_AC',
         'R22': 'LCD_DISP', 'R25': 'VOSC', 'R26': 'OSC_P', 'R27': 'OSC_P', 'R28': 'LCD_COM', 'R29': 'OSC_N',
         'R30': 'SDA', 'R31': 'SCL', 'R32': 'SDA', 'R33': 'SCL', 'U14': 'MIC_CK', 'R35': 'MIC_D', 'MK1': 'MIC_EN',
-        'R54': 'SCS_R', 'R43': 'IR_GATE', 'C32': 'IR_GATE', 'R56': 'CHG_OK', 'R47': 'WHITE_SET', 'R40': 'IR_VS',
+        'R54': 'SCS_R', 'R43': 'IR_GATE', 'C32': 'IR_GATE', 'R56': 'CHG_OK', 'R58': 'CHG_OK', 'R47': 'WHITE_SET', 'R60': 'WHITE_BAT', 'R57': 'EN_SW', 'R59': 'C3_R', 'R40': 'IR_VS',
         'R41': 'IR_RX', 'R49': 'IRLED_A', 'C16': 'SCS_AC', 'C17': 'DISP', 'C18': 'VOSC', 'C19': 'OSC_N',
         'C26': 'BZ_A', 'C27': 'IR_VS',
     }

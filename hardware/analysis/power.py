@@ -55,10 +55,12 @@ IR_DROP = IR_MA * (R_STD if IR_STD else R_HIGH) / 1000
 MIC_DROP = (MIC_MA + 0.010 + HIGH * 1.28 * 0.08) * R_HIGH / 1000 if SWITCH_MIC else 0
 
 
-def white_ma(corner=0):
+def white_ma(corner=0, usb=False):
     # CAT4002A/D p3, VRSET +/-5%, allow +/-5% mirror ratio
     # (typical current accuracy 1%), +/-5% channel matching.
-    return 125 * (0.60 + 0.03 * corner) * 1000 / r(47, -corner) * (1 + 0.05 * corner) ** 2
+    # Q7 holds Q8 off whenever USB is present, whatever USB_N is driven to.
+    siemens = 1 / r(47, -corner) + (0 if usb else 1 / r(60, -corner))
+    return 125 * (0.60 + 0.03 * corner) * 1000 * siemens * (1 + 0.05 * corner) ** 2
 
 
 PZT_NF = 9  # Murata Piezoelectric Sound Components, SMD table PKMCS0909E4000
@@ -73,7 +75,8 @@ def led(sys):
     # Upper current screen. Allow lower knees at small I and high T
     # than 20 mA white Vf min 2.70, IR typ 1.5 at 70 mA, RGB typ
     # 1.8/2.65 at 2 mA. Ignore FET drop here.
-    white = {i: white_ma(1) for i in (47, 48)}
+    # SYS above a full pack means USB.
+    white = {i: white_ma(1, sys > CV_MAX) for i in (47, 48)}
     return {**white, 49: ma(HIGH - 1, 49), 50: ma(sys - 1.4, 50), 51: ma(sys - 2.1, 51), 52: ma(sys - 2.1, 52)}
 
 
@@ -257,6 +260,7 @@ def capacitors(out, peak):
         'VBUS': VBUS_MAX,
         'SYS': SYS_PEAK,
         'LDO_IN': SYS_PEAK,
+        'C3_R': SYS_PEAK,
         'BAT': BAT_PEAK,
         'EN': SYS_PEAK,
         'VT': VBUS_MAX,
@@ -321,13 +325,15 @@ def capacitors(out, peak):
 
 
 def off_delay_ms():
-    # TMP390 VOL(max) to DMG1012T Vth(min), ignoring gate leakage.
-    return r(56, 1) * bulk('CHG_OK', 1) * math.log((VBUS_MAX - 0.4) / (0.5 - 0.4)) / 1000
+    # D14 drops C28 to TMP390 VOL(max) plus 0.24 V (BAT54X at 0.1 mA) at once.
+    # R56 and R58 then take it from there to DMG1012T Vth(min), ignoring leakage.
+    share = r(58, 1) / (r(58, 1) + r(56, -1))
+    tau = 1 / (1 / r(56, 1) + 1 / r(58, 1)) * bulk('CHG_OK', 1) / 1000
+    return tau * math.log((0.4 + 0.24 - 0.4 * share) / (0.5 - 0.4 * share))
 
 
 def heat(out, load, usb_load, pack_load, fault):
-    # Sealed 49.44 x 36.5 x 10.42 mm. W1 worn case screen
-    # above 405 mW, also use as estimate for the idle charger.
+    # One figure for the worn case, rounded up from case/thermal.py's hottest load.
     theta = 28
     # Replace all_on's six pull-ups with USB_N/STAT conflicts and
     # explicit key states. Held inputs and forced outputs are alternatives.
@@ -343,7 +349,7 @@ def heat(out, load, usb_load, pack_load, fault):
         'V3 electronics incl radio': base,
         'IR carrier': ir * IR_DUTY,
         'STAT, USB_N, IRQ, bus, RESET': fight + pulls,
-        'D9 and D10': 2 * white_ma(1),
+        'D9 and D10': 2 * white_ma(1, usb=True),
         'D12': sum(led(SYS_MAX)[i] for i in (50, 51, 52)),
         'U2/3/4/5/13 and leakage': usb_load + 2 - load - sum(v for i, v in led(SYS_MAX).items() if i != 49),
     }
@@ -375,35 +381,26 @@ def heat(out, load, usb_load, pack_load, fault):
     ]:
         out.hi('W5', name + ' worn', 30 + theta * watts, 43, 'C',
             f'W1 case {watts:.4f} W, {theta} K/W, need <= {13 / watts:.2f} K/W')
-    # W1 finite-volume case study. 0.75..2 mm meshes, h=4+5.37,
-    # 35 C wrist coupled via webbing at 20 W/m2/K, 3 mm gap beside.
-    # Upper brackets for the revised PCB and cell spreading model.
+    # case/thermal.py at .75, 1 and 2 mm, h=4+5.37, 35 C wrist coupled via webbing
+    # at 20 W/m2/K, 3 mm gap beside. The worst of the three meshes for each load.
     placement = hashlib.sha256((HERE / 'placement.csv').read_bytes()).hexdigest()
     out.proof('W5', 'case mesh placement',
-        placement == '73a0149d1af376c9114efd45159e787f5c01ad5dab0123edb5e0e0b683034ba1',
-        'W1 mesh at this placement less D15, which carries no steady current. Rerun thermal model if placement changes')
-    out.hi('W5', '452mW mesh rear/rim', 42.14, 43, 'C', 'W1 mesh 26.86K/W above ambient, outer face 44.13C')
-    # At 627 mW U4 reaches 41.5 C after 29.7..32.4s from 35 C,
-    # 6.08..6.16 K above cell. Allow additional lag into 5 J/K of case
-    # and pack (5 g, 1 J/g/K), on top of the 600 s mesh peak.
+        placement == '469b29eee938c8b621c5a2b2ba0c98dd162cf09c15f76a2fa0c96e3e3113f6fc',
+        'case/thermal.py ran at this placement. Rerun it if placement changes')
     delay = 0.75 + off_delay_ms() / 1000
-    out.hi('W5', 'conditional cutoff peak', 41.65 + 0.627 * max(0, delay - 1) / 5, 43, 'C',
-        f'W1 worn at 627mW, cell 35.34..35.42C at trip, total lag {delay:.2f}s, zero gate leakage')
-    # Extrapolate the rise at fixed heat distribution and boundaries.
-    # Scale both phases by the larger power ratio so neither is
-    # understated. Retain the original trip time and at least 1s lag.
-    for state, keys in [('open', 0), ('one held', max(held)), ('all held', sum(held)), ('driven high, held', forced)]:
-        after = VBUS_MAX * (total + keys)
-        before = after + 1000 * charge_loss(VBUS_MAX)
-        scale = max(1, before / 627, after / 452)
-        peak = 30 + (41.65 - 30) * scale + before * max(0, delay - 1) / 5000
-        out.hi('W5', '5.5V cutoff ' + state, 30 + 26.86 * after / 1000, 43, 'C',
-            f'W1 mesh scaled {after:.3f}mW at 26.86K/W from 452mW')
-        out.hi('W5', '5.5V charging ' + state, peak, 43, 'C',
-            f'W1 mesh scaled {before:.3f}/{after:.3f}mW vs 627/452mW, {delay:.2f}s lag')
+    charging = VBUS_MAX * held_load + 1000 * charge_loss(VBUS_MAX)
+    for state, load_mw, modelled, celsius in [
+        ('USB, keys driven high and held', 1000 * driven, 430, 41.69),
+        ('pack, everything on, keys driven', CV_MAX * (battery - ir * (1 - IR_DUTY)), 370, 40.77),
+        # Allow additional lag into 5 J/K of case and pack (5 g, 1 J/g/K),
+        # on top of the 600 s mesh peak.
+        ('USB, charging until U4 refuses', charging, 605, 41.11 + 0.605 * max(0, delay - 1) / 5),
+    ]:
+        out.hi('W5', state + ' load', load_mw, modelled, 'mW', 'the load case/thermal.py was given')
+        out.hi('W5', state + ' rear/rim', celsius, 43, 'C', 'case/thermal.py')
     out.info('W5', 'driven keys 28K/W sensitivity', 30 + theta * driven, '<=', 43, 'C',
         f'W1 worn screen at {driven * 1000:.3f}mW, needs <= {13 / driven:.2f} K/W')
-    out.need('W5', 'cutoff on wrist', 'W1 mesh with 627mW maintained reaches 45.40C, see E1')
+    out.need('W5', 'cutoff on wrist', 'case/thermal.py with 605mW maintained reaches 46.81C, see E1')
     # Additional local rise from JEDEC theta JA. Check both charge foldback
     # and survival at 45 C. Reaching foldback invalidates charge timing.
     u2 = charge + (VBUS_MAX - 3.6) * usb_load / 1000
@@ -442,16 +439,19 @@ def thermostat(out, rise, charger_w):
     # Divide including leakage, two 0.1 uA open drains + 1 uA gate.
     rail = VBUS_MIN
     off = (rail / r(12, 1) - 2e-6) / (1 / r(12, 1) + 1 / r(13, -1))  # allow CE + Q6 2u
-    gate = vt - 1.2e-6 * r(11, 1) - 1e-6 * r(56, 1)
-    out.lo('E1', 'Q6 enable Vgs', gate, 1.8, 'V', TMP + ' ' + FET)
+    share = r(58, -1) / (r(58, -1) + r(56, 1) + r(11, 1))
+    gate = (vt - 1.2e-6 * r(11, 1)) * share - 1e-6 / (1 / r(58, 1) + 1 / r(56, 1))
+    out.lo('E1', 'Q6 enable Vgs', gate, 1.0, 'V', FET + ' Vth max at 250 uA, CE needs the next row')
+    out.hi('E1', 'Q6 sink to hold CE low', ma(VBUS_MAX, 12) * 1000 + 1, 250, 'uA', FET)
     out.lo('E1', 'Q7 USB sense Vgs', vt, 1.8, 'V', FET)
     out.hi('E1', 'CE charging low', VBUS_MAX * RON / r(12, -1), 0.4, 'V', BQ)
     out.lo('E1', 'CE inhibit high', off, 1.3, 'V', BQ + ' CE high leaves SYS alive')
     out.hi('E1', 'U4 VDD sink load drop', VBUS_MAX - vt, VBUS_MIN - 1.62, 'V', TMP)
     out.hi('E1', 'TEMP_OK pull-down', ma(VBUS_MAX, 11), 3, 'mA', TMP)
-    out.hi('E1', 'Q6 off threshold screen', 0.4, 0.5, 'V', FET + ' Vth at 250 uA')
+    off_gate = 0.4 * r(58, 1) / (r(58, 1) + r(56, -1))
+    out.hi('E1', 'Q6 off threshold screen', off_gate, 0.5, 'V', FET + ' Vth at 250 uA')
     sink = 1000 * ((rail - 1.3) / r(12, 1) - 1.3 / r(13, -1))
-    out.need('E1', 'Q6 at TEMP_OK low', f'{FET} require Id < {sink*1000:.1f}uA at 0.4V, Vth tested at 250uA')
+    out.need('E1', 'Q6 at TEMP_OK low', f'{FET} require Id < {sink*1000:.1f}uA at {off_gate:.2f}V, Vth tested at 250uA')
     # First plug with discharged cap. Also test residual charge at hot
     # replug. U4 POR output state unspecified for reset interval.
     cg = bulk('CHG_OK')
@@ -459,11 +459,14 @@ def thermostat(out, rise, charger_w):
     # gate from ground. Use maximum VOL and check Q6 separately.
     discharge = off_delay_ms()
     out.hi('E1', 'U4 sink incl C28', ma(VBUS_MAX, 11) + ma(VBUS_MAX, 56), 3, 'mA', TMP)
-    charging_r = r(11, -1) + r(56, -1)
-    start = -charging_r * cg * math.log1p(-0.5 / (VBUS_MAX + charging_r * 1.2e-6)) / 1000
+    top = r(58, 1) / (r(58, 1) + r(11, -1) + r(56, -1))
+    charging_r = 1 / (1 / r(58, -1) + 1 / (r(11, -1) + r(56, -1)))
+    start = -charging_r * cg * math.log1p(-0.5 / (VBUS_MAX * top + charging_r * 1.2e-6)) / 1000
     out.info('E1', 'CHG_OK earliest enable', start, '>=', 1.5 * (10 + 0.65), 'ms', TMP + ' reset + conversion x1.5')
-    out.info('E1', 'hot replug gate residual', VBUS_MAX * math.exp(-1000 / (r(56, 1) * bulk('CHG_OK', 1))), '<=', 0.5, 'V',
-        '1 ms unplug, even if TEMP_OK grounded')
+    # A replug too short to reset U4 keeps its standing refusal. A longer one
+    # can leave Q6 on only until the first conversion pulls TEMP_OK low.
+    out.hi('E1', 'charge before a refusal after replug', 1.5 * (10 + 0.65) + discharge, 1000, 'ms',
+        TMP + ' reset + conversion x1.5, then D14')
     out.bounds('E1', 'U2 TS fixed', 36.5e-6 * r(5, -1), 39.5e-6 * r(5, 1), 0.145, 0.7775, 'V', BQ)
     # Trip error ±1.5 C 0..70. Independent reset error for hysteresis.
     out.bounds('E1', 'cold/hot trip at sensor', cold - 1.5, hot + 1.5, 0, 45, 'C', TMP)
@@ -480,14 +483,14 @@ def thermostat(out, rise, charger_w):
     self_heat = 230 * (VBUS_MAX * 135e-6 * 1.5 + 0.4 * VBUS_MAX / r(11, -1))
     gap = dist('U2', 'U4')
     spread = max(0, math.log(20 / gap)) / (2 * math.pi * 380 * 35e-6)
-    # Worn simulation: 6.5 K rise in >=29.7s. Screen faster
+    # Worn simulation: 6.5 K rise in >=35.2s. Screen faster
     # external changes at 1 K/s. Report the cell gradient separately.
     lag = 0.75 + discharge / 1000
     out.hi('E1', 'Q6 stop delay', discharge, (45 - hot - 1.5 - 0.75) * 1000, 'ms', TMP + ' 1K/s, VOL=0.4')
     out.bounds('E1', 'trip incl drift', cold - 1.5 - lag - self_heat, hot + 1.5 + lag, 0, 45, 'C',
         f'{TMP} 1K/s, self {self_heat:.2f}K, delay {lag:.3f}s')
-    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 6.16 - self_heat - lag, '>=', 0, 'C',
-        'sensitivity only, 6.16K from hot model')
+    out.info('E1', 'cold with worn mesh offset', cold - 1.5 - 5.82 - self_heat - lag, '>=', 0, 'C',
+        'sensitivity only, 5.82K from hot model')
     out.need('E1', 'cell offset during inhibit',
         f'{TMP} U2 {gap:.1f}mm, spreading {spread * charger_w:.2f}K, hot/cold replug and lag')
     out.hi('E2', 'sensor charging at 25', 25 + rise + self_heat + spread * (VBUS_MAX - 2.9) * CC_MAX / 1000,

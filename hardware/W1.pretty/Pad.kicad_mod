@@ -6,4 +6,4 @@
   (property "Reference" "REF**" (at 0 0 0) (layer "F.Fab") (hide yes) (effects (font (size .5 .5) (thickness .08))))
   (property "Value" "Pad" (at 0 0 0) (layer "F.Fab") (hide yes) (effects (font (size .5 .5) (thickness .08))))
   (attr smd exclude_from_pos_files exclude_from_bom)
-  (pad "1" smd circle (at 0 0) (size 1.5 1.5) (layers "F.Cu" "F.Mask")))
+  (pad "1" smd circle (at 0 0) (size 1.2 1.2) (layers "F.Cu" "F.Mask")))

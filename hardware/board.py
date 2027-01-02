@@ -18,24 +18,26 @@ TAIL_SLOT, SLOT_CORNER = (30.2, 15.2, 32.4, 25.4), .5
 ANTENNA = 4.70  # u-blox BMD-340 fig. 16 clears 4.40 board wide; 0.3 more for module and placement tolerance
 ORIGIN = 100.0, 100.0 + HEIGHT
 LAYERS = ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']
-RULES = dict(clearance=.125, track=.15, edge=.40, drill=.30, via=.50, annular=.10,
+RULES = dict(clearance=.125, track=.15, edge=.30, drill=.30, via=.50, annular=.10,
              hole_copper=.20, hole_hole=.20, part_hole=.45, via_pad=.10, silk=.15)
 POWER = {'VBUS', 'SYS', 'BAT', 'LDO_IN'}
 POWER_TRACK = .25
 POUR_MIN = .20
 POURS = {'F.Cu': 'GND', 'In1.Cu': 'GND', 'In2.Cu': 'V3', 'B.Cu': 'GND'}
-PAD_Y, LABEL_Y, PAD_SIZE = 29.9, 28.3, 1.5
+PAD_Y, PAD_SIZE = 29.9, 1.2
 CATHODE_BAR, MARK_REACH, MARK_GAP = .60, 3.0, .30
 BODY = ('fp_line', 'fp_rect', 'fp_poly')
 PAD_X = {label: 1.9 + 2.5*i for i, label in enumerate(PADS)}
+PAD_MARKS = dict(zip(PADS, 'GVRES1B2U34'))
 
 WORDS = [('+', 10.5, 6.15, 'B'), ('-', 15.5, 6.15, 'B'), ('github.com/bddap-bot/w1', 14.3, 20.0, 'F')]
 
 # The frame is square and the board sits in its middle. Tabs sit where no part
-# is near the edge; each names its edge in perimeter() and its middle.
+# is near the edge, or behind D9 and D10, which lie along the bend and are neither
+# ceramic nor sensors; each names its edge in perimeter() and its middle.
 FRAME, SLOT, TAB = 72.0, 2.0, 5.0
 FRAME_X, FRAME_Y = (WIDTH-FRAME)/2, (HEIGHT-FRAME)/2
-TABS = [(0, (9.0, 0)), (0, (20.2, 0)), (4, (24.4, HEIGHT)), (4, (14.4, HEIGHT)), (6, (0, 23.5))]
+TABS = [(0, (9.0, 0)), (0, (20.2, 0)), (4, (19.5, HEIGHT)), (4, (9.3, HEIGHT)), (6, (0, 23.5))]
 BITE, BITE_PITCH, BITE_INSET = .60, .85, .10
 
 
@@ -200,8 +202,8 @@ def test_pad(label, net):
              ['layers', q('B.Cu'), q('B.Mask')], ['net', q(net)], ['uuid', uid('pad/TP_'+label)]]]
 
 
-def label(words, x, y, side, size=1.2, angle=0):
-    effects = ['effects', ['font', ['size', str(size), str(size)], ['thickness', '.2']]]
+def label(words, x, y, side, size=1.2, angle=0, stroke=.2):
+    effects = ['effects', ['font', ['size', str(size), str(size)], ['thickness', str(stroke)]]]
     if side == 'B':
         effects.append(['justify', 'mirror'])
     return ['gr_text', q(words), ['at', *xy(x, y), str(angle)], ['layer', q(side+'.SilkS')],
@@ -443,8 +445,10 @@ def routes():
 
 
 def marks(where):
-    for name in PADS:
-        yield label(name, PAD_X[name], LABEL_Y, 'B', 1.0)
+    # One letter or digit fits between two pads. GND's has no neighbour to sit beside.
+    for name, x in PAD_X.items():
+        at = (x, PAD_Y+1.4) if name == 'GND' else (x-1.25, PAD_Y)
+        yield label(PAD_MARKS[name], *at, 'B', 1.0, stroke=.15)
     for words, x, y, side in WORDS:
         yield label(words, x, y, side)
 

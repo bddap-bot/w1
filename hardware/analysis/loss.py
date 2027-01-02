@@ -62,6 +62,8 @@ def collapse(out, current):
     fall = (idle + tails(HIGH)) / (1000 * bulk('SYS'))  # V/us
     out.hi('E4', 'U3 reverse when U15 opens', 0.080 + 6 * fall, 0.3, 'V', f'{SWITCH} 6us at {fall * 1000:.1f}mV/us vs {LDO}')
     out.lo('E4', 'U15 turn-off time available', (0.3 - 0.080) / fall, 2 * 2, 'us', SWITCH + ' 2us typical, no maximum given')
+    # While U15 stays open only U3's own draw pulls LDO_IN down, and D4 stops it.
+    out.hi('E4', 'U3 reverse held by D4', 0.24, 0.3, 'V', BAT54 + ' at 0.1 mA vs ' + LDO)
     out.need('E4', 'reverse voltage at U3', SWITCH + ' scope LDO_IN against V3')
     # Bounds for every independently powered pin family. Same-rail
     # I/O tracks the local rail unless a storage or external source
@@ -96,9 +98,9 @@ def collapse(out, current):
         ('J3 supplies/EXTMODE', HIGH, 3.6, LCD),
     ]:
         out.hi('E4', pins, peak, rating, 'V', src)
-    # U12 pin 7 specifies input current, no voltage limit. D8
-    # connected only to U12 and ground. Test a 100 W/m2 background.
-    out.hi('E4', 'U12 PHOTO ambient', 14 * 100 / 10 * 1.25, 400, 'uA', RX + ' 83493 p2, 100W/m2 at 950nm +25%')
+    # U12 works up to 400 uA of steady photocurrent. Above that D8 stops at its
+    # own 0.35 V, so bright sun deafens the receiver and harms nothing.
+    out.hi('E4', 'U12 PHOTO ambient', 55 * 20 / 10 * 1.25, 400, 'uA', RX + ' 84658 p2, 20W/m2 at 950nm +25%')
     out.hi('E4', 'U13 EN/VIN/LED/RSET', ovp, 6, 'V', CAT)
     out.hi('E4', 'U1 gates Q2..5', HIGH, 6, 'V', 'DS31783 p2, drains isolated')
     out.hi('E4', 'Q6/7 gate after VBUS loss', VBUS_MAX, 6, 'V', 'DS31783 p2')

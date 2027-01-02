@@ -10,7 +10,7 @@ COLUMNS = [('U1', 'Radio module'), ('J1', 'USB-C and charger'), ('R8', 'Charge t
 ROLES = {
     'power_out': {'ldo': 'VOUT', 'charger': 'SYS', 'ideal_diode': 'VOUT'},
     'output': {'buffer': '1Y 2Y', 'comparator': 'OUT', 'accel': 'INT1', 'mic': 'DATA', 'ir_rx': 'OUT'},
-    'open_collector': {'charger': 'STAT1 STAT2', 'thermostat': 'OUTA OUTB', 'ideal_diode': 'ST'},
+    'open_collector': {'charger': 'STAT1 STAT2', 'thermostat': 'OUTA OUTB'},
     'power_in': {'module': 'VCC VCCH GND', 'charger': 'IN GND EP', 'ldo': 'VIN GND', 'ideal_diode': 'VIN GND', 'thermostat': 'VDD GND',
                  'gauge': 'VDD GND EP CTG', 'buffer': 'VCC GND', 'comparator': 'VCC VEE', 'accel': 'VDD VDD_IO GND',
                  'baro': 'VDD VDD_IO GND', 'compass': 'VDD VDD_IO GND', 'light': 'VDD GND', 'mic': 'VDD GND',

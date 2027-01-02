@@ -21,7 +21,7 @@ FEES = 'https://jlcpcb.com/help/article/pcb-assembly-price'
 QUOTE = 'https://cart.jlcpcb.com/quote'
 # Assembled: boards made, their price and the freight. Read from the quote page on 1 January 2027
 # for 72 x 72 boards with ORDER.md's options, sent to the US.
-ORDERS = {2: (5, 25.20, 25.54), 5: (5, 25.20, 25.54), 10: (10, 31.80, 25.54), 20: (20, 56.80, 25.54), 50: (50, 79.60, 30.43)}
+ORDERS = {2: (5, 26.25, 25.54), 5: (5, 26.25, 25.54), 10: (10, 32.85, 25.54), 20: (20, 57.85, 25.54), 50: (50, 80.65, 30.43)}
 DUTY = .375  # https://jlcpcb.com/help/article/us-tariff-policy-faq, PCB and SMT from 31 December 2026
 HIDDEN_JOINTS = {'BMD-340', 'DLH0010A', 'TDFN-8_2x2', 'LGA-12_2x2', 'HLGA-10_2x2', 'VEML3328', 'LGA-5_3.5x2.65_Mic',
                  'VSOP38338', 'DPY0002A'}

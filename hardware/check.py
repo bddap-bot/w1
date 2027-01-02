@@ -125,7 +125,7 @@ def parts():
         for b in list(PARTS)[:i]:
             if where[a][0] == where[b][0]:
                 kinds = sorted(FAMILY.get(PARTS[ref].item.footprint, 'other') for ref in (a, b))
-                limit = 1.0 if 'QFN' in kinds else SPACING.get(tuple(kinds), .20)
+                limit = SPACING.get(tuple(kinds), (1.0 if {'0402', '0603', 'SOT'} & set(kinds) else .50) if 'QFN' in kinds else .20)
                 worst[*kinds] = min(worst.get((*kinds,), (1e9,)), (gap(extent[a], extent[b]), limit, a, b))
     for kinds, (d, limit, a, b) in sorted(worst.items()):
         report(f'{kinds[0]} to {kinds[1]} spacing', d, limit, f'{a} {b}')

@@ -94,6 +94,30 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | B8 | Hardware | Electrical and design rules give 0 errors and 0 warnings. Two independent checks compared each part with its data sheet, and its position and angle with the published rotation tables | The service's own preview, which needs the upload. [ORDER.md](ORDER.md#3-check-the-preview) says what to compare |
 | B9 | Hardware | A US$12 probe on a socket, two commands, no soldering. Rails and reset have labelled pads. The [board test](firmware/README.md#board-test) covers every function | Ten minutes, timed |
 
+## The last circuit check
+
+Someone who did not design the board derived every rail's currents and every pin's limits from the data sheets, simulated the supply coming and going, and advised holding the order. What changed since, and what did not.
+
+| Finding | Answer |
+| --- | --- |
+| A quick replug could leave charging enabled before the thermostat's first reading | Changed. D14 empties C28 as soon as U4 refuses or USB goes, and R58 halves what Q6 sees of U4's low level. Charging can run at most 81 ms before a refusal |
+| U3's output could stand above its input for a long time when a sleeping watch loses its pack | Changed. D4 lets V3 hold up U3's input, 0.24 V apart against a limit of 0.30 V |
+| The pack's plug-in surge passed U15's pulse rating | Changed. R59 in series with C3 takes it from 3.6 A to 0.7 A in the maker's model. The limit is 2.5 A |
+| The display's enable and its inversion clock could disagree | Changed. The clock now runs from the enable itself |
+| C17 was smaller than the display maker recommends | Changed to 470 pF. The maker's figure is 560 pF or more with a rise of 50 ns or less (Sharp LD-28410A p36), and 560 pF with this driver could take 50.6 ns |
+| USB input limit above a 500 mA port | Changed to at most 498 mA with R3 |
+| Sensor bus lows, recovery switch and sounder currents | Changed. R30 and R31 are 100 Ω, R57 and the larger R37 and R38 limit the other two |
+| Infrared receiver's photodiode below the recommended area | Changed to 7.5 mm². 2.3 is recommended |
+| The display's inputs may stand above its supply while that supply dies | Kept. All five inputs are driven from the display's own supply, so they follow it within 1 mV while it is above 1.65 V, the least the buffers work at (TI SCES381O §5.3). Below that, charge left on C17 can stand up to about 0.4 V above a supply that is itself under 1 V. Sharp's own circuit puts at least as much capacitance there |
+| Pulling the pack or holding the recovery button skips the display's shutdown sequence | Kept. The watch follows the sequence whenever it shuts itself down. Sharp asks for it to avoid an image that lingers and names no damage |
+| The charger's own protection may trip when the pack is plugged in | Kept. Its switch conducts through its body first, so SYS is within a diode drop before the switch closes. About 0.6 V is left across 0.45 Ω of path, 1.3 A against a 3.1 A trip, and it retries after 250 ms |
+| Output high levels of the microphone and for the infrared supply | Kept. The data sheets quote them at 0.5 and 5 mA. These pins carry 0.5 mA at most |
+| The processor's microphone supply pin charges 100 nF directly | Kept. 0.3 µC once per recording |
+| The bus lows are not guaranteed at the light sensor's 0.40 V | Kept. The processor sinks at least 6 mA at 0.4 V and the bus asks 1.4 mA. See the margin below |
+| The display's fingers are 0.35 mm wide, 0.05 more than the connector prefers | Kept. They are 0.15 mm apart, so a contact cannot reach two. The first display plugged in shows whether the fit is right |
+| A powered debug probe can feed an unpowered watch | Kept. The bring-up steps connect power first |
+| A short press of the recovery button may not reset every sensor | Kept. The pressure sensor asks for 10 ms at ground. Hold the button for a second |
+
 ## Tightest margins
 
 Measure these first on a built watch.
