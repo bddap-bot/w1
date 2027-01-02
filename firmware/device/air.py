@@ -252,7 +252,11 @@ def check_radio(stable):
         running = Installed(stable)
         running.start()
         assert running.entered == VECTORS['a']
-        running.tap('KEY2').tap('KEY2').press(4).press(6).press(4).press(0)
+        running.tap('KEY2').tap('KEY2').press(4).press(6).press(4)
+        running.pressed = 0
+        running.settle().advance(1)
+        running.pressed = 4
+        running.settle().press(0)
         assert not running.read(RESET), 'holding KEY3 out of Set is not a new press'
         running.pressed = 4
         running.execute()
