@@ -25,7 +25,7 @@ IO4 is left out, as it allows.
 | W2 | Pass | Any 20 mm pass-through strap up to 1.05 mm thick, [case guide](case/README.md) | |
 | W3 | Hardware | Every opening has a film, filter or plug | 20 s under a tap, and after sweat and key wear |
 | W4 | Hardware | USB contacts have clamps rated 8 kV contact beside the socket. Every other opening is sealed, and the keys' grounded covers face it | The voltage left at the charger when a finger sparks to the closed watch |
-| W5 | Hardware | The model gives 42.11 °C on the strap side and rim with keys released, 42.21 °C with all held and 42.76 °C if the processor also drives them high. The glass faces away from the wrist | Measure surface temperatures under load and during charge cutoff. Check the lights behind their window |
+| W5 | Hardware | Worn with every load on, the model gives 41.5 °C on the strap side and rim on a 5.5 V charger and 40.6 °C on battery. While charging, the thermostat stops the charge within about a minute and the same surfaces peak at 40.9 °C. The glass, which faces away from the wrist, reaches 44.2 °C | [Surface temperatures](#measure-first) with every load on, on a charger and on battery. Check the lights behind their window |
 
 ## Display and time
 
@@ -49,9 +49,9 @@ IO4 is left out, as it allows.
 | IO8 | Pass | VEML3328 under clear film | |
 | IO9 | Hardware | PDM microphone, 16 kHz, its own hole, tube and film | Recorded speech at 30 cm |
 | IO10 | Hardware | 60 dB(A) at 10 cm with a 10 dB allowance for the case | Sound level, cased |
-| IO11 | Hardware | 6.9 lux at 50 cm after ten minutes, with the dimmest LEDs and half the light lost | Lux at 50 cm for ten minutes |
+| IO11 | Hardware | 7.3 lux at 50 cm after ten minutes on battery, with half the light lost in the window and the least favourable LEDs. On a charger the board itself cuts the current to 70% to stay cool, which leaves 8.2 lux through a window that loses 20% and 5.2 through one that loses half | Lux at 50 cm for ten minutes |
 | IO12 | Hardware | RGB light behind clear film on the face | Blue and green seen in daylight |
-| IO13 | Hardware | Sends 4.2 m through 80% film. Receives from 2.4 m typically, 1.3 m with the weakest parts | Both distances with an ordinary remote and receiver |
+| IO13 | Hardware | Sends 4.2 m through 80% film. Receives from at least 2.7 m with the weakest parts and half the light lost | Both distances with an ordinary remote and receiver |
 | IO14 | Pass | MAX17048 within 50 mV once the load is light. U2 reports charging | |
 | IO15 | Pass | Six spare pins, V3 and ground on labelled pads | |
 
@@ -75,7 +75,7 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | --- | --- | --- | --- |
 | E1 | Hardware | 105 mAh pack with its own protection. Charged to at most 4.12 V and 66 mA against 4.2 V and 105 mA, only between trips set at 10 and 40 °C, with no firmware involved | Charge cut off when warmed and cooled, and after quick replugs |
 | E2 | Hardware | 5.1 kΩ on both CC pins. 90% in 2.6 h | Time to charge, both cables |
-| E3 | Hardware | All loads at once take 92 mA of the pack's 105, and every supply stays in range down to the cutoff, in the margins | The board test's combined run on a low pack |
+| E3 | Hardware | All loads at once take 95 mA of the pack's 105, and every supply stays in range down to the cutoff, in the margins | The board test's combined run on a low pack |
 | E4 | Hardware | Plugging, unplugging and flat packs, in the margins. The clock clears the panel before it stops. The [tightest](#tightest-margins) case is pulling the pack with every light on | Pulling USB and the pack while running, with both rails on a scope |
 | E5 | Hardware | USB runs the watch with no pack and wakes a tripped one | A start from a drained pack |
 | E6 | Hardware | Charge limits are set by resistors. Pin loads and conflicts are in the margins | Check sustained output conflicts and pulse currents |
@@ -86,10 +86,10 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 | --- | --- | --- | --- |
 | B1 | Hardware | Every connection is on the board | The board test, without a case |
 | B2 | Pass | Board checks. [MANUFACTURING.md](MANUFACTURING.md) has the house's rules and [ORDER.md](ORDER.md) the files | |
-| B3 | Pass | All 49 order codes in stock for 15 boards. Display, pack and case parts on sale. One part is being discontinued and has a [named replacement](hardware/README.md#discontinued-parts). About 7 working days before shipping | |
+| B3 | Pass | All 51 order codes in stock for 15 boards. Display, pack and case parts on sale. One part is being discontinued and has a [named replacement](hardware/README.md#discontinued-parts). About 7 working days before shipping | |
 | B4 | Hardware | Two plugs and a case, 28 minutes by the [case guide](case/README.md) | One timed build |
 | B5 | Hardware | Case checks at ±0.2 mm | A print that closes |
-| B6 | Pass | About $122 each for five, before shipping and tax: board 85, display 12, pack 6, case and strap 19 | |
+| B6 | Pass | About $124 each for five, before shipping and tax: board 87, display 12, pack 6, case and strap 19 | |
 | B7 | Hardware | The margins. Typical values carry the allowance stated on their line | The [tightest](#tightest-margins), which depend on parts' worst cases adding up |
 | B8 | Hardware | Electrical and design rules give 0 errors and 0 warnings. Two independent checks compared each part with its data sheet, and its position and angle with the published rotation tables | The service's own preview, which needs the upload. [ORDER.md](ORDER.md#3-check-the-preview) says what to compare |
 | B9 | Hardware | A US$12 probe on a socket, two commands, no soldering. Rails and reset have labelled pads. The [board test](firmware/README.md#board-test) covers every function | Ten minutes, timed |
@@ -108,8 +108,8 @@ Someone who did not design the board derived every rail's currents and every pin
 | USB input limit above a 500 mA port | Changed to at most 498 mA with R3 |
 | Sensor bus lows, recovery switch and sounder currents | Changed. R30 and R31 are 100 Ω, R57 and the larger R37 and R38 limit the other two |
 | Infrared receiver's photodiode below the recommended area | Changed to 7.5 mm². 2.3 is recommended |
-| The display's inputs may stand above its supply while that supply dies | Kept. All five inputs are driven from the display's own supply, so they follow it within 1 mV while it is above 1.65 V, the least the buffers work at (TI SCES381O §5.3). Below that, charge left on C17 can stand up to about 0.4 V above a supply that is itself under 1 V. Sharp's own circuit puts at least as much capacitance there |
-| Pulling the pack or holding the recovery button skips the display's shutdown sequence | Kept. The watch follows the sequence whenever it shuts itself down. Sharp asks for it to avoid an image that lingers and names no damage |
+| The display's inputs may stand above its supply while that supply dies | Changed in firmware. All five inputs are driven from the display's own supply, so they follow it within 1 mV while it is above 1.65 V, the least the buffers work at (TI SCES381O §5.3). A failing supply now also takes DISP low in hardware at 2.38 V or higher whenever the processor runs, which stops the inversion clock, so C17, the only input with more than picofarads, is empty before then. Asleep, the supply falls over tens of milliseconds and the pull-downs do the same when the processor resets |
+| Pulling the pack or holding the recovery button skips the display's shutdown sequence | Kept. The watch follows the sequence whenever it shuts itself down, and a failing supply still takes DISP low first. Sharp asks for it to avoid an image that lingers and names no damage |
 | The charger's own protection may trip when the pack is plugged in | Kept. Its switch conducts through its body first, so SYS is within a diode drop before the switch closes. About 0.6 V is left across 0.45 Ω of path, 1.3 A against a 3.1 A trip, and it retries after 250 ms |
 | Output high levels of the microphone and for the infrared supply | Kept. The data sheets quote them at 0.5 and 5 mA. These pins carry 0.5 mA at most |
 | The processor's microphone supply pin charges 100 nF directly | Kept. 0.3 µC once per recording |
@@ -120,21 +120,31 @@ Someone who did not design the board derived every rail's currents and every pin
 
 ## Tightest margins
 
-Measure these first on a built watch.
+The smallest calculated reserves. The next section says what to measure.
 
 | What | Calculated | Limit |
 | --- | --- | --- |
-| U3's output above its input when the pack is pulled with every light on (E4) | 0.288 V from typical diodes plus 10%, with the least capacitance on one side and the most on the other. Reading between the maker's maximum points, 0.308 V at the same extremes with the three worst diodes at 25 °C | 0.300 V |
-| The display's common input above its supply in the same moment (E4) | 0.13 V, 63 µA | 0 V by the maker's table. A junction needs about 0.5 V to conduct |
-| The 3 V supply when every load starts at once (E3) | 2.72 V on a pack at cutoff. The power-fail cutoff acts at 2.63 V or lower | Panel 2.70 V |
+| U3's output above its input when a watch loses its pack (E4) | 0.24 V, held by D4. 0.12 V in the fast case with every light on | 0.30 V |
+| The 3 V supply when every load starts at once (E3) | 2.77 V on a pack at cutoff. The power-fail cutoff acts at 2.63 V or lower | Panel 2.70 V |
 | Capacity between full charge and cutoff (usable range) | 86 mAh, from typical curves of this cell type | 84 mAh |
-| Strap side with USB at 5.5 V and every load on (W5) | 42.76 °C extrapolated at 26.86 K/W with all keys held against high outputs. At 28 K/W the estimate rises to 43.30 °C | 43 °C |
+| Strap side, worn, with USB at 5.5 V and every load on (W5) | 41.5 °C, and 42.0 °C if the case sheds heat 5% worse than modelled | 43 °C |
 | A low from the debug probe against the processor's strongest pull (B9) | 0.284 of the 3 V supply, before the probe's own loss | 0.3 |
 | A low on the sensor bus at the light sensor (IO8) | 0.37 V, scaling the processor's rated drive to this load | 0.40 V |
 | Battery voltage reading with every load on (IO14) | 46 mV | 50 mV |
-| Receiving infrared with the weakest parts (IO13) | 1.34 m | 1.25 m, the 1 m required plus 25% |
 
-The first two need the case open and the lights on, and last a fraction of a millisecond.
+## Measure first
+
+On the first board, in this order, before it is worn. Steps 1 to 3 come before the pack goes in.
+
+1. **Continuity.** With a display fitted, each of the ten contacts of J3 against its test pad or neighbour part, and no short between neighbours. The folded tail must not change the reading when nudged.
+2. **Supplies from USB, no pack.** SYS 4.3 to 4.8 V, V3 2.9 to 3.1 V. Current into USB under 500 mA with every light on.
+3. **Charge interlock, no pack.** U2's enable (R58) must go low when U4 is warmed above 45 °C and when it is cooled below 0 °C, and stay low through ten quick replugs while warm.
+4. **Charging, pack fitted and watched.** 53 to 66 mA into the pack, ending at 4.08 to 4.12 V, and none within a second of a refusal. Tape a thermocouple to the pack.
+5. **Losing supplies.** Scope SYS, LDO_IN and V3 while pulling the pack, once asleep and once with every light on. V3 must never stand more than 0.30 V above LDO_IN. Scope the pack current as it is plugged in. It must settle without the charger tripping repeatedly.
+6. **Display lines.** At J3, no input above V3 in step 5, DISP low before V3 falls below 2.3 V with the lights on, and COM at 54 to 65 Hz.
+7. **Sleep.** Under 48 µA from a 3.9 V pack on the minutes page, averaged over ten minutes, and V3 steady at 45 °C.
+8. **Temperature.** In the closed watch at 30 °C, on an arm, with the board test's combined load held: strap side and rim under 43 °C after 30 minutes on a 5.5 V charger and on battery. Add a thermocouple on U2 and one on the pack. The model says 41.5 and 40.6 °C, and the air gap behind the board is the assumption it is most sensitive to.
+9. **Signals.** A low on SDA and SCL under 0.40 V at U11, microphone level at 30 cm, and the infrared range both ways.
 
 ## NFC
 

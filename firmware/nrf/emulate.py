@@ -101,9 +101,9 @@ def check_power():
     u = start()
     u.tap('KEY1').tap('KEY1')
     u.fail_power()
-    assert not u.high('FLASH')
+    assert not u.high('FLASH') and not u.high('LCD_DISP')
     u.sleep()
-    assert not u.high('FLASH') and u.big() == '00:01', 'a sagging supply ends the light only'
+    assert not u.high('FLASH') and u.high('LCD_DISP') and u.big() == '00:01', 'only the light stays off'
     u = start(parts=missing(0x36))
     assert u.charge() == '--%' and not u.off
 

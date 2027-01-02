@@ -39,6 +39,7 @@ with open(FIRMWARE.parent / 'hardware/pins.csv') as f:
             if re.fullmatch(r'P\d\.\d+', row['pin']) and row['net'] not in ('-', 'GND')}
 KEYS = ('KEY1', 'KEY2', 'KEY3')
 LIGHTS = ('FLASH', 'RGB_R', 'RGB_G', 'RGB_B')
+TASKED = (*LIGHTS, 'LCD_DISP')  # by GPIOTE channel
 AUX = ('AUX1', 'AUX2', 'AUX3', 'AUX4')
 WAKES = (*KEYS, 'USB_N', 'STAT1', 'STAT2')
 
@@ -242,8 +243,8 @@ class Machine(Glass):
 
     def high(self, net):
         pin = PINS[net]
-        if net in LIGHTS:
-            channel = LIGHTS.index(net)
+        if net in TASKED:
+            channel = TASKED.index(net)
             if self.read(GPIOTE + 0x510 + 4*channel):  # GPIOTE owns the pin
                 return net in self.lit
         return bool(self.read(pin.port + 0x504) & pin.mask) and self.read(pin.config) & 1 == 1
@@ -377,12 +378,15 @@ class Machine(Glass):
 
     def light(self, offset, value):
         for task, change in ((0x30, self.lit.add), (0x60, self.lit.discard)):
-            if task <= offset < task + 16:
-                change(LIGHTS[(offset - task)//4])
+            if task <= offset < task + 20:
+                net = TASKED[(offset - task)//4]
+                if net == 'LCD_DISP' and net not in self.lit:
+                    self.com = 0
+                change(net)
                 if self.rgb() != (self.light_log or [''])[-1]:
                     self.light_log.append(self.rgb())
-        if offset & ~0xf == 0x510:
-            net = LIGHTS[(offset & 0xf)//4]
+        if 0x510 <= offset < 0x524:
+            net = TASKED[(offset - 0x510)//4]
             assert value == PINS[net].psel << 8 | 3
             self.lit.discard(net)
 
@@ -390,6 +394,7 @@ class Machine(Glass):
         """V3 falls below the comparator's threshold."""
         assert self.read(CLOCK + 0x510) == 0x19
         assert self.read(CLOCK + 0x40c) == 0x10001, 'the comparator sleeps without HFCLK'
+        self.set(CLOCK + 0x108, 1)
         for channel in range(20):
             if self.read(PPI + 0x504) & 1 << channel:
                 assert self.read(PPI + 0x510 + 8*channel) == CLOCK + 0x108

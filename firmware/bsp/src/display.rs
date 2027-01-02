@@ -96,6 +96,13 @@ impl<'a, P: Panel> Display<'a, P> {
         })
     }
 
+    /// Show the image again after something else took DISP low.
+    pub fn resume(&mut self) -> Result<usize, P::Error> {
+        self.panel.display(true);
+        self.panel.delay_us(SETTLE_US);
+        self.refresh()
+    }
+
     /// Run Sharp's off sequence. Power may be removed on return, and DISP is
     /// low even after an error.
     pub fn power_off(self) -> Result<(), P::Error> {

@@ -108,6 +108,10 @@ def collapse(out, current):
     out.hi('E4', 'U2 BAT absent, BAT OVP', BAT_PEAK, 5.5, 'V', BQ + ' allow 10%')
     out.hi('E4', 'U4 outputs after VT loss', VBUS_MAX, 6, 'V', TMP + ' C28 retained')
     slew = current / (bulk('V3') * 1000)  # V/us
+    # DISP also gates COM. SCS, SI and SCLK hold picofarads, which U16's and
+    # U6's pull-downs empty as soon as the processor resets.
+    out.lo('E4', 'late POF, DISP and COM low to 1.65V', bulk('V3') * (POF_LATE - 1.65) * 1000 / current, 50 + 30, 'us',
+           LCD + ' T6 and 50us detection, all loads left on')
     out.need('E4', 'LCD input rail tracking', LCD + ' T5 high <= VDD, scope all five inputs incl buffers below 1.65V')
     # LD-26X06A T5 caps the panel's inputs at its supply, with no allowance.
     # A switched-on driver lags a falling supply by its own RC, which no circuit

@@ -2,6 +2,7 @@
 use crate::{
     adapter::{
         config, is_high, park, restore_pins, shed_loads_on_power_fail, start_hfxo, stop_hfxo,
+        supply_recovered,
         PULLED_UP, PULL_UP,
     },
     power, retained,
@@ -261,6 +262,9 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
     let mut lit = false;
     let mut allow_upload = false;
     loop {
+        if supply_recovered(&mut controls.io) {
+            lcd.resume()?;
+        }
         let seen = inputs(controls, &ticker);
         let next = watch.step(&mut lcd, seen, || battery::read(&mut bus).ok())?;
         if !ticker.on_crystal() {

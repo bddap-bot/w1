@@ -3,7 +3,7 @@
 //! Each result appears on the display and in a [`Report`] at the start of
 //! RAM, which a debug probe can read while the test runs.
 use crate::{
-    adapter::{config, is_high, set, shed_loads_on_power_fail, start_hfxo, FLOATING, INPUT, PULL_UP},
+    adapter::{config, is_high, set, shed_loads_on_power_fail, start_hfxo, supply_recovered, FLOATING, INPUT, PULL_UP},
     stopwatch::Stopwatch,
     ticker::{elapsed, HZ},
     Beacon, Controls, Error, Infrared, Io, Lcd, Microphone, SensorBus, Sounder, Ticker,
@@ -476,6 +476,10 @@ impl Bench<'_> {
             }
         }
         good &= self.quiet().is_ok();
+        if supply_recovered(&mut self.controls.io) {
+            good = false;
+            self.lcd.resume()?;
+        }
         let seen = self.ask(&["SQUARES", "MOVED AND", "LIGHTS", "STAYED ON?"], |_, _| {})?;
         self.record(Test::All, good && seen, least.unwrap_or(-1));
         Ok(())

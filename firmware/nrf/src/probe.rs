@@ -80,7 +80,7 @@ pub(crate) struct Io {
     slow: bool,
     busy: Cell<u32>,
     /// Outputs of the GPIOTE channels.
-    lit: [bool; 4],
+    lit: [bool; 5],
     /// Microseconds waited when DISP rose.
     displayed: u64,
     /// Microseconds waited when the last select began.
@@ -110,7 +110,7 @@ impl Io {
 
     /// The GPIOTE channel that owns a pin in task mode.
     fn light(&self, pin: Pin) -> Option<usize> {
-        (0..4).find(|&n| self.get(GPIOTE + 0x510 + 4 * n as u32) == pin.psel() << 8 | 3)
+        (0..5).find(|&n| self.get(GPIOTE + 0x510 + 4 * n as u32) == pin.psel() << 8 | 3)
     }
 
     fn input(&self, pin: Pin) -> bool {
@@ -256,11 +256,11 @@ impl Io {
                 }
             }
             _ if addr == TWIM + 0x008 => self.transfer(),
-            _ if (GPIOTE + 0x030..GPIOTE + 0x040).contains(&addr) => {
-                self.lit[(addr as usize & 0xf) / 4] = true;
+            _ if (GPIOTE + 0x030..GPIOTE + 0x044).contains(&addr) => {
+                self.lit[(addr - GPIOTE - 0x030) as usize / 4] = true;
             }
-            _ if (GPIOTE + 0x060..GPIOTE + 0x070).contains(&addr) => {
-                self.lit[(addr as usize & 0xf) / 4] = false;
+            _ if (GPIOTE + 0x060..GPIOTE + 0x074).contains(&addr) => {
+                self.lit[(addr - GPIOTE - 0x060) as usize / 4] = false;
             }
             _ if [SPI + 0x014, TWIM + 0x014, PDM + 0x004].contains(&addr) => {
                 let stopped = addr & !0xfff | 0x104;
@@ -799,9 +799,13 @@ fn a_stopped_com_delays_the_image_but_does_not_lose_it() {
 }
 
 #[test]
-fn a_failing_supply_switches_every_load_off_in_hardware() {
+fn a_failing_supply_switches_every_load_and_the_display_off_in_hardware() {
     let mut controls = Controls::configure(Io::default());
     crate::adapter::shed_loads_on_power_fail(&mut controls.io);
+    let mut port = Lcd::configure(core::mem::take(&mut controls.io));
+    Display::start(&mut port).unwrap();
+    assert!(port.io.drives_high(LCD_DISP));
+    controls.io = port.io;
     controls.flashlight(true);
     controls.rgb(true, true, true);
     let mut sounder = Sounder::configure(core::mem::take(&mut controls.io));
@@ -818,7 +822,7 @@ fn a_failing_supply_switches_every_load_off_in_hardware() {
         let task = io.get(0x4001_f514 + 8 * channel);
         io.write(task, 1);
     }
-    assert!([FLASH, RGB_R, RGB_G, RGB_B].iter().all(|&pin| !io.drives_high(pin)));
+    assert!([FLASH, RGB_R, RGB_G, RGB_B, LCD_DISP].iter().all(|&pin| !io.drives_high(pin)));
     // A stopped wave ends with its current PWM period. Its pins then take
     // their GPIO latches.
     for (base, pins) in [(SOUNDER, vec![BUZZ_A, BUZZ_B]), (CARRIER, vec![IR_TX])] {
@@ -828,6 +832,13 @@ fn a_failing_supply_switches_every_load_off_in_hardware() {
     }
     controls.flashlight(true);
     assert!(!controls.io.drives_high(FLASH), "no retry until it is switched off and on");
+    let recovered = crate::adapter::supply_recovered;
+    assert!(!recovered(&mut controls.io));
+    controls.io.put(0x4000_0108, 1);
+    assert!(recovered(&mut controls.io) && !recovered(&mut controls.io));
+    let mut port = Lcd::configure(controls.io);
+    port.display(true);
+    assert!(port.io.drives_high(LCD_DISP));
 }
 
 #[test]

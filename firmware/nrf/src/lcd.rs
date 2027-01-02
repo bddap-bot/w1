@@ -1,6 +1,6 @@
 //! The display on SPIM2, with SCS and DISP as plain outputs.
 use crate::{
-    adapter::{event, is_high, set, DISCONNECTED, MAX_POLLS},
+    adapter::{display_task, event, is_high, set, DISCONNECTED, MAX_POLLS},
     Error, Io,
 };
 use w1_bsp::{
@@ -86,6 +86,7 @@ impl Panel for Lcd {
 
     fn display(&mut self, on: bool) {
         set(&mut self.io, LCD_DISP, on);
+        self.io.write(display_task(on), 1);
     }
 
     fn await_com_rise(&mut self) {

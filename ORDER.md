@@ -44,7 +44,7 @@ Compare both faces with **[W1-assembly.pdf](hardware/fab/W1-assembly.pdf)**, whe
 
 | Part | Must show |
 | --- | --- |
-| U1 | The radio's antenna end flush with the board edge nearest J4, pad 1 at its dot |
+| U1 | Every pad on its land, the antenna end flush with the board edge nearest J4, pad 1 at its dot. The file gives the middle of its pads, 2 mm from the middle of its body |
 | U2 to U17, MK1, Q2 to Q8, D1 to D3, D12 | Pin 1 at its dot |
 | D4 to D8, D13, D14 | The cathode at the white bar |
 | D9 to D11 | The lens facing out over the board edge, the cathode at the white bar |
@@ -52,7 +52,7 @@ Compare both faces with **[W1-assembly.pdf](hardware/fab/W1-assembly.pdf)**, whe
 | MK1 | Its hole over the board's hole |
 | SW1 to SW4 | The plungers out over the edge. They have no dot and would also solder the wrong way round, so reject any that points inward |
 
-Turn or move a part that differs in the preview. Either way, paste this in the **PCB Remark** box: *Top is the display side. Pin 1 goes at the silkscreen dot and a diode's cathode at the silkscreen bar, as drawn in W1-assembly.pdf. SW1 to SW4: plungers point out over the board edge. D9 to D11: lenses face out over the edge. J1 and J4: openings face out over the edge. J2: opening faces D9 to D11. J3: opening faces the slot.* The house sends its own placement picture before building. Check it the same way and reply, because nothing is built until you do.
+Turn or move a part that differs in the preview. Either way, paste this in the **PCB Remark** box: *Top is the display side. Mid X and Mid Y are the middle of each part's pads, not of its body. Pin 1 goes at the silkscreen dot and a diode's cathode at the silkscreen bar, as drawn in W1-assembly.pdf. SW1 to SW4: plungers point out over the board edge. D9 to D11: lenses face out over the edge. J1 and J4: openings face out over the edge. J2: opening faces D9 to D11. J3: opening faces the slot.* The house sends its own placement picture before building. Check it the same way and reply, because nothing is built until you do.
 
 ## 4. Ship and pay
 

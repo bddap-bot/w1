@@ -34,7 +34,7 @@ The module's maker asks for no copper beyond 4.40 mm from the board edge at the 
 | --- | --- |
 | [W1-fab.zip](hardware/fab/W1-fab.zip) | [Gerber X2](https://jlcpcb.com/help/article/how-to-generate-gerber-and-drill-files-in-kicad-9) for four copper, two mask, two legend, two paste layers and the outline, with plated and bare Excellon drills |
 | [W1-BOM.csv](hardware/fab/W1-BOM.csv) | [One row per order code](https://jlcpcb.com/help/article/how-to-generate-the-bom-and-centroid-file-from-kicad), with the maker and its full part number |
-| [W1-CPL.csv](hardware/fab/W1-CPL.csv) | [Centre, angle and face of every part](https://jlcpcb.com/help/article/pick-place-file-for-pcb-assembly), from the frame's lower left corner. Angles run counterclockwise as seen from the part's own face |
+| [W1-CPL.csv](hardware/fab/W1-CPL.csv) | [Centre, angle and face of every part](https://jlcpcb.com/help/article/pick-place-file-for-pcb-assembly), from the frame's lower left corner. The centre is that of the part's pads. Angles run counterclockwise as seen from the part's own face |
 | [W1-assembly.pdf](hardware/fab/W1-assembly.pdf) | Both faces with references and pin 1 marks, for the preview check and for the house's engineers |
 | [stock.csv](hardware/fab/stock.csv) | Stock and price of every order code, written by `python3 hardware/stock.py`. It fails below fifteen boards' worth of any part |
 
