@@ -174,6 +174,9 @@ function view(i) {
   frame.getCenter(controls.target)
   camera.position.set(...direction).add(controls.target)
   camera.up.set(0, i >= 3 || exploded ? 0 : 1, i >= 3 || exploded ? 1 : 0)
+  // OrbitControls reads camera.up only when constructed.
+  controls._quat.setFromUnitVectors(camera.up, new THREE.Vector3(0, 1, 0))
+  controls._quatInverse.copy(controls._quat).invert()
   camera.zoom = 1
   camera.lookAt(controls.target)
   controls.update()
@@ -212,12 +215,16 @@ function add(parent, tag, text) {
 const finder = $('select')
 for (const name of Object.keys(parts).sort((a,b) => a.localeCompare(b,'en',{numeric:true})))
   finder.add(new Option(name, name))
-function inspect(name) {
+function inspect(name, tapped = false) {
   const part = parts[name]
   selected = name
   finder.value = name || ''
-  $('aside').hidden = !part
-  $('aside').scrollTop = 0
+  // Tapping keeps the projection under the pointer. A finder jump can
+  // reframe into the space beside the details instead.
+  const panel = $('aside')
+  if (!tapped || panel.hidden) panel.classList.toggle('overlay', tapped)
+  panel.hidden = !part
+  panel.scrollTop = 0
   $('#jump').hidden = !part?.pins
   if (part?.pins) $('#jump').textContent = part.pins.length + ' pins ↓'
   const list = $('dl'), table = $('table')
@@ -299,8 +306,9 @@ const canvas = renderer.domElement
 canvas.addEventListener('pointerdown', e => { down = e.isPrimary ? e : null })
 canvas.addEventListener('pointercancel', () => { down = null })
 canvas.addEventListener('pointerup', e => {
-  if (down?.pointerId === e.pointerId && Math.hypot(down.clientX-e.clientX,down.clientY-e.clientY) < 6)
-    inspect(pick(e))
+  const slop = e.pointerType === 'touch' ? 15 : 6
+  if (down?.pointerId === e.pointerId && Math.hypot(down.clientX-e.clientX,down.clientY-e.clientY) < slop)
+    inspect(pick(e), true)
   down = null
 })
 buttons.forEach((b,i) => b.onclick = () => view(i))
