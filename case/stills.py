@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-if 'bpy' not in sys.modules:
+if __name__ == '__main__' and 'bpy' not in sys.modules:
     subprocess.run(['nix-shell', '--run', 'make case'], check=True)
     subprocess.run(['nix-shell', '-p', 'blender', '--run',
                     'blender -b --factory-startup --python-exit-code 1 -P case/stills.py'], check=True)
@@ -16,11 +16,6 @@ import bmesh
 from mathutils import Vector, Matrix, Color
 
 OUT = Path('dist/stills').resolve()
-OUT.mkdir(exist_ok=True, parents=True)
-html = Path('dist/case/viewer.html').read_text()
-assembly = json.loads(html.split('id="solids">')[1].split('</script>')[0])
-parts = assembly['parts']
-scene = bpy.context.scene
 
 
 def studio():
@@ -87,7 +82,11 @@ def surface(g):
             tex.image = bpy.data.images.load(str(path))
             if key == 'metal':
                 tex.image.colorspace_settings.name = 'Non-Color'
-                tree.links.new(tex.outputs[0], inputs['Metallic'])
+                factor = tree.nodes.new('ShaderNodeMath')
+                factor.operation = 'MULTIPLY'
+                factor.inputs[1].default_value = g['metalness']
+                tree.links.new(tex.outputs[0], factor.inputs[0])
+                tree.links.new(factor.outputs[0], inputs['Metallic'])
             else:
                 tree.links.new(tex.outputs[0], inputs['Base Color'])
                 if name == 'ink':
@@ -250,44 +249,52 @@ def layer(obj):
     return .69 if min(z) >= top else -.77 if max(z) <= bottom else -.16
 
 
-studio()
-objects = load()
-center, frame_size = bounds(corners(bpy.data.objects['Frame']))
-span = max(frame_size)
-pcb = [p.z for obj in objects if obj['part']=='PCB' for p in corners(obj)]
-bottom, top = min(pcb), max(pcb)
-keys = [o for o in objects if o['part'].startswith('SW') and parts[o['part']]['rotation']==0]
-button = min(keys,key=lambda o:abs(o.location.y-center.y))['part']
-key_center,_ = bounds(p for o in keys if o['part']==button for p in corners(o))
-light(center, (-.8,-.9,1.45), 21, 1.5, (1,.9,.78))
-light(center, (.95,.9,.9), 16, .48, (.79,.9,1))
-light(center, (-.45,.62,-1.55), 13, 1.2, (.87,.94,1))
-light(center, (1,-.75,-.26), 6, .42, (1,.96,.91))
-floor = min(p.z for obj in objects for p in corners(obj))
-bpy.ops.mesh.primitive_plane_add(size=span*10, location=(center.x,center.y,floor-.005))
-desk = bpy.context.object
-desk.data.materials.append(surface(dict(finish='desk',color='#855934',roughness=.49,metalness=0,opacity=1)))
-photo('closed', (.52,-1,1.6))
-desk.hide_render = True
-poses = [o.matrix_world.copy() for o in objects]
-for obj in objects:
-    obj.location.z += span*layer(obj)
-bpy.context.view_layer.update()
-photo('exploded', (.44,-1,.28))
-for obj,pose in zip(objects,poses):
-    obj.matrix_world = pose
-    obj.hide_render = obj['part'] != 'PCB' and 'side' not in parts[obj['part']]
-bpy.context.view_layer.update()
-photo('front', (.13,-.28,1), (0,1,0))
-photo('rear', (-.13,-.28,-1), (0,1,0))
-for obj in objects:
-    obj.hide_render = False
-    section(obj, key_center.y)
-# The board skins and edge are separate meshes, so bridge the exposed core.
-core = [v.co.x for o in objects if o['part']=='PCB' for v in o.data.vertices
-        if abs(v.co.y-key_center.y)<.001]
-bpy.ops.mesh.primitive_cube_add(size=1, location=((max(core)+min(core))/2,key_center.y,(bottom+top)/2))
-strip = bpy.context.object
-strip.dimensions = max(core)-min(core), .005, top-bottom
-strip.data.materials.append(surface(dict(finish='FR4',color='#bc9851',roughness=.6,metalness=0,opacity=1)))
-photo('button', (.38,-1,.15))
+if __name__ == '__main__':
+    if not bpy.app.background:
+        raise RuntimeError('Use a fresh background Blender process')
+    OUT.mkdir(exist_ok=True, parents=True)
+    html = Path('dist/case/viewer.html').read_text()
+    assembly = json.loads(html.split('id="solids">')[1].split('</script>')[0])
+    parts = assembly['parts']
+    scene = bpy.context.scene
+    studio()
+    objects = load()
+    center, frame_size = bounds(corners(bpy.data.objects['Frame']))
+    span = max(frame_size)
+    pcb = [p.z for obj in objects if obj['part']=='PCB' for p in corners(obj)]
+    bottom, top = min(pcb), max(pcb)
+    keys = [o for o in objects if o['part'].startswith('SW') and parts[o['part']]['rotation']==0]
+    button = min(keys,key=lambda o:abs(o.location.y-center.y))['part']
+    key_center,_ = bounds(p for o in keys if o['part']==button for p in corners(o))
+    light(center, (-.8,-.9,1.45), 21, 1.5, (1,.9,.78))
+    light(center, (.95,.9,.9), 16, .48, (.79,.9,1))
+    light(center, (-.45,.62,-1.55), 13, 1.2, (.87,.94,1))
+    light(center, (1,-.75,-.26), 6, .42, (1,.96,.91))
+    floor = min(p.z for obj in objects for p in corners(obj))
+    bpy.ops.mesh.primitive_plane_add(size=span*10, location=(center.x,center.y,floor-.005))
+    desk = bpy.context.object
+    desk.data.materials.append(surface(dict(finish='desk',color='#855934',roughness=.49,metalness=0,opacity=1)))
+    photo('closed', (.52,-1,1.6))
+    desk.hide_render = True
+    poses = [o.matrix_world.copy() for o in objects]
+    for obj in objects:
+        obj.location.z += span*layer(obj)
+    bpy.context.view_layer.update()
+    photo('exploded', (.44,-1,.28))
+    for obj,pose in zip(objects,poses):
+        obj.matrix_world = pose
+        obj.hide_render = obj['part'] != 'PCB' and 'side' not in parts[obj['part']]
+    bpy.context.view_layer.update()
+    photo('front', (.13,-.28,1), (0,1,0))
+    photo('rear', (-.13,-.28,-1), (0,1,0))
+    for obj in objects:
+        obj.hide_render = False
+        section(obj, key_center.y)
+    # The board skins and edge are separate meshes, so bridge the exposed core.
+    core = [v.co.x for o in objects if o['part']=='PCB' for v in o.data.vertices
+            if abs(v.co.y-key_center.y)<.001]
+    bpy.ops.mesh.primitive_cube_add(size=1, location=((max(core)+min(core))/2,key_center.y,(bottom+top)/2))
+    strip = bpy.context.object
+    strip.dimensions = max(core)-min(core), .005, top-bottom
+    strip.data.materials.append(surface(dict(finish='FR4',color='#bc9851',roughness=.6,metalness=0,opacity=1)))
+    photo('button', (.38,-1,.15))
