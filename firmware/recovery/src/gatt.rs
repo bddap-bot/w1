@@ -5,7 +5,7 @@ use crate::{transport::Session, Error, Flash, Journal, Phase, Slot, HEADER};
 use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 
-/// Service advertised only in recovery. Characteristic UUIDs replace the
+/// Service advertised by the loader. Characteristic UUIDs replace the
 /// first group’s final digit with 1 (nonce), 2 (status) and 3 (write).
 pub const SERVICE: &str = "e78304a0-6724-4f1a-8c3d-257e6ac05694";
 
@@ -73,7 +73,7 @@ impl From<Error> for Reject {
 }
 
 impl Gate {
-    /// Call only in physical recovery. Keep one gate alive across connections.
+    /// Call only in the trusted loader. Keep one gate alive across connections.
     /// On disconnect or timeout, drop the receiver. Elapsed times are milliseconds.
     pub fn open<'a, F: Flash>(
         &'a mut self,

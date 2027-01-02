@@ -57,7 +57,7 @@ pub use entropy::{RandomBlock, RngError};
 pub use infrared::Infrared;
 pub use lcd::Lcd;
 pub use mic::Microphone;
-pub use power::{close_debug_port, off_until_usb};
+pub use power::{close_debug_port, off_until_usb, request_upload, restart, upload_requested};
 pub use radio::Beacon;
 pub use recovery::RecoveryKeys;
 #[cfg(feature = "selftest")]

@@ -111,7 +111,7 @@ def check_supply():
     assert u.off_for_usb()
 
 
-def check_repair():
+def repaired():
     """Repair keeps the owner and the installed app."""
     enrolled = Board(blank(), rng=SEED).reset(keys=ACTIVATE_KEYS)
     u = Board(enrolled)
@@ -120,6 +120,11 @@ def check_repair():
     damaged = bytes(0x10000) + confirmed[0x10000:]
     flash, uicr = load('w1-loader-repair', damaged)
     assert uicr == b'\xff'*0x1000 and flash[0x40000:] == confirmed[0x40000:]
+    return flash
+
+
+def check_repair():
+    flash = repaired()
     u = Installed(flash)
     u.parts.words[0x36][2] = 0x9f00
     assert u.start() == flash and u.off_for_usb() and not u.entered
@@ -141,6 +146,8 @@ def main():
     check_supply()
     print('A flat pack or a silent gauge blocks enrollment until USB power arrives.')
     check_repair()
+    from air import main as check_radio
+    check_radio()
     print('Repairing a damaged loader kept the owner and the confirmed app.')
 
 

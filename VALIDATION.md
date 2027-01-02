@@ -57,14 +57,14 @@ IO4 is left out, as it allows.
 
 ## Programming and recovery
 
-The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is simulated. The radio now links in the board loader. Its packet path still needs simulation.
+The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is simulated. The [packet simulation](firmware/ble/README.md#packet-simulation) runs the install image.
 
 | ID | Status | Shown | Left |
 | --- | --- | --- | --- |
-| P1 | Firmware | QR enrollment and signed upload in simulation | Packet simulation and the phone app, then 256 KiB in 60 s |
+| P1 | Firmware | QR enrollment, stranger refused and 256 KiB in about 40 simulated seconds at a 15 ms interval | Phone app and hardware timing |
 | P2 | Pass | Two 320 KiB slots and 256 KiB of RAM. Apps can link the [peripheral](firmware/nrf/README.md#ble-peripheral) within the existing map | |
 | P3 | Firmware | Interrupted, corrupt, hanging and unconfirmed updates roll back in simulation | The health check on the watch |
-| P4 | Firmware | SW4 is not wired to any processor pin. The loader and owner sit behind flash write protection in simulation | Upload in recovery. The protection on a real part |
+| P4 | Firmware | SW4 is not wired to any processor pin. The loader and owner sit behind flash write protection in simulation | Repeat the simulated recovery upload and check protection on a real part |
 | P5 | Firmware | Confirmed wipe survives lost power in simulation | Real flash timing |
 | P6 | Firmware | Files carry no secret. The processor's random source makes it | The random source on a real part |
 | P7 | Firmware | The clock and its flashlight in simulation | A watch running it |

@@ -256,11 +256,25 @@ fn run(controls: &mut Controls) -> Result<core::convert::Infallible, Error> {
         ..Watch::default()
     };
     let mut lit = false;
+    let mut allow_upload = false;
     loop {
         let seen = inputs(controls, &ticker);
         let next = watch.step(&mut lcd, seen, || battery::read(&mut bus).ok())?;
         if !ticker.on_crystal() {
             return Err(Error::Clock);
+        }
+        // KEY3 on the minutes page, after release, on a slot build only.
+        if !seen.keys[2] {
+            allow_upload = true;
+        } else if allow_upload
+            && watch.mode == Mode::Minutes
+            && watch.buttons.held(Key::Three)
+            && controls.io.read(0xe000_ed08) != 0
+            && matches!(next, Next::Sleep(_))
+        {
+            controls.flashlight(false);
+            lcd.power_off()?;
+            power::request_upload();
         }
         if watch.light != lit {
             lit = watch.light;

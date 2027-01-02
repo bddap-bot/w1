@@ -1,4 +1,5 @@
 //! Supply admission and the receiver for the board.
+use core::sync::atomic::{AtomicU32, Ordering};
 use w1_bsp::battery::{self, CUTOFF_MV};
 use w1_nrf::{off_until_usb, usb_power, wait_ms, SensorBus};
 use w1_recovery::{Error, Flash};
@@ -11,15 +12,42 @@ pub fn permitted() -> bool {
     true
 }
 
+// During a single acknowledged write the NVMC driver checks admission
+// three times per word. Reuse a battery reading only within the same
+// 1/128 s tick (the gauge updates at most every 250 ms). Always recheck
+// after an erase, on a new frame and on loss of USB.
+const OFF: u32 = 0;
+const SAMPLE: u32 = u32::MAX;
+static BATTERY_TICK: AtomicU32 = AtomicU32::new(OFF);
+
+#[inline(never)]
+fn tick() -> u32 {
+    // SAFETY: read-only RTC2 counter while the radio service owns its ticker.
+    unsafe { core::ptr::read_volatile(0x4002_4504 as *const u32) + 1 }
+}
+
 /// Return once the supply can finish a flash operation: USB power, or a pack
 /// above the cutoff. Without either for two seconds, turn off until USB power
 /// arrives. Every flash operation already survives a power cut.
 pub fn write_power() -> bool {
+    if usb_power() {
+        return true;
+    }
+    let cached = BATTERY_TICK.load(Ordering::Relaxed);
+    if cached != OFF && cached == tick() {
+        return true;
+    }
     // SAFETY: the loader sets the pins first and uses the sensor bus nowhere
     // else.
     let mut bus = unsafe { SensorBus::claim() };
     for _ in 0..8 {
-        if usb_power() || battery::read(&mut bus).is_ok_and(|pack| pack.millivolts >= CUTOFF_MV) {
+        if usb_power() {
+            return true;
+        }
+        if battery::read(&mut bus).is_ok_and(|pack| pack.millivolts >= CUTOFF_MV) {
+            if cached != OFF {
+                BATTERY_TICK.store(tick(), Ordering::Relaxed);
+            }
             return true;
         }
         wait_ms(250);
@@ -27,13 +55,20 @@ pub fn write_power() -> bool {
     off_until_usb()
 }
 
-/// No request can arrive.
+/// An app can request the same signed service as physical recovery.
 pub fn command() -> u32 {
-    0
+    u32::from(w1_nrf::upload_requested())
 }
 
 /// Continue to the app.
-pub fn serve<F: Flash>(_: &mut F, _: u32) -> Result<bool, Error> {
+pub fn serve<F: Flash>(flash: &mut F, command: u32) -> Result<bool, Error> {
+    if command == 1 && w1_recovery::next_slot(flash).is_ok() {
+        // SAFETY: before handoff, same resources as physical recovery.
+        unsafe {
+            listen(flash, Ticker::claim().map_err(|_| Error::Flash)?, true)?;
+        }
+        return Ok(true);
+    }
     Ok(false)
 }
 
@@ -72,7 +107,9 @@ impl<F: Flash> Service for Upload<'_, '_, F> {
         if self.finished.is_some() {
             return false;
         }
+        BATTERY_TICK.store(SAMPLE, Ordering::Relaxed);
         let ok = self.rx.write(value, self.millis(), write_power()).is_ok();
+        BATTERY_TICK.store(OFF, Ordering::Relaxed);
         if !ok || self.rx.status()[12] == 1 {
             self.finished = Some(self.millis());
         }
@@ -85,24 +122,23 @@ impl<F: Flash> Service for Upload<'_, '_, F> {
     }
 }
 
-/// Reset only after giving the central time to read the staging receipt.
-fn reset() -> ! {
-    unsafe {
-        core::arch::asm!("dsb");
-        core::ptr::write_volatile(0xe000_ed0c as *mut u32, 0x05fa_0004);
-        core::arch::asm!("dsb");
-    }
-    crate::stop()
-}
-
 /// Serve uploads until reset.
 ///
 /// # Safety
 /// Enter once from the loader with exclusive radio, TIMER0, PPI channel 6,
 /// RNG and crystal control. No interrupts or other flash users.
-pub unsafe fn listen(flash: &mut impl Flash, mut ticker: Ticker) -> Result<(), Error> {
+pub unsafe fn listen(
+    flash: &mut impl Flash,
+    mut ticker: Ticker,
+    temporary: bool,
+) -> Result<(), Error> {
     // SAFETY: called only by the loader, no other radio, TIMER0 or PPI user.
     let mut radio = unsafe { Peripheral::claim() }.map_err(|_| Error::Flash)?;
+    let entered = ticker.now();
+    ticker.wait_ticks(13);
+    if !write_power() {
+        return Err(Error::Flash);
+    }
     let mut gate = Gate::default();
     let mut now = 0;
     loop {
@@ -117,6 +153,9 @@ pub unsafe fn listen(flash: &mut impl Flash, mut ticker: Ticker) -> Result<(), E
         // discovery, so even after hours the peer gets the full idle window.
         loop {
             ticker.wait_ticks(13 + (jitter >> 31));
+            if temporary && ticker.now().wrapping_sub(entered) & 0xffffff >= 120 * 128 {
+                w1_nrf::restart();
+            }
             jitter = jitter.wrapping_mul(1664525).wrapping_add(1013904223);
             if !write_power() {
                 return Err(Error::Flash);
@@ -130,7 +169,7 @@ pub unsafe fn listen(flash: &mut impl Flash, mut ticker: Ticker) -> Result<(), E
             };
             let connected = radio.advertise(&mut upload).map_err(|_| Error::Flash)?;
             if upload.rx.status()[12] == 1 {
-                reset();
+                w1_nrf::restart();
             }
             if connected {
                 let end = upload.millis();

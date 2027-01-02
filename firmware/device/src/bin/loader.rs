@@ -102,6 +102,14 @@ fn run() -> Result<(), Error> {
                     startup_fault(1, fault);
                 } else {
                     status(2, 1);
+                    #[cfg(not(feature = "sim"))]
+                    {
+                        // SAFETY: owned watch without a bootable app. No RTC2,
+                        // radio, TIMER0, PPI or RNG user before dispatch.
+                        let ticker =
+                            unsafe { w1_nrf::Ticker::claim() }.map_err(|_| Error::Flash)?;
+                        return unsafe { w1_device::listen(&mut flash, ticker, false) };
+                    }
                 }
                 return Ok(());
             };
@@ -122,7 +130,7 @@ fn run() -> Result<(), Error> {
                     // SAFETY: keys used RTC1. No other RTC2 or radio owner.
                     let ticker = unsafe { w1_nrf::Ticker::claim() }.map_err(|_| Error::Flash)?;
                     // SAFETY: exclusive loader path, no concurrent DMA or RNG user.
-                    return unsafe { w1_device::listen(&mut flash, ticker) };
+                    return unsafe { w1_device::listen(&mut flash, ticker, false) };
                 }
             };
             if !write_power() {
@@ -204,6 +212,25 @@ fn run() -> Result<(), Error> {
         return Ok(());
     }
     status(2, 4);
+    #[cfg(not(feature = "sim"))]
+    {
+        // Hide the secret before a peer can hold the connection open.
+        // SAFETY: the key gesture has finished. No other controls owner.
+        let keys = unsafe { w1_nrf::Controls::claim() };
+        let shown = ticker.now();
+        loop {
+            ticker.wait_ticks(8);
+            if !write_power() { return Err(Error::Flash); }
+            if keys.pressed()[2] || ticker.now().wrapping_sub(shown) & 0xffffff >= 120 * 128 {
+                lcd.power_off().map_err(|_| Error::Flash)?;
+                break;
+            }
+        }
+        // SAFETY: enrollment stopped the RNG, LCD DMA has completed and
+        // only this loader owns the radio.
+        return unsafe { w1_device::listen(&mut flash, ticker, false) };
+    }
+    #[cfg(feature = "sim")]
     loop {
         ticker.wait_for_rewrite();
         if !write_power() {
