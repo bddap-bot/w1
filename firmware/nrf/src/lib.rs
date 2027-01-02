@@ -20,6 +20,7 @@ core::arch::global_asm!(include_str!("startup.s"));
 pub use w1_bsp as bsp;
 
 mod adapter;
+pub mod ble;
 #[cfg(any(test, feature = "clock"))]
 #[cfg_attr(test, allow(dead_code))]
 mod clock;

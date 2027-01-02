@@ -1,6 +1,6 @@
 //! The resident loader: recovery gestures, enrollment, trial boots and wipes.
 //! Built for the simulators with a fixture in place of Bluetooth, or for a
-//! board without any way to receive an upload yet.
+//! board with a polling BLE peripheral.
 #![no_std]
 #![no_main]
 
@@ -115,7 +115,14 @@ fn run() -> Result<(), Error> {
             };
             let Some(token) = held.and_then(|ms| Confirmation::from_hold(true, ms)) else {
                 status(2, 1);
+                #[cfg(feature = "sim")]
                 return Ok(());
+                #[cfg(not(feature = "sim"))]
+                {
+                    // SAFETY: keys used RTC1. No other RTC2 or radio owner.
+                    let ticker = unsafe { w1_nrf::Ticker::claim() }.map_err(|_| Error::Flash)?;
+                    return w1_device::listen(&mut flash, ticker);
+                }
             };
             if !write_power() {
                 return Err(Error::Flash);

@@ -57,12 +57,12 @@ IO4 is left out, as it allows.
 
 ## Programming and recovery
 
-The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is simulated. The loader has no radio yet, so apps load over the debug socket until it has.
+The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is simulated. The radio now links in the board loader. Its packet path still needs simulation.
 
 | ID | Status | Shown | Left |
 | --- | --- | --- | --- |
 | P1 | Firmware | QR enrollment and signed upload in simulation | The radio stack and the phone app, then 256 KiB in 60 s |
-| P2 | Firmware | Two 320 KiB slots and 256 KiB of RAM. Every function is on the app's pins | Radio for apps |
+| P2 | Pass | Two 320 KiB slots and 256 KiB of RAM. Apps can link the [peripheral](firmware/nrf/README.md#ble-peripheral) within the existing map | Test radio interoperability |
 | P3 | Firmware | Interrupted, corrupt, hanging and unconfirmed updates roll back in simulation | The health check on the watch |
 | P4 | Firmware | SW4 is not wired to any processor pin. The loader and owner sit behind flash write protection in simulation | Upload in recovery. The protection on a real part |
 | P5 | Firmware | Confirmed wipe survives lost power in simulation | Real flash timing |
