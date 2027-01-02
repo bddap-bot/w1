@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / 'device'))
 from air import check_radio
 
 
-def phone(pixels, status, nonce, local, version, app):
+def android_writes(pixels, status, nonce, local, version, app):
     data = pixels + status + nonce + struct.pack('>IQ', local, version) + app.read_bytes()
     raw = subprocess.run(sys.argv[1:], input=data, stdout=subprocess.PIPE,
                          check=True, timeout=30).stdout
@@ -24,4 +24,11 @@ def phone(pixels, status, nonce, local, version, app):
 
 
 if __name__ == '__main__':
-    check_radio(phone)
+    calls = []
+
+    def record(*args):
+        calls.append(1)
+        return android_writes(*args)
+
+    check_radio(record)
+    assert len(calls) == 1, 'expected one Android transfer'

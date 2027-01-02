@@ -12,7 +12,7 @@ The script checks the downloaded ZXing and Bouncy Castle libraries, shrinks the 
 
 1. Follow the [enrollment gesture](../README.md#recovery-and-ownership). Tap **Scan watch QR**, allow the camera, tap again and center the code. Keep it private. Wait for **Enrolled** before pressing KEY3.
 2. The app saves one credential encrypted under Android Keystore. Scanning a replacement, losing the phone or removing the app may leave you needing a watch reset. Anyone who can operate the unlocked app can authorize an upload. The app has no network permission.
-3. For a new app, pick both locally built binaries from `firmware/target/clock` and enter a new version. Use only code you trust. The client signs the binary for the slot the watch requests. A failed trial can still spend the version.
+3. For a new app, copy `a.bin` and `b.bin` from `firmware/target/clock` to the phone. Pick both files and enter a new version. Use only code you trust. The client signs the binary for the slot the watch requests. A failed trial can still spend the version.
 4. Open BLE on just one watch. On the installed clock press KEY3 on the minutes page. Tap **Set local time** or **Set time and upload**. Grant Nearby devices access and tap again if prompted. Leave the app open. Check the watch after the staging receipt or any interruption. Time can change even if the upload fails.
 
 See the [protocol](../ble/README.md#host) for receipt limitations. A peer can impersonate the watch. The phone requests high connection priority and uses the [negotiated MTU](https://developer.android.com/reference/android/bluetooth/BluetoothGatt#requestMtu(int)) up to 247. Below 75 the time command cannot fit.

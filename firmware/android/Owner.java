@@ -19,13 +19,26 @@ final class Owner {
         return c.getSharedPreferences(NAME, 0).contains("seed");
     }
 
-    static void save(Context c, byte[] key) throws Exception {
+    private static SecretKey wrappingKey() throws Exception {
+        KeyStore store = KeyStore.getInstance(STORE);
+        store.load(null);
+        return (SecretKey) store.getKey(NAME, null);
+    }
+
+    private static SecretKey generate() throws Exception {
         KeyGenerator generator = KeyGenerator.getInstance("AES", STORE);
         generator.init(new KeyGenParameterSpec.Builder(NAME,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());
+        return generator.generateKey();
+    }
+
+    static void save(Context c, byte[] key) throws Exception {
+        // Reuse the wrapping key with a fresh IV. Until the preference
+        // transaction completes the old ciphertext needs that same key.
+        SecretKey current = wrappingKey();
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, generator.generateKey());
+        cipher.init(Cipher.ENCRYPT_MODE, current == null ? generate() : current);
         if (!c.getSharedPreferences(NAME, 0).edit()
                 .putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
                 .putString("seed", Base64.encodeToString(cipher.doFinal(key), Base64.NO_WRAP))
@@ -34,10 +47,8 @@ final class Owner {
 
     static byte[] load(Context c) throws Exception {
         var prefs = c.getSharedPreferences(NAME, 0);
-        KeyStore store = KeyStore.getInstance(STORE);
-        store.load(null);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, (SecretKey) store.getKey(NAME, null),
+        cipher.init(Cipher.DECRYPT_MODE, wrappingKey(),
                 new GCMParameterSpec(128, Base64.decode(prefs.getString("iv", ""), 0)));
         return cipher.doFinal(Base64.decode(prefs.getString("seed", ""), 0));
     }

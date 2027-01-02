@@ -20,10 +20,15 @@ public final class Client {
             out.writeShort(frame.length);
             out.write(frame);
         }
-        if (!wire.committed() || wire.matches(status)) throw new AssertionError();
+        if (!wire.commitPrepared() || wire.matches(status)) throw new AssertionError();
         java.nio.ByteBuffer.wrap(status).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                 .putInt(8, app.length + 576).put(12, (byte) 1);
         if (!wire.matches(status)) throw new AssertionError();
+        for (int at : new int[]{3, 4, 8, 12}) {
+            status[at] ^= 1;
+            if (wire.matches(status)) throw new AssertionError();
+            status[at] ^= 1;
+        }
         out.flush();
     }
 }

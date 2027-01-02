@@ -120,7 +120,7 @@ final class Wire {
         return frame;
     }
 
-    boolean committed() { return image != null && offset > image.length; }
-    boolean matches(byte[] value) { return committed() && Arrays.equals(receipt, value); }
+    boolean commitPrepared() { return image != null && offset > image.length; }
+    boolean matches(byte[] value) { return commitPrepared() && Arrays.equals(receipt, value); }
     int progress() { return image == null ? 0 : 100 * offset / image.length; }
 }

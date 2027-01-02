@@ -106,14 +106,29 @@ public final class Main extends Activity {
         files[request] = null;
         String name = request == 0 ? "a.bin" : "b.bin";
         pick[request].setText("Choose " + name);
-        try (InputStream input = getContentResolver().openInputStream(data.getData())) {
-            byte[] app = input.readNBytes(Wire.MAX + 1);
-            if (app.length < 10 || app.length > Wire.MAX) throw new IllegalArgumentException();
-            files[request] = app;
-            pick[request].setText(name + "  ·  " + app.length + " bytes");
-        } catch (Exception e) {
-            message.setText("Could not load " + name + ". Check the file and slot size.");
-        }
+        busy(true);
+        message.setText("Reading " + name + "…");
+        new Thread(() -> {
+            byte[] bytes = null;
+            try (InputStream input = getContentResolver().openInputStream(data.getData())) {
+                byte[] app = input.readNBytes(Wire.MAX + 1);
+                if (app.length >= 10 && app.length <= Wire.MAX) bytes = app;
+            } catch (Exception ignored) {
+                bytes = null;
+            }
+            byte[] selected = bytes;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy(false);
+                files[request] = selected;
+                if (selected == null) {
+                    message.setText("Could not load " + name + ". Check the file and slot size.");
+                } else {
+                    message.setText("Loaded " + name);
+                    pick[request].setText(name + "  ·  " + selected.length + " bytes");
+                }
+            });
+        }).start();
     }
 
     private void busy(boolean value) {
@@ -209,13 +224,17 @@ public final class Main extends Activity {
             handler.removeCallbacks(timeout);
             try {
                 if (scanner != null) scanner.stopScan(results);
-                if (link != null) link.disconnect();
+                if (link != null) {
+                    try {
+                        link.disconnect();
+                    } finally {
+                        link.close();
+                    }
+                }
             } catch (SecurityException ignored) {
                 // Nearby device access was revoked during the session.
-            } finally {
-                if (link != null) link.close();
             }
-            message.setText(wire != null && wire.committed() ?
+            message.setText(wire != null && wire.commitPrepared() ?
                     "The trial may be staged. Check the watch before retrying." : result);
             busy(false);
         }
@@ -283,7 +302,7 @@ public final class Main extends Activity {
         void send() {
             byte[] frame = wire.next(mtu);
             if (frame != null) {
-                if (number != 0) message.setText(wire.committed() ? "Awaiting receipt…"
+                if (number != 0) message.setText(wire.commitPrepared() ? "Awaiting receipt…"
                         : "Sending version " + number + "  ·  " + wire.progress() + "%");
                 check(link.writeCharacteristic(write, frame,
                         BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS);
