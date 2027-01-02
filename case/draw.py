@@ -280,7 +280,9 @@ def studio(meshes):
         ids = np.zeros((height, width), dtype=np.uint8)
         assert len(names) <= 256
         depth = np.full(ids.shape, -np.inf, dtype='f')
-        pixels = np.zeros((height, width, 3), dtype=np.uint8)
+        # Isolated clear sheets in the exploded view transmit the studio backdrop.
+        background = (237, 242, 240)
+        pixels = np.full((height, width, 3), background, dtype=np.uint8)
         def project_art(n):
             w, h = np.array(FIELD)*SCALE
             tex = Image.new('RGB', (w, h), color(n))
@@ -340,7 +342,7 @@ def studio(meshes):
             grain = (ids[rows] == names.index('Frame'))*4*np.cos(2*np.pi*z/.15)
             light = sheen[rows]+highlight+noise+grain
             plate = pixels[rows]+light[:, :, None]
-            bg = [237, 242, 240]-shadow[rows, :, None]*68
+            bg = background-shadow[rows, :, None]*68
             pixels[rows] = np.clip(np.where(solid[rows, :, None], plate, bg), 0, 255)
         image = Image.fromarray(pixels).resize((1920, round(height*.75)), Image.Resampling.LANCZOS)
         image.save(OUT/(key+'.png'))

@@ -75,7 +75,7 @@ The smallest order is [5 bare boards](https://cart.jlcpcb.com/quote) with [2 of 
 ## 5. When it arrives
 
 1. Cut the five tabs with flush cutters close to the frame, so the board does not bend. Nip the stubs off along their holes, file them flush and brush off the dust.
-2. Plug in the display and the pack. The [case guide](case/README.md) shows how.
+2. Let the board and the pack reach room temperature, then plug in the display and the pack. The [case guide](case/README.md) shows how.
 3. Load the bootloader over J4 with a US$12 [Raspberry Pi Debug Probe](https://www.raspberrypi.com/products/debug-probe/) and the cable in its box. It takes two commands and no soldering. Use the board test first. [Load the firmware](firmware/README.md#install-on-a-board) has the commands, which also repair a damaged bootloader.
 
 Buy the probe, [display](https://www.digikey.com/en/products/detail/sharp-microelectronics/LS013B7DH03/5300387), [pack](https://www.adafruit.com/product/1570) and case parts while the boards are made. None of them comes from the assembly house.
