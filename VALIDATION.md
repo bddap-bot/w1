@@ -21,17 +21,17 @@ IO4 is left out, as it allows.
 
 | ID | Status | Shown | Left for a built watch |
 | --- | --- | --- | --- |
-| W1 | Pass | 49.5 × 42 × 10.5 mm and 21.7 cm³. At the worst print error 50 × 42.4 × 10.82 mm and 22.94 cm³, in the case checks | |
-| W2 | Pass | Any 20 mm pass-through strap up to 1.05 mm thick, [case guide](case/README.md) | |
-| W3 | Hardware | Every opening has a film, filter or plug | 20 s under a tap, and after sweat and key wear |
-| W4 | Hardware | USB contacts have clamps rated 8 kV contact beside the socket. Every other opening is sealed, and the keys' grounded covers face it | The voltage left at the charger when a finger sparks to the closed watch |
-| W5 | Hardware | The model gives 42.11 °C on the strap side and rim with keys released, 42.21 °C with all held and 42.76 °C if the processor also drives them high. The glass faces away from the wrist | Measure surface temperatures under load and during charge cutoff. Check the lights behind their window |
+| W1 | Pass | Case checks give 46.68 × 42 × 10.906 mm and 21.382 cm³, including the wrist guard and lugs. The tolerance envelope is 47.16 × 42.4 × 11.27 mm and 22.535 cm³ | |
+| W2 | Pass | Two integral rails take a 20 mm pass-through strap up to 1.05 mm thick. The case checks probe both slots and bars. See the [case guide](case/README.md) | |
+| W3 | Hardware | The case checks probe sheet bonds, film coverage, port seals, vent and USB collar | Check for water after sweat, 20 s under a tap, key cycling and USB resealing |
+| W4 | Hardware | USB pads have ground or [TPD1E05U06](https://www.ti.com/lit/ds/symlink/tpd1e05u06.pdf) clamps rated 12 kV contact and 15 kV air. The case checks probe the insulating collar and seals | The voltage left at the charger when a finger sparks to the closed watch |
+| W5 | Hardware | The case checks screen 370 mW on battery, 430 mW on USB and 605 mW during charge. Sustained charging at this load exceeds 43 °C in the model | Check the back, rim, lens, U4 and cell through cutoff and restart. Check emitters behind their windows |
 
 ## Display and time
 
 | ID | Status | Shown | Left for a built watch |
 | --- | --- | --- | --- |
-| T1 | Pass | LS013B7DH03: reflective, 128 × 128, 23.04 × 23.04 mm (531 mm²). Eleven full frames a second | |
+| T1 | Pass | LS013B7DH03, reflective, 128 × 128 at eleven full frames a second. The case checks project the 23.04 mm active square through the lens throughout the allowed display adjustment | |
 | T2 | Firmware | 0.4 s a day in the trim model. Signed time advanced through a simulated update, confirmation and rollback | Measure drift, reset losses and retained SRAM |
 | T3 | Hardware | 81 days at typical currents, where 75 leaves the 25% to spare | Current asleep, over several days |
 
@@ -39,19 +39,19 @@ IO4 is left out, as it allows.
 
 | ID | Status | Shown | Left for a built watch |
 | --- | --- | --- | --- |
-| IO1 | Hardware | Three side keys, 1.6 N click, film and reach in the case checks. At 2.7 V on V3 with pull-ups enabled, calculated margins are at least 0.36 V pressed and 0.79 V released | Feel through the film, contact bounce and leakage |
-| IO2 | Hardware | SW4 behind a 1.7 mm guard hole. It cuts the processor's power | Reach with a paper clip, no accidental press |
+| IO1 | Hardware | Three captive keys. See the margins for switch logic levels. At 45° and 4 N the pad model delivers ≥2.195 N against 2.138 N to click. A flat 30° press can miss or hit a neighbour. See the [section](case/README.md#key-section--io1-and-io2) | Measure force, click and release on each key. Check bounce, leakage, wrist and sleeve contact |
+| IO2 | Hardware | SW4 cuts processor power. The guarded film model takes a rounded 0.9 mm probe reaching 2.57 mm at 2.91 N | Check paper clip reach, puncture and accidental presses |
 | IO3 | Hardware | u-blox BMD-340 at the board edge, no copper within 4.7 mm of it where its maker asks 4.4 | Phone interoperability and a link at 5 m, worn |
 | IO4 | **Left out** | See [below](#nfc) | |
 | IO5 | Pass | LIS2DW12 with its interrupt on a wake-capable pin | |
 | IO6 | Hardware | LIS2MDL, distances from steel, magnets and currents in the margins | Heading after calibration, band fitted |
-| IO7 | Pass | LPS22HH under a filtered hole | |
-| IO8 | Pass | VEML3328 under clear film | |
-| IO9 | Hardware | PDM microphone, 16 kHz, its own hole, tube and film | Recorded speech at 30 cm |
-| IO10 | Hardware | 60 dB(A) at 10 cm with a 10 dB allowance for the case | Sound level, cased |
-| IO11 | Hardware | 6.9 lux at 50 cm after ten minutes, with the dimmest LEDs and half the light lost | Lux at 50 cm for ten minutes |
-| IO12 | Hardware | RGB light behind clear film on the face | Blue and green seen in daylight |
-| IO13 | Hardware | Sends 4.2 m through 80% film. Receives from 2.4 m typically, 1.3 m with the weakest parts | Both distances with an ordinary remote and receiver |
+| IO7 | Pass | LPS22HH shares the cavity with the SF2 filter. The case checks probe the open air path and filter gaps | |
+| IO8 | Pass | The full VEML3328 outline and registration allowance project through clear polyester | |
+| IO9 | Hardware | PDM microphone, 16 kHz. The case checks probe the board hole, tube, film and lens opening | Recorded speech at 30 cm |
+| IO10 | Hardware | Case estimate of 55.8 dB(A) at 10 cm including the film and 4 dB duct allowance | Sound level, cased |
+| IO11 | Hardware | D9 and D10 face clear edge film. The case checks probe beam clearance. The USB-powered estimate assumes 80% transmission through the edge film | Check transmission and lux at 50 cm for ten minutes |
+| IO12 | Hardware | The D12 projection clears the face under unprinted polyester | Blue and green seen in daylight |
+| IO13 | Hardware | D11 sends through the edge film. The 5 × 4.24 mm D8 receiver faces the lens. Both paths assume at least 80% transmission | Check transmission and both distances with an ordinary remote and receiver |
 | IO14 | Pass | MAX17048 within 50 mV once the load is light. U2 reports charging | |
 | IO15 | Pass | Six spare pins, V3 and ground on labelled pads | |
 
@@ -84,11 +84,11 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 
 | ID | Status | Shown | Left for a built watch |
 | --- | --- | --- | --- |
-| B1 | Hardware | Every connection is on the board | The board test, without a case |
+| B1 | Hardware | All electrical connections are on the board. The case checks account for the added parts | Test the bare board with only pack and display |
 | B2 | Pass | Board checks. [MANUFACTURING.md](MANUFACTURING.md) has the house's rules and [ORDER.md](ORDER.md) the files | |
 | B3 | Pass | All 49 order codes in stock for 15 boards. Display, pack and case parts on sale. One part is being discontinued and has a [named replacement](hardware/README.md#discontinued-parts). About 7 working days before shipping | |
-| B4 | Hardware | Two plugs and a case, 28 minutes by the [case guide](case/README.md) | One timed build |
-| B5 | Hardware | Case checks at ±0.2 mm | A print that closes |
+| B4 | Hardware | Two plugs and a prepared, fitted kit. The [assembly budget](case/README.md#final-assembly--b4) totals 28 minutes | Time a complete build |
+| B5 | Hardware | The case checks cover ±0.2 mm print error, soft supports, harness, flex and 10% pack swelling. Gauge and finish key stacks separately. Rehearse with the four-colour 3MF in the [case guide](case/README.md#trial-assembly) | Verify bridges, fit, glass support and closure on a print |
 | B6 | Pass | About $122 each for five, before shipping and tax: board 85, display 12, pack 6, case and strap 19 | |
 | B7 | Hardware | The margins. Typical values carry the allowance stated on their line | The [tightest](#tightest-margins), which depend on parts' worst cases adding up |
 | B8 | Hardware | Electrical and design rules give 0 errors and 0 warnings. Two independent checks compared each part with its data sheet, and its position and angle with the published rotation tables | The service's own preview, which needs the upload. [ORDER.md](ORDER.md#3-check-the-preview) says what to compare |
@@ -128,7 +128,7 @@ Measure these first on a built watch.
 | The display's common input above its supply in the same moment (E4) | 0.13 V, 63 µA | 0 V by the maker's table. A junction needs about 0.5 V to conduct |
 | The 3 V supply when every load starts at once (E3) | 2.72 V on a pack at cutoff. The power-fail cutoff acts at 2.63 V or lower | Panel 2.70 V |
 | Capacity between full charge and cutoff (usable range) | 86 mAh, from typical curves of this cell type | 84 mAh |
-| Strap side with USB at 5.5 V and every load on (W5) | 42.76 °C extrapolated at 26.86 K/W with all keys held against high outputs. At 28 K/W the estimate rises to 43.30 °C | 43 °C |
+| Strap side with USB at 5.5 V and every load on (W5) | The wrist model needs charge cutoff. The 430 mW sustained case permits 30.23 K/W above ambient | 43 °C |
 | A low from the debug probe against the processor's strongest pull (B9) | 0.284 of the 3 V supply, before the probe's own loss | 0.3 |
 | A low on the sensor bus at the light sensor (IO8) | 0.37 V, scaling the processor's rated drive to this load | 0.40 V |
 | Battery voltage reading with every load on (IO14) | 46 mV | 50 mV |
