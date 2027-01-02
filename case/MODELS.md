@@ -16,7 +16,11 @@ K means [KiCad packages3D](https://gitlab.com/kicad/libraries/kicad-packages3D),
 CC BY-SA 4.0 with the [electronic design exception](https://www.kicad.org/libraries/license/).
 The STEP faces retain their finish groups. W means original W1 geometry,
 MIT or Apache-2.0, drawn from the cited mechanical information. No supplier
-CAD with unresolved redistribution terms is bundled.
+CAD with unresolved redistribution terms is bundled. The search for direct
+manufacturer files with clear reuse terms did not yield usable STEP sources.
+For example, [ST](https://www.st.com/en/mems-and-sensors/lis2dw12.html)
+offers a choice of model providers. The next source is a matching KiCad
+package, followed by the part drawing when the library lacks a match.
 
 | Footprint or assembly | Model source | Licence |
 | --- | --- | --- |

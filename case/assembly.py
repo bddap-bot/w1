@@ -55,12 +55,13 @@ def details(name, solid, original):
         return {'foil':mesh(pouch), 'amber':mesh(w.box(a-2*fold,a,y,b,z+.04,c-.04,.35)),
                 'tin':mesh(w.box(x,x+fold*2,y,b,(z+c)/2-.1,(z+c)/2+.1,.24))}
     if name == 'PH':
-        # Two crimp inspection slots and the latch rib on the outside.
+        # Two crimp inspection slots on the outside.
         pitch = (a-x)/3
         slots = [w.centered_box((x+a)/2+i*pitch,(y+b)/2,pitch*.6,(b-y)*.65,z-1,z+.5)
                  for i in (-.5,.5)]
         return {'ivory':mesh(solid.cut(*slots)), 'tin':mesh(cq.Compound.makeCompound(
-            [s.translate((0,0,1.4)) for s in slots]).intersect(solid))}
+            [w.centered_box((x+a)/2+i*pitch,(y+b)/2,pitch*.5,(b-y)*.62,z+.37,z+.5)
+             for i in (-.5,.5)]))}
     if name == 'Tail':
         return {'flex':original}
     return {name:original}

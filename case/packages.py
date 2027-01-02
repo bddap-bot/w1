@@ -49,7 +49,8 @@ def step(library):
         filename = Path(folder)/'model.step'
         filename.write_bytes(archive.read(archive.namelist()[0]))
         reader.ReadFile(str(filename))
-        assert reader.Transfer(doc), path
+        if not reader.Transfer(doc):
+            raise ValueError(path)
     tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
     palette = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
     roots = TDF_LabelSequence()
@@ -59,7 +60,8 @@ def step(library):
         shape = cq.Shape.cast(tool.GetShape_s(roots.Value(i)))
         for face in shape.Faces():
             color = Quantity_Color()
-            assert palette.GetColor(face.wrapped, XCAFDoc_ColorType.XCAFDoc_ColorSurf, color), path
+            if not palette.GetColor(face.wrapped, XCAFDoc_ColorType.XCAFDoc_ColorSurf, color):
+                raise ValueError(path)
             faces[FINISH[round(color.Red()*100)]].append(face)
     return {key: cq.Compound.makeCompound(group) for key, group in faces.items()}
 
@@ -129,7 +131,7 @@ def drawn(fp, library):
             shapes['gold'].append(box(x, x+1.02, y, y+.27, .52, .54))
     elif fp == 'S2B-PH-SM4-TB':
         # Offset origin, rear recess and the PH insertion volume from the fit model.
-        shapes[body].append(box(-u,u,-4.4,3.2,.08,h,.11).cut(
+        shapes[body].append(box(-u,u,-v-.6,v-.6,.08,h,.11).cut(
             box(-3.15,3.15,1.6,4,-1,h+1), box(-2.94,2.94,-5,.45,.34,4.86),
             box(-1.6,1.6,-5,-1,4,h+1)))
         for x in (-1,1):
@@ -146,9 +148,12 @@ def drawn(fp, library):
         shapes['gold'].append(disk(0,0,.74,h-.17,h-.025))
         shapes['ivory'].append(box(u-.1,2.1,-.55,.55,.7,1.3,.12))
     elif fp == 'LGA-5_3.5x2.65_Mic':
-        shapes['substrate'].append(shell(.08,.24))
+        hole, = (pad for pad in find(library,'pad') if pad[2] == 'np_thru_hole')
+        x,y = map(float, one(hole,'at')[1:3])
+        radius = float(one(hole,'drill')[1])/2
+        shapes['substrate'].append(shell(.08,.24).cut(disk(x,-y,radius,0,.3)))
         shapes[body].append(shell(.24,h,.32))
-        shapes['gold'].append(w.ring(-.71,0,.62,.32,0,.08))
+        shapes['gold'].append(w.ring(x,-y,.62,radius+.02,0,.08))
     elif fp in ('VEMD2023SLX01', 'CUW_Y3SH_B2', 'VSMY14940'):
         shapes[body].append(shell(.08,h,.12))
         color = {'VEMD2023SLX01':'ir','VSMY14940':'optic'}.get(fp,'phosphor')
@@ -191,7 +196,7 @@ def package(fp):
     assert any(Polygon(t[:,:2]).distance(Point(px,py)) < .001 for t in feet), fp
     if 'mark' in groups and fp in LIBRARY:
         mark = groups['mark'].bounds.mean(0)[:2]
-        assert mark @ [px,py] > 0, fp
+        assert all(a*b > 0 for a,b in zip(mark, (px,py)) if b), fp
     return groups, body, np.array([px,py,0,1])
 
 

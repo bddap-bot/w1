@@ -70,11 +70,11 @@ function layers() {
   }
   plane.constant = frame.min.x + (frame.max.x - frame.min.x + 1) * Number($('#cut').value) / 100
   label.textContent = bare ? 'Board' : charging ? 'Charging' : $('#open').checked ? 'Open' : 'Closed'
-  render()
+  resize()
 }
 function resize() {
   const w = Math.max(1, area.clientWidth), h = Math.max(1, area.clientHeight)
-  renderer.setSize(w,h)
+  if (canvas.clientWidth !== w || canvas.clientHeight !== h) renderer.setSize(w,h)
   const k = span * ($('#board').checked ? .57 : .79 + .18 * $('#spread').value / 100) / Math.min(w,h)
   Object.assign(camera, {left:-w*k, right:w*k, top:h*k, bottom:-h*k})
   camera.updateProjectionMatrix()
@@ -202,7 +202,6 @@ document.querySelectorAll('input').forEach(input => input.oninput = () => {
   if (input.id === 'board' && input.checked) $('#open').checked = $('#charge').checked = false
   if (input.id === 'open' || input.id === 'charge') $('#board').checked = false
   layers()
-  resize()
 })
 controls.addEventListener('change', render)
 new ResizeObserver(resize).observe(area)
