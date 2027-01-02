@@ -59,3 +59,15 @@ face print and sample LCD image illustrate the window layout. The generated
 studio panorama and artwork are original W1 assets under the same terms as
 the case. The viewer batches components by finish and side, draws on demand
 and limits the drawing buffer to 1.5 pixels per CSS pixel.
+
+## Cycles stills
+
+Run `python3 case/stills.py` from the repository root with Nix available.
+It rebuilds the case and loads the embedded viewer meshes, finishes and maps
+in headless Blender. The camera and section use the generated geometry.
+Cycles uses a fixed seed, a supported compute device when available and
+CPU otherwise. The output in `dist/stills/` includes `closed.png` on a desk,
+`exploded.png`, `front.png`, `rear.png` and `button.png`. The desk shot
+continues the free strap ends out of frame. The section shows the actuator
+and its housing, with a solid fill for the board core. These illustrations
+use the same simplifications as the viewer.
