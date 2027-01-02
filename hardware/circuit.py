@@ -77,7 +77,7 @@ ITEMS = {
     'sounder': two('PKMCS0909E4000', 'Murata', 'PKMCS0909E4000-R1', 'C910763', 'PKMCS0909E', 'SMD 9x9'),
     'ir_rx': Item('VSOP38338', 'Vishay', 'VSOP38338', 'C192566', 'VSOP38338', 'QFN 2x2',
                   numbered('NC VS OUT NC NC GND IN GND')),
-    'photodiode': Item('VEMD2023SLX01', 'Vishay', 'VEMD2023SLX01', 'C3211050', 'VEMD2023SLX01', 'side view',
+    'photodiode': Item('TEMD5110X01', 'Vishay', 'TEMD5110X01', 'C5137027', 'TEMD5110X01', '5x4.24',
                        named('K A')),
     'ir_led': Item('VSMY14940', 'Vishay', 'VSMY14940', 'C511069', 'VSMY14940', 'side view', named('A K')),
     'white_led': Item('CUW Y3SH.B2', 'ams OSRAM', 'CUW Y3SH.B2-GFJD-5J6T-Z242-20-R18-Z', 'C6542228',
@@ -111,10 +111,10 @@ ITEMS = {
     '100n': two('100nF 16V X7R', 'Samsung', 'CL05B104KO5NNNC', 'C1525', 'C_0402', '0402'),
     '10n_x7r': two('10nF 50V X7R', 'Samsung', 'CL05B103KB5NNNC', 'C15195', 'C_0402', '0402'),
     '10n': two('10nF 50V C0G 1%', 'YAGEO', 'CC0603FRNPO9BN103', 'C7500385', 'C_0603', '0603'),
-    '330p': two('330pF 50V C0G', 'YAGEO', 'CC0402JRNPO9BN331', 'C107006', 'C_0402', '0402'),
+    '470p': two('470pF 50V C0G', 'YAGEO', 'CC0402JRNPO9BN471', 'C106259', 'C_0402', '0402'),
     '12p': two('12pF 50V C0G', 'FH', '0402CG120J500NT', 'C1547', 'C_0402', '0402'),
+    '1R': res('1R 1%', '0402WGF100KTCE', 'C25086'),
     '100R': res('100R 1%', '0402WGF1000TCE', 'C25076'),
-    '200R': res('200R 1%', '0402WGF2000TCE', 'C25087'),
     '1k': res('1k 1%', '0402WGF1001TCE', 'C11702'),
     '2k15': res('2.15k 1%', '0402WGF2151TCE', 'C25878'),
     '4k3': res('4.3k 1%', '0402WGF4301TCE', 'C25899'),
@@ -122,6 +122,7 @@ ITEMS = {
     '10k': res('10k 1%', '0402WGF1002TCE', 'C25744'),
     '16k2': res('16.2k 1%', '0402WGF1622TCE', 'C27176'),
     '100k': res('100k 1%', '0402WGF1003TCE', 'C25741'),
+    '130k': res('130k 1%', '0402WGF1303TCE', 'C52929'),
     '1M18': res('1.18M 1%', 'CRCW04021M18FKED', 'C2078625', 'Vishay'),
     '4M7': res('4.7M 1%', 'RTT024704FTH', 'C159024', 'RALEC'),
 }
@@ -149,12 +150,13 @@ add('D3', 'esd', 'CC2 GND')
 add('C1', '4u7', 'VBUS GND')
 
 # Charger with power path: 4.1 V, so its tolerance stays below the pack's 4.2 V,
-# and 59 mA charge.
+# 500 mA from USB and 59 mA charge.
 add('U2', 'charger', 'SYS BAT STAT2_IC CHG_OFF GND TS ILIM ISET STAT1_IC VBUS GND')
-add('R3', '100k', 'ILIM GND')
+add('R3', '130k', 'ILIM GND')
 add('R4', '5k1', 'ISET GND')
 add('R5', '10k', 'TS GND')
 add('C2', '10u', 'SYS GND')
+add('C34', '10u', 'SYS GND')
 add('C4', '4u7', 'BAT GND')
 add('R6', '2k15', 'STAT1_IC STAT1')
 add('R7', '2k15', 'STAT2_IC STAT2')
@@ -171,6 +173,10 @@ add('R10', '16k2', 'SETB GND')
 add('R11', '10k', 'VT TEMP_OK')
 add('R56', '1M18', 'TEMP_OK CHG_OK')
 add('C28', '220n', 'CHG_OK GND')
+# A refusal or an unplugged cable empties C28 at once, so no replug inherits an
+# old permission. R58 halves what Q6 sees of U4's low level.
+add('D14', 'small_schottky', 'TEMP_OK CHG_OK')
+add('R58', '1M18', 'CHG_OK GND')
 add('Q6', 'nfet', 'CHG_OK GND CHG_OFF')
 add('R12', '100k', 'VBUS CHG_OFF')
 add('R13', '100k', 'CHG_OFF GND')
@@ -181,13 +187,18 @@ add('R55', '2k15', 'USB_ND USB_N')
 # falls below V3, so C3 and not SYS feeds U3 while V3 runs down. Diodes from V3
 # to SYS would leak more into V3 than a sleeping watch uses.
 add('U15', 'ideal_diode', 'SYS GND V3 GND GND LDO_IN')
-add('C3', '1u', 'LDO_IN GND')
+# R59 holds the pack's plug-in surge below U15's pulse rating.
+add('R59', '1R', 'LDO_IN C3_R')
+add('C3', '1u', 'C3_R GND')
+# U3 itself drains C3 faster than a sleeping watch drains V3.
+add('D4', 'small_schottky', 'LDO_IN V3')
 # The recovery button holds EN low, which removes power from the processor
 # whatever its firmware has configured.
 add('U3', 'ldo', 'LDO_IN GND EN - V3')
 add('R14', '100k', 'SYS EN')
 add('C6', '100n', 'EN GND')
-add('SW4', 'key', 'EN EN GND GND')
+add('R57', '100R', 'EN EN_SW')
+add('SW4', 'key', 'EN_SW EN_SW GND GND')
 add('C7', '10u', 'V3 GND')
 add('C8', '10u', 'V3 GND')
 add('U5', 'gauge', 'GND BAT BAT GND - GND SCL SDA GND')
@@ -210,7 +221,8 @@ for i in (1, 2, 3):
 
 # Display. Its inputs may never rise above its supply, so buffers on that supply
 # drive all five. SCS is AC coupled so a stuck processor pin cannot stop the COM
-# inversion, which the comparator oscillator drives whenever DISP is high.
+# inversion, which the comparator oscillator drives whenever DISP is high. DISP
+# itself enables the oscillator, so the two agree even if LCD_DISP floats.
 add('J3', 'lcd', 'GND GND V3 V3 V3 DISP COM SCS SI SCLK GND')
 add('C13', '1u', 'V3 GND')
 add('C14', '1u', 'V3 GND')
@@ -218,14 +230,14 @@ add('U6', 'buffer', 'SCS_AC GND LCD_DISP DISP V3 SCS')
 add('C15', '100n', 'V3 GND')
 add('U16', 'buffer', 'LCD_SI GND LCD_SCLK SCLK V3 SI')
 add('C31', '100n', 'V3 GND')
-add('U17', 'buffer', 'LCD_COM GND LCD_DISP OSC_ON V3 COM')
+add('U17', 'buffer', 'LCD_COM GND DISP OSC_ON V3 COM')
 add('C33', '100n', 'V3 GND')
 add('R54', '1k', 'LCD_SCS SCS_R')
 add('C16', '1u', 'SCS_R SCS_AC')
 add('R21', '100k', 'SCS_AC GND')
 add('D7', 'small_schottky', 'SCS_AC GND')
 add('R22', '1M18', 'LCD_DISP GND')
-add('C17', '330p', 'DISP GND')
+add('C17', '470p', 'DISP GND')
 add('R23', '100k', 'LCD_SCLK GND')
 add('R24', '100k', 'LCD_SI GND')
 add('R25', '2k15', 'OSC_ON VOSC')
@@ -240,8 +252,8 @@ add('C19', '10n', 'OSC_N GND')
 add('R53', '100k', 'LCD_COM COM_SENSE')
 
 # Sensors share one always-powered 100 kHz bus.
-add('R30', '200R', 'SDA_MCU SDA')
-add('R31', '200R', 'SCL_MCU SCL')
+add('R30', '100R', 'SDA_MCU SDA')
+add('R31', '100R', 'SCL_MCU SCL')
 add('R32', '2k15', 'V3 SDA')
 add('R33', '2k15', 'V3 SCL')
 add('U8', 'accel', 'SCL V3 V3 SDA - GND GND GND V3 V3 - MOTION_IRQ')
@@ -263,8 +275,8 @@ add('C25', '100n', 'MIC_EN GND')
 add('U14', 'buffer', 'MIC_CLK GND GND - MIC_EN MIC_CK')
 add('R35', '5k1', 'MIC_D MIC_DATA')
 
-add('R37', '100R', 'BUZZ_A BZ_A')
-add('R38', '100R', 'BUZZ_B BZ_B')
+add('R37', '1k', 'BUZZ_A BZ_A')
+add('R38', '1k', 'BUZZ_B BZ_B')
 add('C26', '1u', 'BZ_A BZ_C')
 add('R39', '100k', 'BZ_C BZ_B')
 add('BZ1', 'sounder', 'BZ_C BZ_B')

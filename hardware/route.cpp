@@ -367,7 +367,7 @@ int main(int argc, char **argv) {
             int c = conflicts(n, true); bad += c; fail += failed[n];
             if (c || failed[n]) next.push_back(n), who += " " + nets[n].name + spot(n);
         }
-        if (it % 5 == 0 || next.empty()) fprintf(stderr, "%d: %zu nets in conflict, %d cells, %d failed, pressure %.2f%s\n", it, next.size(), bad, fail, pressure, next.size() < 16 ? who.c_str() : "");
+        if (it % 10 == 0 || next.empty()) fprintf(stderr, "%d: %zu nets in conflict, %d cells, %d failed, pressure %.2f%s\n", it, next.size(), bad, fail, pressure, next.size() < 40 ? who.c_str() : "");
         if (next.empty()) { polish(order, atoi(argv[5]), rng); stitch(2); save(argv[2]); return 0; }
         pressure = min(pressure * 1.2f, 100.f);
         shuffle(next.begin(), next.end(), rng);

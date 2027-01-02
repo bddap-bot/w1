@@ -12,7 +12,9 @@ from uuid import NAMESPACE_URL, uuid5
 from circuit import HERE, PADS, PARTS, nets
 from sexp import dump, find, one, parse, text
 
-WIDTH, HEIGHT, THICKNESS, CORNER = 45.7, 34.0, 0.8, 1.0
+WIDTH, HEIGHT, THICKNESS, CORNER = 39.6, 34.0, 0.8, 1.0
+# The display's tail folds through this slot to its connector on the rear.
+TAIL_SLOT, SLOT_CORNER = (30.4, 16.95, 32.0, 23.65), .5
 ANTENNA = 4.70  # u-blox BMD-340 fig. 16 clears 4.40 board wide; 0.3 more for module and placement tolerance
 ORIGIN = 100.0, 100.0 + HEIGHT
 LAYERS = ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']
@@ -27,13 +29,13 @@ CATHODE_BAR, MARK_REACH, MARK_GAP = .60, 3.0, .30
 BODY = ('fp_line', 'fp_rect', 'fp_poly')
 PAD_X = {label: 1.9 + 2.5*i for i, label in enumerate(PADS)}
 
-WORDS = [('+', 35.05, 17.2, 'B'), ('-', 40.05, 17.2, 'B'), ('github.com/bddap-bot/w1', 14.3, 20.0, 'F')]
+WORDS = [('+', 10.5, 6.15, 'B'), ('-', 15.5, 6.15, 'B'), ('github.com/bddap-bot/w1', 14.3, 20.0, 'F')]
 
 # The frame is square and the board sits in its middle. Tabs sit where no part
 # is near the edge; each names its edge in perimeter() and its middle.
 FRAME, SLOT, TAB = 72.0, 2.0, 5.0
 FRAME_X, FRAME_Y = (WIDTH-FRAME)/2, (HEIGHT-FRAME)/2
-TABS = [(0, (11.0, 0)), (0, (25.6, 0)), (4, (37.2, HEIGHT)), (4, (26.2, HEIGHT)), (6, (0, 23.5))]
+TABS = [(0, (9.0, 0)), (0, (20.2, 0)), (4, (24.4, HEIGHT)), (4, (14.4, HEIGHT)), (6, (0, 23.5))]
 BITE, BITE_PITCH, BITE_INSET = .60, .85, .10
 
 
@@ -134,6 +136,8 @@ def pad_outlines():
         x, y = PAD_X[name], PAD_Y
         yield (f'TP_{name}.1', net, 'B', (x, y),
                [(x+PAD_SIZE/2*cos(i*pi/24), y+PAD_SIZE/2*sin(i*pi/24)) for i in range(48)])
+    x0, y0, x1, y1 = TAIL_SLOT
+    yield 'slot.x', '-', None, ((x0+x1)/2, (y0+y1)/2), [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     for i, (x, y) in enumerate(tab_holes()):
         yield f'tab{i}.x', '-', None, (x, y), [(x+BITE/2*cos(k*pi/12), y+BITE/2*sin(k*pi/12)) for k in range(24)]
 
@@ -236,8 +240,11 @@ def marked(part):
     return '1' if '1' in part.pins and 'MP' not in part.pins and not set(part.pins.values()) <= {'1', '2'} else None
 
 
-def pin_marks(where):
-    """The assembler follows these over the placement file, so each sits nearer its own pin than any other."""
+def mark_spots(where, vias):
+    """Yield centre, side, part, direction and width of each first-pin mark.
+
+    The assembler follows these over the placement file, so each sits nearer its own pin than any other.
+    """
     def apart(a, b):
         return hypot(max(0, a[0]-b[2], b[0]-a[2]), max(0, a[1]-b[3], b[1]-a[3]))
 
@@ -245,7 +252,7 @@ def pin_marks(where):
     for name, _, side, _, outline in pad_outlines():
         if side:
             lands[side].setdefault(name, (*map(min, zip(*outline)), *map(max, zip(*outline))))
-    vias = [(float(r['x1']), float(r['y1']))*2 for r in route_rows() if r['kind'] == 'via']
+    vias = [via*2 for via in vias]
     bodies = extents(where)
     steps = [i*.05 for i in range(-60, 61)]
     offsets = sorted(((x, y) for x in steps for y in steps if hypot(x, y) < MARK_REACH), key=lambda o: hypot(*o))
@@ -281,7 +288,13 @@ def pin_marks(where):
         assert found, f'no room to mark the first pin of {ref}'
         x, y, *_, tilt, size = found
         drawn[side].append(bounds(x, y, tilt, size))
-        yield mark(*found)
+        yield found
+
+
+def pin_marks(where):
+    vias = [(float(r['x1']), float(r['y1'])) for r in route_rows() if r['kind'] == 'via']
+    for spot in mark_spots(where, vias):
+        yield mark(*spot)
 
 
 def perimeter():
@@ -321,6 +334,13 @@ def outline():
     for a, b in [((left, bottom), (right, bottom)), ((right, bottom), (right, top)),
                  ((right, top), (left, top)), ((left, top), (left, bottom))]:
         line(a, b)
+    x0, y0, x1, y1 = TAIL_SLOT
+    r, c = SLOT_CORNER, SLOT_CORNER*(1-cos(pi/4))
+    for a, b in [((x0+r, y0), (x1-r, y0)), ((x1, y0+r), (x1, y1-r)), ((x1-r, y1), (x0+r, y1)), ((x0, y1-r), (x0, y0+r))]:
+        line(a, b)
+    for a, m, b in [((x1-r, y0), (x1-c, y0+c), (x1, y0+r)), ((x1, y1-r), (x1-c, y1-c), (x1-r, y1)),
+                    ((x0+r, y1), (x0+c, y1-c), (x0, y1-r)), ((x0, y0+r), (x0+c, y0+c), (x0+r, y0))]:
+        arc(a, m, b)
     half = TAB/2+SLOT/2
     runs, run = [], []
     for index, (start, end, centre) in enumerate(perimeter()):

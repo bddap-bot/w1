@@ -86,12 +86,12 @@ def copper():
               for r in rows if r['kind'] != 'via']
     report('component hole to tracks', min(gap(t, h[1])-w for t, w in tracks for h in holes), RULES['hole_copper'])
     report('narrowest track', 2*min(w for _, w in tracks), RULES['track'])
-    count('slits in one net between its own tracks', slits(rows, lands))
+    count('slits in one net between its own tracks',
+          sorted(f'{net} {layer} {x:.2f} {y:.2f}' for net, layer, (x, y), _, _ in slits(rows, lands)))
 
 
 def slits(rows, lands):
-    """Parallel tracks of one net closer than SLIT with bare board between them."""
-    found = []
+    """Yield net, layer, ends and width of bare board left between parallel tracks of one net closer than SLIT."""
     tracks = [(r['net'], r['kind'], [(float(r['x1']), float(r['y1'])), (float(r['x2']), float(r['y2']))], float(r['width'])/2)
               for r in rows if r['kind'] != 'via']
     for i, (net, layer, a, wa) in enumerate(tracks):
@@ -113,9 +113,9 @@ def slits(rows, lands):
                         or any(r['net'] == net and hypot(at[0][0]-float(r['x1']), at[0][1]-float(r['y1'])) <= RULES['via']/2
                                for r in rows if r['kind'] == 'via')
                         or any(n == net and side == layer[0] and gap(at, p) == 0 for _, n, side, p in lands if near(at, p, .5))):
-                    found.append(f'{net} {layer} {at[0][0]:.2f} {at[0][1]:.2f}')
+                    side = d0/2+(wa-wb)/2*(1 if d0 > 0 else -1)
+                    yield net, layer, *((x0+s*ux-side*uy, y0+s*uy+side*ux) for s in (lo, hi)), open_
                     break
-    return sorted(found)
 
 
 def parts():
