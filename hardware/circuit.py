@@ -21,6 +21,7 @@ class Item:
 @dataclass(frozen=True)
 class Part:
     item: Item
+    role: str
     nets: dict  # pad -> net, '-' for a deliberate open
 
     @property
@@ -129,12 +130,77 @@ ITEMS = {
 PARTS = {}
 
 
+def role(item, nets):
+    """Function in this circuit, including where one order code has several uses."""
+    a, b = nets[:2]
+    if ITEMS[item].footprint.startswith('C_'):
+        return {
+            'XL1': 'Crystal load', 'XL2': 'Crystal load', 'EN': 'Supply startup delay',
+            'CHG_OK': 'Hold charging off during startup', 'SCS_R': 'AC couple chip select',
+            'DISP': 'Filter display enable', 'OSC_N': 'LCD inversion timing',
+            'BZ_A': 'Block DC to sounder', 'IR_TX': 'Block steady IR drive',
+            'MAG_C1': 'Compass reservoir',
+        }.get(a, f'Decouple {a}')
+    if ITEMS[item].footprint.startswith('R_'):
+        if b == 'TEMP_OK':
+            return 'Pull up temperature interlock'
+        if b == 'EN':
+            return 'Enable the regulator'
+        if b == 'CHG_OFF':
+            return 'Disable charging by default'
+        if a == 'LCD_COM':
+            return 'Sense LCD inversion' if b == 'COM_SENSE' else 'LCD oscillator feedback'
+        if b == 'VOSC':
+            return 'Feed LCD oscillator'
+        if b == 'OSC_P':
+            return 'Bias LCD oscillator'
+        if a == 'V3' and b in ('SDA', 'SCL'):
+            return f'Pull up {b}'
+        if a == 'RESET':
+            return f'Pull up {a}'
+        if a.endswith('_SW'):
+            return f'Limit {b} switch current'
+        if a.endswith('_R') and b.endswith('_K'):
+            return f'Limit {a[:-2].lower()} LED current'
+        return {
+            'CC1': 'USB-C sink identification', 'CC2': 'USB-C sink identification',
+            'ILIM': 'Program charger input limit and voltage', 'ISET': 'Set charge current',
+            'TS': 'Bias charger temperature input', 'VBUS': 'Feed thermostat',
+            'SETA': 'Set temperature trip A', 'SETB': 'Set temperature trip B',
+            'TEMP_OK': 'Delay charge enable', 'CHG_OFF': 'Bias charger disable input',
+            'LCD_SCS': 'Limit chip select current', 'OSC_P': 'Bias LCD oscillator',
+            'BUZZ_A': 'Limit sounder current', 'BUZZ_B': 'Limit sounder current',
+            'BZ_C': 'Discharge sounder', 'IR_EN': 'Filter IR receiver supply',
+            'WHITE_SET': 'Set torch current', 'V3': 'Limit IR emitter current',
+        }.get(a, f'Pull down {a}' if b == 'GND' else f'Limit current on {a}')
+    if item == 'buffer':
+        return 'Isolate microphone clock' if a == 'MIC_CLK' else f'Buffer {a} and {nets[2]}'
+    return {
+        'module': 'Processor and Bluetooth radio', 'usb': 'USB-C power input',
+        'esd': f'Clamp ESD on {a}', 'charger': 'Charge cell and supply system',
+        'pack': 'Battery connection', 'thermostat': 'Inhibit charging outside temperature limits',
+        'ldo': 'Regulate 3 V rail', 'ideal_diode': 'Isolate regulator input on power loss',
+        'schottky': 'Clamp reverse regulator voltage', 'gauge': 'Estimate battery charge',
+        'crystal': 'Low power clock reference', 'swd': 'Programming and debug port',
+        'key': 'Cut processor power for recovery' if a == 'EN' else f'User button {a.split("_")[0]}',
+        'lcd': 'Memory LCD connection', 'comparator': 'Generate LCD polarity inversion',
+        'small_schottky': f'Clamp {a if b == "GND" else b}', 'accel': 'Detect motion', 'baro': 'Measure air pressure',
+        'compass': 'Measure magnetic field', 'light': 'Measure ambient colour and light',
+        'mic': 'Capture digital audio', 'sounder': 'Piezo alerts',
+        'ir_rx': 'Demodulate IR remote signals', 'photodiode': 'Detect infrared light',
+        'nfet': {'CHG_OK': 'Enable charging', 'VT': 'Detect USB power'}.get(a, f'Switch {nets[-1]}'),
+        'led_sink': 'Regulate torch LED current', 'white_led': 'Torch illumination',
+        'ir_led': 'Transmit infrared commands', 'rgb_led': 'Colour status indicator',
+    }[item]
+
+
 def add(ref, item, nets):
     """Connect pads in the item's own pin order."""
-    item = ITEMS[item]
     nets = nets.split()
+    job = role(item, nets)
+    item = ITEMS[item]
     assert ref not in PARTS, ref
-    PARTS[ref] = Part(item, dict(zip(item.pins, nets, strict=True)))
+    PARTS[ref] = Part(item, job, dict(zip(item.pins, nets, strict=True)))
 
 
 add('U1', 'module', ' '.join(p['net'] for p in MODULE))

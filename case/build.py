@@ -13,6 +13,7 @@ import numpy as np
 import trimesh
 
 import draw
+from inspect_parts import catalog
 from watch import OUT, ROOT, closed, fit, model, charging
 
 
@@ -43,6 +44,7 @@ def viewer(meshes):
     data = [{'name': n, 'color': draw.color(n), 'worn': n in worn, 'cable': n in cable,
              'points': m.vertices.round(4).flatten().tolist(),
              'faces': m.faces.flatten().tolist()} for n, m in meshes.items()]
+    data = dict(meshes=data, **catalog(meshes))
     here = Path(__file__).parent
     package = ROOT/'tools/node_modules'
     source = subprocess.check_output([package/'.bin/esbuild', here/'viewer.js',
@@ -50,7 +52,7 @@ def viewer(meshes):
                                      env={**os.environ, 'NODE_PATH': str(package)}, text=True)
     source += '\n/*'+(package/'three/LICENSE').read_text()+'*/\n'
     page = (here/'viewer.html').read_text().replace('/*BUNDLE*/', source)
-    page = page.replace('/*DATA*/', json.dumps(data, separators=(',', ':')))
+    page = page.replace('/*DATA*/', json.dumps(data, separators=(',', ':')).replace('<', r'\u003c'))
     assert all(n in page for n in ('Frame', 'Glass', 'Pack', 'PH', 'USB', 'SW4'))
     assert '/*DATA*/' not in page and '/*BUNDLE*/' not in page
     (OUT/'viewer.html').write_text(page)

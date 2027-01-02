@@ -1,0 +1,61 @@
+"""Assembly annotations. Stock and operations follow the case kit in README.md."""
+import watch
+import circuit
+
+
+def case_info(name, mesh):
+    x, y, z = mesh.extents.round(3)
+    thickness = z
+    if name.endswith('skin') or name in ('Keys', 'Optics'):
+        stock = 'Clear urethane · Cut a Tegaderm patch'
+        thickness = min(x, y, z)
+    elif name.endswith('bond') or name.startswith('LCD pad'):
+        stock = 'tesa 61395 · Cut from tape'
+        thickness = min(x, y, z)
+    elif name.startswith('Standoff'):
+        stock = 'PET · Laminate sheet offcuts with 61395'
+    elif name.startswith('Pack pad') or name == 'Lining':
+        stock = 'Scotch 410H · Trim foam tape to fit'
+        if name == 'Lining':
+            thickness = x
+    elif name in ('Lens', 'Back', 'Guard', 'Collar'):
+        stock = 'Clear PET · Score and snap Dura-Lar sheet'
+        thickness = min(x, y, z)
+    elif name in ('Red', 'Black'):
+        stock = 'Insulated wire · Dress the supplied pack lead'
+        thickness = None
+    else:
+        stock = {
+            'Frame': 'PETG · Print with the rails down',
+            'Mic boot': 'Foam · Punch 410H and add 61395 end rings',
+            'Stopper': 'Silicone · Trim Adafruit 4993 dust plug',
+            'Filter': 'PTFE · Supplied with SF2',
+            'SF2': 'PBT · Clip feet and lap Sensirion filter cap',
+            'PCB': 'FR-4 · Fabricate from the board plots',
+            'Glass': 'Reflective memory LCD · Buy Sharp LS013B7DH03',
+            'Tail': 'Flexible circuit · Supplied with LCD',
+            'Pack': 'Lithium polymer pouch · Buy Adafruit 1570',
+            'PH': 'Nylon · JST plug supplied with pack',
+            'USB': 'Overmoulded plug · Supply a USB-C cable',
+        }[name]
+        if name == 'Stopper':
+            thickness = x
+    return dict(role=stock, dimensions=f'{x:g} × {y:g} × {z:g} mm',
+                thickness=f'{thickness:g} mm' if thickness else 'See harness section')
+
+
+def catalog(meshes):
+    endpoints = circuit.nets()
+    info = {}
+    for ref, mesh in meshes.items():
+        if ref not in circuit.PARTS:
+            info[ref] = case_info(ref, mesh)
+            continue
+        part = circuit.PARTS[ref]
+        item = part.item
+        side, _, _, rotation = watch.P[ref]
+        info[ref] = dict(role=part.role, maker=item.maker, mpn=item.mpn, value=item.value,
+                         package=item.package, code=item.lcsc, side=side, rotation=rotation,
+                         pins=[[pad, pin, part.nets[pad]] for pad, pin in part.pins.items()])
+    assert circuit.PARTS.keys() <= info.keys()
+    return dict(parts=info, nets=endpoints)
