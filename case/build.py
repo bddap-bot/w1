@@ -15,7 +15,7 @@ import trimesh
 import draw
 from assembly import scene
 from watch import (OUT, ROOT, closed, fit, model, charging, box, bounds, fab, plug,
-                   STEM, FLEX, ROOT_WIDTH, SHOULDER, LENGTH, TONGUE, CONTACT)
+                   STEM, FLEX, ROOT_WIDTH, SHOULDER, LENGTH, TONGUE, CONTACT, P)
 
 
 def read_mesh(node):
@@ -44,6 +44,7 @@ def printing(frame):
 
 # Slot order in the project and in the test instructions.
 COLOURS = ['#304763', '#2CBA8A', '#FFC345', '#EF6757']
+LOOSE_PACKAGES = ('BZ1', 'D8', 'D12', 'U9', 'U11', 'U14')
 
 
 def standins(parts):
@@ -76,7 +77,7 @@ def standins(parts):
         box(LENGTH-CONTACT, LENGTH, -TONGUE/2, TONGUE/2, FLEX, .30)).clean()
     yield 'Frame', parts['Frame'], 1
     yield 'PCB and rear', pcb.rotate((0, 0, 0), (1, 0, 0), 180), 2
-    for n in ('BZ1', 'D8', 'D12', 'U9', 'U11', 'U14'):
+    for n in LOOSE_PACKAGES:
         yield n, parts[n], 3
     yield 'Glass', parts['Glass'], 4
     yield 'Flat flex template', tail, 4
@@ -187,13 +188,11 @@ def write_trial_plate(parts):
     # Loose packages can change sides when the board is routed. Give the
     # builder their actual bounding-box centres in the pattern's front view.
     marks = []
-    for name, spool, solid in expected.values():
-        if spool == 3 and name != 'Pack':
-            lo, hi = bounds(solid)
-            x, y, z = (lo+hi)/2
-            marks.append(f"{name} {'front' if z > 0 else 'rear'} ({x:g}, {y:g})")
-    assert len(marks) == 6
-    places = 'Yellow package centres in mm from the lower left, looking through the front. '
+    for name in LOOSE_PACKAGES:
+        x, y, z = bounds(parts[name]).mean(axis=0)
+        assert z != 0
+        marks.append(f"{name} {'front' if z > 0 else 'rear'} ({x:g}, {y:g})")
+    places = "Yellow package centres in mm from the board's lower left, looking through the front, x right and y up. "
     (out/'TEST.md').write_text('# W1 · Trial assembly\n\n'+places+', '.join(marks)+'.\n'
                                +guide.split('\n## ', 1)[0])
     (out/'pattern.svg').write_bytes((OUT/'pattern.svg').read_bytes())
@@ -220,6 +219,13 @@ def verify_plate(parts, path, expected):
                  *(f'Stem blank {i}' for i in range(1, 4))]]
     assert {n: s for n, s, _ in expected.values()} == {
         n: i for i, names in enumerate(manifest, 1) for n in names}
+    # The six packages have centred land patterns. Compare the instructions
+    # independently with their sides and datums in the placement file.
+    page = (path.parent/'TEST.md').read_text()
+    for ref in manifest[2][1:]:
+        side, x, y, _ = P[ref]
+        label = {'F': 'front', 'B': 'rear'}[side]
+        assert page.count(f'{ref} {label} ({x:g}, {y:g})') == 1, ref
     laid = []
     for item in items:
         obj = item.get('objectid')
