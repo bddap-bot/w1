@@ -23,10 +23,10 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dd{margin:
 #peers{color:#006b61;overflow-wrap:anywhere;margin-bottom:8px}
 @media(max-width:660px){
  header,footer{padding:6px 3vw}button,select{padding:5px 10px}nav{gap:4px}header nav{width:100%;justify-content:space-between}
- section{flex-direction:column}aside,aside.overlay{width:100%;margin:0;max-height:44%;border-radius:14px 14px 0 0}small{font-size:11px}
+ section{flex-direction:column}aside,aside.overlay{width:100%;margin:0;height:44%;border-radius:14px 14px 0 0}small{font-size:11px}
  label{margin-right:3px;gap:3px}input[type=range]{width:27vw}
 }
-@media(max-height:480px){header strong,small{display:none}header,footer{padding:2px 1vw}header nav{width:auto}section{flex-direction:row}aside,aside.overlay{width:42%;max-height:100%}input[type=range]{width:12vw}}
+@media(max-height:480px){header strong,small{display:none}header,footer{padding:2px 1vw}header nav{width:auto}section{flex-direction:row}aside,aside.overlay{width:42%;height:auto;max-height:100%}input[type=range]{width:12vw}}
 </style>
 <header><strong>W1 &nbsp; / &nbsp; Assembly</strong><select aria-label="Inspect part"><option value="">Find part…</option></select><nav aria-label="Camera"><button>Orbit</button><button>Face</button><button>Rear</button><button>Keys</button><button>Ports</button></nav></header>
 <section>

@@ -305,10 +305,17 @@ let down
 const canvas = renderer.domElement
 canvas.addEventListener('pointerdown', e => { down = e.isPrimary ? e : null })
 canvas.addEventListener('pointercancel', () => { down = null })
-canvas.addEventListener('pointerup', e => {
+function withinTap(e) {
   const slop = e.pointerType === 'touch' ? 15 : 6
-  if (down?.pointerId === e.pointerId && Math.hypot(down.clientX-e.clientX,down.clientY-e.clientY) < slop)
-    inspect(pick(e), true)
+  return down?.pointerId === e.pointerId && Math.hypot(down.clientX-e.clientX,down.clientY-e.clientY) < slop
+}
+// Keep small movements out of OrbitControls until a drag is established.
+canvas.addEventListener('pointermove', e => {
+  if (withinTap(e)) e.stopImmediatePropagation()
+  else if (down?.pointerId === e.pointerId) down = null
+}, true)
+canvas.addEventListener('pointerup', e => {
+  if (withinTap(e)) inspect(pick(e), true)
   down = null
 })
 buttons.forEach((b,i) => b.onclick = () => view(i))
