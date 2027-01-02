@@ -95,8 +95,12 @@ fn reset() -> ! {
     crate::stop()
 }
 
-/// Enter once, after the physical gesture, with exclusive RTC2 and radio.
-pub fn listen(flash: &mut impl Flash, mut ticker: Ticker) -> Result<(), Error> {
+/// Serve uploads until reset.
+///
+/// # Safety
+/// Enter once from the loader with exclusive radio, TIMER0, PPI channel 6,
+/// RNG and crystal control. No interrupts or other flash users.
+pub unsafe fn listen(flash: &mut impl Flash, mut ticker: Ticker) -> Result<(), Error> {
     // SAFETY: called only by the loader, no other radio, TIMER0 or PPI user.
     let mut radio = unsafe { Peripheral::claim() }.map_err(|_| Error::Flash)?;
     let mut gate = Gate::default();
@@ -109,9 +113,10 @@ pub fn listen(flash: &mut impl Flash, mut ticker: Ticker) -> Result<(), Error> {
         drop(random);
         let mut jitter = u32::from_le_bytes(nonce[..4].try_into().unwrap());
         let mut rx = gate.open(flash, nonce, now).map_err(|_| Error::Format)?;
-        let start = ticker.now();
+        // Gate time counts connections and cooldowns only. Freeze it during
+        // discovery, so even after hours the peer gets the full idle window.
         loop {
-            ticker.wait_ticks(13 + (jitter & 1) as u16);
+            ticker.wait_ticks(13 + (jitter >> 31));
             jitter = jitter.wrapping_mul(1664525).wrapping_add(1013904223);
             if !write_power() {
                 return Err(Error::Flash);
@@ -119,7 +124,7 @@ pub fn listen(flash: &mut impl Flash, mut ticker: Ticker) -> Result<(), Error> {
             let mut upload = Upload {
                 rx,
                 ticker: &ticker,
-                start,
+                start: ticker.now(),
                 now,
                 finished: None,
             };
@@ -127,10 +132,10 @@ pub fn listen(flash: &mut impl Flash, mut ticker: Ticker) -> Result<(), Error> {
             if upload.rx.status()[12] == 1 {
                 reset();
             }
-            if connected || upload.expired() {
+            if connected {
                 let end = upload.millis();
                 now = end.max(now + 10_000);
-                ticker.wait_ticks(((now - end) * 128).div_ceil(1000) as u16);
+                ticker.wait_ticks(((now - end) * 128).div_ceil(1000) as u32);
                 break;
             }
             rx = upload.rx;

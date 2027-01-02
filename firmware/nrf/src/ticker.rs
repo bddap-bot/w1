@@ -76,17 +76,16 @@ impl Ticker {
         elapsed(io.read(COUNTER), start) < target
     }
 
-    /// Sleep for a short delay in 1/128 s ticks.
-    pub fn wait_ticks(&mut self, ticks: u16) {
+    /// Sleep for up to an hour in 1/128 s ticks.
+    pub fn wait_ticks(&mut self, ticks: u32) {
         let start = self.now();
-        while self.arm(start, ticks.into()) { self.0.sleep(); }
+        while self.arm(start, ticks.min(REWRITE)) {
+            self.0.sleep();
+        }
     }
 
     /// Sleep until a still image is due for rewriting.
     pub fn wait_for_rewrite(&mut self) {
-        let start = self.now();
-        while self.arm(start, REWRITE) {
-            self.0.sleep();
-        }
+        self.wait_ticks(REWRITE);
     }
 }

@@ -260,6 +260,7 @@ mod tests {
             [1; 16]
         }
         fn write(&mut self, bytes: &[u8]) -> bool {
+            assert!(bytes.iter().copied().eq(0..244));
             self.0 += bytes.len();
             true
         }
@@ -311,6 +312,7 @@ mod tests {
         assert_eq!((b.queued[1], sink.0), (0, 0));
         let mut last = [1; 246];
         last[1] = 244;
+        for (byte, n) in last[2..].iter_mut().zip(0..) { *byte = n; }
         b.accept(&mut link, &last, &mut sink).unwrap();
         assert_eq!(&b.queued[..7], &[2, 5, 1, 0, 4, 0, 19]);
         assert_eq!(sink.0, 244);

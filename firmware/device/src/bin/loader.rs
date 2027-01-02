@@ -121,7 +121,8 @@ fn run() -> Result<(), Error> {
                 {
                     // SAFETY: keys used RTC1. No other RTC2 or radio owner.
                     let ticker = unsafe { w1_nrf::Ticker::claim() }.map_err(|_| Error::Flash)?;
-                    return w1_device::listen(&mut flash, ticker);
+                    // SAFETY: exclusive loader path, no concurrent DMA or RNG user.
+                    return unsafe { w1_device::listen(&mut flash, ticker) };
                 }
             };
             if !write_power() {

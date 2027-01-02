@@ -41,7 +41,7 @@ IO4 is left out, as it allows.
 | --- | --- | --- | --- |
 | IO1 | Hardware | Three side keys, 1.6 N click, film and reach in the case checks. At 2.7 V on V3 with pull-ups enabled, calculated margins are at least 0.36 V pressed and 0.79 V released | Feel through the film, contact bounce and leakage |
 | IO2 | Hardware | SW4 behind a 1.7 mm guard hole. It cuts the processor's power | Reach with a paper clip, no accidental press |
-| IO3 | Hardware | u-blox BMD-340 at the board edge, no copper within 4.7 mm of it where its maker asks 4.4 | A link at 5 m, worn |
+| IO3 | Hardware | u-blox BMD-340 at the board edge, no copper within 4.7 mm of it where its maker asks 4.4 | Phone interoperability and a link at 5 m, worn |
 | IO4 | **Left out** | See [below](#nfc) | |
 | IO5 | Pass | LIS2DW12 with its interrupt on a wake-capable pin | |
 | IO6 | Hardware | LIS2MDL, distances from steel, magnets and currents in the margins | Heading after calibration, band fitted |
@@ -61,8 +61,8 @@ The [firmware guide](firmware/README.md#what-remains-for-p1-to-p7) lists what is
 
 | ID | Status | Shown | Left |
 | --- | --- | --- | --- |
-| P1 | Firmware | QR enrollment and signed upload in simulation | The radio stack and the phone app, then 256 KiB in 60 s |
-| P2 | Pass | Two 320 KiB slots and 256 KiB of RAM. Apps can link the [peripheral](firmware/nrf/README.md#ble-peripheral) within the existing map | Test radio interoperability |
+| P1 | Firmware | QR enrollment and signed upload in simulation | Packet simulation and the phone app, then 256 KiB in 60 s |
+| P2 | Pass | Two 320 KiB slots and 256 KiB of RAM. Apps can link the [peripheral](firmware/nrf/README.md#ble-peripheral) within the existing map | |
 | P3 | Firmware | Interrupted, corrupt, hanging and unconfirmed updates roll back in simulation | The health check on the watch |
 | P4 | Firmware | SW4 is not wired to any processor pin. The loader and owner sit behind flash write protection in simulation | Upload in recovery. The protection on a real part |
 | P5 | Firmware | Confirmed wipe survives lost power in simulation | Real flash timing |
