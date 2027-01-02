@@ -147,11 +147,12 @@ finder.onchange = () => {
   const name = finder.value
   if (name) {
     $('#board').checked = !!parts[name].pins
-    $('#open').checked = false
+    $('#open').checked = !parts[name].pins && !covers.test(name) && name !== 'USB'
     $('#charge').checked = name === 'USB'
     $('#cut').value = 100
     layers()
     if (parts[name].pins) view(parts[name].side === 'F' ? 1 : 2)
+    else view(bounds(name).getCenter(new THREE.Vector3()).z < board.min.z ? 2 : 1)
   }
   inspect(name)
 }
@@ -192,6 +193,7 @@ canvas.addEventListener('pointerup', e => {
 })
 buttons.forEach((b,i) => b.onclick = () => view(i))
 document.querySelectorAll('input').forEach(input => input.oninput = () => {
+  if (input.id === 'board' && input.checked) $('#open').checked = $('#charge').checked = false
   if (input.id === 'open' || input.id === 'charge') $('#board').checked = false
   layers()
   if (input.id === 'spread') resize()

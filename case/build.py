@@ -39,12 +39,12 @@ def printing(frame):
         print(path.name, 'closed mesh', len(mesh.faces), 'triangles', mesh.extents.round(3), 'mm')
 
 
-def viewer(meshes):
+def viewer(meshes, parts):
     worn, cable = closed(meshes), charging(meshes)
     data = [{'name': n, 'color': draw.color(n), 'worn': n in worn, 'cable': n in cable,
              'points': m.vertices.round(4).flatten().tolist(),
              'faces': m.faces.flatten().tolist()} for n, m in meshes.items()]
-    data = dict(meshes=data, **catalog(meshes))
+    data = dict(meshes=data, **catalog(meshes, parts))
     here = Path(__file__).parent
     package = ROOT/'tools/node_modules'
     source = subprocess.check_output([package/'.bin/esbuild', here/'viewer.js',
@@ -81,7 +81,7 @@ def build():
         meshes[name] = trimesh.Trimesh([p.toTuple() for p in v], f)
     draw.render(meshes)
     draw.pattern(parts)
-    viewer(meshes)
+    viewer(meshes, parts)
     (OUT/'checks.txt').write_text(report.getvalue())
 
 

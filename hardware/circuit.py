@@ -141,38 +141,6 @@ def role(item, nets):
             'BZ_A': 'Block DC to sounder', 'IR_TX': 'Block steady IR drive',
             'MAG_C1': 'Compass reservoir',
         }.get(a, f'Decouple {a}')
-    if ITEMS[item].footprint.startswith('R_'):
-        if b == 'TEMP_OK':
-            return 'Pull up temperature interlock'
-        if b == 'EN':
-            return 'Enable the regulator'
-        if b == 'CHG_OFF':
-            return 'Disable charging by default'
-        if a == 'LCD_COM':
-            return 'Sense LCD inversion' if b == 'COM_SENSE' else 'LCD oscillator feedback'
-        if b == 'VOSC':
-            return 'Feed LCD oscillator'
-        if b == 'OSC_P':
-            return 'Bias LCD oscillator'
-        if a == 'V3' and b in ('SDA', 'SCL'):
-            return f'Pull up {b}'
-        if a == 'RESET':
-            return f'Pull up {a}'
-        if a.endswith('_SW'):
-            return f'Limit {b} switch current'
-        if a.endswith('_R') and b.endswith('_K'):
-            return f'Limit {a[:-2].lower()} LED current'
-        return {
-            'CC1': 'USB-C sink identification', 'CC2': 'USB-C sink identification',
-            'ILIM': 'Program charger input limit and voltage', 'ISET': 'Set charge current',
-            'TS': 'Bias charger temperature input', 'VBUS': 'Feed thermostat',
-            'SETA': 'Set temperature trip A', 'SETB': 'Set temperature trip B',
-            'TEMP_OK': 'Delay charge enable', 'CHG_OFF': 'Bias charger disable input',
-            'LCD_SCS': 'Limit chip select current', 'OSC_P': 'Bias LCD oscillator',
-            'BUZZ_A': 'Limit sounder current', 'BUZZ_B': 'Limit sounder current',
-            'BZ_C': 'Discharge sounder', 'IR_EN': 'Filter IR receiver supply',
-            'WHITE_SET': 'Set torch current', 'V3': 'Limit IR emitter current',
-        }.get(a, f'Pull down {a}' if b == 'GND' else f'Limit current on {a}')
     if item == 'buffer':
         return 'Isolate microphone clock' if a == 'MIC_CLK' else f'Buffer {a} and {nets[2]}'
     return {
@@ -194,10 +162,10 @@ def role(item, nets):
     }[item]
 
 
-def add(ref, item, nets):
+def add(ref, item, nets, job=None):
     """Connect pads in the item's own pin order."""
     nets = nets.split()
-    job = role(item, nets)
+    job = job or role(item, nets)
     item = ITEMS[item]
     assert ref not in PARTS, ref
     PARTS[ref] = Part(item, job, dict(zip(item.pins, nets, strict=True)))
@@ -207,8 +175,8 @@ add('U1', 'module', ' '.join(p['net'] for p in MODULE))
 
 # USB-C power input. The data lines are not used.
 add('J1', 'usb', 'CC1 VBUS GND CC2 VBUS GND GND')
-add('R1', '5k1', 'CC1 GND')
-add('R2', '5k1', 'CC2 GND')
+add('R1', '5k1', 'CC1 GND', 'USB-C sink identification')
+add('R2', '5k1', 'CC2 GND', 'USB-C sink identification')
 add('D1', 'esd', 'VBUS GND')
 add('D2', 'esd', 'CC1 GND')
 add('D3', 'esd', 'CC2 GND')
@@ -217,37 +185,37 @@ add('C1', '4u7', 'VBUS GND')
 # Charger with power path: 4.1 V, so its tolerance stays below the pack's 4.2 V,
 # and 59 mA charge.
 add('U2', 'charger', 'SYS BAT STAT2_IC CHG_OFF GND TS ILIM ISET STAT1_IC VBUS GND')
-add('R3', '100k', 'ILIM GND')
-add('R4', '5k1', 'ISET GND')
-add('R5', '10k', 'TS GND')
+add('R3', '100k', 'ILIM GND', 'Program charger input limit and voltage')
+add('R4', '5k1', 'ISET GND', 'Set charge current')
+add('R5', '10k', 'TS GND', 'Bias charger temperature input')
 add('C2', '10u', 'SYS GND')
 add('C3', '1u', 'SYS GND')
 add('C4', '4u7', 'BAT GND')
-add('R6', '2k15', 'STAT1_IC STAT1')
-add('R7', '2k15', 'STAT2_IC STAT2')
+add('R6', '2k15', 'STAT1_IC STAT1', 'Limit current on STAT1_IC')
+add('R7', '2k15', 'STAT2_IC STAT2', 'Limit current on STAT2_IC')
 add('J2', 'pack', 'BAT GND GND')
 
 # The thermostat enables charging only between its two trips and runs only
 # from USB, so charging stays off whenever it is unpowered. R56 and C28 hold
 # charging off until its first reading.
-add('R8', '1k', 'VBUS VT')
+add('R8', '1k', 'VBUS VT', 'Feed thermostat')
 add('C5', '100n', 'VT GND')
 add('U4', 'thermostat', 'SETA SETB GND TEMP_OK VT TEMP_OK')
-add('R9', '2k15', 'SETA GND')
-add('R10', '16k2', 'SETB GND')
-add('R11', '10k', 'VT TEMP_OK')
-add('R56', '1M18', 'TEMP_OK CHG_OK')
+add('R9', '2k15', 'SETA GND', 'Set temperature trip A')
+add('R10', '16k2', 'SETB GND', 'Set temperature trip B')
+add('R11', '10k', 'VT TEMP_OK', 'Pull up temperature interlock')
+add('R56', '1M18', 'TEMP_OK CHG_OK', 'Delay charge enable')
 add('C28', '220n', 'CHG_OK GND')
 add('Q6', 'nfet', 'CHG_OK GND CHG_OFF')
-add('R12', '100k', 'VBUS CHG_OFF')
-add('R13', '100k', 'CHG_OFF GND')
+add('R12', '100k', 'VBUS CHG_OFF', 'Disable charging by default')
+add('R13', '100k', 'CHG_OFF GND', 'Bias charger disable input')
 add('Q7', 'nfet', 'VT GND USB_ND')
-add('R55', '2k15', 'USB_ND USB_N')
+add('R55', '2k15', 'USB_ND USB_N', 'Limit current on USB_ND')
 
 # 3 V supply. The recovery button holds EN low, which removes power from the
 # processor whatever its firmware has configured.
 add('U3', 'ldo', 'SYS GND EN - V3')
-add('R14', '100k', 'SYS EN')
+add('R14', '100k', 'SYS EN', 'Enable the regulator')
 add('C6', '100n', 'EN GND')
 add('SW4', 'key', 'EN EN GND GND')
 add('C7', '10u', 'V3 GND')
@@ -259,19 +227,19 @@ add('U5', 'gauge', 'GND BAT BAT GND - GND SCL SDA GND')
 add('C9', '100n', 'BAT GND')
 
 add('C10', '100n', 'V3 GND')
-add('R15', '10k', 'RESET V3')
+add('R15', '10k', 'RESET V3', 'Pull up RESET')
 add('Y1', 'crystal', 'XL2 XL1')
 add('C11', '12p', 'XL2 GND')
 add('C12', '12p', 'XL1 GND')
 add('J4', 'swd', 'SWCLK_J GND SWDIO_J GND')
-add('R16', '4k3', 'SWCLK_J SWDCLK')
-add('R17', '4k3', 'SWDIO_J SWDIO')
+add('R16', '4k3', 'SWCLK_J SWDCLK', 'Limit current on SWCLK_J')
+add('R17', '4k3', 'SWDIO_J SWDIO', 'Limit current on SWDIO_J')
 add('D5', 'small_schottky', 'V3 SWDCLK')
 add('D6', 'small_schottky', 'V3 SWDIO')
 
 for i in (1, 2, 3):
     add(f'SW{i}', 'key', f'KEY{i}_SW KEY{i}_SW GND GND')
-    add(f'R{17+i}', '2k15', f'KEY{i}_SW KEY{i}')
+    add(f'R{17+i}', '2k15', f'KEY{i}_SW KEY{i}', f'Limit KEY{i} switch current')
 
 # Display. SCS is AC coupled so a stuck processor pin cannot stop the COM
 # inversion, which the comparator oscillator drives whenever DISP is high.
@@ -280,33 +248,33 @@ add('C13', '1u', 'V3 GND')
 add('C14', '1u', 'V3 GND')
 add('U6', 'buffer', 'SCS_AC GND LCD_DISP DISP V3 SCS')
 add('C15', '100n', 'V3 GND')
-add('R54', '1k', 'LCD_SCS SCS_R')
+add('R54', '1k', 'LCD_SCS SCS_R', 'Limit chip select current')
 add('C16', '1u', 'SCS_R SCS_AC')
-add('R21', '100k', 'SCS_AC GND')
+add('R21', '100k', 'SCS_AC GND', 'Pull down SCS_AC')
 add('D7', 'small_schottky', 'SCS_AC GND')
-add('R22', '1M18', 'LCD_DISP GND')
+add('R22', '1M18', 'LCD_DISP GND', 'Pull down LCD_DISP')
 add('C17', '330p', 'DISP GND')
-add('R23', '100k', 'LCD_SCLK GND')
-add('R24', '100k', 'LCD_SI GND')
-add('R25', '2k15', 'DISP VOSC')
+add('R23', '100k', 'LCD_SCLK GND', 'Pull down LCD_SCLK')
+add('R24', '100k', 'LCD_SI GND', 'Pull down LCD_SI')
+add('R25', '2k15', 'DISP VOSC', 'Feed LCD oscillator')
 add('C18', '10n_x7r', 'VOSC GND')
 add('U7', 'comparator', 'LCD_COM GND OSC_P OSC_N VOSC')
-add('R26', '4M7', 'VOSC OSC_P')
-add('R27', '4M7', 'OSC_P GND')
-add('R28', '4M7', 'LCD_COM OSC_P')
-add('R29', '1M18', 'LCD_COM OSC_N')
+add('R26', '4M7', 'VOSC OSC_P', 'Bias LCD oscillator')
+add('R27', '4M7', 'OSC_P GND', 'Bias LCD oscillator')
+add('R28', '4M7', 'LCD_COM OSC_P', 'LCD oscillator feedback')
+add('R29', '1M18', 'LCD_COM OSC_N', 'LCD oscillator feedback')
 add('C19', '10n', 'OSC_N GND')
 # Lets the firmware keep chip select clear of a COM edge, but never stop COM.
-add('R53', '100k', 'LCD_COM COM_SENSE')
+add('R53', '100k', 'LCD_COM COM_SENSE', 'Sense LCD inversion')
 
 # Sensors share one always-powered 100 kHz bus.
-add('R30', '200R', 'SDA_MCU SDA')
-add('R31', '200R', 'SCL_MCU SCL')
-add('R32', '2k15', 'V3 SDA')
-add('R33', '2k15', 'V3 SCL')
+add('R30', '200R', 'SDA_MCU SDA', 'Limit current on SDA_MCU')
+add('R31', '200R', 'SCL_MCU SCL', 'Limit current on SCL_MCU')
+add('R32', '2k15', 'V3 SDA', 'Pull up SDA')
+add('R33', '2k15', 'V3 SCL', 'Pull up SCL')
 add('U8', 'accel', 'SCL V3 V3 SDA - GND GND GND V3 V3 - MOTION_IRQ')
 add('C20', '100n', 'V3 GND')
-add('R34', '10k', 'MOTION_IRQ MOTION_INT')
+add('R34', '10k', 'MOTION_IRQ MOTION_INT', 'Limit current on MOTION_IRQ')
 add('U9', 'baro', 'V3 SCL GND SDA GND V3 - GND GND V3')
 add('C21', '100n', 'V3 GND')
 add('U10', 'compass', 'SCL - V3 SDA MAG_C1 GND - GND V3 V3 - -')
@@ -321,39 +289,39 @@ add('C24', '100n', 'V3 GND')
 add('MK1', 'mic', 'MIC_D GND GND MIC_CK MIC_EN')
 add('C25', '100n', 'MIC_EN GND')
 add('U14', 'buffer', 'MIC_CLK GND GND - MIC_EN MIC_CK')
-add('R35', '5k1', 'MIC_D MIC_DATA')
+add('R35', '5k1', 'MIC_D MIC_DATA', 'Limit current on MIC_D')
 
-add('R37', '100R', 'BUZZ_A BZ_A')
-add('R38', '100R', 'BUZZ_B BZ_B')
+add('R37', '100R', 'BUZZ_A BZ_A', 'Limit sounder current')
+add('R38', '100R', 'BUZZ_B BZ_B', 'Limit sounder current')
 add('C26', '1u', 'BZ_A BZ_C')
-add('R39', '100k', 'BZ_C BZ_B')
+add('R39', '100k', 'BZ_C BZ_B', 'Discharge sounder')
 add('BZ1', 'sounder', 'BZ_C BZ_B')
 
-add('R40', '100R', 'IR_EN IR_VS')
+add('R40', '100R', 'IR_EN IR_VS', 'Filter IR receiver supply')
 add('C27', '100n', 'IR_VS GND')
 add('D13', 'small_schottky', 'V3 IR_VS')
 add('U12', 'ir_rx', '- IR_VS IR_OUT - - GND PHOTO GND')
 add('D8', 'photodiode', 'PHOTO GND')
-add('R41', '100k', 'IR_OUT IR_RX')
+add('R41', '100k', 'IR_OUT IR_RX', 'Limit current on IR_OUT')
 
 # AC coupling lets the 38 kHz carrier through but no steady level.
 add('C32', '100n', 'IR_TX IR_GATE')
 for q, control, drain in [('2', 'IR_GATE', 'IRLED_K'), ('3', 'RGB_R', 'RED_K'),
                           ('4', 'RGB_G', 'GREEN_K'), ('5', 'RGB_B', 'BLUE_K')]:
     add('Q'+q, 'nfet', f'{control} GND {drain}')
-    add(f'R{41+int(q)}', '100k', f'{control} GND')
+    add(f'R{41+int(q)}', '100k', f'{control} GND', f'Pull down {control}')
 # 15 mA in each white LED from a full or an empty pack.
 add('U13', 'led_sink', 'FLASH WHITE_SET SYS WHITE2_K GND WHITE1_K')
-add('R47', '5k1', 'WHITE_SET GND')
+add('R47', '5k1', 'WHITE_SET GND', 'Set torch current')
 add('C30', '1u', 'SYS GND')
 add('D9', 'white_led', 'SYS WHITE1_K')
 add('D10', 'white_led', 'SYS WHITE2_K')
-add('R49', '100R', 'V3 IRLED_A')
+add('R49', '100R', 'V3 IRLED_A', 'Limit IR emitter current')
 add('D11', 'ir_led', 'IRLED_A IRLED_K')
 add('D12', 'rgb_led', 'SYS RED_R BLUE_R GREEN_R')
-add('R50', '2k15', 'RED_R RED_K')
-add('R51', '2k15', 'GREEN_R GREEN_K')
-add('R52', '2k15', 'BLUE_R BLUE_K')
+add('R50', '2k15', 'RED_R RED_K', 'Limit red LED current')
+add('R51', '2k15', 'GREEN_R GREEN_K', 'Limit green LED current')
+add('R52', '2k15', 'BLUE_R BLUE_K', 'Limit blue LED current')
 
 # Bare pads, not placed: label -> net.
 PADS = {'GND': 'GND', '3V': 'V3', 'RST': 'RESET', 'EN': 'EN', 'SYS': 'SYS', 'A1': 'AUX1',

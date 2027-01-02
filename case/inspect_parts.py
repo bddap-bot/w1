@@ -3,7 +3,7 @@ import watch
 import circuit
 
 
-def case_info(name, mesh):
+def case_info(name, mesh, solid):
     x, y, z = mesh.extents.round(3)
     thickness = z
     if name.endswith('skin') or name in ('Keys', 'Optics'):
@@ -23,7 +23,8 @@ def case_info(name, mesh):
         thickness = min(x, y, z)
     elif name in ('Red', 'Black'):
         stock = 'Insulated wire · Dress the supplied pack lead'
-        thickness = None
+        end = next(face for face in solid.Faces() if face.geomType() == 'PLANE')
+        thickness = round(2 * end.Edges()[0].radius(), 3)
     else:
         stock = {
             'Frame': 'PETG · Print with the rails down',
@@ -41,15 +42,18 @@ def case_info(name, mesh):
         if name == 'Stopper':
             thickness = x
     return dict(role=stock, dimensions=f'{x:g} × {y:g} × {z:g} mm',
-                thickness=f'{thickness:g} mm' if thickness else 'See harness section')
+                thickness=f'{thickness:g} mm')
 
 
-def catalog(meshes):
+def catalog(meshes, solids):
+    kit = (watch.ROOT/'case/README.md').read_text()
+    for stock in watch.COST:
+        assert stock.split()[0] in kit, stock
     endpoints = circuit.nets()
     info = {}
     for ref, mesh in meshes.items():
         if ref not in circuit.PARTS:
-            info[ref] = case_info(ref, mesh)
+            info[ref] = case_info(ref, mesh, solids[ref])
             continue
         part = circuit.PARTS[ref]
         item = part.item
