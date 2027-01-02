@@ -146,3 +146,14 @@ The [network](thermal.py) uses placement, the routed slot and nominal clearances
 A roughly 1 mm grid conducts along two [polyester sheets](https://thermtest.com/application/thermal-conductivity-of-mylar-film) and one effective [35 µm copper plane](https://www.ti.com/lit/an/snva419c/snva419c.pdf). It approximates the cell as one temperature, the edges as wall segments and heat generation as package-centred loads. External air at 30 °C has 4 W/m²K convection plus linearised radiation at emissivity 0.85. Internal gaps use [0.026 W/mK air](https://www.nist.gov/el/fire-research-division-73300/firegov-fire-service/fire-dynamics) and effective emissivity 0.7. The free-air and insulated-band runs show sensitivity to occlusion. The wrist run assumes 35 °C, 20 W/m²K through the strap and a 3 mm air gap beside it. The rise per watt above air includes that warm boundary. The incremental K/W subtracts the zero-power temperature at each node before finding the maximum.
 
 For the first charge interruption the whole assembly starts at 35 °C. The estimate uses 3 J/K for the pouch, 1.6 MJ/m³K for polymers and 1.8 MJ/m³K for the board. It interpolates the first 41.5 °C crossing at U4 and allows another second of charging after the first whole second at or above the threshold. Sensor lag, thermostat cycling, board copper distribution, local package coupling, band contact and actual skin temperature need measurement. Compare the calculated U4 and cell temperatures with separate probes on a fixture, including during charge and hot restart.
+
+For the routed board the 0.75, 1 and 2 mm grids gave the following maxima over the back and rim with the wrist boundary. The report from `make case` uses the middle grid. These are predictions.
+
+| Input | Peak across grids |
+| --- | ---: |
+| Battery, 370 mW | 40.77 °C |
+| USB, 360 / 407 / 411 / 430 mW | 40.22 / 41.32 / 41.38 / 41.69 °C |
+| 605 mW until cutoff then 430 mW, first 600 s | 41.11 °C |
+| 605 mW held indefinitely | 46.81 °C |
+
+At 605 mW U4 first crossed the threshold at 35.2–40.6 s and led the cell by up to 5.82 K. At 430 mW sustained the hottest point on the outward face reached 44.38 °C. Keep that face away from skin. Repeat the screen after any placement or power change.

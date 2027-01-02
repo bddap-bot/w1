@@ -25,7 +25,7 @@ IO4 is left out, as it allows.
 | W2 | Pass | Two integral rails take a 20 mm pass-through strap up to 1.05 mm thick. The case checks probe both slots and bars. See the [case guide](case/README.md) | |
 | W3 | Hardware | The case checks probe sheet bonds, film coverage, port seals, vent and USB collar | Check for water after sweat, 20 s under a tap, key cycling and USB resealing |
 | W4 | Hardware | USB pads have ground or [TPD1E05U06](https://www.ti.com/lit/ds/symlink/tpd1e05u06.pdf) clamps rated 12 kV contact and 15 kV air. The case checks probe the insulating collar and seals | The voltage left at the charger when a finger sparks to the closed watch |
-| W5 | Hardware | The case checks screen 370 mW on battery, 430 mW on USB and 605 mW during charge. Sustained charging at this load exceeds 43 °C in the model | Check the back, rim, lens, U4 and cell through cutoff and restart. Check emitters behind their windows |
+| W5 | Hardware | The [case model](case/README.md#closed-shell-thermal-screen--w5) gives up to 40.77 °C on the wrist side at 370 mW on battery and 41.69 °C at 430 mW on USB. Sustaining 605 mW without charge cutoff reaches 46.81 °C | Check the back, rim, lens, U4 and cell through cutoff and restart. Check emitters behind their windows |
 
 ## Display and time
 
@@ -128,7 +128,7 @@ Measure these first on a built watch.
 | The display's common input above its supply in the same moment (E4) | 0.13 V, 63 µA | 0 V by the maker's table. A junction needs about 0.5 V to conduct |
 | The 3 V supply when every load starts at once (E3) | 2.72 V on a pack at cutoff. The power-fail cutoff acts at 2.63 V or lower | Panel 2.70 V |
 | Capacity between full charge and cutoff (usable range) | 86 mAh, from typical curves of this cell type | 84 mAh |
-| Strap side with USB at 5.5 V and every load on (W5) | The wrist model needs charge cutoff. The 430 mW sustained case permits 30.23 K/W above ambient | 43 °C |
+| Strap side with USB at 5.5 V and every load on (W5) | 41.69 °C at 430 mW with charging stopped. The first 600 s with cutoff peaks at 41.11 °C | 43 °C |
 | A low from the debug probe against the processor's strongest pull (B9) | 0.284 of the 3 V supply, before the probe's own loss | 0.3 |
 | A low on the sensor bus at the light sensor (IO8) | 0.37 V, scaling the processor's rated drive to this load | 0.40 V |
 | Battery voltage reading with every load on (IO14) | 46 mV | 50 mV |
