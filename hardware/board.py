@@ -14,7 +14,7 @@ from sexp import dump, find, one, parse, text
 
 WIDTH, HEIGHT, THICKNESS, CORNER = 39.6, 34.0, 0.8, 1.0
 # The display's tail folds through this slot to its connector on the rear.
-TAIL_SLOT, SLOT_CORNER = (30.4, 16.95, 32.0, 23.65), .5
+TAIL_SLOT, SLOT_CORNER = (30.2, 15.2, 32.4, 25.4), .5
 ANTENNA = 4.70  # u-blox BMD-340 fig. 16 clears 4.40 board wide; 0.3 more for module and placement tolerance
 ORIGIN = 100.0, 100.0 + HEIGHT
 LAYERS = ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']
