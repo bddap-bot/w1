@@ -265,7 +265,7 @@ finder.onchange = () => {
 $('#jump').onclick = e => {
   e.preventDefault()
   const panel = $('aside')
-  panel.scrollTop += $('#peers').getBoundingClientRect().top - $('.row').getBoundingClientRect().bottom
+  panel.scrollTop += $('#pins').getBoundingClientRect().top - $('.row').getBoundingClientRect().bottom
 }
 $('#close').onclick = e => { e.preventDefault(); inspect() }
 

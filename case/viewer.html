@@ -30,8 +30,8 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dd{margin:
 <header><strong>W1 &nbsp; / &nbsp; Assembly</strong><select aria-label="Inspect part"><option value="">Find part…</option></select><nav aria-label="Camera"><button>Orbit</button><button>Face</button><button>Rear</button><button>Keys</button><button>Ports</button></nav></header>
 <section>
 <main><output>Preparing model…</output></main>
-<aside hidden aria-label="Part details"><div class="row"><strong id="ref"></strong><a id="jump" href="#peers" hidden></a><a href="#close" id="close">Close</a></div>
-<div id="job"></div><dl></dl><div id="peers"></div><table></table></aside>
+<aside hidden aria-label="Part details"><div class="row"><strong id="ref"></strong><a id="jump" href="#pins" hidden></a><a href="#close" id="close">Close</a></div>
+<div id="job"></div><dl></dl><div id="peers"></div><table id="pins"></table></aside>
 </section>
 <footer><nav aria-label="Layers"><label><input type="checkbox" id="open">Remove covers</label><label><input type="checkbox" id="board">Board only</label><label><input type="checkbox" id="charge">USB cable</label><label>Explode<input type="range" min="0" max="100" value="0" id="spread"></label><label>Cut<input type="range" min="0" max="100" value="100" id="cut"></label></nav><small>Drag to orbit · Pinch or scroll to zoom · Tap a part, then a net</small></footer>
 <script type="application/json" id="solids">/*DATA*/</script>
