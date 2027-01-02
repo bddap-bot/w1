@@ -90,6 +90,8 @@ for (const part of objects) {
     scene.add(part)
     continue
   }
+  // Mounted parts are present in both assemblies and every layer mode.
+  if (!part.userData.worn || !part.userData.cable) throw Error('Unfitted part ' + part.name)
   const key = side + '/' + part.userData.finish
   if (!batches.has(key)) batches.set(key, [])
   batches.get(key).push(part)
@@ -157,7 +159,9 @@ function resize() {
   if (canvas.clientWidth !== w || canvas.clientHeight !== h) renderer.setSize(w,h)
   const bare = $('#board').checked
   const spread = $('#spread').value / 100
-  const k = span * Math.max((bare ? .53 : .66 + .13*spread)/w,
+  const cableReach = frame.getCenter(new THREE.Vector3()).x - bounds('USB').min.x
+  const margin = $('#charge').checked ? Math.max(.66, cableReach/span + .06) : .66
+  const k = span * Math.max((bare ? .53 : margin + .13*spread)/w,
                             (bare ? .47 : .77 + .23*spread)/h)
   Object.assign(camera, {left:-w*k, right:w*k, top:h*k, bottom:-h*k})
   camera.updateProjectionMatrix()

@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 import watch as w
 from watch import board
@@ -35,7 +35,8 @@ def plots():
                 path = Path(folder)/f'W1-{side}_{name}.svg'
                 data = subprocess.check_output(['rsvg-convert','-w',size,path])
                 return Image.open(BytesIO(data)).getchannel('A').crop(crop)
-            copper, gold, legend = map(layer, layers)
+            copper, openings, legend = map(layer, layers)
+            gold = ImageChops.multiply(copper, openings)
             assert all(im.getextrema() == (0,255) for im in (copper,gold,legend))
             rgb = Image.new('RGB',copper.size,'#093334')
             rect = (0,0,*rgb.size)
@@ -64,10 +65,10 @@ def artwork(lens):
     pen.rounded_rectangle((x-r-5,y-r-5,x+r+5,y+r+5),scale*.55,'#0000','#638280',3)
     for ref,part in board.PARTS.items():
         fp = part.item.footprint
-        _,u,v,_ = w.P[ref]
+        _,u,v,rotation = w.P[ref]
         if fp in ('VEML3328','APHF1608'):
             pen.circle(xy(u,v),scale*1.65,'#0000','#738782',3)
-        if fp == 'EVQP7J01P' and u > w.W*.9 and v < w.H*.9:
+        if fp == 'EVQP7J01P' and rotation == 0:
             x,y = xy(hi[0]-1.2,v)
             pen.rounded_rectangle((x-9,y-57,x+9,y+57),9,'#f4c061')
     pen.text(xy(hi[0]-(hi[0]-lo[0])*.19,w.ACTIVE[1]),'W 1', '#e6efec',
