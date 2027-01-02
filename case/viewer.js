@@ -23,16 +23,21 @@ const fill = new THREE.DirectionalLight(0xffffff, 1.5)
 fill.position.set(60, -30, -45)
 scene.add(fill)
 
-const {meshes, parts, nets} = JSON.parse($('#solids').textContent)
+const {meshes, geometry:library, parts, nets} = JSON.parse($('#solids').textContent)
 const covers = /^(Lens|Back|.*skin|Optics|Keys|Guard|.*bond|Stopper|Strap)$/
-const objects = meshes.map(({name, color, points, faces, worn, cable}) => {
+const boxes = new Map()
+const objects = meshes.map(({name, geometry:key, pose, worn, cable}) => {
+  const {points, faces, color, finish} = library[key]
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
   geometry.setIndex(faces)
+  geometry.applyMatrix4(new THREE.Matrix4().set(...pose))
   geometry.computeVertexNormals()
   geometry.computeBoundingBox()
+  if (!boxes.has(name)) boxes.set(name, new THREE.Box3())
+  boxes.get(name).union(geometry.boundingBox)
   const opacity = name === 'Lens' ? .21 : /skin|Keys|Optics/.test(name) ? .46 : 1
-  const material = new THREE.MeshStandardMaterial({color, roughness: .65, side: THREE.DoubleSide,
+  const material = new THREE.MeshStandardMaterial({color, flatShading: true, roughness: .65, side: THREE.DoubleSide,
     transparent: opacity < 1, depthWrite: opacity === 1, opacity})
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = name
@@ -40,16 +45,17 @@ const objects = meshes.map(({name, color, points, faces, worn, cable}) => {
   scene.add(mesh)
   return mesh
 })
-const bounds = name => objects.find(m => m.name === name).geometry.boundingBox
+const bounds = name => boxes.get(name)
 const board = bounds('PCB')
 const frame = bounds('Frame')
 const span = Math.max(...frame.getSize(new THREE.Vector3()).toArray())
 function offset(m) {
   const name = m.name
   if (parts[name].side) return parts[name].side === 'F' ? .14 : -.14
+  if (name === 'Strap') return -.76
   if (/^(Red|Black|Pack|PH)$/.test(name)) return -.32
   if (/^(Glass|Tail)$/.test(name)) return .32
-  const b = m.geometry.boundingBox
+  const b = bounds(name)
   return b.min.z >= board.max.z ? .54 : b.max.z <= board.min.z ? -.54 : 0
 }
 
@@ -69,7 +75,7 @@ function layers() {
 function resize() {
   const w = Math.max(1, area.clientWidth), h = Math.max(1, area.clientHeight)
   renderer.setSize(w,h)
-  const k = span * (.64 + .22 * $('#spread').value / 100) / Math.min(w,h)
+  const k = span * ($('#board').checked ? .57 : .79 + .18 * $('#spread').value / 100) / Math.min(w,h)
   Object.assign(camera, {left:-w*k, right:w*k, top:h*k, bottom:-h*k})
   camera.updateProjectionMatrix()
   render()
@@ -173,7 +179,7 @@ function pick(e) {
   let best = 19, name = hit?.name
   for (const m of visible) {
     if (!parts[m.name].pins) continue
-    const c = m.geometry.boundingBox.getCenter(new THREE.Vector3()).add(m.position).project(camera)
+    const c = bounds(m.name).getCenter(new THREE.Vector3()).add(m.position).project(camera)
     const distance = Math.hypot((x-c.x)*r.width, (y-c.y)*r.height)/2
     if (distance < best && first(c.x,c.y)?.name === m.name) {
       best = distance
@@ -196,7 +202,7 @@ document.querySelectorAll('input').forEach(input => input.oninput = () => {
   if (input.id === 'board' && input.checked) $('#open').checked = $('#charge').checked = false
   if (input.id === 'open' || input.id === 'charge') $('#board').checked = false
   layers()
-  if (input.id === 'spread') resize()
+  resize()
 })
 controls.addEventListener('change', render)
 new ResizeObserver(resize).observe(area)

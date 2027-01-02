@@ -13,7 +13,7 @@ import numpy as np
 import trimesh
 
 import draw
-from inspect_parts import catalog
+from assembly import scene
 from watch import OUT, ROOT, closed, fit, model, charging
 
 
@@ -40,11 +40,7 @@ def printing(frame):
 
 
 def viewer(meshes, parts):
-    worn, cable = closed(meshes), charging(meshes)
-    data = [{'name': n, 'color': draw.color(n), 'worn': n in worn, 'cable': n in cable,
-             'points': m.vertices.round(4).flatten().tolist(),
-             'faces': m.faces.flatten().tolist()} for n, m in meshes.items()]
-    data = dict(meshes=data, **catalog(meshes, parts))
+    data = scene(meshes, parts)
     here = Path(__file__).parent
     package = ROOT/'tools/node_modules'
     source = subprocess.check_output([package/'.bin/esbuild', here/'viewer.js',
